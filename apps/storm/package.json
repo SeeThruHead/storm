@@ -1,0 +1,32 @@
+{
+  "name": "@storm/storm",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json",
+    "lint": "effect-tsgo --tsrs-lint oxlint -c ../../packages/lint/oxlintrc.json .",
+    "format": "oxfmt --check",
+    "format:fix": "oxfmt",
+    "test": "bun --bun vitest run",
+    "test:related": "bun --bun vitest related --run",
+    "check": "bun run format && bun run lint && bun run typecheck && bun run test"
+  },
+  "dependencies": {
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.76.0",
+    "@effect/vitest": "4.2.0",
+    "@storm/lint": "workspace:*",
+    "@storm/testing": "workspace:*",
+    "@types/bun": "1.4.5",
+    "@vitest/coverage-istanbul": "5.1.2",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

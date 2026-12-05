@@ -1,0 +1,76 @@
+# Storm
+
+Shane's own agentic development environment. The product is in `docs/brief.md`; the team in `docs/team.md`.
+
+## Commands
+
+- `bun install` installs everything and, through `prepare`, the Lefthook hooks.
+- `bun run check` runs every project's `check` through moon (format, lint, typecheck, test, in parallel and cached). `bun run check:affected` runs only what the change touched.
+- Inside a package: `bun run check`, or one step (`typecheck`, `lint`, `format`, `format:fix`, `test`, `test:related <files>`). From the root: `bun run moon run <project>:<task>`.
+- Never invoke a tool binary directly; use the package scripts or moon. Heavy runs on STHDEV go through `heavy` (`heavy bun run check`).
+
+## Tooling
+
+- Bun workspaces with isolated installs: a package sees only the dependencies it declares. moon 2.6.4 runs and caches tasks; `versionConstraint` in `.moon/workspace.yml` and `.prototools` pin it. Bun is pinned in `.moon/toolchains.yml`, so task hashes match between the host and CI.
+- Every project's `moon.yml` has an `upstream` file group (root `package.json`, `tsconfig.base.json`, the lint config and plugin, the testing package) in every task's inputs, so a change upstream reruns dependants instead of returning a cached pass. A project that starts consuming another workspace package adds it there and to its `package.json`.
+- Versions are pinned exactly and kept the same everywhere: Effect and every `@effect/*` 4.2.0 (root `overrides` force one copy), TypeScript 7.0.2, `@effect/tsgo` 0.76.0, oxlint 1.96.0 (in `@effect/tsgo` 0.76.0's supported list), oxfmt 0.81.0, vitest 5.1.2, lefthook 2.3.1. Change a version everywhere at once; bump `@effect/tsgo` and oxlint together, checking the tsgo README's "Supported Package Versions".
+- Typecheck is `effect-tsgo tsrs -p tsconfig.json`; lint is `effect-tsgo --tsrs-lint oxlint ...`, which loads the `effecttsgo` rules and runs type-aware rules on tsrs. Plain `oxlint` has no `effecttsgo` rules, so the lint fixture test fails with `NoReport` when the wrapper is bypassed. Every `tsconfig.json` extends the strict `tsconfig.base.json`.
+- Tests are vitest through `@effect/vitest` (`it.effect`, `it.prop` with Schema arbitraries). Each `vitest.config.ts` builds from `packageSuite` in `@storm/testing`: coverage is measured when moon runs `test` (`VITEST_COVERAGE=on`), a file under 100% prints a warning (and a CI annotation) rather than failing, a package with no tests yet passes, and CI retries a failing test twice.
+- Hooks: pre-commit runs oxfmt and plain oxlint on staged files, then `moon run :typecheck`; commit-msg rejects AI attribution (`tools/attribution.ts`, backed by a test that scans tracked files and history); pre-push runs `moon run :typecheck :lint :format :test`. Never `--no-verify`.
+- CI: `.gitea/workflows/check.yml` on the `sthdev` runner, `bun install --frozen-lockfile` then `heavy bun run check`. Markdown and ticket-only commits skip it. No deploy job until the first app ships.
+
+## Layout
+
+| Folder                   | What it owns                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------- |
+| `packages/kernel`        | branded ids (UUIDv7 via `Crypto`), `Actor`, time helpers every context needs          |
+| `packages/framework`     | actions (one definition giving RPC, CLI and MCP), the config module, observability    |
+| `packages/lint`          | house rules plugin, its fixtures, the base oxlint config                              |
+| `packages/testing`       | the shared vitest suites and the coverage bar                                         |
+| `packages/topology`      | the agent graph: nodes, capabilities, edges, visibility, the DSL, authorisation       |
+| `packages/sessions`      | running agents and shells owned by a node: start, status, transcript, terminal stream |
+| `packages/conversation`  | the transcript-to-chat engine: harness transcripts into chat blocks (pure)            |
+| `packages/comms`         | messages, channels, threads, mentions, wake rules, visibility                         |
+| `packages/work`          | project management: tickets, comments, states, links; adapters later                  |
+| `packages/automations`   | triggers (cron, events), targets, runs                                                |
+| `packages/artifacts`     | files and pages agents produce, and their viewer data                                 |
+| `packages/cluster`       | nodes, membership, addresses, ownership, the work/home boundary                       |
+| `packages/identity`      | principals (humans, agents), secret requests, the secrets vault                       |
+| `packages/design-system` | Storm's own tokens and components on Spar                                             |
+| `packages/terminal`      | the terminal service interface (xterm.js today, Ghostty later)                        |
+| `apps/storm`             | the node: server entry (`src/main.ts`) plus web app                                   |
+| `tools`                  | repo scripts (the attribution hook)                                                   |
+
+`kernel`, `framework`, `lint`, `testing`, `design-system` and `terminal` are shared foundations; every other package is a bounded context. Only `apps/storm` composes contexts.
+
+## What the linter enforces
+
+`packages/lint/house-rules.ts` is an oxlint JS plugin; each rule has fixtures in `packages/lint/fixtures/` checked by `packages/lint/house-rules.test.ts`. `packages/lint/layout.ts` decides which packages are contexts (any package not in the shared list, so a new package is a context by default), which files are entry points and which may import SQL.
+
+| Rule                                                        | What it stops                                                                                                                                                  |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `house/boundaries`                                          | a package importing another context (`@storm/<context>` or a relative path into it); `effect/sql` outside `*Repo.ts`, `migrations.ts`, the framework and tests |
+| `house/transports-from-contracts`                           | `Rpc.make`, `RpcGroup.make`, `Tool.make`, `Toolkit.make` and any `HttpApi*` outside `packages/framework/src/Action.ts`                                         |
+| `house/run-at-entry-only`                                   | `Effect.run*` or `runMain` anywhere but `apps/*/src/main.ts` and `tools/` scripts                                                                              |
+| `house/deterministic`                                       | `Date`, `Date.now`, `Math.random`, `crypto.randomUUID`                                                                                                         |
+| `house/no-casts`                                            | `as` and `<T>` casts (`as const` is fine)                                                                                                                      |
+| `house/no-gen-wrapper`                                      | a function with parameters that only returns `Effect.gen` (use `Effect.fn`)                                                                                    |
+| `house/no-loops`, `no-let`, `no-mutation`                   | loops, `let`/`var`, in-place array methods, property assignment, `Object.assign` onto existing values, `++`/`--`                                               |
+| `house/no-comments`, `no-nested-if`, `no-multiline-logical` | comments, nested `if`, multi-line and/or chains                                                                                                                |
+
+Also on: `typescript/no-explicit-any`, `typescript/consistent-type-definitions` (type), `typescript/no-non-null-assertion`, `import/no-cycle`, the correctness and suspicious categories (type-aware), and every `effecttsgo` rule listed as `error` in `packages/lint/oxlintrc.json`. The language service in each `tsconfig.json` has `diagnostics: false`, so Effect diagnostics come only from oxlint.
+
+## What reviewers check instead
+
+These need judgment, so they are not lint rules.
+
+- Every value with domain meaning is branded; every key is a branded UUIDv7 made through the `Crypto` service (`SecureRandom`).
+- Every resource is acquired in a scope, by the one module that owns that kind of resource.
+- Each function reads at one level of abstraction: handlers orchestrate, services execute the domain, pure modules hold the rules, repositories hold SQL.
+- No near-duplicate helpers; a second caller means one shared module.
+- Spans: `Effect.fn` names match `Module.method`.
+- Every test asserts an outcome a caller can observe and fails when that behaviour breaks.
+
+## Public protocol rules
+
+Public RPCs, schemas, stored data and events only grow: nothing is removed, renamed or given a new meaning. New fields are optional, migrations only add, and old messages are kept as fixtures that must keep decoding.

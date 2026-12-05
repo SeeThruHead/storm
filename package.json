@@ -1,0 +1,34 @@
+{
+  "name": "storm",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tools"
+  ],
+  "type": "module",
+  "scripts": {
+    "prepare": "bun run setup",
+    "setup": "lefthook install",
+    "moon": "moon",
+    "check": "moon run :check",
+    "check:affected": "moon run :check --affected",
+    "format:staged": "oxfmt --no-error-on-unmatched-pattern",
+    "lint:staged": "effect-tsgo oxlint -c packages/lint/oxlintrc.staged.json",
+    "hook:push": "lefthook run pre-push"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.76.0",
+    "@moonrepo/cli": "2.6.4",
+    "effect": "4.2.0",
+    "lefthook": "2.3.1",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "typescript": "7.0.2"
+  },
+  "overrides": {
+    "@effect/platform-bun": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "effect": "4.2.0"
+  }
+}

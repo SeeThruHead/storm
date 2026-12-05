@@ -1,0 +1,26 @@
+pre-commit:
+  piped: true
+  commands:
+    format:
+      glob: "*.{ts,tsx,js,json,yml,yaml}"
+      exclude:
+        - "packages/lint/fixtures/**"
+      run: bun run --silent format:staged {staged_files}
+      stage_fixed: true
+    lint:
+      glob: "*.{ts,tsx}"
+      exclude:
+        - "packages/lint/fixtures/**"
+      run: bun run --silent lint:staged {staged_files}
+    typecheck:
+      run: bun run moon run :typecheck
+
+commit-msg:
+  commands:
+    attribution:
+      run: bun tools/attribution-hook.ts {1}
+
+pre-push:
+  commands:
+    check:
+      run: bun run moon run :typecheck :lint :format :test

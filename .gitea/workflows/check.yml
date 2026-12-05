@@ -1,0 +1,25 @@
+name: check
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "**/.tickets/**"
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "**/.tickets/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: sthdev
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Check every project
+        run: heavy bun run check
