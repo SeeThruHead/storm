@@ -6,69 +6,86 @@
 <title>Storm first design</title>
 <style>
 :root {
-  --bg: #fbfaf7; --fg: #1d1f23; --muted: #555b66; --line: #d9d6cf; --card: #ffffff;
-  --core: #1f5fbf; --core-bg: #e8f0fc; --support: #7a4b00; --support-bg: #fdf1dc;
-  --generic: #3d5a40; --generic-bg: #e6f1e7; --ext-bg: #f2f1ee;
-  --code-bg: #f4f2ec; --t-str: #0b7a3e; --t-kw: #a3218d; --t-num: #9a5a00; --t-call: #1f5fbf; --t-typ: #8a3b12;
-  --ask-bg: #fff5d6; --ask-line: #c99a00;
+  --brand-50: rgb(232 241 248);
+  --brand-500: rgb(17 126 192);
+  --brand-700: rgb(11 77 128);
+  --gray-50: rgb(250 250 250);
+  --gray-100: rgb(245 245 245);
+  --gray-200: rgb(233 234 235);
+  --gray-500: rgb(113 118 128);
+  --gray-700: rgb(65 70 81);
+  --gray-900: rgb(24 29 39);
+  --gray-950: rgb(10 13 18);
+  --error-50: rgb(254 243 242);
+  --error-700: rgb(180 35 24);
+  --warning-50: rgb(255 250 235);
+  --warning-700: rgb(181 71 8);
+  --success-50: rgb(236 253 243);
+  --success-700: rgb(6 118 71);
+  --font-body: 'Inter', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-mono: ui-monospace, 'Roboto Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #15171b; --fg: #e7e5e0; --muted: #a9adb5; --line: #343840; --card: #1d2025;
-    --core: #8ab4ff; --core-bg: #1c2a42; --support: #f0c26b; --support-bg: #382b14;
-    --generic: #9fd3a4; --generic-bg: #1d3121; --ext-bg: #24272d;
-    --code-bg: #1b1e23; --t-str: #8fd6a3; --t-kw: #e59ad8; --t-num: #f0c26b; --t-call: #8ab4ff; --t-typ: #f2a37a;
-    --ask-bg: #33290f; --ask-line: #c99a00;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #15171b; --fg: #e7e5e0; --muted: #a9adb5; --line: #343840; --card: #1d2025;
-  --core: #8ab4ff; --core-bg: #1c2a42; --support: #f0c26b; --support-bg: #382b14;
-  --generic: #9fd3a4; --generic-bg: #1d3121; --ext-bg: #24272d;
-  --code-bg: #1b1e23; --t-str: #8fd6a3; --t-kw: #e59ad8; --t-num: #f0c26b; --t-call: #8ab4ff; --t-typ: #f2a37a;
-  --ask-bg: #33290f; --ask-line: #c99a00;
-}
+html { font-family: var(--font-body); color: var(--gray-900); background: #fff; font-size: 15px; line-height: 1.6; }
+body { margin: 0; }
+main { max-width: 960px; margin: 0 auto; padding: 32px 24px 72px; }
+h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; color: var(--gray-950); }
+h2 { font-size: 17px; font-weight: 600; margin: 40px 0 8px; padding-top: 18px; border-top: 1px solid var(--gray-200); color: var(--gray-950); }
+h3 { font-size: 15px; font-weight: 600; margin: 22px 0 6px; color: var(--gray-950); }
+p { margin: 8px 0; }
+a { color: var(--brand-500); text-decoration: none; }
+a:hover { text-decoration: underline; }
+strong { font-weight: 600; }
+ol, ul { padding-left: 22px; margin: 8px 0; }
+li { margin: 4px 0; }
+code { font-family: var(--font-mono); font-size: 12.5px; background: var(--gray-100); border: 1px solid var(--gray-200); border-radius: 4px; padding: 1px 4px; }
+pre { background: var(--gray-950); color: rgb(215 219 227); border-radius: 6px; padding: 16px 18px; overflow-x: auto; margin: 12px 0 14px; border-left: 3px solid var(--brand-500); }
+pre code { background: none; border: 0; padding: 0; font-size: 13px; line-height: 1.6; color: inherit; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--gray-200); vertical-align: top; }
+th { font-weight: 600; color: var(--gray-950); background: var(--gray-100); }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--gray-700); font-size: 13.5px; margin: 6px 0 20px; }
+.meta b { color: var(--gray-950); font-weight: 600; }
+.status { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 4px; padding: 1px 8px; border: 1px solid var(--brand-500); color: var(--brand-700); background: var(--brand-50); }
+.status.accepted { border-color: var(--success-700); color: var(--success-700); background: var(--success-50); }
+.status.rejected, .status.superseded { border-color: var(--gray-500); color: var(--gray-700); background: var(--gray-100); }
+.summary { background: var(--brand-50); border-left: 3px solid var(--brand-500); border-radius: 4px; padding: 12px 16px; margin: 12px 0 8px; }
+.note { background: var(--warning-50); border-left: 3px solid var(--warning-700); border-radius: 4px; padding: 10px 14px; margin: 12px 0; }
+.risk { background: var(--error-50); border-left: 3px solid var(--error-700); border-radius: 4px; padding: 10px 14px; margin: 12px 0; }
+.question { border: 1px solid var(--gray-200); border-radius: 6px; padding: 8px 14px; margin: 10px 0; }
+.question h3 { margin-top: 4px; }
+.where { color: var(--gray-500); font-size: 13px; }
+nav.toc { font-size: 14px; color: var(--gray-700); margin: 0 0 8px; }
+nav.toc a { margin-right: 14px; }
+
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
-h1 { font-size: 1.5rem; margin: 0 0 4px; }
-h2 { font-size: 1.2rem; margin: 40px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); }
-h3 { font-size: 1rem; margin: 24px 0 6px; }
-p, li { max-width: 72ch; }
-.meta { color: var(--muted); margin: 0 0 20px; font-size: 0.95rem; }
-code { font-family: "Source Code Pro", ui-monospace, Menlo, monospace; font-size: 0.9em; }
-pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-size: 13.5px; line-height: 1.5; }
-.t-str { color: var(--t-str); } .t-kw { color: var(--t-kw); } .t-num { color: var(--t-num); }
-.t-call { color: var(--t-call); } .t-typ { color: var(--t-typ); }
+main { padding: 24px 16px 64px; }
+.t-str { color: rgb(143 214 163); } .t-kw { color: rgb(229 154 216); } .t-num { color: rgb(240 194 107); }
+.t-call { color: rgb(138 180 255); } .t-typ { color: rgb(242 163 122); }
 .table-wrap { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
-th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
-th { font-weight: 600; color: var(--muted); }
-.tag { display: inline-block; font-size: 0.78rem; font-weight: 600; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
-.tag.core { color: var(--core); background: var(--core-bg); }
-.tag.support { color: var(--support); background: var(--support-bg); }
-.tag.generic { color: var(--generic); background: var(--generic-bg); }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 4px; white-space: nowrap; border: 1px solid; }
+.tag.core { color: var(--brand-700); background: var(--brand-50); }
+.tag.support { color: var(--warning-700); background: var(--warning-50); }
+.tag.generic { color: var(--success-700); background: var(--success-50); }
+.tag.durable { color: var(--brand-700); background: var(--brand-50); }
+.tag.live { color: var(--gray-700); background: var(--gray-100); }
 .map { display: grid; gap: 10px; margin: 16px 0; }
-.band { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+.band { border: 1px solid var(--gray-200); border-radius: 6px; padding: 10px 14px; }
 .band strong { display: block; }
-.band span { color: var(--muted); font-size: 0.9rem; }
-.band.top { background: var(--core-bg); border-color: var(--core); }
-.band.bottom { background: var(--generic-bg); border-color: var(--generic); }
+.band span { color: var(--gray-700); font-size: 13.5px; }
+.band.top { background: var(--brand-50); border-color: var(--brand-500); }
+.band.bottom { background: var(--success-50); border-color: var(--success-700); }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.box { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; font-size: 0.9rem; }
-.box strong { display: block; font-size: 0.95rem; }
-.box.core { border-left: 4px solid var(--core); }
-.box.support { border-left: 4px solid var(--support); }
-.box.generic { border-left: 4px solid var(--generic); }
-.box.ext { background: var(--ext-bg); border-style: dashed; }
-.label { color: var(--muted); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; margin: 4px 0 -2px; }
-.ask { background: var(--ask-bg); border-left: 4px solid var(--ask-line); border-radius: 4px; padding: 10px 14px; margin: 12px 0; }
-.ask p { margin: 4px 0; }
-ol.questions > li { margin-bottom: 10px; }
+.box { background: #fff; border: 1px solid var(--gray-200); border-radius: 6px; padding: 9px 11px; font-size: 13.5px; }
+.box strong { display: block; font-size: 14px; }
+.box.core { border-left: 4px solid var(--brand-500); }
+.box.support { border-left: 4px solid var(--warning-700); }
+.box.generic { border-left: 4px solid var(--success-700); }
+.box.ext { background: var(--gray-50); border-style: dashed; }
+.label { color: var(--gray-700); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; margin: 4px 0 -2px; }
 @media (max-width: 640px) {
   thead { display: none; }
   table, tbody, tr, td { display: block; width: 100%; }
-  tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  tr { padding: 10px 0; border-bottom: 1px solid var(--gray-200); }
   td { border: 0; padding: 2px 0; }
   td:first-child { font-weight: 600; }
 }
@@ -77,10 +94,12 @@ ol.questions > li { margin-bottom: 10px; }
 <body>
 <main>
 <h1>Storm: first design</h1>
-<p class="meta">storm-lead, 5 Dec 2026. A first cut for Shane to correct: the bounded contexts, how they relate, the event flow, and a sketch of the typed agent-graph language. Nothing here is built yet beyond an empty repo scaffold.</p>
+<p class="meta"><span><b>From</b> storm-lead</span><span><b>Updated</b> 5 Dec 2026</span><span><b>Status</b> first cut for Shane to correct; nothing built beyond the repo scaffold</span></p>
+<nav class="toc"><a href="#modules">Modules</a><a href="#primitives">Primitives</a><a href="#contexts">Contexts</a><a href="#context-map">Context map</a><a href="#event-flow">Event flow</a><a href="#graph-language">Graph language</a><a href="#spikes">Spikes</a><a href="#questions">Questions</a><a href="#order">Order</a></nav>
 
-<p>The short version: Storm is fourteen packages. Nine are business areas (bounded contexts) that never import each other; the rest are shared code, the UI kit, the terminal, and the app that composes them. One of them, <strong>Topology</strong>, holds the agent graph and is the single authority on who may do what: every action asks it first and gets back either a permit or a refusal that names the missing edge. The graph itself is written in a small typed language (TypeScript in, JSON out) that the editor, the CLI and MCP all read and write.</p>
+<p class="summary">The short version: Storm is fifteen packages. Nine are business areas (bounded contexts) that never import each other. They are built on one shared package of primitives (event log, queues, inboxes, state machines, wait-for-answer slots), each a thin wrapper over what Effect already ships. The rest are shared code, the UI kit, the terminal, and the app that composes them. One of them, <strong>Topology</strong>, holds the agent graph and is the single authority on who may do what: every action asks it first and gets back either a permit or a refusal that names the missing edge. The graph itself is written in a small typed language (TypeScript in, JSON out) that the editor, the CLI and MCP all read and write.</p>
 
+<section id="modules">
 <h2>1. The modules</h2>
 <p>Every module is its own package with its service, its layers and its tests. A different client (native, TUI, Herdr-styled) reuses the server modules and swaps the rest. The method lists are a first cut of each public service; names will change as the walk settles the words.</p>
 <div class="table-wrap">
@@ -96,6 +115,7 @@ ol.questions > li { margin-bottom: 10px; }
 <tr><td><code>@storm/artifacts</code></td><td><span class="tag support">supporting</span></td><td>files and pages agents produce, and viewer data</td><td><code>Artifacts</code>: <code>publish(permit, file)</code>, <code>list(viewer)</code>, <code>open(id)</code> giving a typed view (code, markdown, HTML, image, PDF, diff)</td></tr>
 <tr><td><code>@storm/identity</code></td><td><span class="tag generic">generic</span></td><td>principals, stable addresses, sign-in, the vault</td><td><code>Identity</code>: <code>resolve(address)</code>, <code>principal(id)</code>; <code>Vault</code>: <code>request(permit, name)</code>, <code>provide(request, secret)</code>, <code>use(handle)</code>, so a secret never enters a message</td></tr>
 <tr><td><code>@storm/cluster</code></td><td><span class="tag generic">generic</span></td><td>nodes, membership, ownership, the work/home boundary</td><td><code>Node</code>: <code>self</code>, <code>members</code> (stream), <code>owner(entity)</code>; <code>Placement</code>: where a fact may be stored (work facts never on a home node)</td></tr>
+<tr><td><code>@storm/primitives</code></td><td>shared</td><td>the general building blocks under the contexts (<a href="#primitives">section 2</a>)</td><td>thin typed wrappers over Effect: <code>EventLog</code>, <code>WorkQueue</code>, <code>Topic</code>, <code>Inbox</code>, <code>Machine</code>, <code>Ask</code> (wait-for-answer), <code>Timer</code>, <code>Projection</code>; each marked durable or live in its type</td></tr>
 <tr><td><code>@storm/framework</code></td><td>shared</td><td>one action definition, config, tracing</td><td><code>Action.command</code> and <code>Action.query</code> give the RPC, the CLI command and the MCP tool from one definition, with the Topology check built in; the config module; OpenTelemetry setup</td></tr>
 <tr><td><code>@storm/kernel</code></td><td>shared</td><td>branded ids, actor, time</td><td>schemas and pure helpers only; no service</td></tr>
 <tr><td><code>@storm/design-system</code></td><td>UI</td><td>Storm's tokens, theme object and components on Spar</td><td>a <code>Theme</code> (tokens, parts, icons, density) and the components (team card, status strip, transcript blocks, inline cards, scheduler, ticket views)</td></tr>
@@ -114,7 +134,52 @@ ol.questions > li { margin-bottom: 10px; }
 </ul>
 <p>Why not a plain bus with subscribers anywhere: nobody can then say what happens after an event, which is how the vibe-coded apps end up. Why not handlers only: the board is full of "whenever" rules that are reactions to time and to the outside world, and they need a home that survives restarts (Effect Cluster workflows give us that).</p>
 
-<h2>2. The bounded contexts</h2>
+</section>
+
+<section id="primitives">
+<h2>2. Primitives under the contexts</h2>
+<p>Below the contexts sits a layer of general primitives, each a thin Storm wrapper over something Effect 4.2 already ships. A message is an event; a task list is a queue; Comms, Work, Automations and the graph's channels and queues are built from these, not from their own storage code. Every row below was checked in the Effect 4.2.0 source (<code>packages/effect/src</code>), not from memory.</p>
+<p>Durability is in the type: each primitive is either <span class="tag durable">durable</span> (survives a crash and a restart, replayable) or <span class="tag live">live</span> (in memory, rebuilt from durable facts or from the source). The working rule, the PM's proposal: durable for anything someone said, asked or decided; live for streams that can be rebuilt (terminal bytes, status, typing). Shane wants that rule grounded first, so a spike is comparing Effect Cluster with pi-durable (<a href="#spikes">Spikes</a>).</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Primitive</th><th>What Storm needs</th><th>What Effect 4.2 gives</th><th>Durability</th><th>Built on it</th></tr></thead>
+<tbody>
+<tr><td>Event log</td><td>append facts, replay into projections, sync between nodes</td><td><code>effect/eventlog</code>: <code>EventLog</code> (typed event groups, the journal entry commits only after its handler succeeds), <code>EventJournal</code> (replay, memory, IndexedDB and SQL journals), remote replicas with encryption and compaction. Built for local-first sync between devices. Use.</td><td><span class="tag durable">durable</span></td><td>every context's facts; Topology's graph changes; the policies module reads it</td></tr>
+<tr><td>Durable work queue</td><td>claim, ack, retry, dead letter, idempotency key</td><td><code>PersistedQueue</code> (schema-encoded items, one taken at a time inside a scope, id dedupe, retries, dead letter; memory, Redis and SQL stores) and <code>workflow/DurableQueue</code> (a workflow hands work to a worker and resumes with its result). At-least-once, so handlers are idempotent. Use.</td><td><span class="tag durable">durable</span></td><td>Work (team queues, the tracker outbox), the graph's <code>queue</code> nodes, Comms' outbound outbox</td></tr>
+<tr><td>Pub/sub topic</td><td>fan a message out to everyone on a channel</td><td><code>PubSub</code>, <code>TxPubSub</code>: in memory only. Nothing in Effect is a durable topic. Use for live fan-out; a durable channel is an event log append plus a cursor per member's inbox.</td><td><span class="tag live">live</span> over a durable log</td><td>Comms channels, live UI updates</td></tr>
+<tr><td>Per-agent inbox</td><td>a queue per agent address plus a wake rule</td><td>Cluster <code>Entity</code> (one per id, routed to the runner that owns its shard; RPC protocol from an <code>RpcGroup</code>) with persisted messages in <code>MessageStorage</code> (saved, found again after a restart, duplicates tracked). The wake rule is Storm code in the entity's handler. Use.</td><td><span class="tag durable">durable</span></td><td>Comms (mentions, wake), Automations' targets</td></tr>
+<tr><td>Typed state machine</td><td>states, transitions, current state shown</td><td>Nothing: Effect 4.2 has no state machine module (the only "Machine" in the source is <code>cluster/MachineId</code>). Storm builds it: a Schema tagged union of states, a pure transition function, held by an entity, so its visual form comes from the schema.</td><td><span class="tag durable">durable</span></td><td>the graph's <code>machine</code> nodes (a PR's life, a deploy), session lifecycle</td></tr>
+<tr><td>Wait-for-answer slot</td><td>a question, approval or secret request that waits, maybe for days</td><td><code>workflow/DurableDeferred</code>: a named wait point; the workflow suspends and resumes when the result is recorded; a token lets outside code complete it. Use; a secret's value goes to the vault and the deferred only gets a handle.</td><td><span class="tag durable">durable</span></td><td>Comms asks, Identity's secret requests</td></tr>
+<tr><td>Schedules and timers</td><td>cron, "remind me in two hours", catch up after downtime</td><td><code>Cron</code> and <code>Schedule</code> in process; <code>ClusterCron</code> (one owner across the cluster, a persisted message per run, runs never overlap and catch up in order); <code>workflow/DurableClock</code> (durable sleeps). Use <code>ClusterCron</code> and <code>DurableClock</code>.</td><td><span class="tag durable">durable</span></td><td>Automations, the graph's <code>schedule</code> nodes</td></tr>
+<tr><td>Lease or lock</td><td>one worker per ticket or worktree</td><td>An entity per ticket gets this by construction: every message for that id goes to one runner. <code>Singleton</code> gives one active owner across the cluster. <code>TxReentrantLock</code> in process. Use entities; no separate lock service.</td><td><span class="tag durable">durable</span> via the entity</td><td>Work, the graph's <code>pool</code> nodes</td></tr>
+<tr><td>Semaphore</td><td>caps on workers and tokens, fair between teams</td><td><code>Semaphore</code>, <code>TxSemaphore</code>, and <code>PartitionedSemaphore</code> (one permit pool, waiters grouped by key so one busy team can't take every released permit). In process only; a cluster-wide cap is a counter held by a singleton.</td><td><span class="tag live">live</span></td><td>pools (max workers), token budgets per team</td></tr>
+<tr><td>Key-value projections</td><td>fast reads of current state</td><td><code>KeyValueStore</code> (memory, file system, browser storage, SQL) with a schema'd view (<code>toSchemaStore</code>), <code>PersistedCache</code>, <code>SubscriptionRef</code> and <code>effect/reactivity</code> for live reads. Use; every projection is a cache rebuilt from the log.</td><td><span class="tag durable">durable</span> cache, rebuildable</td><td>Work's local store, the current graph, feeds</td></tr>
+<tr><td>RPC</td><td>calls between modules, nodes and the browser</td><td><code>effect/rpc</code>; cluster entities take an <code>RpcGroup</code> as their protocol, so a local call and a cross-node call share one contract. Use, through the framework's one action definition.</td><td>n/a</td><td>everything</td></tr>
+<tr><td>Live streams</td><td>terminal bytes, status, typing</td><td><code>Stream</code>, <code>SubscriptionRef</code>, <code>Socket</code>. Use.</td><td><span class="tag live">live</span></td><td>Sessions (terminal, status), the UI</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>Effect's AI and chat modules</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Module</th><th>What it is</th><th>Use in Storm?</th></tr></thead>
+<tbody>
+<tr><td><code>effect/ai</code> <code>McpServer</code>, <code>Tool</code>, <code>Toolkit</code></td><td>MCP servers over stdio and HTTP; tools with schemas</td><td>Yes: Storm's MCP surface, generated from the framework's action definitions so every UI action is also a tool</td></tr>
+<tr><td><code>effect/ai</code> <code>Skill</code></td><td>an Agent Skill (SKILL.md) as validated data, to and from files</td><td>Yes: skills and rules as data the session miner can propose changes to</td></tr>
+<tr><td><code>effect/ai</code> <code>AgUi</code>, <code>AgUiServer</code></td><td>the AG-UI protocol: a run as a stream of events</td><td>Look at, don't adopt yet: a possible wire format for chat blocks, but it is shaped around <code>LanguageModel</code> calls, and Storm's agents are harness processes</td></tr>
+<tr><td><code>effect/ai</code> <code>LanguageModel</code>, <code>Chat</code>, <code>Decision</code>, providers (<code>@effect/ai-anthropic</code> and others)</td><td>direct model calls; <code>Chat</code> keeps history in a <code>Ref</code></td><td>Only for small headless helpers (summaries, classifying an ask). Not for agents: their history lives in the harness, not in a <code>Ref</code></td></tr>
+<tr><td><code>effect/chat</code> with <code>@effect/chat-slack</code>, <code>-discord</code>, <code>-teams</code>, <code>-telegram</code>, <code>-whatsapp</code> (all 4.2.0 on npm)</td><td>one routed outbound chat service over platform adapters; inbound events at-least-once with a <code>dedupeKey</code>; typed buttons, modals and slash commands</td><td>Yes, for the graph's edges to the outside world: a Slack mirror, phone pings. Whether the Slack adapter can read a channel's history for the import is not checked yet</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>Node to node: open, with one constraint found</h3>
+<p>Shane leaves the shape open (ring, hub and spoke). One thing the source shows: Effect Cluster runners coordinate through shared storage (<code>RunnerStorage</code> for shard ownership and <code>MessageStorage</code> for mailboxes, SQL-backed). So a plain Effect Cluster across machines is hub-shaped around that database, which sits awkwardly with "a node going offline loses nothing" and "work content never stored at home". Two ways out to weigh: one cluster per machine with <code>EventLog</code> remotes syncing chosen facts between them (peer to peer, offline-friendly), or one cluster on the always-on homelab with each machine's own facts kept local. The durability spike reports on this before we pick.</p>
+</section>
+
+<section id="contexts">
+<h2>3. The bounded contexts</h2>
 <p>Drawn from the brief and the first event storm board. "Core" is what makes Storm different and gets the most care; "supporting" is needed but ordinary; "generic" is solved elsewhere and we mostly assemble it (Effect Cluster, a vault).</p>
 <div class="table-wrap">
 <table>
@@ -135,7 +200,10 @@ ol.questions > li { margin-bottom: 10px; }
 <p>The delivery phase of the board (Tests Passed, Branch Pushed, Pull Request Opened, Change Merged, Deploy Finished, Live Check Passed) happens in Git, the forge and CI, outside Storm. Storm hears about it as outside events: they move a work unit's state machine in Topology and can fire automations. Persistent memory is left out of this cut on purpose; see the questions at the end.</p>
 <p>Not contexts but packages: <code>kernel</code> (branded ids, time), <code>framework</code> (one action definition that gives the RPC, the CLI command and the MCP tool, the config module, tracing), <code>design-system</code> (Storm's own tokens and components on Spar) and <code>terminal</code> (the terminal as a service: xterm.js now, Ghostty in a native build).</p>
 
-<h2>3. The context map</h2>
+</section>
+
+<section id="context-map">
+<h2>4. The context map</h2>
 <p>Topology sits above everything as the authority; Cluster sits below everything as the place things run. The contexts in between never call each other directly.</p>
 <div class="map" role="img" aria-label="Context map: Topology on top, seven contexts in the middle, Cluster at the bottom, outside systems underneath">
   <div class="band top"><strong>Topology</strong><span>the graph; issues permits; publishes the graph schema every other context reads (published language)</span></div>
@@ -174,7 +242,10 @@ ol.questions > li { margin-bottom: 10px; }
 </table>
 </div>
 
-<h2>4. The event flow</h2>
+</section>
+
+<section id="event-flow">
+<h2>5. The event flow</h2>
 <p>The board's main path, with the context each step lands in. Policies are in italics.</p>
 <div class="table-wrap">
 <table>
@@ -196,7 +267,10 @@ ol.questions > li { margin-bottom: 10px; }
 </table>
 </div>
 
-<h2>5. The agent-graph language, first sketch</h2>
+</section>
+
+<section id="graph-language">
+<h2>6. The agent-graph language, first sketch</h2>
 <p>Written in TypeScript the way Forkyard's stack file is: a typed builder you fill in, with node names and capabilities checked by the compiler. Its output is a plain schema'd value that round-trips to JSON, and the JSON is what the Node-RED-style editor, the CLI and MCP read and write. Nobody writes their own Effect to set up a team. This is your current team, expressed in it:</p>
 <pre><code><span class="t-kw">import</span> { <span class="t-typ">Graph</span>, <span class="t-typ">Layout</span>, <span class="t-typ">Node</span> } <span class="t-kw">from</span> <span class="t-str">"@storm/topology"</span>
 
@@ -308,26 +382,44 @@ ol.questions > li { margin-bottom: 10px; }
 <li><strong>Laws tested:</strong> property tests that JSON round-trips, that merge is associative with an identity, and that every permit issued matches an edge in the graph. Authorisation later gets a TLA+ spec replayed against the code (spec-conformance), since it is the rule everything else trusts.</li>
 </ul>
 
-<h2>6. Questions for Shane</h2>
-<div class="ask">
+</section>
+
+<section id="spikes">
+<h2>7. Spikes under way</h2>
+<p>Two workers are researching; their findings replace this section when they land.</p>
+<ul>
+<li><strong>Chat mode:</strong> how Orca and T3 Code drive Claude Code and Codex as chat (SDK, stream-json, a terminal plus transcript tailing, or something else), how sends, approvals and interrupts reach the session, whether chat and terminal can share one session, and whether Antigravity can be driven the same way. Output: the shape of Storm's <code>Harness</code> layer.</li>
+<li><strong>Durability:</strong> what Effect Cluster persists (entity messages, workflows, durable deferreds and clocks, cron) against pi-durable, what survives a crash or a machine going offline, and what that means for each primitive above and for the node-to-node shape.</li>
+</ul>
+</section>
+
+<section id="questions">
+<h2>8. Questions for Shane</h2>
+<div class="question">
 <ol class="questions">
 <li><strong>Crossing contexts:</strong> handlers that orchestrate, facts on a durable log, and all the "whenever" rules in one policies module (section 1). Agree, or do you want sth-life's bus as it is?</li>
 <li><strong>Conversation as its own module:</strong> the transcript-to-chat engine separate from Sessions, so another client (a TUI, a Herdr-style one) can reuse it alone. Worth the split?</li>
 <li><strong>Approvals and secret requests</strong> as Comms messages that wait for an answer, rather than their own context. OK?</li>
 <li><strong>Spar on Effect 4.2:</strong> Storm pins Effect 4.2.0 (current on npm); Spar is on 4.1.4 and isn't published. Storm will take Spar from its repo as a workspace or git dependency, and Spar needs to move to 4.2.0 first. Fine for the Spar owner to do that bump?</li>
 <li><strong>What a slice is</strong> (a repo, a folder, a product area) and <strong>persistent memory</strong> are open on the board; the PM is walking them with you. The graph waits on both before memory nodes go in.</li>
+<li><strong>Node to node:</strong> one cluster per machine syncing chosen facts peer to peer, or one cluster on the always-on homelab (<a href="#primitives">section 2</a>). I'll bring a recommendation once the durability spike lands; nothing to decide yet.</li>
 </ol>
 </div>
 
-<h2>7. Order</h2>
+</section>
+
+<section id="order">
+<h2>9. Order</h2>
 <ol>
 <li>Scaffold (in progress): Bun, moon, Effect 4.2.0, oxlint house rules with a lint rule that stops one context importing another, Gitea Actions on STHDEV, one empty package per context above.</li>
+<li>Primitives: the event log, work queue, inbox, state machine and ask slot over Effect, with property tests for their laws. Shaped by the two spikes.</li>
 <li>Topology: the graph schema, <code>Graph.define</code>, authorisation and permits, with the property tests. Your current team as the first graph.</li>
 <li>Sessions and Conversation over Claude Code: start a session on this node, read its transcript into blocks, attach a terminal (your xterm setup with Source Code Pro).</li>
 <li>Comms: messages along edges, rooms as channel nodes, wake on mention.</li>
 <li>The first screen on Spar: PM sidebar, team strip, chat view, terminal on request. Then the team moves off Herdr and into Storm.</li>
 <li>After that: Work (tk adapter first), Automations (replacing nudge), Artifacts, Cluster across machines, the editor.</li>
 </ol>
+</section>
 </main>
 </body>
 </html>
