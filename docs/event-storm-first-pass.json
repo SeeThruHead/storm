@@ -1,0 +1,1006 @@
+{
+ "title": "ADE: big picture (first pass from Shane's voice notes, 5 Dec)",
+ "stickies": [
+  {
+   "id": "s_41b5f7adbf",
+   "kind": "boundary",
+   "text": "Set up the teams",
+   "x": 60,
+   "y": 20
+  },
+  {
+   "id": "s_7ab8e846d4",
+   "kind": "event",
+   "text": "Node Joined Cluster",
+   "x": 120,
+   "y": 260
+  },
+  {
+   "id": "s_880ab6dd44",
+   "kind": "command",
+   "text": "Join Cluster",
+   "x": 120,
+   "y": 420
+  },
+  {
+   "id": "s_c65a881239",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 120,
+   "y": 560
+  },
+  {
+   "id": "s_bb436f90c2",
+   "kind": "hotspot",
+   "text": "Work and home in one cluster: what may a home node show of work data?",
+   "x": 120,
+   "y": 90
+  },
+  {
+   "id": "s_1742c6cf14",
+   "kind": "event",
+   "text": "Team Created",
+   "x": 310,
+   "y": 260
+  },
+  {
+   "id": "s_76583dd609",
+   "kind": "command",
+   "text": "Create Team",
+   "x": 310,
+   "y": 420
+  },
+  {
+   "id": "s_b997ee129c",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 310,
+   "y": 560
+  },
+  {
+   "id": "s_f939df7487",
+   "kind": "event",
+   "text": "PM Appointed",
+   "x": 500,
+   "y": 260
+  },
+  {
+   "id": "s_01dddba2e0",
+   "kind": "command",
+   "text": "Appoint PM",
+   "x": 500,
+   "y": 420
+  },
+  {
+   "id": "s_b75d0f5eac",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 500,
+   "y": 560
+  },
+  {
+   "id": "s_a99bc6c0d7",
+   "kind": "hotspot",
+   "text": "Is the PM its own agent, or the tech lead with worker chatter hidden?",
+   "x": 500,
+   "y": 90
+  },
+  {
+   "id": "s_8b600ad7ca",
+   "kind": "event",
+   "text": "Tech Lead Appointed",
+   "x": 690,
+   "y": 260
+  },
+  {
+   "id": "s_66efe9f68d",
+   "kind": "command",
+   "text": "Appoint Tech Lead",
+   "x": 690,
+   "y": 420
+  },
+  {
+   "id": "s_5a7906c1b3",
+   "kind": "actor",
+   "text": "PM",
+   "x": 690,
+   "y": 560
+  },
+  {
+   "id": "s_4ae6d8b8bb",
+   "kind": "event",
+   "text": "Worker Added",
+   "x": 880,
+   "y": 260
+  },
+  {
+   "id": "s_162c716231",
+   "kind": "command",
+   "text": "Add Worker",
+   "x": 880,
+   "y": 420
+  },
+  {
+   "id": "s_f7f3e45207",
+   "kind": "actor",
+   "text": "Tech Lead",
+   "x": 880,
+   "y": 560
+  },
+  {
+   "id": "s_4d342fb415",
+   "kind": "event",
+   "text": "Slice Assigned",
+   "x": 1070,
+   "y": 260
+  },
+  {
+   "id": "s_b61c1099b2",
+   "kind": "command",
+   "text": "Assign Slice",
+   "x": 1070,
+   "y": 420
+  },
+  {
+   "id": "s_e54e14d57a",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 1070,
+   "y": 560
+  },
+  {
+   "id": "s_e847df5d05",
+   "kind": "hotspot",
+   "text": "What exactly is a slice: a repo, a folder, a product area?",
+   "x": 1070,
+   "y": 90
+  },
+  {
+   "id": "s_573074cccd",
+   "kind": "event",
+   "text": "Responsibilities Written",
+   "x": 1260,
+   "y": 260
+  },
+  {
+   "id": "s_67dd4da471",
+   "kind": "command",
+   "text": "Write Responsibilities",
+   "x": 1260,
+   "y": 420
+  },
+  {
+   "id": "s_4cd74f5389",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 1260,
+   "y": 560
+  },
+  {
+   "id": "s_7e2ac0585f",
+   "kind": "event",
+   "text": "Automation Scheduled",
+   "x": 1450,
+   "y": 260
+  },
+  {
+   "id": "s_1a8e87ad03",
+   "kind": "command",
+   "text": "Schedule Automation",
+   "x": 1450,
+   "y": 420
+  },
+  {
+   "id": "s_0c6085fb1f",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 1450,
+   "y": 560
+  },
+  {
+   "id": "s_a7de0ad8d4",
+   "kind": "boundary",
+   "text": "Ask for work",
+   "x": 1700,
+   "y": 20
+  },
+  {
+   "id": "s_829386d756",
+   "kind": "event",
+   "text": "Ask Spoken",
+   "x": 1760,
+   "y": 260
+  },
+  {
+   "id": "s_0074c71f88",
+   "kind": "command",
+   "text": "Speak Ask",
+   "x": 1760,
+   "y": 420
+  },
+  {
+   "id": "s_6db65612a8",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 1760,
+   "y": 560
+  },
+  {
+   "id": "s_4dc4b2083b",
+   "kind": "opportunity",
+   "text": "Pebble to PM to lock screen in five seconds",
+   "x": 1760,
+   "y": 860
+  },
+  {
+   "id": "s_43410b47d8",
+   "kind": "system",
+   "text": "Pebble Index 01",
+   "x": 1760,
+   "y": 1000
+  },
+  {
+   "id": "s_88cca57bd4",
+   "kind": "event",
+   "text": "Ask Typed",
+   "x": 1950,
+   "y": 260
+  },
+  {
+   "id": "s_3e837784ed",
+   "kind": "command",
+   "text": "Type Ask",
+   "x": 1950,
+   "y": 420
+  },
+  {
+   "id": "s_1d21edb37b",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 1950,
+   "y": 560
+  },
+  {
+   "id": "s_d6935b169f",
+   "kind": "event",
+   "text": "Ask Routed To PM",
+   "x": 2140,
+   "y": 260
+  },
+  {
+   "id": "s_14385225f4",
+   "kind": "policy",
+   "text": "Whenever an ask has no target, route it to the PM of its slice",
+   "x": 2140,
+   "y": 700
+  },
+  {
+   "id": "s_39f57c19c0",
+   "kind": "event",
+   "text": "Ticket Created",
+   "x": 2330,
+   "y": 260
+  },
+  {
+   "id": "s_bd2b5ad5f9",
+   "kind": "command",
+   "text": "Create Ticket",
+   "x": 2330,
+   "y": 420
+  },
+  {
+   "id": "s_79b94c1959",
+   "kind": "actor",
+   "text": "PM",
+   "x": 2330,
+   "y": 560
+  },
+  {
+   "id": "s_e12039fc3c",
+   "kind": "event",
+   "text": "Ticket Synced From Tracker",
+   "x": 2520,
+   "y": 260
+  },
+  {
+   "id": "s_a68b874f21",
+   "kind": "policy",
+   "text": "Whenever Jira or Linear changes, sync the ticket",
+   "x": 2520,
+   "y": 700
+  },
+  {
+   "id": "s_c3f1660c6c",
+   "kind": "hotspot",
+   "text": "Which tracker wins on a conflict: local or Jira/Linear?",
+   "x": 2520,
+   "y": 90
+  },
+  {
+   "id": "s_c8f04ab3ad",
+   "kind": "system",
+   "text": "Jira / Linear",
+   "x": 2520,
+   "y": 1000
+  },
+  {
+   "id": "s_12e3387c94",
+   "kind": "event",
+   "text": "Ticket Assigned To Team",
+   "x": 2710,
+   "y": 260
+  },
+  {
+   "id": "s_41a8c5185b",
+   "kind": "command",
+   "text": "Assign Ticket",
+   "x": 2710,
+   "y": 420
+  },
+  {
+   "id": "s_3635b5f1aa",
+   "kind": "actor",
+   "text": "PM",
+   "x": 2710,
+   "y": 560
+  },
+  {
+   "id": "s_bc1f5f6453",
+   "kind": "event",
+   "text": "Plan Posted",
+   "x": 2900,
+   "y": 260
+  },
+  {
+   "id": "s_46b75fa2d6",
+   "kind": "command",
+   "text": "Post Plan",
+   "x": 2900,
+   "y": 420
+  },
+  {
+   "id": "s_ac58d3d7f3",
+   "kind": "actor",
+   "text": "Tech Lead",
+   "x": 2900,
+   "y": 560
+  },
+  {
+   "id": "s_1ed4523cca",
+   "kind": "event",
+   "text": "Work Split Across Workers",
+   "x": 3090,
+   "y": 260
+  },
+  {
+   "id": "s_defc5f7915",
+   "kind": "command",
+   "text": "Split Work",
+   "x": 3090,
+   "y": 420
+  },
+  {
+   "id": "s_edade8e5d9",
+   "kind": "actor",
+   "text": "Tech Lead",
+   "x": 3090,
+   "y": 560
+  },
+  {
+   "id": "s_dcb45ade37",
+   "kind": "boundary",
+   "text": "Do the work",
+   "x": 3340,
+   "y": 20
+  },
+  {
+   "id": "s_2fea56351f",
+   "kind": "event",
+   "text": "Session Started",
+   "x": 3400,
+   "y": 260
+  },
+  {
+   "id": "s_5e0458dc2b",
+   "kind": "command",
+   "text": "Start Session",
+   "x": 3400,
+   "y": 420
+  },
+  {
+   "id": "s_962664653a",
+   "kind": "actor",
+   "text": "Tech Lead",
+   "x": 3400,
+   "y": 560
+  },
+  {
+   "id": "s_3fc8733f07",
+   "kind": "hotspot",
+   "text": "Can a session move between nodes, or does it live where it started?",
+   "x": 3400,
+   "y": 90
+  },
+  {
+   "id": "s_6c66986d01",
+   "kind": "system",
+   "text": "Claude Code / Codex",
+   "x": 3400,
+   "y": 1000
+  },
+  {
+   "id": "s_25eacf8798",
+   "kind": "event",
+   "text": "Work Started",
+   "x": 3590,
+   "y": 260
+  },
+  {
+   "id": "s_8423ba8cd8",
+   "kind": "event",
+   "text": "Message Posted To Lead",
+   "x": 3780,
+   "y": 260
+  },
+  {
+   "id": "s_ee4d79b6a6",
+   "kind": "command",
+   "text": "Post Message",
+   "x": 3780,
+   "y": 420
+  },
+  {
+   "id": "s_c957f85fba",
+   "kind": "actor",
+   "text": "Worker",
+   "x": 3780,
+   "y": 560
+  },
+  {
+   "id": "s_b17fcb4f4e",
+   "kind": "policy",
+   "text": "Whenever a worker posts to its lead, hide it from Shane",
+   "x": 3780,
+   "y": 700
+  },
+  {
+   "id": "s_56a1f16f81",
+   "kind": "hotspot",
+   "text": "Are the rooms the only channel between agents?",
+   "x": 3780,
+   "y": 90
+  },
+  {
+   "id": "s_365e1eafda",
+   "kind": "event",
+   "text": "Question Raised To PM",
+   "x": 3970,
+   "y": 260
+  },
+  {
+   "id": "s_24bc17f1ee",
+   "kind": "command",
+   "text": "Raise Question",
+   "x": 3970,
+   "y": 420
+  },
+  {
+   "id": "s_88e80020fc",
+   "kind": "actor",
+   "text": "Tech Lead",
+   "x": 3970,
+   "y": 560
+  },
+  {
+   "id": "s_7cae1ab1dd",
+   "kind": "event",
+   "text": "Question Escalated To Shane",
+   "x": 4160,
+   "y": 260
+  },
+  {
+   "id": "s_fb917988ea",
+   "kind": "policy",
+   "text": "Whenever the PM can't answer, ask Shane",
+   "x": 4160,
+   "y": 700
+  },
+  {
+   "id": "s_9e70fccb18",
+   "kind": "event",
+   "text": "Secret Requested",
+   "x": 4350,
+   "y": 260
+  },
+  {
+   "id": "s_17bdc15b00",
+   "kind": "command",
+   "text": "Request Secret",
+   "x": 4350,
+   "y": 420
+  },
+  {
+   "id": "s_eacdf4665a",
+   "kind": "actor",
+   "text": "Worker",
+   "x": 4350,
+   "y": 560
+  },
+  {
+   "id": "s_1caa76b472",
+   "kind": "event",
+   "text": "Secret Provided",
+   "x": 4540,
+   "y": 260
+  },
+  {
+   "id": "s_a640b4f8ed",
+   "kind": "command",
+   "text": "Provide Secret",
+   "x": 4540,
+   "y": 420
+  },
+  {
+   "id": "s_1fd79b561d",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 4540,
+   "y": 560
+  },
+  {
+   "id": "s_a7a3917ab0",
+   "kind": "event",
+   "text": "Approval Requested",
+   "x": 4730,
+   "y": 260
+  },
+  {
+   "id": "s_00f2f2ffd7",
+   "kind": "command",
+   "text": "Request Approval",
+   "x": 4730,
+   "y": 420
+  },
+  {
+   "id": "s_7ca5575065",
+   "kind": "actor",
+   "text": "Worker",
+   "x": 4730,
+   "y": 560
+  },
+  {
+   "id": "s_c89fd9561b",
+   "kind": "event",
+   "text": "Approval Given",
+   "x": 4920,
+   "y": 260
+  },
+  {
+   "id": "s_86111b5a47",
+   "kind": "command",
+   "text": "Approve",
+   "x": 4920,
+   "y": 420
+  },
+  {
+   "id": "s_269e2ffb60",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 4920,
+   "y": 560
+  },
+  {
+   "id": "s_8ab89c2acd",
+   "kind": "event",
+   "text": "Agent Blocked",
+   "x": 5110,
+   "y": 260
+  },
+  {
+   "id": "s_31c6820a80",
+   "kind": "policy",
+   "text": "Whenever an agent is blocked, tell its lead, then the PM",
+   "x": 5110,
+   "y": 700
+  },
+  {
+   "id": "s_e62b18523b",
+   "kind": "event",
+   "text": "Usage Limit Hit",
+   "x": 5300,
+   "y": 260
+  },
+  {
+   "id": "s_1391cb012a",
+   "kind": "policy",
+   "text": "Whenever a limit is hit, switch model or wait for the reset",
+   "x": 5300,
+   "y": 700
+  },
+  {
+   "id": "s_0984a90325",
+   "kind": "event",
+   "text": "Agent Fell Asleep",
+   "x": 5490,
+   "y": 260
+  },
+  {
+   "id": "s_6fcb186b44",
+   "kind": "event",
+   "text": "Agent Woken",
+   "x": 5680,
+   "y": 260
+  },
+  {
+   "id": "s_f3643f3915",
+   "kind": "command",
+   "text": "Wake Agent",
+   "x": 5680,
+   "y": 420
+  },
+  {
+   "id": "s_47c1284002",
+   "kind": "actor",
+   "text": "PM",
+   "x": 5680,
+   "y": 560
+  },
+  {
+   "id": "s_20f156d7ec",
+   "kind": "event",
+   "text": "Automation Fired",
+   "x": 5870,
+   "y": 260
+  },
+  {
+   "id": "s_406ea146be",
+   "kind": "policy",
+   "text": "Whenever a schedule comes due, message its target",
+   "x": 5870,
+   "y": 700
+  },
+  {
+   "id": "s_985a726718",
+   "kind": "hotspot",
+   "text": "Do automations target the PM or the tech lead? Global versus per-team precedence?",
+   "x": 5870,
+   "y": 90
+  },
+  {
+   "id": "s_84316570dc",
+   "kind": "system",
+   "text": "Scheduler",
+   "x": 5870,
+   "y": 1000
+  },
+  {
+   "id": "s_fb865b0a19",
+   "kind": "event",
+   "text": "Session Opened As Terminal",
+   "x": 6060,
+   "y": 260
+  },
+  {
+   "id": "s_87e3afc330",
+   "kind": "command",
+   "text": "Open Terminal",
+   "x": 6060,
+   "y": 420
+  },
+  {
+   "id": "s_372ce84637",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 6060,
+   "y": 560
+  },
+  {
+   "id": "s_5d9161a19e",
+   "kind": "boundary",
+   "text": "Deliver",
+   "x": 6310,
+   "y": 20
+  },
+  {
+   "id": "s_cc16768099",
+   "kind": "event",
+   "text": "Tests Passed",
+   "x": 6370,
+   "y": 260
+  },
+  {
+   "id": "s_fc3a2bc404",
+   "kind": "command",
+   "text": "Run Tests",
+   "x": 6370,
+   "y": 420
+  },
+  {
+   "id": "s_e8118da469",
+   "kind": "actor",
+   "text": "Worker",
+   "x": 6370,
+   "y": 560
+  },
+  {
+   "id": "s_aa06c79d26",
+   "kind": "event",
+   "text": "Branch Pushed",
+   "x": 6560,
+   "y": 260
+  },
+  {
+   "id": "s_46744bed0f",
+   "kind": "command",
+   "text": "Push Branch",
+   "x": 6560,
+   "y": 420
+  },
+  {
+   "id": "s_fef34d782b",
+   "kind": "actor",
+   "text": "Worker",
+   "x": 6560,
+   "y": 560
+  },
+  {
+   "id": "s_21c9c729ac",
+   "kind": "event",
+   "text": "Pull Request Opened",
+   "x": 6750,
+   "y": 260
+  },
+  {
+   "id": "s_4f4067fda9",
+   "kind": "command",
+   "text": "Open Pull Request",
+   "x": 6750,
+   "y": 420
+  },
+  {
+   "id": "s_87d7d9df75",
+   "kind": "actor",
+   "text": "Tech Lead",
+   "x": 6750,
+   "y": 560
+  },
+  {
+   "id": "s_716bfcf656",
+   "kind": "event",
+   "text": "Review Comment Posted",
+   "x": 6940,
+   "y": 260
+  },
+  {
+   "id": "s_71953c24d3",
+   "kind": "command",
+   "text": "Comment",
+   "x": 6940,
+   "y": 420
+  },
+  {
+   "id": "s_db13e4f108",
+   "kind": "actor",
+   "text": "Reviewer",
+   "x": 6940,
+   "y": 560
+  },
+  {
+   "id": "s_0ebe614ac0",
+   "kind": "event",
+   "text": "Change Merged",
+   "x": 7130,
+   "y": 260
+  },
+  {
+   "id": "s_19005345d8",
+   "kind": "command",
+   "text": "Merge",
+   "x": 7130,
+   "y": 420
+  },
+  {
+   "id": "s_68e1f35a44",
+   "kind": "actor",
+   "text": "Tech Lead",
+   "x": 7130,
+   "y": 560
+  },
+  {
+   "id": "s_1f4a636355",
+   "kind": "event",
+   "text": "Deploy Finished",
+   "x": 7320,
+   "y": 260
+  },
+  {
+   "id": "s_7ef04c4120",
+   "kind": "policy",
+   "text": "Whenever main is green, deploy",
+   "x": 7320,
+   "y": 700
+  },
+  {
+   "id": "s_683fedf153",
+   "kind": "event",
+   "text": "Live Check Passed",
+   "x": 7510,
+   "y": 260
+  },
+  {
+   "id": "s_ec8b3309b0",
+   "kind": "policy",
+   "text": "Whenever a deploy finishes, run the live journey",
+   "x": 7510,
+   "y": 700
+  },
+  {
+   "id": "s_ab1f88df9d",
+   "kind": "event",
+   "text": "Artifact Produced",
+   "x": 7700,
+   "y": 260
+  },
+  {
+   "id": "s_c55cfcc968",
+   "kind": "command",
+   "text": "Produce Artifact",
+   "x": 7700,
+   "y": 420
+  },
+  {
+   "id": "s_42e28138d5",
+   "kind": "actor",
+   "text": "Worker",
+   "x": 7700,
+   "y": 560
+  },
+  {
+   "id": "s_0a3602699f",
+   "kind": "event",
+   "text": "Ticket Done",
+   "x": 7890,
+   "y": 260
+  },
+  {
+   "id": "s_2633eae92d",
+   "kind": "command",
+   "text": "Close Ticket",
+   "x": 7890,
+   "y": 420
+  },
+  {
+   "id": "s_7ee5070c92",
+   "kind": "actor",
+   "text": "PM",
+   "x": 7890,
+   "y": 560
+  },
+  {
+   "id": "s_f37b2476f7",
+   "kind": "boundary",
+   "text": "Follow up",
+   "x": 8140,
+   "y": 20
+  },
+  {
+   "id": "s_939b9b03a7",
+   "kind": "event",
+   "text": "Result Summarised",
+   "x": 8200,
+   "y": 260
+  },
+  {
+   "id": "s_26e07a7e9d",
+   "kind": "command",
+   "text": "Summarise",
+   "x": 8200,
+   "y": 420
+  },
+  {
+   "id": "s_6c40cdb543",
+   "kind": "actor",
+   "text": "PM",
+   "x": 8200,
+   "y": 560
+  },
+  {
+   "id": "s_2ae07aa834",
+   "kind": "hotspot",
+   "text": "Persistent memory: what is remembered, where, and who can review it?",
+   "x": 8200,
+   "y": 90
+  },
+  {
+   "id": "s_29f0eb299f",
+   "kind": "event",
+   "text": "Notification Sent",
+   "x": 8390,
+   "y": 260
+  },
+  {
+   "id": "s_aaf94b4760",
+   "kind": "policy",
+   "text": "Whenever the PM summarises for Shane, notify his phone and watch",
+   "x": 8390,
+   "y": 700
+  },
+  {
+   "id": "s_4f7e1c9102",
+   "kind": "system",
+   "text": "Agent Push / Pushover",
+   "x": 8390,
+   "y": 1000
+  },
+  {
+   "id": "s_37a686e365",
+   "kind": "event",
+   "text": "Answer Read",
+   "x": 8580,
+   "y": 260
+  },
+  {
+   "id": "s_39dd785691",
+   "kind": "event",
+   "text": "Reply Sent From Lock Screen",
+   "x": 8770,
+   "y": 260
+  },
+  {
+   "id": "s_84c24740c6",
+   "kind": "command",
+   "text": "Reply",
+   "x": 8770,
+   "y": 420
+  },
+  {
+   "id": "s_4c12067716",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 8770,
+   "y": 560
+  },
+  {
+   "id": "s_2b5c8bf8a2",
+   "kind": "event",
+   "text": "Correction Given",
+   "x": 8960,
+   "y": 260
+  },
+  {
+   "id": "s_92072b6978",
+   "kind": "command",
+   "text": "Correct Agent",
+   "x": 8960,
+   "y": 420
+  },
+  {
+   "id": "s_edcfd7058e",
+   "kind": "actor",
+   "text": "Shane",
+   "x": 8960,
+   "y": 560
+  },
+  {
+   "id": "s_d606c821d4",
+   "kind": "event",
+   "text": "Rule Proposed",
+   "x": 9150,
+   "y": 260
+  },
+  {
+   "id": "s_bb7ee493d4",
+   "kind": "policy",
+   "text": "Whenever a correction had the context, propose a rule fix",
+   "x": 9150,
+   "y": 700
+  },
+  {
+   "id": "s_95dbc8a0bb",
+   "kind": "opportunity",
+   "text": "Session miner turns corrections into rules",
+   "x": 9150,
+   "y": 860
+  }
+ ]
+}
