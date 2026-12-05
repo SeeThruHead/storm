@@ -95,7 +95,7 @@ main { padding: 24px 16px 64px; }
 <main>
 <h1>Storm: first design</h1>
 <p class="meta"><span><b>From</b> storm-lead</span><span><b>Updated</b> 5 Dec 2026</span><span><b>Status</b> first cut for Shane to correct; nothing built beyond the repo scaffold</span></p>
-<nav class="toc"><a href="#modules">Modules</a><a href="#primitives">Primitives</a><a href="#contexts">Contexts</a><a href="#context-map">Context map</a><a href="#event-flow">Event flow</a><a href="#graph-language">Graph language</a><a href="#views">Views from the graph</a><a href="#observability">Observability</a><a href="#prior-systems">Earlier systems</a><a href="#spikes">Spikes</a><a href="#questions">Questions</a><a href="#order">Order</a></nav>
+<nav class="toc"><a href="#modules">Modules</a><a href="#primitives">Primitives</a><a href="#contexts">Contexts</a><a href="#context-map">Context map</a><a href="#event-flow">Event flow</a><a href="#graph-language">Graph language</a><a href="#views">Views from the graph</a><a href="#observability">Observability</a><a href="#prior-systems">Earlier systems</a><a href="#findings">Spike findings</a><a href="#questions">Questions</a><a href="#order">Order</a></nav>
 
 <p class="summary">The short version: Storm is fifteen packages. Nine are business areas (bounded contexts) that never import each other. They are built on one shared package of primitives (event log, queues, inboxes, state machines, wait-for-answer slots), each a thin wrapper over what Effect already ships. The rest are shared code, the UI kit, the terminal, and the app that composes them. One of them, <strong>Topology</strong>, holds the agent graph and is the single authority on who may do what: every action asks it first and gets back either a permit or a refusal that names the missing edge. The graph itself is written in a small typed language (TypeScript in, JSON out) that the editor, the CLI and MCP all read and write.</p>
 
@@ -139,12 +139,19 @@ main { padding: 24px 16px 64px; }
 <section id="primitives">
 <h2>2. Primitives under the contexts</h2>
 <p>Below the contexts sits a layer of general primitives, each a thin Storm wrapper over something Effect 4.2 already ships. A message is an event; a task list is a queue; Comms, Work, Automations and the graph's channels and queues are built from these, not from their own storage code. Every row below was checked in the Effect 4.2.0 source (<code>packages/effect/src</code>), not from memory.</p>
-<p>Durability is in the type: each primitive is either <span class="tag durable">durable</span> (survives a crash and a restart, replayable) or <span class="tag live">live</span> (in memory, rebuilt from durable facts or from the source). The working rule, the PM's proposal: durable for anything someone said, asked or decided; live for streams that can be rebuilt (terminal bytes, status, typing). Shane wants that rule grounded first, so a spike is comparing Effect Cluster with pi-durable (<a href="#spikes">Spikes</a>).</p>
+<p>Durability is in the type: each primitive is either <span class="tag durable">durable</span> (survives a crash and a restart, replayable) or <span class="tag live">live</span> (in memory, rebuilt from durable facts or from the source). The rule, now grounded by the durability spike (<a href="#findings">section 10</a>): durable for anything someone said, asked or decided; live for streams that can be rebuilt. Effect Cluster already puts this in the type (<code>Persisted</code> on each RPC). Four refinements from the comparison:</p>
+<ul>
+<li><strong>Durable means at least once, never exactly once,</strong> in both Effect Cluster and pi-durable. So a durable Storm type carries its idempotency key, not just a flag, and only reads retry.</li>
+<li><strong>Agents' transcripts are already durable in their harness</strong> (Claude Code's session files, pi's entries). Storm's log records a pointer to them, not a copy.</li>
+<li><strong>"Rebuildable" means saved coarsely, not never saved:</strong> a streamed answer is saved on a throttle, like pi does.</li>
+<li><strong>A secret is said but never stored:</strong> that it was asked and answered is durable; its value is live only.</li>
+</ul>
+<p>And durability is not location: when a machine goes offline its facts survive, but its terminals and agents can't move; they wait for it to come back.</p>
 <div class="table-wrap">
 <table>
 <thead><tr><th>Primitive</th><th>What Storm needs</th><th>What Effect 4.2 gives</th><th>Durability</th><th>Built on it</th></tr></thead>
 <tbody>
-<tr><td>Event log</td><td>append facts, replay into projections, sync between nodes</td><td><code>effect/eventlog</code>: <code>EventLog</code> (typed event groups, the journal entry commits only after its handler succeeds), <code>EventJournal</code> (replay, memory, IndexedDB and SQL journals), remote replicas with encryption and compaction. Built for local-first sync between devices. Candidate, not settled: Macro tried it and dropped it because a refused write retries forever, while Hangar and sth-life use LiveStore. The durability spike decides.</td><td><span class="tag durable">durable</span></td><td>every context's facts; Topology's graph changes; the policies module reads it</td></tr>
+<tr><td>Event log</td><td>append facts, replay into projections, sync between nodes</td><td><code>effect/eventlog</code>: <code>EventLog</code> (typed event groups, the journal entry commits only after its handler succeeds), <code>EventJournal</code> (replay, memory, IndexedDB and SQL journals), remote replicas with encryption and compaction. Not used for facts: Macro's failure is in the source. A client write commits locally first, and a write the server refuses is resent forever with nothing to drop it, blocking every write behind it. Pick: <strong>a plain table on <code>effect/sql</code></strong>, as Macro and sth-life do: a command is checked, then appended with its projections and outbox rows in one transaction, so a refused command records nothing; ids are unique; subscribers save their position in the same transaction. EventLog or LiveStore can serve as a read replica in the browser, never as where facts are decided.</td><td><span class="tag durable">durable</span></td><td>every context's facts; Topology's graph changes; the policies module reads it</td></tr>
 <tr><td>Durable work queue</td><td>claim, ack, retry, dead letter, idempotency key</td><td><code>PersistedQueue</code> (schema-encoded items, one taken at a time inside a scope, id dedupe, retries, dead letter; memory, Redis and SQL stores) and <code>workflow/DurableQueue</code> (a workflow hands work to a worker and resumes with its result). At-least-once, so handlers are idempotent. Use.</td><td><span class="tag durable">durable</span></td><td>Work (team queues, the tracker outbox), the graph's <code>queue</code> nodes, Comms' outbound outbox</td></tr>
 <tr><td>Pub/sub topic</td><td>fan a message out to everyone on a channel</td><td><code>PubSub</code>, <code>TxPubSub</code>: in memory only. Nothing in Effect is a durable topic. Use for live fan-out; a durable channel is an event log append plus a cursor per member's inbox.</td><td><span class="tag live">live</span> over a durable log</td><td>Comms channels, live UI updates</td></tr>
 <tr><td>Per-agent inbox</td><td>a queue per agent address plus a wake rule</td><td>Cluster <code>Entity</code> (one per id, routed to the runner that owns its shard; RPC protocol from an <code>RpcGroup</code>) with persisted messages in <code>MessageStorage</code> (saved, found again after a restart, duplicates tracked). The wake rule is Storm code in the entity's handler. Use.</td><td><span class="tag durable">durable</span></td><td>Comms (mentions, wake), Automations' targets</td></tr>
@@ -174,8 +181,15 @@ main { padding: 24px 16px 64px; }
 </table>
 </div>
 
-<h3>Node to node: open, with one constraint found</h3>
-<p>Shane leaves the shape open (ring, hub and spoke). One thing the source shows: Effect Cluster runners coordinate through shared storage (<code>RunnerStorage</code> for shard ownership and <code>MessageStorage</code> for mailboxes, SQL-backed). So a plain Effect Cluster across machines is hub-shaped around that database, which sits awkwardly with "a node going offline loses nothing" and "work content never stored at home". Two ways out to weigh: one cluster per machine with <code>EventLog</code> remotes syncing chosen facts between them (peer to peer, offline-friendly), or one cluster on the always-on homelab with each machine's own facts kept local. The durability spike reports on this before we pick.</p>
+<h3>Node to node: one cluster per machine, exchanging chosen facts</h3>
+<p>Effect Cluster runners coordinate through shared storage (<code>RunnerStorage</code> for shard ownership, <code>SqlMessageStorage</code> for every persisted message body), so wherever that storage lives is where the content lives. Sessions can't move between machines, so sharing one cluster buys them no failover. The recommendation from the durability spike:</p>
+<ul>
+<li><strong>Each machine runs its own cluster</strong> (<code>SingleRunner</code> on local SQLite) and owns its sessions, mailboxes and workflows.</li>
+<li><strong>Machines exchange facts named per edge,</strong> through each machine's outbox, deduplicated by id in the receiving log. A peer that is offline gets its facts when it returns.</li>
+<li><strong>Work content stays off home machines by construction:</strong> the work machine's storage never leaves it, and only facts on that edge's allowlist go out (for example, counts and status, never content).</li>
+<li><strong>The homelab is one more node,</strong> always on, the one you reach from your phone and where a headless software factory runs. No hub-and-connector split.</li>
+</ul>
+<p>The alternative, one cluster on the homelab with sessions pinned to their machine by shard group, writes every message body to the homelab's Postgres, so work content would land at home. Leaving the work machine out of it means a second cluster anyway.</p>
 </section>
 
 <section id="contexts">
@@ -485,14 +499,38 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <p>The PM gathered these from your chat history and repos into <code>docs/prior-ideas.md</code>, with your words and where each was said. Two more lessons from it shape the design: only reads retry, so a write (a comment, a PR) never repeats; and an agent out of tokens is a durable wait that carries on in the same conversation, not a dead agent.</p>
 </section>
 
-<section id="spikes">
-<h2>10. Spikes under way</h2>
-<p>Three workers are researching; their findings replace this section when they land.</p>
+<section id="findings">
+<h2>10. What the spikes found</h2>
+<p>Three research spikes, each read in the code, not the READMEs. Full findings with file citations are in <code>~/tmp/investigations/storm/spike-*/findings.md</code>.</p>
+
+<h3>Sessions that outlive the client</h3>
+<p>Compared: herdr-core, reach, tmux, Zellij, shpool and zmx. Only herdr-core splits "keeps programs alive" from "understands the screen": a tiny <strong>holder</strong> process is the parent of every program and keeps a raw tail per terminal; the core keeps a screen model per terminal, parses agent status (OSC 7501) and serves viewers. Restart or upgrade the core and nothing is lost: the new core gets the tails, rebuilds the screens and adopts every terminal. Every other tool puts the terminals and the screen in one process, so upgrading it kills every session.</p>
 <ul>
-<li><strong>Chat mode:</strong> how Orca and T3 Code drive Claude Code and Codex as chat (SDK, stream-json, a terminal plus transcript tailing, or something else), how sends, approvals and interrupts reach the session, whether chat and terminal can share one session, and whether Antigravity can be driven the same way. Output: the shape of Storm's <code>Harness</code> layer.</li>
-<li><strong>Durability:</strong> what Effect Cluster persists (entity messages, workflows, durable deferreds and clocks, cron) against pi-durable, what survives a crash or a machine going offline, and what that means for each primitive above and for the node-to-node shape.</li>
-<li><strong>Sessions that outlive the client:</strong> how herdr-core, reach, tmux, Zellij and other terminal servers keep sessions alive across client restarts (detach, reattach, getting the screen back, scrollback, status, several clients at once), and whether sessions can also survive the server upgrading. Output: the shape of each machine's session server, and what to take from herdr-core directly.</li>
+<li><strong>Recommendation:</strong> don't rebuild this. Run <strong>herdr-core itself as Storm's terminal runtime</strong> on each machine (already installed everywhere; JSON-RPC plus attach channels on one socket; status, several viewers with the latest typist setting the size, adoption, drain on upgrade, agent resume) and make the Sessions context an Effect client of it. Storm adds a WebSocket bridge to the browser, where xterm.js draws the first paint and then live bytes with per-viewer flow control. Panes, splits and chat versus terminal are Storm's layout, which herdr-core leaves to clients on purpose.</li>
+<li><strong>Risks:</strong> herdr-core is maintained upstream, so pin a version and test against its schema; its screen model is libghostty while the browser uses xterm.js, which needs an end-to-end test; if the holder itself dies or the machine reboots, programs are lost and only agent resume brings them back (dev servers and shells don't).</li>
+<li><strong>Hangar</strong> was added to this spike late and isn't in its findings yet; it is still a question below.</li>
 </ul>
+
+<h3>How chat-mode apps drive coding agents</h3>
+<p>Read: Orca, T3 Code and Herdr's agent-chat mod.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Harness</th><th>How Orca and T3 Code drive it</th></tr></thead>
+<tbody>
+<tr><td>Claude Code</td><td>The Agent SDK's <code>query()</code> with a custom spawn of the user's own <code>claude</code>: streaming input for sends, <code>canUseTool</code> for approvals and question cards, <code>interrupt()</code>, <code>resume</code>, live model and permission-mode changes</td></tr>
+<tr><td>Codex</td><td><code>codex app-server</code> over JSON-RPC: <code>turn/start</code>, <code>turn/steer</code> mid-turn, approval requests, <code>turn/interrupt</code>, <code>thread/resume</code> and fork. T3's <code>effect-codex-app-server</code> package is an MIT Effect reference</td></tr>
+<tr><td>Antigravity, Gemini and about 25 others</td><td>The Agent Client Protocol (ACP): <code>agy acp</code>, <code>gemini --acp</code>; <code>session/prompt</code>, <code>session/request_permission</code>, <code>session/cancel</code>, <code>session/load</code>. So yes, Antigravity can be driven the same way. T3's <code>effect-acp</code> is a reference</td></tr>
+<tr><td>Anything with only a TUI</td><td>The agent's own TUI in a terminal; the chat comes from tailing its transcript file; approvals are answered with keystrokes (Herdr's agent-chat, Orca's terminal-backed chat)</td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>The catch, chat and terminal on one session:</strong> a structured session (SDK, app-server, ACP) has no terminal inside it. Orca's "continue in terminal" stops it and resumes the conversation in a TUI (<code>claude --resume</code>). Only the TUI-backed way flips one live process between chat and terminal, which is how your "as chat" works today, at the cost of answering approvals by keystroke and parsing a TUI that can change under us. Codex's shared app-server daemon may let a TUI and a structured client share one live thread; worth its own small spike.</li>
+<li><strong>Recommendation:</strong> one <code>Harness</code> service with typed commands (start, send, steer, answer, interrupt, resume, set model, set mode) and one normalised event stream, with four layers: Claude by the Agent SDK, Codex by app-server, everything else by ACP, and a TUI-backed fallback. A question for you below.</li>
+</ul>
+
+<h3>Durability</h3>
+<p>Effect Cluster against pi-durable: what each stores, what survives a crash or a machine going offline. The results are folded into <a href="#primitives">section 2</a>: the refined durability rule, the event log pick (a plain table, not <code>effect/eventlog</code>), and one cluster per machine exchanging chosen facts. Gaps neither system fills, which Storm builds: durable pub/sub with a cursor per subscriber, a cluster-wide semaphore, and wake rules.</p>
 </section>
 
 <section id="questions">
@@ -505,8 +543,9 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <li><strong>Spar on Effect 4.2:</strong> Storm pins Effect 4.2.0 (current on npm); Spar is on 4.1.4 and isn't published. Storm will take Spar from its repo as a workspace or git dependency, and Spar needs to move to 4.2.0 first. Fine for the Spar owner to do that bump?</li>
 <li><strong>What a slice is</strong> (a repo, a folder, a product area) and <strong>persistent memory</strong> are open on the board; the PM is walking them with you. The graph waits on both before memory nodes go in.</li>
 <li><strong>Workflow as boss, or agent as boss, by default?</strong> Tether's blueprints fix the order; Junior, the rooms and your PM team let agents choose and react to messages. The graph holds both (a workflow is one node kind), but a new team needs a default. My lean: agents as boss, with workflows for the fixed pipelines (PR to deploy).</li>
-<li><strong>Hangar:</strong> its runner, durable terminals and mods are much of Storm's Sessions context and client. Take its code, its design only, or leave it? The sessions spike reads it and I'll bring a recommendation.</li>
-<li><strong>Node to node:</strong> one cluster per machine syncing chosen facts peer to peer, or one cluster on the always-on homelab (<a href="#primitives">section 2</a>). I'll bring a recommendation once the durability spike lands; nothing to decide yet.</li>
+<li><strong>Terminals: herdr-core or Hangar?</strong> The sessions spike recommends running herdr-core as Storm's terminal runtime rather than rebuilding it. Hangar's runner (Bun, durable terminals, restore rules) is the alternative you designed. Use herdr-core and take Hangar's ideas (restore rules, never lose a typed message), or build on Hangar?</li>
+<li><strong>Chat and terminal on one agent:</strong> rich control (Agent SDK for Claude, app-server for Codex) means "open terminal" stops the chat session and resumes it in a terminal, then back. Keeping today's "as chat" (one live terminal, chat read from its transcript) means approvals answered by keystroke. My lean: structured by default, with the terminal-backed way for any harness without a protocol and for agents you mostly drive in the terminal. OK?</li>
+<li><strong>Node to node:</strong> one cluster per machine, exchanging only the facts each edge allows, with the homelab as the always-on node (<a href="#primitives">section 2</a>). It is the only shape that keeps work content off home machines without encrypting every message. Any objection?</li>
 </ol>
 </div>
 
@@ -515,11 +554,11 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <section id="order">
 <h2>12. Order</h2>
 <ol>
-<li>Scaffold (in progress): Bun, moon, Effect 4.2.0, oxlint house rules with a lint rule that stops one context importing another, Gitea Actions on STHDEV, one empty package per context above.</li>
-<li>The 20-graph gallery with a first <code>View.derive</code> (design worker, next free slot), alongside the mockup directions.</li>
-<li>Primitives: the event log, work queue, inbox, state machine and ask slot over Effect, with property tests for their laws. Shaped by the two spikes.</li>
+<li>Scaffold (done, on main): Bun, moon, Effect 4.2.0, oxlint house rules with a lint rule that stops one context importing another, Gitea Actions on STHDEV, one empty package per context above.</li>
+<li>The 20-graph gallery with a first <code>View.derive</code> (design worker, in progress), alongside the mockup directions.</li>
+<li>Primitives: the fact table on <code>effect/sql</code>, work queue, inbox, state machine and ask slot over Effect, each durable type with its idempotency key, with property tests for their laws.</li>
 <li>Topology: the graph schema, <code>Graph.define</code>, authorisation and permits, with the property tests. Your current team as the first graph.</li>
-<li>Sessions and Conversation over Claude Code: start a session on this node, read its transcript into blocks, attach a terminal (your xterm setup with Source Code Pro).</li>
+<li>Sessions and Conversation: the herdr-core client and its WebSocket bridge, the Claude Agent SDK harness layer, transcripts into chat blocks, a terminal pane in xterm.js (your setup with Source Code Pro).</li>
 <li>Comms: messages along edges, rooms as channel nodes, wake on mention.</li>
 <li>The first screen on Spar: PM sidebar, team strip, chat view, terminal on request. Then the team moves off Herdr and into Storm.</li>
 <li>After that: Work (tk adapter first), Automations (replacing nudge), Artifacts, Cluster across machines, the editor.</li>
