@@ -13,7 +13,9 @@ const repo = "/repo"
 
 describe("isContext", () => {
   it("treats every package as a context except the shared foundations", () => {
-    expect(["kernel", "framework", "lint", "testing", "design-system", "terminal"].filter(isContext)).toEqual([])
+    expect(
+      ["kernel", "primitives", "framework", "lint", "testing", "design-system", "terminal"].filter(isContext)
+    ).toEqual([])
     expect(["topology", "sessions", "a-package-added-later"].every(isContext)).toBe(true)
   })
 })
@@ -77,6 +79,7 @@ describe("contextImportViolation", () => {
   it("allows the shared foundations, a context's own files, and the app above every context", () => {
     expect(contextImportViolation(sessions, "@storm/kernel/Ids.ts")).toBeUndefined()
     expect(contextImportViolation(sessions, "@storm/framework")).toBeUndefined()
+    expect(contextImportViolation(sessions, "@storm/primitives/EventLog.ts")).toBeUndefined()
     expect(contextImportViolation(sessions, "./Status.ts")).toBeUndefined()
     expect(contextImportViolation(`${repo}/apps/storm/src/main.ts`, "@storm/topology")).toBeUndefined()
     expect(contextImportViolation(sessions, "effect")).toBeUndefined()

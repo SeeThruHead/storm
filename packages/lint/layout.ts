@@ -1,6 +1,6 @@
 import * as Path from "node:path"
 
-const sharedPackages = new Set(["kernel", "framework", "lint", "testing", "design-system", "terminal"])
+const sharedPackages = new Set(["kernel", "primitives", "framework", "lint", "testing", "design-system", "terminal"])
 
 export const isContext = (name: string): boolean => !sharedPackages.has(name)
 
