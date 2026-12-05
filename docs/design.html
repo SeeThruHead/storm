@@ -95,7 +95,7 @@ main { padding: 24px 16px 64px; }
 <main>
 <h1>Storm: first design</h1>
 <p class="meta"><span><b>From</b> storm-lead</span><span><b>Updated</b> 5 Dec 2026</span><span><b>Status</b> first cut for Shane to correct; nothing built beyond the repo scaffold</span></p>
-<nav class="toc"><a href="#modules">Modules</a><a href="#primitives">Primitives</a><a href="#contexts">Contexts</a><a href="#context-map">Context map</a><a href="#event-flow">Event flow</a><a href="#graph-language">Graph language</a><a href="#spikes">Spikes</a><a href="#questions">Questions</a><a href="#order">Order</a></nav>
+<nav class="toc"><a href="#modules">Modules</a><a href="#primitives">Primitives</a><a href="#contexts">Contexts</a><a href="#context-map">Context map</a><a href="#event-flow">Event flow</a><a href="#graph-language">Graph language</a><a href="#views">Views from the graph</a><a href="#observability">Observability</a><a href="#prior-systems">Earlier systems</a><a href="#spikes">Spikes</a><a href="#questions">Questions</a><a href="#order">Order</a></nav>
 
 <p class="summary">The short version: Storm is fifteen packages. Nine are business areas (bounded contexts) that never import each other. They are built on one shared package of primitives (event log, queues, inboxes, state machines, wait-for-answer slots), each a thin wrapper over what Effect already ships. The rest are shared code, the UI kit, the terminal, and the app that composes them. One of them, <strong>Topology</strong>, holds the agent graph and is the single authority on who may do what: every action asks it first and gets back either a permit or a refusal that names the missing edge. The graph itself is written in a small typed language (TypeScript in, JSON out) that the editor, the CLI and MCP all read and write.</p>
 
@@ -384,8 +384,106 @@ main { padding: 24px 16px 64px; }
 
 </section>
 
+<section id="views">
+<h2>7. Nothing hard-coded: the graph decides the UI</h2>
+<p>The sidebar, the main area and who talks to whom all come from the graph. There is no "PM" anywhere in the code: a PM is just an agent node the human has a <code>talks</code> edge to, shown always. Take the PM out and the lead the human talks to takes its place in the sidebar; the UI stays coherent because it is derived from capabilities and edges, never from role names.</p>
+<h3>How views derive</h3>
+<p>One pure function, <code>View.derive(graph, viewer)</code>, turns the graph and the person looking at it into a tree of views. The default rules:</p>
+<ul>
+<li>Every node the viewer talks to directly is a sidebar entry, with its live status.</li>
+<li>Selecting one shows its team as cards: the nodes it spawns or that report to it, plus itself. The card is how you move to any agent, back up included.</li>
+<li>Channels the viewer is on are rooms in the sidebar; queues, state machines and workflows owned by that team are live panels beside its chat.</li>
+<li>Schedules and automations collect in one scheduler view.</li>
+<li>Edges marked <code>shown: never</code> fold their traffic behind one click; <code>on-request</code> traffic is a toggle.</li>
+</ul>
+<p>The graph's <code>layout</code> part tailors this (rename, reorder, pin a panel, a custom HTML view) but never has to: a graph with no layout still gets a sensible UI. That is tested two ways. A property test over generated graphs checks that every node is either shown exactly once or hidden by an edge the graph declares, and nothing marked shown always is hidden. The gallery below checks it by eye.</p>
+
+<h3>Two more node kinds: workflows and code</h3>
+<p>A <strong>workflow</strong> node is a durable Effect workflow whose steps read top to bottom, like Tether's blueprints: a fixed command, an agent's turn, a question to a human, a forge call, a wait. It survives restarts (Effect <code>Workflow</code> with activities, <code>DurableDeferred</code> for the ask) and shows as its list of steps with live state. A <strong>code</strong> node is deterministic code over events: given an event and the graph, it returns actions. It is pure, so it replays and tests like any function. The policies module's "whenever" rules and every automation are code nodes; nothing reactive lives outside the graph.</p>
+<pre><code>review: <span class="t-typ">Node</span>.<span class="t-call">workflow</span>({
+  input: <span class="t-typ">PullRequest</span>,
+  steps: (step) =&gt; [
+    step.<span class="t-call">run</span>(<span class="t-str">"checks"</span>, { command: <span class="t-str">"bun run check"</span> }),
+    step.<span class="t-call">agent</span>(<span class="t-str">"review"</span>, { node: <span class="t-str">"lead"</span>, say: <span class="t-str">"Review this PR against the house rules."</span> }),
+    step.<span class="t-call">ask</span>(<span class="t-str">"approve"</span>, { of: <span class="t-str">"shane"</span>, question: <span class="t-str">"Merge it?"</span> }),
+    step.<span class="t-call">forge</span>(<span class="t-str">"merge"</span>),
+  ],
+}),
+blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>({
+  on: <span class="t-str">"AgentBlocked"</span>,
+  run: (event, graph) =&gt; [<span class="t-typ">Act</span>.<span class="t-call">message</span>(<span class="t-typ">Graph</span>.<span class="t-call">leadOf</span>(graph, event.agent), <span class="t-str">`${event.agent} is blocked: ${event.reason}`</span>)],
+}),</code></pre>
+<p>Because the graph runs durable and headless, a Storm node in the cloud with nobody attached can run a software factory end to end. That is how Storm could later replace Tether; it is not in this first stretch.</p>
+
+<h3>The 20-graph gallery (next design worker, when a slot frees)</h3>
+<p>About 20 very different graphs written in the graph language, each shown twice: in the naive UI that <code>View.derive</code> gives with no layout, and in a tailored layout. If the naive one is ever incoherent, the derive rules are wrong, not the graph. A first list:</p>
+<ul>
+<li>Your preset (PM, lead, worker pool, room, queue, nightly, PR machine)</li>
+<li>A lead with no PM, worker chatter hidden</li>
+<li>Just chats: a human and a few agents, no hierarchy</li>
+<li>A chat per worktree</li>
+<li>Gas Town: the mayor, the polecats, the refinery, the witness, the deacon and the dogs</li>
+<li>Tether's software factory: issue, triage, change, review, merge, with no human in the loop</li>
+<li>The Herdr example apps (the worker lists them from herdr-core)</li>
+<li>A headless session miner advising every agent</li>
+<li>A nightly maintenance bot and nothing else</li>
+<li>A review board: several reviewers who must agree</li>
+<li>A research team that writes a report</li>
+<li>CI triage on call: a failing build wakes an agent</li>
+<li>A Slack mirror: an outside channel bridged into a room</li>
+<li>Work Mac and home in one view, with work items shown only as counts at home</li>
+<li>A LangGraph-style supervisor routing to tools</li>
+<li>Hand-offs between specialists (the Swarm pattern)</li>
+<li>MetaGPT-style roles (product, architect, engineer, QA)</li>
+<li>Pair programming: one human, one agent, terminal first</li>
+<li>A support queue worked by a pool, escalating to a human</li>
+<li>A team of teams: three PM teams under one human</li>
+</ul>
+<p>Output: one gallery page, each graph as its JSON, its naive view and its tailored view, using a first JavaScript version of <code>View.derive</code> that later becomes the real one.</p>
+</section>
+
+<section id="observability">
+<h2>8. Seeing everything that happens</h2>
+<p>Observability is a feature you use, not only a debugging aid. Storm already has two records of everything; the screen joins them.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Record</th><th>What it tells you</th><th>Kept</th></tr></thead>
+<tbody>
+<tr><td>The fact log</td><td>What happened, in Storm's own words: Ticket Claimed, Agent Blocked, PR Moved To Review, Secret Provided. Durable and replayable; it is the truth every view is rebuilt from.</td><td>Forever (compacted per stream)</td></tr>
+<tr><td>Traces</td><td>How it happened: every action, workflow step and policy run as a span with its timing, inputs, errors and the node it ran on, across machines (every service function is an <code>Effect.fn</code> span; OpenTelemetry out to the homelab's Grafana as the house rule requires).</td><td>Days, in Grafana</td></tr>
+</tbody>
+</table>
+</div>
+<p>They are tied together: every fact carries the trace id of the action that wrote it, and every workflow step is a span. On screen that gives:</p>
+<ul>
+<li><strong>A run view</strong> for any workflow, policy or automation: its steps top to bottom, each with its state, how long it took, what went in and came out, the facts it wrote, and a link to its trace. This is Tether's run page; the <code>effect-workflow-ui</code> design system it uses is the starting point.</li>
+<li><strong>Every agent card</strong> links to what it is running right now.</li>
+<li><strong>An activity feed</strong> across the graph, filtered by what the viewer may see.</li>
+</ul>
+</section>
+
+<section id="prior-systems">
+<h2>9. What we take from Shane's earlier systems</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th>System</th><th>What Storm takes</th><th>Where it lands</th></tr></thead>
+<tbody>
+<tr><td>Tether</td><td>Effect workflows on a journal whose steps are commands, Gitea and chat calls and Pi Durable agents in a box; the ward that enforces a run's policy; the run page</td><td>workflow nodes, the run view, later sandboxed work units and the cloud factory</td></tr>
+<tr><td>Macro's action kernel</td><td>one <code>Action</code> definition giving the RPC, the MCP tool and the CLI command, with an access middleware whose refusals say who may</td><td><code>@storm/framework</code>'s actions; Topology permits take the place of its caller rules</td></tr>
+<tr><td>sth-life</td><td>domains that never import each other, handlers that orchestrate, repositories the only SQL, the lint rule that transports come only from contracts, the outbox, the operator bootstrap</td><td>package boundaries, the house lint rules, Work's outbox, admin bootstrap</td></tr>
+<tr><td>Forkyard</td><td>typed config written as TypeScript, names checked by the compiler</td><td>the graph language</td></tr>
+<tr><td>The rooms</td><td>channels, mentions that wake, threads, catch-ups, who-knows-what, wake limits</td><td>Comms and channel nodes</td></tr>
+<tr><td>nudge</td><td>schedules and waking idle agents</td><td>Automations, schedule and code nodes</td></tr>
+<tr><td>Herdr and herdr-core</td><td>a terminal server that owns real terminals, agent status over OSC 7501, machines linked over SSH, mods that reshape the front end</td><td>each machine's session server, status, layouts (the sessions spike decides how much to take directly)</td></tr>
+<tr><td>reach</td><td>stable machine, space and name addresses; wake</td><td>Identity's addresses</td></tr>
+</tbody>
+</table>
+</div>
+<p>The PM is collecting more of your earlier agentic ideas from chat history into <code>docs/prior-ideas.md</code>; this table grows from it.</p>
+</section>
+
 <section id="spikes">
-<h2>7. Spikes under way</h2>
+<h2>10. Spikes under way</h2>
 <p>Three workers are researching; their findings replace this section when they land.</p>
 <ul>
 <li><strong>Chat mode:</strong> how Orca and T3 Code drive Claude Code and Codex as chat (SDK, stream-json, a terminal plus transcript tailing, or something else), how sends, approvals and interrupts reach the session, whether chat and terminal can share one session, and whether Antigravity can be driven the same way. Output: the shape of Storm's <code>Harness</code> layer.</li>
@@ -395,7 +493,7 @@ main { padding: 24px 16px 64px; }
 </section>
 
 <section id="questions">
-<h2>8. Questions for Shane</h2>
+<h2>11. Questions for Shane</h2>
 <div class="question">
 <ol class="questions">
 <li><strong>Crossing contexts:</strong> handlers that orchestrate, facts on a durable log, and all the "whenever" rules in one policies module (section 1). Agree, or do you want sth-life's bus as it is?</li>
@@ -410,9 +508,10 @@ main { padding: 24px 16px 64px; }
 </section>
 
 <section id="order">
-<h2>9. Order</h2>
+<h2>12. Order</h2>
 <ol>
 <li>Scaffold (in progress): Bun, moon, Effect 4.2.0, oxlint house rules with a lint rule that stops one context importing another, Gitea Actions on STHDEV, one empty package per context above.</li>
+<li>The 20-graph gallery with a first <code>View.derive</code> (design worker, next free slot), alongside the mockup directions.</li>
 <li>Primitives: the event log, work queue, inbox, state machine and ask slot over Effect, with property tests for their laws. Shaped by the two spikes.</li>
 <li>Topology: the graph schema, <code>Graph.define</code>, authorisation and permits, with the property tests. Your current team as the first graph.</li>
 <li>Sessions and Conversation over Claude Code: start a session on this node, read its transcript into blocks, attach a terminal (your xterm setup with Source Code Pro).</li>
