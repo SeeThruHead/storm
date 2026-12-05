@@ -144,7 +144,7 @@ main { padding: 24px 16px 64px; }
 <table>
 <thead><tr><th>Primitive</th><th>What Storm needs</th><th>What Effect 4.2 gives</th><th>Durability</th><th>Built on it</th></tr></thead>
 <tbody>
-<tr><td>Event log</td><td>append facts, replay into projections, sync between nodes</td><td><code>effect/eventlog</code>: <code>EventLog</code> (typed event groups, the journal entry commits only after its handler succeeds), <code>EventJournal</code> (replay, memory, IndexedDB and SQL journals), remote replicas with encryption and compaction. Built for local-first sync between devices. Use.</td><td><span class="tag durable">durable</span></td><td>every context's facts; Topology's graph changes; the policies module reads it</td></tr>
+<tr><td>Event log</td><td>append facts, replay into projections, sync between nodes</td><td><code>effect/eventlog</code>: <code>EventLog</code> (typed event groups, the journal entry commits only after its handler succeeds), <code>EventJournal</code> (replay, memory, IndexedDB and SQL journals), remote replicas with encryption and compaction. Built for local-first sync between devices. Candidate, not settled: Macro tried it and dropped it because a refused write retries forever, while Hangar and sth-life use LiveStore. The durability spike decides.</td><td><span class="tag durable">durable</span></td><td>every context's facts; Topology's graph changes; the policies module reads it</td></tr>
 <tr><td>Durable work queue</td><td>claim, ack, retry, dead letter, idempotency key</td><td><code>PersistedQueue</code> (schema-encoded items, one taken at a time inside a scope, id dedupe, retries, dead letter; memory, Redis and SQL stores) and <code>workflow/DurableQueue</code> (a workflow hands work to a worker and resumes with its result). At-least-once, so handlers are idempotent. Use.</td><td><span class="tag durable">durable</span></td><td>Work (team queues, the tracker outbox), the graph's <code>queue</code> nodes, Comms' outbound outbox</td></tr>
 <tr><td>Pub/sub topic</td><td>fan a message out to everyone on a channel</td><td><code>PubSub</code>, <code>TxPubSub</code>: in memory only. Nothing in Effect is a durable topic. Use for live fan-out; a durable channel is an event log append plus a cursor per member's inbox.</td><td><span class="tag live">live</span> over a durable log</td><td>Comms channels, live UI updates</td></tr>
 <tr><td>Per-agent inbox</td><td>a queue per agent address plus a wake rule</td><td>Cluster <code>Entity</code> (one per id, routed to the runner that owns its shard; RPC protocol from an <code>RpcGroup</code>) with persisted messages in <code>MessageStorage</code> (saved, found again after a restart, duplicates tracked). The wake rule is Storm code in the entity's handler. Use.</td><td><span class="tag durable">durable</span></td><td>Comms (mentions, wake), Automations' targets</td></tr>
@@ -258,7 +258,7 @@ main { padding: 24px 16px 64px; }
 <tr><td>5</td><td>Session Started</td><td>Sessions</td><td>The lead spawns a worker; permit from <code>spawns(lead, workers)</code>. The pool creates the work unit (worktree, dev server, tests), hidden from you.</td></tr>
 <tr><td>6</td><td>Message Posted To Lead</td><td>Comms</td><td><code>reports(workers, lead, shown: never)</code>: visible one click away, never in your feed.</td></tr>
 <tr><td>7</td><td>Secret Requested, Approval Requested</td><td>Comms, Identity</td><td>Escalates along edges to the nearest node with <code>approve</code>, then to you as an inline card.</td></tr>
-<tr><td>8</td><td>Agent Blocked, Usage Limit Hit</td><td>Sessions</td><td><em>Tell its lead, then the PM</em>; <em>switch model or wait for the reset</em>.</td></tr>
+<tr><td>8</td><td>Agent Blocked, Usage Limit Hit</td><td>Sessions</td><td><em>Tell its lead, then the PM</em>; <em>out of tokens, sleep on a durable timer and carry on in the same conversation</em> (Tether's way).</td></tr>
 <tr><td>9</td><td>Pull Request Opened, Change Merged, Deploy Finished</td><td>outside, into Topology</td><td>Forge events move the work unit's state machine.</td></tr>
 <tr><td>10</td><td>Artifact Produced</td><td>Artifacts</td><td>Shown in the built-in viewer, on any device.</td></tr>
 <tr><td>11</td><td>Ticket Done, Result Summarised</td><td>Work, Comms</td><td>The PM closes and summarises; <em>notify your phone and watch</em>.</td></tr>
@@ -439,7 +439,7 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <li>A support queue worked by a pool, escalating to a human</li>
 <li>A team of teams: three PM teams under one human</li>
 </ul>
-<p>Output: one gallery page, each graph as its JSON, its naive view and its tailored view, using a first JavaScript version of <code>View.derive</code> that later becomes the real one.</p>
+<p>Drawn at real load: about 55 agents across 3 machines, the figure Hangar was designed for. Output: one gallery page, each graph as its JSON, its naive view and its tailored view, using a first JavaScript version of <code>View.derive</code> that later becomes the real one.</p>
 </section>
 
 <section id="observability">
@@ -476,10 +476,13 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <tr><td>nudge</td><td>schedules and waking idle agents</td><td>Automations, schedule and code nodes</td></tr>
 <tr><td>Herdr and herdr-core</td><td>a terminal server that owns real terminals, agent status over OSC 7501, machines linked over SSH, mods that reshape the front end</td><td>each machine's session server, status, layouts (the sessions spike decides how much to take directly)</td></tr>
 <tr><td>reach</td><td>stable machine, space and name addresses; wake</td><td>Identity's addresses</td></tr>
+<tr><td>Hangar</td><td>the closest earlier attempt at Storm's sessions and client: one runner per machine owning real terminals (<code>Bun.Terminal</code>), a local record of what should be running with restore rules per program (<code>claude --resume</code>, <code>codex resume</code>), a reconcile loop, scrollback on disk, updates that wait until no agent is mid-turn; "never lose anything you typed"; mods that fill named slots; hidden roles; designed for 50+ agents on 3 machines</td><td>each machine's session server, the view slots that the graph fills, and the load the UI is drawn at</td></tr>
+<tr><td>Junior (Sentry), as Shane compared it with blueprints</td><td>the agent as boss with determinism only at the edges: a refused action names the tool to use instead, and outside reactions arrive as messages that wake the run</td><td>refusals that name the missing edge; policies and automations as messages</td></tr>
+<tr><td>sth-fold, the session miner</td><td>memory and logs folded into something reviewable; a headless agent turning corrections into rule proposals</td><td>the memory design (still open) and the miner node</td></tr>
 </tbody>
 </table>
 </div>
-<p>The PM is collecting more of your earlier agentic ideas from chat history into <code>docs/prior-ideas.md</code>; this table grows from it.</p>
+<p>The PM gathered these from your chat history and repos into <code>docs/prior-ideas.md</code>, with your words and where each was said. Two more lessons from it shape the design: only reads retry, so a write (a comment, a PR) never repeats; and an agent out of tokens is a durable wait that carries on in the same conversation, not a dead agent.</p>
 </section>
 
 <section id="spikes">
@@ -501,6 +504,8 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <li><strong>Approvals and secret requests</strong> as Comms messages that wait for an answer, rather than their own context. OK?</li>
 <li><strong>Spar on Effect 4.2:</strong> Storm pins Effect 4.2.0 (current on npm); Spar is on 4.1.4 and isn't published. Storm will take Spar from its repo as a workspace or git dependency, and Spar needs to move to 4.2.0 first. Fine for the Spar owner to do that bump?</li>
 <li><strong>What a slice is</strong> (a repo, a folder, a product area) and <strong>persistent memory</strong> are open on the board; the PM is walking them with you. The graph waits on both before memory nodes go in.</li>
+<li><strong>Workflow as boss, or agent as boss, by default?</strong> Tether's blueprints fix the order; Junior, the rooms and your PM team let agents choose and react to messages. The graph holds both (a workflow is one node kind), but a new team needs a default. My lean: agents as boss, with workflows for the fixed pipelines (PR to deploy).</li>
+<li><strong>Hangar:</strong> its runner, durable terminals and mods are much of Storm's Sessions context and client. Take its code, its design only, or leave it? The sessions spike reads it and I'll bring a recommendation.</li>
 <li><strong>Node to node:</strong> one cluster per machine syncing chosen facts peer to peer, or one cluster on the always-on homelab (<a href="#primitives">section 2</a>). I'll bring a recommendation once the durability spike lands; nothing to decide yet.</li>
 </ol>
 </div>
