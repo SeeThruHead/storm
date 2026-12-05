@@ -65,6 +65,13 @@ th { font-weight: 600; color: var(--muted); }
 .ask { background: var(--ask-bg); border-left: 4px solid var(--ask-line); border-radius: 4px; padding: 10px 14px; margin: 12px 0; }
 .ask p { margin: 4px 0; }
 ol.questions > li { margin-bottom: 10px; }
+@media (max-width: 640px) {
+  thead { display: none; }
+  table, tbody, tr, td { display: block; width: 100%; }
+  tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  td { border: 0; padding: 2px 0; }
+  td:first-child { font-weight: 600; }
+}
 </style>
 </head>
 <body>
@@ -72,9 +79,42 @@ ol.questions > li { margin-bottom: 10px; }
 <h1>Storm: first design</h1>
 <p class="meta">storm-lead, 5 Dec 2026. A first cut for Shane to correct: the bounded contexts, how they relate, the event flow, and a sketch of the typed agent-graph language. Nothing here is built yet beyond an empty repo scaffold.</p>
 
-<p>The short version: Storm is split into eight business areas (bounded contexts), each its own package that never imports another. One of them, <strong>Topology</strong>, holds the agent graph and is the single authority on who may do what: every action asks it first and gets back either a permit or a refusal that names the missing edge. The graph itself is written in a small typed language (TypeScript in, JSON out) that the editor, the CLI and MCP all read and write.</p>
+<p>The short version: Storm is fourteen packages. Nine are business areas (bounded contexts) that never import each other; the rest are shared code, the UI kit, the terminal, and the app that composes them. One of them, <strong>Topology</strong>, holds the agent graph and is the single authority on who may do what: every action asks it first and gets back either a permit or a refusal that names the missing edge. The graph itself is written in a small typed language (TypeScript in, JSON out) that the editor, the CLI and MCP all read and write.</p>
 
-<h2>1. The bounded contexts</h2>
+<h2>1. The modules</h2>
+<p>Every module is its own package with its service, its layers and its tests. A different client (native, TUI, Herdr-styled) reuses the server modules and swaps the rest. The method lists are a first cut of each public service; names will change as the walk settles the words.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Module</th><th>Kind</th><th>Owns</th><th>Public service (first cut)</th></tr></thead>
+<tbody>
+<tr><td><code>@storm/topology</code></td><td><span class="tag core">core</span></td><td>the agent graph, capabilities, edges, visibility, the DSL</td><td><code>Graph.define</code>, <code>Graph.decode</code>, <code>Graph.merge</code>; service <code>Topology</code>: <code>authorize(actor, act)</code> giving a <code>Permit</code> or a <code>Refused</code> naming the missing edge, <code>change(permit, edit)</code> for live rewiring, <code>visibleTo(human)</code></td></tr>
+<tr><td><code>@storm/sessions</code></td><td><span class="tag core">core</span></td><td>live agents and shells on this node, their status, transcript and terminal</td><td><code>Sessions</code>: <code>start(permit, agent, workUnit)</code>, <code>send(session, input)</code>, <code>stop</code>, <code>status</code> (stream), <code>transcript</code> (stream), <code>terminal</code> (byte stream); one <code>Harness</code> layer per harness</td></tr>
+<tr><td><code>@storm/conversation</code></td><td><span class="tag core">core</span></td><td>transcript entries into chat blocks</td><td>pure functions, no service: <code>blocks(harness, entries)</code>, <code>fold(blocks)</code> for sub-agent traffic; a block is a tagged union (text, tool, diff, todo, question, secret, approval)</td></tr>
+<tr><td><code>@storm/comms</code></td><td><span class="tag core">core</span></td><td>messages, channels, threads, mentions, wake rules, pending asks</td><td><code>Comms</code>: <code>post(permit, draft)</code>, <code>thread(id)</code>, <code>feed(viewer, filter)</code> honouring <code>shown</code>, <code>ask(permit, question)</code>, <code>answer(ask, reply)</code>; outbound channels (phone push, Slack mirror) as layers</td></tr>
+<tr><td><code>@storm/work</code></td><td><span class="tag support">supporting</span></td><td>tickets, comments, states, links, assignees; local store plus sync</td><td><code>Work</code>: <code>create</code>, <code>comment</code>, <code>move</code>, <code>assign</code>, <code>link</code>, <code>list(query)</code> (never waits on the network); <code>Tracker</code> service with layers for tk, Linear, Jira; sync through an outbox with idempotency keys</td></tr>
+<tr><td><code>@storm/automations</code></td><td><span class="tag support">supporting</span></td><td>triggers, targets, runs</td><td><code>Automations</code>: <code>schedule(permit, trigger, target, message)</code>, <code>pause</code>, <code>list</code> (last result, next run), <code>runs(id)</code>; runs on cluster cron</td></tr>
+<tr><td><code>@storm/artifacts</code></td><td><span class="tag support">supporting</span></td><td>files and pages agents produce, and viewer data</td><td><code>Artifacts</code>: <code>publish(permit, file)</code>, <code>list(viewer)</code>, <code>open(id)</code> giving a typed view (code, markdown, HTML, image, PDF, diff)</td></tr>
+<tr><td><code>@storm/identity</code></td><td><span class="tag generic">generic</span></td><td>principals, stable addresses, sign-in, the vault</td><td><code>Identity</code>: <code>resolve(address)</code>, <code>principal(id)</code>; <code>Vault</code>: <code>request(permit, name)</code>, <code>provide(request, secret)</code>, <code>use(handle)</code>, so a secret never enters a message</td></tr>
+<tr><td><code>@storm/cluster</code></td><td><span class="tag generic">generic</span></td><td>nodes, membership, ownership, the work/home boundary</td><td><code>Node</code>: <code>self</code>, <code>members</code> (stream), <code>owner(entity)</code>; <code>Placement</code>: where a fact may be stored (work facts never on a home node)</td></tr>
+<tr><td><code>@storm/framework</code></td><td>shared</td><td>one action definition, config, tracing</td><td><code>Action.command</code> and <code>Action.query</code> give the RPC, the CLI command and the MCP tool from one definition, with the Topology check built in; the config module; OpenTelemetry setup</td></tr>
+<tr><td><code>@storm/kernel</code></td><td>shared</td><td>branded ids, actor, time</td><td>schemas and pure helpers only; no service</td></tr>
+<tr><td><code>@storm/design-system</code></td><td>UI</td><td>Storm's tokens, theme object and components on Spar</td><td>a <code>Theme</code> (tokens, parts, icons, density) and the components (team card, status strip, transcript blocks, inline cards, scheduler, ticket views)</td></tr>
+<tr><td><code>@storm/terminal</code></td><td>UI</td><td>the terminal as a swappable service</td><td><code>Terminal</code>: <code>attach(stream)</code>, <code>resize</code>, <code>focus</code>; xterm.js layer now (your Source Code Pro and Nerd Font setup), Ghostty layer in a native build</td></tr>
+<tr><td><code>apps/storm</code></td><td>composition</td><td>the node: handlers, policies, server, web app</td><td>one handler per action, the policies module, the layers composed into one server per machine plus the web app; a different ADE is a different app over the same packages</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>How work crosses modules (a decision for you)</h3>
+<p>Your brief points at sth-life: domains that never import each other, handlers that orchestrate, with an internal bus where things cross. My proposal:</p>
+<ul>
+<li><strong>Commands are orchestrated.</strong> Every action (from the UI, CLI or MCP, all one definition) is one handler that reads top to bottom: ask Topology for a permit, then call the modules it needs in order. Reordering a step is an edit to one file.</li>
+<li><strong>Facts are published.</strong> Each module appends what happened to a durable cluster log (schema'd, versioned, only ever added to).</li>
+<li><strong>"Whenever X, do Y" lives in one place.</strong> The board's policies (route an unaddressed ask to the slice's PM, tell the lead when an agent is blocked, deploy when main is green) are each one small file in a policies module that reads a fact and calls a handler. Automations are the same thing made by you or an agent at run time, stored as data. Nothing else listens to the log, so "what happens after X" always has one answer you can find.</li>
+</ul>
+<p>Why not a plain bus with subscribers anywhere: nobody can then say what happens after an event, which is how the vibe-coded apps end up. Why not handlers only: the board is full of "whenever" rules that are reactions to time and to the outside world, and they need a home that survives restarts (Effect Cluster workflows give us that).</p>
+
+<h2>2. The bounded contexts</h2>
 <p>Drawn from the brief and the first event storm board. "Core" is what makes Storm different and gets the most care; "supporting" is needed but ordinary; "generic" is solved elsewhere and we mostly assemble it (Effect Cluster, a vault).</p>
 <div class="table-wrap">
 <table>
@@ -95,7 +135,7 @@ ol.questions > li { margin-bottom: 10px; }
 <p>The delivery phase of the board (Tests Passed, Branch Pushed, Pull Request Opened, Change Merged, Deploy Finished, Live Check Passed) happens in Git, the forge and CI, outside Storm. Storm hears about it as outside events: they move a work unit's state machine in Topology and can fire automations. Persistent memory is left out of this cut on purpose; see the questions at the end.</p>
 <p>Not contexts but packages: <code>kernel</code> (branded ids, time), <code>framework</code> (one action definition that gives the RPC, the CLI command and the MCP tool, the config module, tracing), <code>design-system</code> (Storm's own tokens and components on Spar) and <code>terminal</code> (the terminal as a service: xterm.js now, Ghostty in a native build).</p>
 
-<h2>2. The context map</h2>
+<h2>3. The context map</h2>
 <p>Topology sits above everything as the authority; Cluster sits below everything as the place things run. The contexts in between never call each other directly.</p>
 <div class="map" role="img" aria-label="Context map: Topology on top, seven contexts in the middle, Cluster at the bottom, outside systems underneath">
   <div class="band top"><strong>Topology</strong><span>the graph; issues permits; publishes the graph schema every other context reads (published language)</span></div>
@@ -134,16 +174,7 @@ ol.questions > li { margin-bottom: 10px; }
 </table>
 </div>
 
-<h3>How work crosses contexts (a decision for you)</h3>
-<p>Your brief points at sth-life: domains that never import each other, handlers that orchestrate, with an internal bus where things cross. My proposal:</p>
-<ul>
-<li><strong>Commands are orchestrated.</strong> Every action (from the UI, CLI or MCP, all one definition) is one handler that reads top to bottom: ask Topology for a permit, then call the contexts it needs in order. Reordering a step is an edit to one file.</li>
-<li><strong>Facts are published.</strong> Each context appends what happened to a durable cluster log (schema'd, versioned, only ever added to).</li>
-<li><strong>"Whenever X, do Y" lives in one place.</strong> The board's policies (route an unaddressed ask to the slice's PM, tell the lead when an agent is blocked, deploy when main is green) are each one small file in a policies module that reads a fact and calls a handler. Automations are the same thing made by you or an agent at run time, stored as data in the graph. Nothing else listens to the log, so "what happens after X" always has one answer you can find.</li>
-</ul>
-<p>Why not a plain bus with subscribers anywhere: that is how the vibe-coded apps end up, with nobody able to say what happens after an event. Why not handlers only: the board is full of "whenever" rules that are genuinely reactions to time and to the outside world, and they need a home that survives restarts (Effect Cluster workflows give us that).</p>
-
-<h2>3. The event flow</h2>
+<h2>4. The event flow</h2>
 <p>The board's main path, with the context each step lands in. Policies are in italics.</p>
 <div class="table-wrap">
 <table>
@@ -165,7 +196,7 @@ ol.questions > li { margin-bottom: 10px; }
 </table>
 </div>
 
-<h2>4. The agent-graph language, first sketch</h2>
+<h2>5. The agent-graph language, first sketch</h2>
 <p>Written in TypeScript the way Forkyard's stack file is: a typed builder you fill in, with node names and capabilities checked by the compiler. Its output is a plain schema'd value that round-trips to JSON, and the JSON is what the Node-RED-style editor, the CLI and MCP read and write. Nobody writes their own Effect to set up a team. This is your current team, expressed in it:</p>
 <pre><code><span class="t-kw">import</span> { <span class="t-typ">Graph</span>, <span class="t-typ">Layout</span>, <span class="t-typ">Node</span> } <span class="t-kw">from</span> <span class="t-str">"@storm/topology"</span>
 
@@ -277,10 +308,10 @@ ol.questions > li { margin-bottom: 10px; }
 <li><strong>Laws tested:</strong> property tests that JSON round-trips, that merge is associative with an identity, and that every permit issued matches an edge in the graph. Authorisation later gets a TLA+ spec replayed against the code (spec-conformance), since it is the rule everything else trusts.</li>
 </ul>
 
-<h2>5. Questions for Shane</h2>
+<h2>6. Questions for Shane</h2>
 <div class="ask">
 <ol class="questions">
-<li><strong>Crossing contexts:</strong> handlers that orchestrate, facts on a durable log, and all the "whenever" rules in one policies module (section 2). Agree, or do you want sth-life's bus as it is?</li>
+<li><strong>Crossing contexts:</strong> handlers that orchestrate, facts on a durable log, and all the "whenever" rules in one policies module (section 1). Agree, or do you want sth-life's bus as it is?</li>
 <li><strong>Conversation as its own module:</strong> the transcript-to-chat engine separate from Sessions, so another client (a TUI, a Herdr-style one) can reuse it alone. Worth the split?</li>
 <li><strong>Approvals and secret requests</strong> as Comms messages that wait for an answer, rather than their own context. OK?</li>
 <li><strong>Spar on Effect 4.2:</strong> Storm pins Effect 4.2.0 (current on npm); Spar is on 4.1.4 and isn't published. Storm will take Spar from its repo as a workspace or git dependency, and Spar needs to move to 4.2.0 first. Fine for the Spar owner to do that bump?</li>
@@ -288,7 +319,7 @@ ol.questions > li { margin-bottom: 10px; }
 </ol>
 </div>
 
-<h2>6. Order</h2>
+<h2>7. Order</h2>
 <ol>
 <li>Scaffold (in progress): Bun, moon, Effect 4.2.0, oxlint house rules with a lint rule that stops one context importing another, Gitea Actions on STHDEV, one empty package per context above.</li>
 <li>Topology: the graph schema, <code>Graph.define</code>, authorisation and permits, with the property tests. Your current team as the first graph.</li>
