@@ -107,7 +107,7 @@ main { padding: 24px 16px 64px; }
 <thead><tr><th>Module</th><th>Kind</th><th>Owns</th><th>Public service (first cut)</th></tr></thead>
 <tbody>
 <tr><td><code>@storm/topology</code></td><td><span class="tag core">core</span></td><td>the agent graph, capabilities, edges, visibility, the DSL</td><td><code>Graph.define</code>, <code>Graph.decode</code>, <code>Graph.merge</code>; service <code>Topology</code>: <code>authorize(actor, act)</code> giving a <code>Permit</code> or a <code>Refused</code> naming the missing edge, <code>change(permit, edit)</code> for live rewiring, <code>visibleTo(human)</code></td></tr>
-<tr><td><code>@storm/sessions</code></td><td><span class="tag core">core</span></td><td>live agents and shells on this node, their status, transcript and terminal</td><td><code>Sessions</code>: <code>start(permit, agent, workUnit)</code>, <code>send(session, input)</code>, <code>stop</code>, <code>status</code> (stream), <code>transcript</code> (stream), <code>terminal</code> (byte stream); one <code>Harness</code> layer per harness</td></tr>
+<tr><td><code>@storm/sessions</code></td><td><span class="tag core">core</span></td><td>live agents and shells on this machine, their status, transcript and terminal. Each machine's server owns every session and keeps it running when the web client closes or restarts; clients attach and detach</td><td><code>Sessions</code>: <code>start(permit, agent, workUnit)</code>, <code>send(session, input)</code>, <code>stop</code>, <code>status</code> (stream), <code>transcript</code> (stream), <code>terminal</code> (byte stream); one <code>Harness</code> layer per harness</td></tr>
 <tr><td><code>@storm/conversation</code></td><td><span class="tag core">core</span></td><td>transcript entries into chat blocks</td><td>pure functions, no service: <code>blocks(harness, entries)</code>, <code>fold(blocks)</code> for sub-agent traffic; a block is a tagged union (text, tool, diff, todo, question, secret, approval)</td></tr>
 <tr><td><code>@storm/comms</code></td><td><span class="tag core">core</span></td><td>messages, channels, threads, mentions, wake rules, pending asks</td><td><code>Comms</code>: <code>post(permit, draft)</code>, <code>thread(id)</code>, <code>feed(viewer, filter)</code> honouring <code>shown</code>, <code>ask(permit, question)</code>, <code>answer(ask, reply)</code>; outbound channels (phone push, Slack mirror) as layers</td></tr>
 <tr><td><code>@storm/work</code></td><td><span class="tag support">supporting</span></td><td>tickets, comments, states, links, assignees; local store plus sync</td><td><code>Work</code>: <code>create</code>, <code>comment</code>, <code>move</code>, <code>assign</code>, <code>link</code>, <code>list(query)</code> (never waits on the network); <code>Tracker</code> service with layers for tk, Linear, Jira; sync through an outbox with idempotency keys</td></tr>
@@ -386,10 +386,11 @@ main { padding: 24px 16px 64px; }
 
 <section id="spikes">
 <h2>7. Spikes under way</h2>
-<p>Two workers are researching; their findings replace this section when they land.</p>
+<p>Three workers are researching; their findings replace this section when they land.</p>
 <ul>
 <li><strong>Chat mode:</strong> how Orca and T3 Code drive Claude Code and Codex as chat (SDK, stream-json, a terminal plus transcript tailing, or something else), how sends, approvals and interrupts reach the session, whether chat and terminal can share one session, and whether Antigravity can be driven the same way. Output: the shape of Storm's <code>Harness</code> layer.</li>
 <li><strong>Durability:</strong> what Effect Cluster persists (entity messages, workflows, durable deferreds and clocks, cron) against pi-durable, what survives a crash or a machine going offline, and what that means for each primitive above and for the node-to-node shape.</li>
+<li><strong>Sessions that outlive the client:</strong> how herdr-core, reach, tmux, Zellij and other terminal servers keep sessions alive across client restarts (detach, reattach, getting the screen back, scrollback, status, several clients at once), and whether sessions can also survive the server upgrading. Output: the shape of each machine's session server, and what to take from herdr-core directly.</li>
 </ul>
 </section>
 
