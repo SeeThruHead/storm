@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storm graph gallery: twenty agent graphs and the UI derived from each</title>
+<style>
+:root {
+  --bg: #1b1a18;
+  --panel: #22201e;
+  --surface: #2a2825;
+  --raised: #322f2b;
+  --hover: #3a3632;
+  --line: rgba(255, 240, 220, 0.09);
+  --text: #e8e3db;
+  --strong: #ffffff;
+  --muted: #b0a79c;
+  --faint: #918980;
+  --accent: #e27b4f;
+  --accent-soft: rgba(226, 123, 79, 0.16);
+  --ok: #4cc38a;
+  --ok-soft: rgba(76, 195, 138, 0.15);
+  --warn: #e5b04a;
+  --bad: #f07070;
+  --bad-soft: rgba(240, 112, 112, 0.14);
+  --sleep: #7a7269;
+  --term-bg: #121110;
+  --term-fg: #e6e2da;
+  --k-Human: #e3a02e;
+  --k-Agent: #e27b4f;
+  --k-Pool: #4cc38a;
+  --k-Channel: #a483f4;
+  --k-Queue: #3fb8c4;
+  --k-Machine: #6a9cf0;
+  --k-Schedule: #e2589f;
+  --k-Workflow: #8f86f2;
+  --k-Code: #9aa3ad;
+  --k-Worktree: #a9b65a;
+  --j-k: #f0a37e;
+  --j-s: #9ed39a;
+  --j-n: #e5b04a;
+  --j-l: #c79bf0;
+}
+.light {
+  --bg: #f3f1ee;
+  --panel: #edeae6;
+  --surface: #fbfaf8;
+  --raised: #f1eeea;
+  --hover: #e6e2dd;
+  --line: rgba(60, 45, 30, 0.12);
+  --text: #2c2825;
+  --strong: #171412;
+  --muted: #625b54;
+  --faint: #756d65;
+  --accent: #b9502a;
+  --accent-soft: rgba(194, 86, 46, 0.12);
+  --ok: #1d7449;
+  --ok-soft: rgba(47, 158, 102, 0.13);
+  --warn: #94600a;
+  --bad: #b02d2d;
+  --bad-soft: rgba(214, 69, 69, 0.1);
+  --sleep: #a39b92;
+  --term-bg: #1f1d1b;
+  --term-fg: #ebe6de;
+  --k-Human: #b87a10;
+  --k-Agent: #c2562e;
+  --k-Pool: #23864f;
+  --k-Channel: #7447de;
+  --k-Queue: #13808b;
+  --k-Machine: #2f63c4;
+  --k-Schedule: #c22d7a;
+  --k-Workflow: #5a4fd0;
+  --k-Code: #5f6871;
+  --k-Worktree: #6e7a1f;
+  --j-k: #a5451f;
+  --j-s: #2b7438;
+  --j-n: #8a5806;
+  --j-l: #8a3a84;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.app { background: var(--bg); color: var(--text); min-height: 100vh; padding: 20px clamp(10px, 3vw, 32px) 60px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+h1 { font-size: 20px; margin: 0 0 4px; color: var(--strong); }
+h2 { font-size: 16px; margin: 0; color: var(--strong); }
+h3 { font-size: 12px; margin: 0 0 6px; font-weight: 600; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.top { max-width: 1100px; }
+.top p, .top li { color: var(--text); }
+.top li { margin: 0 0 6px; }
+.top .lede { color: var(--muted); margin: 0 0 12px; }
+.tools { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 24px; align-items: center; }
+.pill { border-radius: 999px; padding: 4px 12px; background: var(--raised); color: var(--text); font-size: 12px; }
+.pill:hover { background: var(--hover); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.g { background: var(--panel); border-radius: 14px; padding: 16px; margin: 0 0 22px; }
+.g > header { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-bottom: 12px; }
+.g > header p { margin: 0; color: var(--muted); flex: 1 1 320px; }
+.row { display: grid; gap: 14px; grid-template-columns: 1fr; }
+@media (min-width: 860px) { .row { grid-template-columns: 1fr 1fr; } .row .pic { grid-column: 1 / -1; } }
+.row > * { min-width: 0; }
+.pic { margin: 0; background: var(--surface); border-radius: 10px; padding: 8px; overflow: auto; max-height: 380px; }
+.pic svg { display: block; }
+.pic text { font: 11px system-ui, sans-serif; fill: var(--text); }
+.pic .el { font-size: 10px; fill: var(--muted); }
+.pic .lb { fill: var(--surface); }
+.badge { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 8px; }
+.badge.ok { background: var(--ok-soft); color: var(--ok); }
+.badge.bad { background: var(--bad-soft); color: var(--bad); }
+.fails { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--bad); }
+.lay { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+.screen { display: grid; grid-template-columns: minmax(118px, 36%) 1fr; background: var(--surface); border-radius: 10px; height: 360px; overflow: hidden; font-size: 12px; }
+.side { background: var(--raised); padding: 8px 6px; overflow-y: auto; min-width: 0; }
+.main { padding: 10px; overflow-y: auto; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.sum { font-size: 11px; color: var(--muted); padding: 0 4px 6px; display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.sum span { display: inline-flex; align-items: center; gap: 4px; }
+.sec h6 { margin: 8px 4px 3px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--faint); font-weight: 600; }
+.si { display: flex; gap: 7px; align-items: center; width: 100%; padding: 4px; border-radius: 7px; min-width: 0; }
+.si:hover { background: var(--hover); }
+.si.on { background: var(--accent-soft); }
+.si-t { display: flex; flex-direction: column; min-width: 0; }
+.si-t b { font-weight: 600; color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.si-t small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.av { position: relative; flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; background: hsl(var(--h) 45% 42%); }
+.av.k-Human { border-radius: 8px; background: var(--k-Human); }
+.av.k-Pool { box-shadow: 3px -3px 0 -1px var(--surface), 3px -3px 0 0 hsl(var(--h) 45% 42%); }
+.av.k-Channel, .av.k-Queue, .av.k-Machine, .av.k-Workflow, .av.k-Worktree, .av.k-Schedule, .av.k-Code { border-radius: 7px; background: transparent; color: var(--kc); box-shadow: inset 0 0 0 1.5px var(--kc); font-size: 12px; }
+.k-Channel { --kc: var(--k-Channel); } .k-Queue { --kc: var(--k-Queue); } .k-Machine { --kc: var(--k-Machine); } .k-Workflow { --kc: var(--k-Workflow); } .k-Worktree { --kc: var(--k-Worktree); } .k-Schedule { --kc: var(--k-Schedule); } .k-Code { --kc: var(--k-Code); }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--sleep); }
+.av .dot { position: absolute; right: -2px; bottom: -2px; box-shadow: 0 0 0 2px var(--raised); }
+.dot.working { background: var(--ok); } .dot.blocked { background: var(--bad); } .dot.idle { background: var(--warn); } .dot.asleep { background: var(--sleep); }
+.cards { display: flex; flex-wrap: wrap; gap: 6px; }
+.card { display: flex; gap: 6px; align-items: center; background: var(--raised); border-radius: 9px; padding: 5px 8px 5px 5px; max-width: 100%; min-width: 0; }
+.card:hover { background: var(--hover); }
+.card.self { background: var(--accent-soft); }
+.card .si-t b { font-size: 12px; }
+.card .up { color: var(--faint); font-size: 10px; }
+.talk { background: var(--bg); border-radius: 9px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.bubble { background: var(--raised); border-radius: 9px; padding: 6px 8px; align-self: flex-start; max-width: 90%; }
+.composer { border-radius: 9px; padding: 6px 8px; color: var(--faint); box-shadow: inset 0 0 0 1px var(--line); }
+.term { background: var(--term-bg); color: var(--term-fg); border-radius: 9px; padding: 8px; font: 11px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.panels { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.panel { background: var(--raised); border-radius: 9px; padding: 7px 8px; min-width: 0; }
+.panel h5 { margin: 0 0 4px; font-size: 11px; color: var(--strong); display: flex; gap: 5px; align-items: center; overflow-wrap: anywhere; }
+.panel h5 .mk { color: var(--kc); }
+.q, .steps { margin: 0; padding-left: 16px; color: var(--text); overflow-wrap: anywhere; }
+.q li, .steps li { margin: 1px 0; }
+.steps li.done { color: var(--faint); text-decoration: line-through; }
+.steps li.now { color: var(--accent); font-weight: 600; }
+.steps li.todo { color: var(--muted); }
+.states { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.st { border-radius: 6px; padding: 1px 6px; background: var(--bg); color: var(--muted); }
+.st.cur { background: var(--k-Machine); color: #fff; }
+.arrow { color: var(--faint); }
+.muted { color: var(--muted); margin: 0; }
+.mono { font-family: ui-monospace, Menlo, monospace; margin: 0; overflow-wrap: anywhere; }
+.fold { font-size: 11px; color: var(--muted); border-radius: 8px; padding: 5px 7px; background: var(--bg); width: 100%; overflow-wrap: anywhere; }
+.fold:hover { background: var(--hover); }
+.fold b { color: var(--text); font-weight: 600; }
+.auto { display: flex; flex-direction: column; gap: 6px; }
+.auto .r { display: flex; gap: 7px; align-items: flex-start; background: var(--raised); border-radius: 8px; padding: 6px; min-width: 0; }
+.auto .r div { min-width: 0; overflow-wrap: anywhere; }
+.auto small { display: block; color: var(--muted); }
+.hd { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--strong); }
+.hd small { color: var(--muted); font-weight: 400; }
+pre.json { background: var(--surface); border-radius: 10px; padding: 10px; font: 11px/1.45 ui-monospace, Menlo, monospace; overflow: auto; max-height: 420px; margin: 10px 0 0; }
+.j-k { color: var(--j-k); } .j-s { color: var(--j-s); } .j-n { color: var(--j-n); } .j-l { color: var(--j-l); }
+.foot { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+code { font-family: ui-monospace, Menlo, monospace; font-size: 0.92em; background: var(--raised); border-radius: 4px; padding: 0 4px; }
+@media (max-width: 520px) {
+  .screen { grid-template-columns: 40% 1fr; height: 400px; }
+  .si-t small { display: none; }
+  .card .si-t small { display: none; }
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const hash = (s) => [...String(s)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const uniq = (xs) => xs.filter((x, i) => xs.indexOf(x) === i);
+const groupBy = (xs, f) => xs.reduce((acc, x) => ({ ...acc, [f(x)]: [...(acc[f(x)] ?? []), x] }), {});
+const range = (n) => Array.from({ length: n }, (_, i) => i);
+const pad = (n) => String(n).padStart(2, "0");
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+const human = (display, x = {}) => ({ _tag: "Human", display, ...x });
+const agent = (mode, can, x = {}) => ({ _tag: "Agent", harness: "claude-code", mode, can, ...x });
+const pool = (max, per, x = {}) => ({ _tag: "Pool", max, per, of: { _tag: "Agent", mode: "background", can: ["converse"] }, ...x });
+const channel = (name, x = {}) => ({ _tag: "Channel", name, ...x });
+const queue = (of, x = {}) => ({ _tag: "Queue", of, ...x });
+const machine = (states, x = {}) => ({ _tag: "Machine", states, ...x });
+const schedule = (cron, x = {}) => ({ _tag: "Schedule", cron, ...x });
+const worktree = (branch, x = {}) => ({ _tag: "Worktree", branch, devServer: true, tests: true, ...x });
+const workflow = (steps, x = {}) => ({ _tag: "Workflow", steps, ...x });
+const code = (on, does, x = {}) => ({ _tag: "Code", on, does, ...x });
+const team = (exposes, graph, x = {}) => ({ _tag: "Team", exposes, graph, ...x });
+
+const edge = (tag) => (from, to, x = {}) => ({ _tag: tag, from, to, ...x });
+const talks = edge("Talks");
+const spawns = edge("Spawns");
+const reports = edge("Reports");
+const takes = edge("Takes");
+const fires = edge("Fires");
+const observes = edge("Observes");
+const advises = edge("Advises");
+const uses = edge("Uses");
+
+const WORDS = { Talks: "talks to", Spawns: "starts", Reports: "reports to", Takes: "takes from", Fires: "wakes", Observes: "reads", Advises: "advises", Uses: "uses" };
+const KIND_WORDS = { Human: "person", Agent: "agent", Pool: "agent pool", Channel: "room", Queue: "queue", Machine: "state machine", Workflow: "workflow", Worktree: "worktree", Schedule: "schedule", Code: "code over events" };
+
+const crew = (host, size) => team("pm", {
+  name: "crew",
+  nodes: {
+    pm: agent("interactive", ["converse", "spawn", "approve"]),
+    lead: agent("interactive", ["converse", "spawn", "orchestrate"]),
+    ...Object.fromEntries(range(size).map((i) => [`worker-${pad(i + 1)}`, agent("background", ["converse"])])),
+    room: channel("team"),
+    tickets: queue("ticket", { source: "work" }),
+    review: machine(["drafting", "in-review", "merged"]),
+  },
+  edges: [
+    talks("pm", "lead", { shown: "on-request" }),
+    ...range(size).flatMap((i) => [
+      spawns("lead", `worker-${pad(i + 1)}`),
+      reports(`worker-${pad(i + 1)}`, "lead", { shown: "never" }),
+      takes(`worker-${pad(i + 1)}`, "tickets"),
+    ]),
+    talks("lead", "room"),
+    uses("lead", "review"),
+  ],
+}, { host });
+
+const rig = (r) => ({
+  nodes: {
+    [`${r}-witness`]: agent("background", ["observe", "spawn"], { rig: r }),
+    [`${r}-refinery`]: agent("background", ["orchestrate"], { rig: r }),
+    [`${r}-polecats`]: pool(8, "bead", { rig: r }),
+    [`${r}-beads`]: queue("bead", { source: "beads", rig: r }),
+    [`${r}-merges`]: queue("merge request", { rig: r }),
+    [`${r}-molecule`]: workflow(["claim bead", "plan", "change", "gt done", "refinery verifies", "merged"], { rig: r }),
+    [`${r}-dispatch`]: code("BeadReady", "sling to a polecat, under max_polecats", { rig: r }),
+  },
+  edges: [
+    spawns("deacon", `${r}-witness`),
+    spawns("deacon", `${r}-refinery`),
+    spawns(`${r}-witness`, `${r}-polecats`),
+    observes(`${r}-witness`, `${r}-polecats`, { shown: "never" }),
+    takes(`${r}-polecats`, `${r}-beads`),
+    uses(`${r}-polecats`, `${r}-molecule`),
+    uses(`${r}-polecats`, `${r}-merges`),
+    takes(`${r}-refinery`, `${r}-merges`),
+    talks(`${r}-polecats`, "mail", { shown: "never" }),
+    fires(`${r}-dispatch`, `${r}-polecats`),
+  ],
+});
+
+const RIGS = ["storm", "herdr"].map(rig);
+
+const GALLERY = [
+  {
+    graph: {
+      name: "Storm preset, exactly as design section 6 writes it",
+      about: "PM, lead, a worker pool, a room, the ticket queue, a PR state machine, a nightly check and a headless miner. Copied as written, edges and all.",
+      nodes: {
+        shane: human("Shane"),
+        pm: agent("interactive", ["converse", "spawn", "approve"], { model: "opus", slice: "storm" }),
+        lead: agent("interactive", ["converse", "spawn", "orchestrate"], { model: "opus", slice: "storm" }),
+        workers: pool(3, "ticket", { workUnit: worktree("per ticket") }),
+        room: channel("storm"),
+        tickets: queue("ticket", { source: "work" }),
+        review: machine(["drafting", "in-review", "merged"]),
+        nightly: schedule("0 7 * * *", { zone: "America/Toronto" }),
+        miner: agent("headless", ["observe"], { harness: "pi" }),
+      },
+      edges: [
+        talks("shane", "pm", { shown: "always" }),
+        talks("pm", "lead", { shown: "on-request" }),
+        spawns("lead", "workers"),
+        reports("workers", "lead", { via: "room", shown: "never" }),
+        takes("workers", "tickets"),
+        fires("nightly", "lead", { say: "Run the full check and tell me what broke." }),
+        observes("miner", "*", { shown: "never" }),
+        advises("miner", ["pm", "lead"]),
+      ],
+      layout: { rename: { pm: "Storm PM", lead: "Lead", workers: "Workers" }, pin: ["review", "room"], select: "pm" },
+    },
+    live: { review: "in-review" },
+  },
+  {
+    graph: {
+      name: "A lead with no PM",
+      about: "Shane talks to the lead; worker chatter is hidden. One Claude instance fewer, same team.",
+      nodes: {
+        shane: human("Shane"),
+        lead: agent("interactive", ["converse", "spawn", "orchestrate", "approve"]),
+        workers: pool(4, "ticket"),
+        room: channel("storm"),
+        tickets: queue("ticket", { source: "work" }),
+        review: machine(["drafting", "in-review", "merged"]),
+        nightly: schedule("0 7 * * *"),
+      },
+      edges: [
+        talks("shane", "lead"),
+        spawns("lead", "workers"),
+        reports("workers", "lead", { shown: "never" }),
+        takes("workers", "tickets"),
+        uses("lead", "review"),
+        talks("lead", "room"),
+        talks("workers", "room", { shown: "never" }),
+        fires("nightly", "lead"),
+      ],
+      layout: { rename: { lead: "Storm" }, pin: ["tickets"] },
+    },
+  },
+  {
+    graph: {
+      name: "Just chats",
+      about: "A person and four agents on different harnesses. No hierarchy, no rooms, no queues.",
+      nodes: {
+        shane: human("Shane"),
+        claude: agent("interactive", ["converse"]),
+        codex: agent("interactive", ["converse"], { harness: "codex" }),
+        pi: agent("interactive", ["converse"], { harness: "pi" }),
+        gemini: agent("interactive", ["converse"], { harness: "gemini" }),
+      },
+      edges: ["claude", "codex", "pi", "gemini"].map((a) => talks("shane", a)),
+      layout: { rename: { claude: "Claude (opus)", codex: "Codex", pi: "Pi", gemini: "Gemini" }, order: ["codex", "claude"] },
+    },
+  },
+  {
+    graph: {
+      name: "A chat per worktree",
+      about: "Five agents, each in its own worktree with a dev server. The tailored layout tries to hide the worktrees, and the law refuses it.",
+      nodes: {
+        shane: human("Shane"),
+        ...Object.fromEntries(range(5).map((i) => [`agent-${i + 1}`, agent("interactive", ["converse"])])),
+        ...Object.fromEntries(["fold-panel", "socket-retry", "queue-view", "login-flake", "oxlint-bump"].map((b, i) => [`wt-${i + 1}`, worktree(b)])),
+      },
+      edges: range(5).flatMap((i) => [talks("shane", `agent-${i + 1}`), uses(`agent-${i + 1}`, `wt-${i + 1}`)]),
+      layout: {
+        rename: Object.fromEntries(["fold-panel", "socket-retry", "queue-view", "login-flake", "oxlint-bump"].map((b, i) => [`agent-${i + 1}`, b])),
+        hide: range(5).map((i) => `wt-${i + 1}`),
+      },
+    },
+  },
+  {
+    graph: {
+      name: "Gas Town",
+      about: "Steve Yegge's town: the Mayor you talk to, the Deacon patrolling, Witnesses and Refineries per rig, polecats on beads, dogs out of sight.",
+      nodes: {
+        overseer: human("Shane (overseer)"),
+        mayor: agent("interactive", ["converse", "spawn", "orchestrate"]),
+        deacon: agent("background", ["orchestrate", "spawn", "observe"]),
+        dogs: pool(4, "maintenance task"),
+        boot: agent("background", ["observe"]),
+        patrol: schedule("every 5m"),
+        escalate: code("AgentBlocked", "route by severity: Deacon, then Mayor, then the overseer"),
+        mail: channel("mail"),
+        convoys: queue("convoy"),
+        "storm-crew": worktree("crew/shane"),
+        ...RIGS.reduce((acc, r) => ({ ...acc, ...r.nodes }), {}),
+      },
+      edges: [
+        talks("overseer", "mayor"),
+        uses("overseer", "storm-crew"),
+        talks("mayor", "deacon", { shown: "on-request" }),
+        takes("mayor", "convoys"),
+        talks("mayor", "mail"),
+        fires("patrol", "deacon"),
+        spawns("deacon", "dogs", { shown: "never" }),
+        reports("boot", "deacon", { shown: "never" }),
+        fires("escalate", ["deacon", "mayor", "overseer"]),
+        ...RIGS.flatMap((r) => r.edges),
+      ],
+      layout: {
+        rename: { mayor: "🎩 Mayor", "storm-witness": "Rig storm", "herdr-witness": "Rig herdr", "storm-crew": "My crew workspace" },
+        pin: ["storm-witness", "herdr-witness", "convoys"],
+        order: ["mayor"],
+        select: "mayor",
+      },
+    },
+    live: { convoys: ["convoy hq-x7k2m: sessions spike (3 beads)", "convoy hq-a91pq: room digest (mountain)"] },
+  },
+  {
+    graph: {
+      name: "Tether's software factory",
+      about: "Issue, triage, change, review, merge, no human in the loop. Shane only watches.",
+      nodes: {
+        watcher: human("Shane (watching)"),
+        factory: workflow(["issue opened", "triage", "change in a worktree", "checks", "review", "merge"]),
+        issues: queue("issue", { source: "github" }),
+        triage: agent("headless", ["observe"]),
+        changers: pool(4, "issue"),
+        reviewer: agent("headless", ["approve"], { harness: "codex" }),
+        prs: machine(["open", "checks", "review", "merged"]),
+        redispatch: code("ChecksFailed", "send the change back with the log"),
+      },
+      edges: [
+        observes("watcher", "factory"),
+        takes("factory", "issues"),
+        uses("factory", "triage"),
+        uses("factory", "changers"),
+        uses("factory", "reviewer"),
+        uses("factory", "prs"),
+        fires("redispatch", "changers"),
+      ],
+      layout: { rename: { factory: "Factory line", changers: "Changers" }, pin: ["factory"], order: ["changers"] },
+    },
+    live: { factory: 3, prs: "checks" },
+  },
+  {
+    graph: {
+      name: "Herdr as it runs today",
+      about: "Read from ~/.config/herdr-app/mods: crews with a lead label (threads), the keeper that sleeps and revives agents, rooms with an hourly digest, nudge on a mention.",
+      nodes: {
+        shane: human("Shane"),
+        "chief-of-staff": agent("interactive", ["converse", "orchestrate"], { host: "sthdev" }),
+        "storm-lead": agent("interactive", ["converse", "spawn", "orchestrate"], { host: "sthdev" }),
+        "storm-workers": pool(3, "ticket", { host: "sthdev" }),
+        homelab: agent("interactive", ["converse"], { host: "mac-mini" }),
+        media: agent("interactive", ["converse"], { host: "sthbazz" }),
+        "#storm": channel("storm"),
+        "#homelab": channel("homelab"),
+        "#general": channel("general"),
+        keeper: code("AgentIdle", "put it to sleep; revive it with its session on the next message"),
+        nudge: code("Mentioned", "wake the mentioned agent"),
+        digest: schedule("hourly"),
+      },
+      edges: [
+        ...["chief-of-staff", "storm-lead", "homelab", "media"].map((a) => talks("shane", a)),
+        spawns("storm-lead", "storm-workers"),
+        reports("storm-workers", "storm-lead", { shown: "never" }),
+        ...["#storm", "#homelab", "#general"].map((c) => talks("shane", c)),
+        talks("storm-lead", "#storm"),
+        talks("storm-workers", "#storm", { shown: "on-request" }),
+        talks("homelab", "#homelab"),
+        talks("chief-of-staff", "#general"),
+        fires("keeper", ["chief-of-staff", "storm-lead", "storm-workers", "homelab", "media"], { shown: "never" }),
+        fires("nudge", ["chief-of-staff", "storm-lead", "homelab", "media"]),
+        fires("digest", ["#storm", "#homelab", "#general"]),
+      ],
+      layout: { groupBy: "host", order: ["chief-of-staff"] },
+    },
+  },
+  {
+    graph: {
+      name: "A headless session miner",
+      about: "Four agents; a headless miner reads every transcript and advises each one, on request.",
+      nodes: {
+        shane: human("Shane"),
+        ...Object.fromEntries(["web", "api", "infra", "docs"].map((a) => [a, agent("interactive", ["converse"])])),
+        miner: agent("headless", ["observe"], { harness: "pi" }),
+      },
+      edges: [
+        ...["web", "api", "infra", "docs"].map((a) => talks("shane", a)),
+        observes("miner", "*", { shown: "never" }),
+        advises("miner", "*", { shown: "on-request" }),
+      ],
+      layout: { pin: ["miner"], rename: { miner: "Session miner" } },
+    },
+  },
+  {
+    graph: {
+      name: "A nightly maintenance bot and nothing else",
+      about: "One schedule wakes one bot; the bot reports to Shane.",
+      nodes: {
+        shane: human("Shane"),
+        nightly: schedule("0 3 * * *"),
+        bot: agent("scheduled", ["converse"]),
+      },
+      edges: [fires("nightly", "bot", { say: "Update deps, run checks, open a PR if green." }), reports("bot", "shane")],
+      layout: { rename: { bot: "Nightly bot" } },
+    },
+  },
+  {
+    graph: {
+      name: "A review board",
+      about: "An author and three reviewers on three harnesses; a merge only when all three agree.",
+      nodes: {
+        shane: human("Shane"),
+        author: agent("interactive", ["converse"]),
+        "reviewer-claude": agent("background", ["converse", "approve"]),
+        "reviewer-codex": agent("background", ["converse", "approve"], { harness: "codex" }),
+        "reviewer-gemini": agent("background", ["converse", "approve"], { harness: "gemini" }),
+        board: channel("review-board"),
+        consensus: workflow(["author opens PR", "three reviews in parallel", "all approve", "merge"]),
+        verdict: machine(["reviewing", "changes-requested", "approved"]),
+        allAgree: code("ReviewSubmitted", "merge when all three approve"),
+      },
+      edges: [
+        talks("shane", "author"),
+        talks("shane", "board"),
+        talks("author", "board"),
+        ...["reviewer-claude", "reviewer-codex", "reviewer-gemini"].map((r) => talks(r, "board")),
+        uses("author", "consensus"),
+        uses("consensus", "verdict"),
+        fires("allAgree", "author"),
+      ],
+      layout: { pin: ["verdict"], select: "board" },
+    },
+    live: { consensus: 1, verdict: "reviewing" },
+  },
+  {
+    graph: {
+      name: "A research team that writes a report",
+      about: "A lead researcher fans a question out to searchers; a writer turns sources into a report.",
+      nodes: {
+        shane: human("Shane"),
+        researcher: agent("interactive", ["converse", "spawn", "orchestrate"]),
+        searchers: pool(5, "sub-question"),
+        writer: agent("background", ["converse"]),
+        sources: queue("source"),
+        report: workflow(["question", "search", "read", "outline", "draft", "check citations", "publish"]),
+      },
+      edges: [
+        talks("shane", "researcher"),
+        spawns("researcher", "searchers"),
+        spawns("researcher", "writer"),
+        reports("searchers", "researcher", { shown: "never" }),
+        uses("searchers", "sources"),
+        takes("writer", "sources"),
+        uses("researcher", "report"),
+      ],
+      layout: { pin: ["report"], rename: { researcher: "Research lead" } },
+    },
+    live: { report: 4 },
+  },
+  {
+    graph: {
+      name: "CI triage on call",
+      about: "A failing build wakes an on-call agent with the log; a weekly rotation resets it.",
+      nodes: {
+        shane: human("Shane"),
+        "ci-red": code("BuildFailed", "wake the on-call agent with the failing log"),
+        rotation: schedule("0 9 * * 1"),
+        oncall: agent("background", ["converse"]),
+        ci: channel("ci"),
+        builds: machine(["green", "red", "fixing"]),
+      },
+      edges: [
+        fires("ci-red", "oncall"),
+        fires("rotation", "oncall", { say: "New week: clear your notes." }),
+        reports("oncall", "shane"),
+        talks("oncall", "ci"),
+        talks("shane", "ci"),
+        uses("oncall", "builds"),
+      ],
+      layout: { pin: ["builds"], rename: { oncall: "On call" } },
+    },
+    live: { builds: "fixing" },
+  },
+  {
+    graph: {
+      name: "A Slack mirror",
+      about: "An outside Slack channel bridged both ways into a Storm room with two agents in it.",
+      nodes: {
+        shane: human("Shane"),
+        room: channel("eng"),
+        slack: channel("#eng", { external: "slack" }),
+        bridge: code("MessagePosted", "copy the message to the other side"),
+        triager: agent("background", ["converse"]),
+        answerer: agent("background", ["converse"]),
+      },
+      edges: [talks("shane", "room"), talks("triager", "room"), talks("answerer", "room"), fires("bridge", ["room", "slack"])],
+      layout: { rename: { room: "eng (Storm)", slack: "#eng (Slack)" }, select: "room" },
+    },
+  },
+  {
+    graph: {
+      name: "Work Mac and home in one view",
+      about: "Home agents in full; work agents only as a count at home. The language has no 'count' visibility, so they are never-shown.",
+      nodes: {
+        shane: human("Shane"),
+        ...Object.fromEntries(["sth-ui", "homelab", "media"].map((a) => [a, agent("interactive", ["converse"], { host: "sthdev" })])),
+        ...Object.fromEntries(["trm-api", "trm-web", "trm-review", "trm-infra"].map((a) => [a, agent("interactive", ["converse"], { host: "work-mac" })])),
+        "work-tickets": queue("ticket", { source: "jira", host: "work-mac" }),
+      },
+      edges: [
+        ...["sth-ui", "homelab", "media"].map((a) => talks("shane", a)),
+        ...["trm-api", "trm-web", "trm-review", "trm-infra"].flatMap((a) => [talks("shane", a, { shown: "never" }), takes(a, "work-tickets")]),
+      ],
+      layout: { groupBy: "host" },
+    },
+  },
+  {
+    graph: {
+      name: "A LangGraph-style supervisor",
+      about: "A supervisor routes state to worker agents and tools. Tools are not a node kind yet, so they are code nodes here.",
+      nodes: {
+        shane: human("Shane"),
+        supervisor: agent("interactive", ["converse", "orchestrate"]),
+        researcher: agent("headless", ["converse"]),
+        coder: agent("headless", ["converse"]),
+        analyst: agent("headless", ["converse"]),
+        state: machine(["route", "work", "reflect", "finish"]),
+        router: code("SupervisorDecided", "send the state to the chosen worker"),
+        "web-search": code("ToolCalled", "search the web"),
+        python: code("ToolCalled", "run Python in a sandbox"),
+      },
+      edges: [
+        talks("shane", "supervisor"),
+        ...["researcher", "coder", "analyst"].flatMap((w) => [talks("supervisor", w), reports(w, "supervisor")]),
+        uses("supervisor", "state"),
+        fires("router", ["researcher", "coder", "analyst"]),
+        fires("web-search", "researcher"),
+        fires("python", ["coder", "analyst"]),
+      ],
+      layout: { pin: ["state"] },
+    },
+    live: { state: "work" },
+  },
+  {
+    graph: {
+      name: "Hand-offs between specialists (Swarm)",
+      about: "Triage hands the conversation to billing, tech or refunds. Who holds the conversation changes at run time; the graph cannot say that.",
+      nodes: {
+        shane: human("Shane"),
+        triage: agent("interactive", ["converse"]),
+        billing: agent("interactive", ["converse"]),
+        tech: agent("interactive", ["converse"]),
+        refunds: agent("interactive", ["converse"]),
+      },
+      edges: [
+        talks("shane", "triage"),
+        talks("triage", "billing"),
+        talks("triage", "tech"),
+        talks("triage", "refunds"),
+        talks("billing", "refunds"),
+        talks("tech", "billing"),
+      ],
+      layout: { pin: ["billing", "tech", "refunds"] },
+    },
+  },
+  {
+    graph: {
+      name: "MetaGPT-style roles",
+      about: "Product, architect, project manager, engineer and QA follow an SOP through a shared message pool.",
+      nodes: {
+        shane: human("Shane"),
+        product: agent("interactive", ["converse"]),
+        architect: agent("background", ["converse"]),
+        planner: agent("background", ["converse"]),
+        engineer: agent("background", ["converse"]),
+        qa: agent("background", ["converse"]),
+        pool: channel("message pool"),
+        sop: workflow(["requirements", "PRD", "system design", "task list", "code", "tests"]),
+      },
+      edges: [
+        talks("shane", "product"),
+        uses("product", "sop"),
+        ...["product", "architect", "planner", "engineer", "qa"].map((a) => talks(a, "pool", { shown: "on-request" })),
+      ],
+      layout: { pin: ["sop", "pool"], rename: { product: "Product", planner: "Project manager", qa: "QA" } },
+    },
+    live: { sop: 4 },
+  },
+  {
+    graph: {
+      name: "Pair programming",
+      about: "One person, one agent, one worktree. The tailored layout opens the terminal instead of the chat.",
+      nodes: {
+        shane: human("Shane"),
+        pair: agent("interactive", ["converse"]),
+        wt: worktree("sk/pair-session"),
+      },
+      edges: [talks("shane", "pair"), uses("pair", "wt")],
+      layout: { terminal: ["pair"], rename: { pair: "Pair" } },
+    },
+  },
+  {
+    graph: {
+      name: "A support queue",
+      about: "A pool works the inbox; low confidence escalates to a human who works the same queue.",
+      nodes: {
+        shane: human("Shane"),
+        inbox: queue("support ticket", { source: "zendesk" }),
+        support: pool(6, "ticket"),
+        escalate: code("LowConfidence", "hand the ticket to a human with a summary"),
+        sla: machine(["new", "answered", "waiting", "solved"]),
+      },
+      edges: [
+        takes("shane", "inbox"),
+        takes("support", "inbox"),
+        uses("support", "sla"),
+        fires("escalate", "shane"),
+        reports("support", "shane", { shown: "on-request" }),
+      ],
+      layout: { rename: { support: "Support agents" }, pin: ["inbox"] },
+    },
+    live: { inbox: ["refund for order 4411", "login loop on Safari", "invoice address change", "export to CSV missing rows"], sla: "waiting" },
+  },
+  {
+    graph: {
+      name: "A team of teams at real load: 55 agents on 3 machines",
+      about: "Three PM teams, each a whole graph used as one node (PM, lead, 16 workers), plus a miner across all of them.",
+      nodes: {
+        shane: human("Shane"),
+        web: crew("sthdev", 16),
+        infra: crew("mac-mini", 16),
+        work: crew("work-mac", 16),
+        miner: agent("headless", ["observe"], { harness: "pi", host: "sthdev" }),
+        general: channel("general"),
+        nightly: schedule("0 7 * * *"),
+      },
+      edges: [
+        talks("shane", "web"),
+        talks("shane", "infra"),
+        talks("shane", "work"),
+        talks("shane", "general"),
+        fires("nightly", ["web", "infra", "work"]),
+        observes("miner", "*", { shown: "never" }),
+        advises("miner", ["web", "infra", "work"], { shown: "on-request" }),
+      ],
+      layout: { rename: { "web.pm": "Web PM", "infra.pm": "Infra PM", "work.pm": "Work PM", miner: "Session miner" }, groupBy: "host", pin: ["miner"], select: "web.pm" },
+    },
+  },
+];
+
+const shownOf = (e) => e.shown ?? "always";
+const RANK = { Spawns: 0, Reports: 1, Talks: 2, Takes: 3, Uses: 4, Advises: 5, Observes: 6, Fires: 7 };
+const LIVE = ["Queue", "Machine", "Workflow", "Worktree"];
+const AUTO = ["Schedule", "Code"];
+const TOP = ["you", "automation", "room", "live"];
+const TEAMED = ["sidebar", "card"];
+const AGENTISH = ["Agent", "Pool"];
+
+const expandTo = (nodes, e) => (e.to === "*" ? Object.keys(nodes).filter((id) => AGENTISH.includes(nodes[id]._tag) && id !== e.from) : [].concat(e.to));
+
+const normalize = (graph) => {
+  const teams = Object.entries(graph.nodes).filter(([, n]) => n._tag === "Team");
+  const inner = teams.map(([t, n]) => ({ t, n, g: normalize(n.graph) }));
+  const name = (t, id) => `${t}.${id}`;
+  const exposed = Object.fromEntries(teams.map(([t, n]) => [t, name(t, n.exposes)]));
+  const rewire = (id) => exposed[id] ?? id;
+  const nodes = Object.fromEntries([
+    ...Object.entries(graph.nodes).filter(([, n]) => n._tag !== "Team"),
+    ...inner.flatMap(({ t, n, g }) => Object.entries(g.nodes).map(([id, m]) => [name(t, id), { ...(n.host ? { host: n.host } : {}), ...m, group: t }])),
+  ]);
+  const own = graph.edges.flatMap((e) => [].concat(e.to).flatMap((to) => expandTo(nodes, { ...e, to: rewire(to) })).map((to) => ({ ...e, from: rewire(e.from), to })));
+  const innerEdges = inner.flatMap(({ t, g }) => g.edges.map((e) => ({ ...e, from: name(t, e.from), to: name(t, e.to) })));
+  return { name: graph.name, nodes, edges: [...own, ...innerEdges] };
+};
+
+const otherEnd = (e, id) => {
+  if (e.from === id) return e.to;
+  if (e.to === id) return e.from;
+  return null;
+};
+
+const neighbours = (g, id) =>
+  g.edges
+    .map((e, i) => ({ id: otherEnd(e, id), edge: i, e }))
+    .filter((n) => n.id !== null && n.id !== id && shownOf(n.e) !== "never")
+    .toSorted((a, b) => RANK[a.e._tag] - RANK[b.e._tag]);
+
+const leads = (g, id) => g.edges.some((e) => (e._tag === "Spawns" && e.from === id) || (e._tag === "Reports" && e.to === id));
+
+const ownerFor = (g, homes, parent) => {
+  const home = homes[parent];
+  if (home.place === "panel") return home.owner;
+  if (home.place === "card" && !leads(g, parent)) return home.owner;
+  return parent;
+};
+
+const placeFor = (g, homes, parent, id) => {
+  const tag = g.nodes[id]._tag;
+  const top = TOP.includes(homes[parent].place);
+  if (AUTO.includes(tag)) return { place: "automation" };
+  if (top && tag === "Channel") return { place: "room" };
+  if (top && LIVE.includes(tag)) return { place: "live" };
+  if (top) return { place: "sidebar" };
+  const owner = ownerFor(g, homes, parent);
+  if (tag === "Channel" || LIVE.includes(tag)) return { place: "panel", owner };
+  return { place: "card", owner };
+};
+
+const walk = (g, queue, homes) => {
+  if (queue.length === 0) return homes;
+  const [head, ...rest] = queue;
+  const fresh = neighbours(g, head)
+    .filter((n) => !(n.id in homes))
+    .filter((n, i, all) => all.findIndex((m) => m.id === n.id) === i);
+  const next = fresh.reduce((acc, n) => ({ ...acc, [n.id]: { ...placeFor(g, homes, head, n.id), edge: n.edge } }), homes);
+  return walk(g, [...rest, ...fresh.map((n) => n.id)], next);
+};
+
+const chainOf = (homes, id) => (homes[id]?.owner ? [id, ...chainOf(homes, homes[id].owner)] : [id]);
+
+const teamChain = (g, homes, id) => (homes[id].place === "card" && !leads(g, id) ? chainOf(homes, homes[id].owner) : chainOf(homes, id));
+
+const commonOwner = (g, homes, id) => {
+  const near = uniq(g.edges.filter((e) => shownOf(e) !== "never").map((e) => otherEnd(e, id)).filter((o) => o !== null && TEAMED.includes(homes[o]?.place)));
+  const chains = near.map((o) => teamChain(g, homes, o));
+  if (chains.length === 0) return homes[id].owner;
+  return chains[0].find((c) => chains.every((ch) => ch.includes(c))) ?? homes[id].owner;
+};
+
+const reown = (g, homes) => Object.fromEntries(Object.entries(homes).map(([id, h]) => [id, h.place === "panel" ? { ...h, owner: commonOwner(g, homes, id) } : h]));
+
+const reasonFor = (homes, hidden, e, i, near) => {
+  if (near in hidden) return hidden[near];
+  if (near in homes && shownOf(e) === "never") return i;
+  return null;
+};
+
+const hide = (g, homes, hidden) => {
+  const known = (id) => id in homes || id in hidden;
+  const found = g.edges.flatMap((e, i) =>
+    [[e.from, e.to], [e.to, e.from]]
+      .filter(([, far]) => !known(far))
+      .map(([near, far]) => [far, reasonFor(homes, hidden, e, i, near)])
+      .filter(([, reason]) => reason !== null),
+  );
+  const fresh = Object.fromEntries(found.filter(([id], k) => found.findIndex(([other]) => other === id) === k));
+  return Object.keys(fresh).length === 0 ? hidden : hide(g, homes, { ...hidden, ...fresh });
+};
+
+const bundleEdges = (g, homes, order, hidden, shown) => {
+  const picked = g.edges.map((e, i) => ({ e, i })).filter(({ e }) => shownOf(e) === shown);
+  const ownerOf = (e) => [e.from, e.to].filter((id) => TEAMED.includes(homes[id]?.place)).toSorted((a, b) => order.indexOf(a) - order.indexOf(b))[0] ?? null;
+  return Object.values(groupBy(picked, ({ e }) => `${e.from}|${e._tag}`)).map((group) => ({
+    from: group[0].e.from,
+    tag: group[0].e._tag,
+    edges: group.map(({ i }) => i),
+    to: group.map(({ e }) => e.to),
+    owner: ownerOf(group[0].e),
+    hides: Object.keys(hidden).filter((id) => group.some(({ i }) => hidden[id] === i)),
+  }));
+};
+
+const deriveView = (g, viewer) => {
+  const homes = reown(g, walk(g, [viewer], { [viewer]: { place: "you" } }));
+  const hidden = hide(g, homes, {});
+  const ids = Object.keys(homes);
+  const at = (place) => ids.filter((id) => homes[id].place === place);
+  const childrenOf = (owner, place) => ids.filter((id) => homes[id].place === place && homes[id].owner === owner);
+  return {
+    viewer,
+    sidebar: at("sidebar"),
+    rooms: at("room"),
+    live: at("live"),
+    automations: at("automation"),
+    pinned: [],
+    teams: Object.fromEntries(ids.filter((id) => TEAMED.includes(homes[id].place)).map((id) => [id, { up: homes[id].owner ?? null, cards: childrenOf(id, "card"), panels: childrenOf(id, "panel") }])),
+    hidden: Object.entries(hidden).map(([id, by]) => ({ id, by })),
+    folds: bundleEdges(g, homes, ids, hidden, "never"),
+    toggles: bundleEdges(g, homes, ids, hidden, "on-request"),
+    labels: {},
+    terminal: [],
+    groupBy: "group",
+    select: null,
+  };
+};
+
+const applyLayout = (view, layout) => {
+  const hidden = layout.hide ?? [];
+  const pinned = layout.pin ?? [];
+  const order = layout.order ?? [];
+  const keep = (ids) => ids.filter((id) => !hidden.includes(id) && !pinned.includes(id));
+  const rank = (id) => (order.includes(id) ? order.indexOf(id) : order.length);
+  return {
+    ...view,
+    sidebar: keep(view.sidebar).toSorted((a, b) => rank(a) - rank(b)),
+    rooms: keep(view.rooms),
+    live: keep(view.live),
+    automations: keep(view.automations),
+    pinned: [...view.pinned, ...pinned],
+    teams: Object.fromEntries(Object.entries(view.teams).filter(([id]) => !hidden.includes(id)).map(([id, t]) => [id, { ...t, cards: keep(t.cards), panels: keep(t.panels) }])),
+    hidden: [...view.hidden.filter((h) => !pinned.includes(h.id)), ...hidden.map((id) => ({ id, by: "layout" }))],
+    labels: { ...view.labels, ...(layout.rename ?? {}) },
+    terminal: layout.terminal ?? [],
+    groupBy: layout.groupBy ?? view.groupBy,
+    select: layout.select ?? null,
+  };
+};
+
+const homesOf = (view) => [view.viewer, ...view.sidebar, ...view.rooms, ...view.live, ...view.automations, ...view.pinned, ...Object.values(view.teams).flatMap((t) => [...t.cards, ...t.panels])];
+
+const nodeLaw = (id, shown, hides, declared) => {
+  if (shown === 1 && hides.length === 0) return [];
+  if (shown > 1) return [`${id} is shown ${shown} times`];
+  if (shown === 1) return [`${id} is both shown and hidden`];
+  if (hides.length === 0) return [`${id} is neither shown nor hidden by any edge`];
+  if (!hides.every(declared)) return [`${id} is hidden without a declared never edge`];
+  return [];
+};
+
+const breaksAlways = (e, visible, isHidden) => (visible(e.from) && isHidden(e.to)) || (visible(e.to) && isHidden(e.from));
+
+const checkView = (g, view, layout = {}) => {
+  const homes = homesOf(view);
+  const count = (id) => homes.filter((h) => h === id).length;
+  const hidesOf = (id) => view.hidden.filter((h) => h.id === id);
+  const isHidden = (id) => hidesOf(id).length > 0;
+  const visible = (id) => count(id) > 0;
+  const declared = (h) => (h.by === "layout" ? (layout.hide ?? []).includes(h.id) : shownOf(g.edges[h.by] ?? {}) === "never" && g.edges[h.by] !== undefined);
+  const nodes = Object.keys(g.nodes).flatMap((id) => nodeLaw(id, count(id), hidesOf(id), declared));
+  const always = g.edges.filter((e) => shownOf(e) === "always" && breaksAlways(e, visible, isHidden)).map((e) => `${e.from} ${WORDS[e._tag]} ${e.to} is shown always, but ${isHidden(e.to) ? e.to : e.from} is hidden`);
+  const strangers = uniq([...homes, ...view.hidden.map((h) => h.id), ...Object.keys(view.teams)]).filter((id) => !(id in g.nodes)).map((id) => `${id} is on screen but not in the graph`);
+  const dangling = [...view.folds, ...view.toggles].flatMap((f) => f.edges).filter((i) => g.edges[i] === undefined).map((i) => `a fold points at edge ${i}, which the graph lacks`);
+  const failures = [...nodes, ...always, ...strangers, ...dangling];
+  return { ok: failures.length === 0, failures };
+};
+
+const STATUS = ["working", "working", "idle", "working", "asleep", "blocked", "working", "idle"];
+const DOING = { working: ["editing files", "running tests", "reading the diff", "writing a reply", "in a review", "fixing lint"], idle: ["waiting for work"], asleep: ["asleep"], blocked: ["needs an answer"] };
+const SAYS = { working: "On it: {doing}.", idle: "Ready for the next one.", asleep: "Done for now. A message wakes me.", blocked: "Which branch should this go on?" };
+const TITLES = ["fold the room panel", "retry on a dropped socket", "rename the queue view", "fix the flaky login test", "sessions spike notes", "bump oxlint", "split the sidebar list", "cache the graph decode", "answer the support thread", "write the release note"];
+const statusOf = (id) => STATUS[hash(id) % STATUS.length];
+const doingOf = (id) => DOING[statusOf(id)][hash(`${id}!`) % DOING[statusOf(id)].length];
+const runningOf = (id, n) => 1 + (hash(id) % n.max);
+const itemsOf = (ctx, id, n) => ctx.live[id] ?? range(2 + (hash(id) % 3)).map((i) => `${n.of} ${10 + (hash(id + i) % 90)}: ${TITLES[hash(`${id}${n.of}${i}`) % TITLES.length]}`);
+const stateOf = (ctx, id, n) => ctx.live[id] ?? n.states[hash(id) % n.states.length];
+const stepOf = (ctx, id, n) => ctx.live[id] ?? hash(id) % n.steps.length;
+
+const labelOf = (ctx, id) => ctx.view.labels[id] ?? ctx.g.nodes[id]?.display ?? id.split(".").at(-1);
+const initials = (text) => {
+  const words = text.replace(/[^\p{L}\p{N} -]/gu, " ").trim().split(/[\s-]+/).filter(Boolean);
+  if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase();
+  return (words[0] ?? "?").slice(0, 2).toUpperCase();
+};
+const MARK = { Channel: "#", Queue: "≡", Machine: "◇", Workflow: "↓", Worktree: "⑂", Schedule: "◷", Code: "λ" };
+
+const avatar = (ctx, id) => {
+  const n = ctx.g.nodes[id];
+  const dot = n._tag === "Agent" ? `<i class="dot ${statusOf(id)}"></i>` : "";
+  return `<span class="av k-${n._tag}" style="--h:${hash(id) % 360}">${esc(MARK[n._tag] ?? initials(labelOf(ctx, id)))}${dot}</span>`;
+};
+
+const CAPTION = {
+  Agent: (ctx, id, n) => `${doingOf(id)}${n.host ? ` · ${n.host}` : ""}`,
+  Pool: (ctx, id, n) => `${runningOf(id, n)} of ${n.max} running`,
+  Human: () => "person",
+  Channel: (ctx, id, n) => (n.external ? `bridged to ${n.external}` : "room"),
+  Queue: (ctx, id, n) => `${itemsOf(ctx, id, n).length} waiting`,
+  Machine: (ctx, id, n) => `now ${stateOf(ctx, id, n)}`,
+  Workflow: (ctx, id, n) => `step ${stepOf(ctx, id, n) + 1} of ${n.steps.length}`,
+  Worktree: (ctx, id, n) => n.branch,
+  Schedule: (ctx, id, n) => n.cron,
+  Code: (ctx, id, n) => `on ${n.on}`,
+};
+const captionOf = (ctx, id) => CAPTION[ctx.g.nodes[id]._tag](ctx, id, ctx.g.nodes[id]);
+
+const sideItem = (ctx, id) => `<button class="si ${ctx.sel === id ? "on" : ""}" data-act="select" data-key="${ctx.key}" data-id="${esc(id)}">${avatar(ctx, id)}<span class="si-t"><b>${esc(labelOf(ctx, id))}</b><small>${esc(captionOf(ctx, id))}</small></span></button>`;
+
+const sideLink = (ctx, id, mark, title, caption) => `<button class="si ${ctx.sel === id ? "on" : ""}" data-act="select" data-key="${ctx.key}" data-id="${id}"><span class="av k-Code" style="--h:0">${mark}</span><span class="si-t"><b>${esc(title)}</b><small>${esc(caption)}</small></span></button>`;
+
+const section = (ctx, title, ids) => (ids.length === 0 ? "" : `<div class="sec">${title ? `<h6>${esc(title)}</h6>` : ""}${ids.map((id) => sideItem(ctx, id)).join("")}</div>`);
+
+const groupedSidebar = (ctx) => {
+  const key = ctx.view.groupBy;
+  const ids = ctx.view.sidebar;
+  if (!ids.some((id) => ctx.g.nodes[id][key])) return section(ctx, "", ids);
+  return Object.entries(groupBy(ids, (id) => ctx.g.nodes[id][key] ?? "elsewhere")).map(([name, members]) => section(ctx, name, members)).join("");
+};
+
+const summary = (ctx) => {
+  const agents = homesOf(ctx.view).filter((id) => ctx.g.nodes[id]?._tag === "Agent");
+  const counts = groupBy(agents, statusOf);
+  return `<div class="sum">${["working", "blocked", "idle", "asleep"].filter((s) => counts[s]).map((s) => `<span><i class="dot ${s}"></i>${counts[s].length} ${s}</span>`).join("")}</div>`;
+};
+
+const hiddenCount = (ctx) => ctx.view.hidden.length + ctx.view.folds.filter((f) => f.hides.length === 0).length;
+
+const sidebar = (ctx) => {
+  const auto = ctx.view.automations.length ? sideLink(ctx, "@auto", "◷", "Automations", plural(ctx.view.automations.length, "rule")) : "";
+  const folded = hiddenCount(ctx) ? sideLink(ctx, "@folded", "…", "Folded", `${ctx.view.hidden.length} hidden · ${plural(ctx.view.folds.length, "link")}`) : "";
+  const footer = auto || folded ? `<div class="sec"><h6>Behind the scenes</h6>${auto}${folded}</div>` : "";
+  return `<aside class="side">${summary(ctx)}${section(ctx, "Pinned", ctx.view.pinned)}${groupedSidebar(ctx)}${section(ctx, "Rooms", ctx.view.rooms)}${section(ctx, "Live", ctx.view.live)}${footer}</aside>`;
+};
+
+const card = (ctx, id, self, up) => `<button class="card ${self ? "self" : ""}" data-act="select" data-key="${ctx.key}" data-id="${esc(id)}">${avatar(ctx, id)}<span class="si-t"><b>${up ? '<span class="up">up · </span>' : ""}${esc(labelOf(ctx, id))}</b><small>${esc(captionOf(ctx, id))}</small></span></button>`;
+
+const stepClass = (i, at) => {
+  if (i < at) return "done";
+  if (i === at) return "now";
+  return "todo";
+};
+
+const membersOf = (ctx, id) => uniq(ctx.g.edges.filter((e) => e._tag === "Talks" && shownOf(e) !== "never").map((e) => otherEnd(e, id)).filter((o) => o !== null));
+
+const PANEL = {
+  Queue: (ctx, id, n) => `<ol class="q">${itemsOf(ctx, id, n).map((t) => `<li>${esc(t)}</li>`).join("")}</ol>`,
+  Machine: (ctx, id, n) => `<div class="states">${n.states.map((s) => `<span class="st ${s === stateOf(ctx, id, n) ? "cur" : ""}">${esc(s)}</span>`).join('<span class="arrow">›</span>')}</div>`,
+  Workflow: (ctx, id, n) => `<ol class="steps">${n.steps.map((s, i) => `<li class="${stepClass(i, stepOf(ctx, id, n))}">${esc(s)}</li>`).join("")}</ol>`,
+  Worktree: (ctx, id, n) => `<p class="mono">${esc(n.branch)}</p><p class="muted">dev server ${n.devServer ? "on" : "off"} · tests ${n.tests ? "on save" : "off"}</p>`,
+  Channel: (ctx, id, n) => `<p class="muted">${plural(membersOf(ctx, id).length, "member")}${n.external ? ` · bridged to ${esc(n.external)}` : ""}</p>`,
+};
+
+const panel = (ctx, id) => {
+  const n = ctx.g.nodes[id];
+  const body = PANEL[n._tag] ? PANEL[n._tag](ctx, id, n) : `<p class="muted">${esc(captionOf(ctx, id))}</p>`;
+  return `<section class="panel k-${n._tag}"><h5><span class="mk">${MARK[n._tag] ?? "•"}</span>${esc(labelOf(ctx, id))}</h5>${body}</section>`;
+};
+
+const canTalk = (n) => n._tag === "Human" || (n.can ?? []).includes("converse");
+
+const terminal = (ctx, id) => `<div class="term">~/code/storm (${esc(labelOf(ctx, id))})\n$ bun run check\n  typecheck  ok\n  lint       ok\n  test       214 passed\n$ █</div>`;
+
+const talkArea = (ctx, id) => {
+  const n = ctx.g.nodes[id];
+  const name = esc(labelOf(ctx, id));
+  if (ctx.view.terminal.includes(id)) return terminal(ctx, id);
+  if (n._tag === "Pool") return `<div class="talk"><p class="muted">${runningOf(id, n)} of ${n.max} running, one per ${esc(n.per)}. Each instance has its own chat; they come and go.</p></div>`;
+  if (!canTalk(n)) return `<div class="talk"><p class="muted">${name} runs ${esc(n.mode ?? "headless")}: no chat, transcript on request.</p></div>`;
+  return `<div class="talk"><div class="bubble">${esc(SAYS[statusOf(id)].replace("{doing}", doingOf(id)))}</div><div class="composer">Message ${name}</div></div>`;
+};
+
+const describeEdges = (ctx, f) => {
+  const targets = uniq(f.to);
+  const names = targets.length > 3 ? plural(targets.length, "node") : targets.map((t) => labelOf(ctx, t)).join(", ");
+  return `<b>${esc(labelOf(ctx, f.from))}</b> ${WORDS[f.tag]} ${esc(names)}`;
+};
+
+const foldRow = (ctx, f) => {
+  const hides = f.hides.length ? ` · hides ${esc(f.hides.length > 3 ? plural(f.hides.length, "node") : f.hides.map((h) => labelOf(ctx, h)).join(", "))}` : "";
+  return `<div class="fold">Folded: ${describeEdges(ctx, f)}${hides}</div>`;
+};
+
+const toggleRow = (ctx, f) => {
+  const k = `${ctx.key}:${f.edges[0]}`;
+  const open = ctx.open[k];
+  const body = open ? `<br>${plural(2 + (hash(k) % 6), "message")} since this morning, latest: "${esc(TITLES[hash(k) % TITLES.length])} is done."` : "";
+  return `<button class="fold" data-act="toggle" data-key="${k}">${open ? "Hide" : "Show"}: ${describeEdges(ctx, f)} (on request)${body}</button>`;
+};
+
+const teamMain = (ctx, id) => {
+  const t = ctx.view.teams[id];
+  const cards = [...(t.up && ctx.view.teams[t.up] ? [t.up] : []), id, ...t.cards];
+  const strip = cards.length > 1 ? `<div class="cards">${cards.map((c) => card(ctx, c, c === id, c === t.up)).join("")}</div>` : `<div class="hd">${avatar(ctx, id)}${esc(labelOf(ctx, id))} <small>${esc(captionOf(ctx, id))}</small></div>`;
+  const panels = t.panels.length ? `<div class="panels">${t.panels.map((p) => panel(ctx, p)).join("")}</div>` : "";
+  const toggles = ctx.view.toggles.filter((f) => f.owner === id).map((f) => toggleRow(ctx, f)).join("");
+  const folds = ctx.view.folds.filter((f) => f.owner === id).map((f) => foldRow(ctx, f)).join("");
+  return `${strip}${talkArea(ctx, id)}${panels}${toggles}${folds}`;
+};
+
+const roomMain = (ctx, id) => {
+  const members = membersOf(ctx, id).filter((m) => homesOf(ctx.view).includes(m));
+  const joined = members.includes(ctx.view.viewer);
+  return `<div class="hd"><span class="av k-Channel">#</span>${esc(labelOf(ctx, id))} <small>${esc(captionOf(ctx, id))}</small></div><div class="cards">${members.map((m) => card(ctx, m, false, false)).join("")}</div><div class="talk"><div class="bubble">${esc(TITLES[hash(id) % TITLES.length])}: merged.</div>${joined ? `<div class="composer">Message #${esc(labelOf(ctx, id))}</div>` : '<p class="muted">You read this room; you are not in it.</p>'}</div>`;
+};
+
+const autoRow = (ctx, id) => {
+  const n = ctx.g.nodes[id];
+  const targets = ctx.g.edges.filter((e) => e.from === id && e._tag === "Fires").map((e) => labelOf(ctx, e.to));
+  const what = n._tag === "Schedule" ? n.cron : `on ${n.on}: ${n.does}`;
+  return `<div class="r">${avatar(ctx, id)}<div><b>${esc(labelOf(ctx, id))}</b><small>${esc(what)}</small>${targets.length ? `<small>wakes ${esc(targets.join(", "))}</small>` : ""}</div></div>`;
+};
+
+const automationsMain = (ctx) => `<div class="hd">Automations</div><div class="auto">${ctx.view.automations.map((id) => autoRow(ctx, id)).join("")}</div>`;
+
+const foldedMain = (ctx) => {
+  const orphans = ctx.view.hidden.filter((h) => h.by === "layout").map((h) => `<div class="fold">Hidden by the layout: <b>${esc(labelOf(ctx, h.id))}</b></div>`).join("");
+  return `<div class="hd">Folded traffic and hidden nodes</div>${ctx.view.folds.map((f) => foldRow(ctx, f)).join("")}${orphans}`;
+};
+
+const mainFor = (ctx, id) => {
+  if (id === "@auto") return automationsMain(ctx);
+  if (id === "@folded") return foldedMain(ctx);
+  if (ctx.view.teams[id]) return teamMain(ctx, id);
+  if (ctx.g.nodes[id]?._tag === "Channel") return roomMain(ctx, id);
+  if (ctx.g.nodes[id]) return panel(ctx, id);
+  return '<p class="muted">Nothing to show.</p>';
+};
+
+const defaultSelection = (view) => view.select ?? view.pinned.find((id) => view.teams[id]) ?? view.sidebar[0] ?? view.rooms[0] ?? view.pinned[0] ?? view.live[0] ?? "@auto";
+
+const screen = (state, prepared, gi, variant) => {
+  const view = prepared[variant];
+  const key = `${gi}:${variant}`;
+  const ctx = { g: prepared.g, view, key, live: prepared.live, open: state.open, sel: state.sel[key] ?? defaultSelection(view) };
+  return `<div class="screen">${sidebar(ctx)}<div class="main">${mainFor(ctx, ctx.sel)}</div></div>`;
+};
+
+const badge = (check) => (check.ok ? '<span class="badge ok">law holds</span>' : `<span class="badge bad">law broken: ${check.failures.length}</span>`);
+const failures = (check) => (check.ok ? "" : `<ul class="fails">${check.failures.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>`);
+
+const layoutLine = (layout) => {
+  const parts = [
+    layout.rename ? `rename ${Object.keys(layout.rename).length}` : "",
+    layout.pin ? `pin ${layout.pin.join(", ")}` : "",
+    layout.order ? `order ${layout.order.join(", ")} first` : "",
+    layout.hide ? `hide ${layout.hide.join(", ")}` : "",
+    layout.groupBy ? `group by ${layout.groupBy}` : "",
+    layout.terminal ? `terminal for ${layout.terminal.join(", ")}` : "",
+    layout.select ? `open on ${layout.select}` : "",
+  ].filter(Boolean);
+  return `<p class="lay">Layout: ${esc(parts.join(" · ") || "none")}</p>`;
+};
+
+const layers = (g, frontier, depth, seen) => {
+  const next = uniq(frontier.flatMap((id) => g.edges.map((e) => otherEnd(e, id)).filter((o) => o !== null && !(o in seen))));
+  if (next.length === 0) return seen;
+  return layers(g, next, depth + 1, { ...seen, ...Object.fromEntries(next.map((id) => [id, depth + 1])) });
+};
+
+const stripNumber = (s) => s.replace(/[-_.]?\d+$/, "");
+
+const curve = (a, b, w) => {
+  if (a.x === b.x) return `M${a.x + w},${a.y} C${a.x + w + 44},${a.y} ${b.x + w + 44},${b.y} ${b.x + w},${b.y}`;
+  const [l, r] = a.x < b.x ? [a, b] : [b, a];
+  const mid = (l.x + w + r.x) / 2;
+  return `M${l.x + w},${l.y} C${mid},${l.y} ${mid},${r.y} ${r.x},${r.y}`;
+};
+
+const midpoint = (a, b, w) => {
+  if (a.x === b.x) return { x: a.x + w + 34, y: (a.y + b.y) / 2 };
+  const right = a.x > b.x ? a : b;
+  return { x: right.x - 26, y: right.y - 9 };
+};
+
+const edgeStroke = (e) => {
+  if (e._tag === "Fires") return "var(--k-Schedule)";
+  if (shownOf(e) === "never") return "var(--faint)";
+  return "var(--muted)";
+};
+const dashOf = (e) => ({ never: "4 4", "on-request": "1 4", always: "" })[shownOf(e)];
+
+const picture = (prepared) => {
+  const g = prepared.g;
+  const ids = Object.keys(g.nodes);
+  const depth = layers(g, [prepared.viewer], 0, { [prepared.viewer]: 0 });
+  const maxDepth = Math.max(0, ...Object.values(depth));
+  const dOf = (id) => depth[id] ?? maxDepth + 1;
+  const parentOf = (id) => g.edges.map((e) => otherEnd(e, id)).filter((o) => o !== null && dOf(o) === dOf(id) - 1).toSorted()[0] ?? "";
+  const keyOf = (id) => [dOf(id), g.nodes[id]._tag, g.nodes[id].mode ?? "", g.nodes[id].group ?? "", parentOf(id)].join("|");
+  const clusters = Object.entries(groupBy(ids, keyOf)).flatMap(([k, members]) => (members.length >= 6 ? [{ id: `c:${k}`, members, d: dOf(members[0]) }] : members.map((m) => ({ id: m, members: [m], d: dOf(m) }))));
+  const clusterOf = Object.fromEntries(clusters.flatMap((c) => c.members.map((m) => [m, c.id])));
+  const columns = groupBy(clusters, (c) => c.d);
+  const W = 128;
+  const H = 22;
+  const colW = 176;
+  const rowH = 32;
+  const pos = Object.fromEntries(Object.entries(columns).flatMap(([d, cs]) => cs.map((c, row) => [c.id, { x: 8 + Number(d) * colW, y: 10 + row * rowH + H / 2 }])));
+  const nameOf = (c) => {
+    const n = g.nodes[c.members[0]];
+    const base = n.display ?? c.members[0].replace(".", " ");
+    return c.members.length > 1 ? `${c.members.length} × ${stripNumber(base)}` : base;
+  };
+  const drawn = Object.values(groupBy(g.edges.filter((e) => clusterOf[e.from] !== clusterOf[e.to]), (e) => `${clusterOf[e.from]}>${clusterOf[e.to]}|${e._tag}`)).map((es) => es[0]);
+  const labelled = drawn.length <= 22;
+  const edgesSvg = drawn.map((e) => {
+    const a = pos[clusterOf[e.from]];
+    const b = pos[clusterOf[e.to]];
+    const m = midpoint(a, b, W);
+    const word = WORDS[e._tag];
+    const label = labelled ? `<rect class="lb" x="${m.x - word.length * 2.7 - 2}" y="${m.y - 7}" width="${word.length * 5.4 + 4}" height="12" rx="3"/><text class="el" x="${m.x}" y="${m.y + 3}" text-anchor="middle">${word}</text>` : "";
+    return `<g><title>${esc(`${e.from} ${word} ${e.to} (shown ${shownOf(e)})`)}</title><path d="${curve(a, b, W)}" fill="none" stroke="${edgeStroke(e)}" stroke-width="1.3" stroke-dasharray="${dashOf(e)}"/>${label}</g>`;
+  }).join("");
+  const nodesSvg = clusters.map((c) => {
+    const p = pos[c.id];
+    const n = g.nodes[c.members[0]];
+    const text = nameOf(c);
+    return `<g><title>${esc(c.members.join(", "))}</title><rect x="${p.x}" y="${p.y - H / 2}" width="${W}" height="${H}" rx="7" fill="var(--raised)" stroke="var(--k-${n._tag})" stroke-width="1.5"/><text x="${p.x + 8}" y="${p.y + 4}">${esc(text.length > 19 ? `${text.slice(0, 18)}…` : text)}</text></g>`;
+  }).join("");
+  const rows = Math.max(...Object.values(columns).map((cs) => cs.length));
+  const width = 8 + (Math.max(...clusters.map((c) => c.d)) + 1) * colW;
+  const height = 20 + rows * rowH;
+  const legend = labelled ? "" : `<p class="lay">${drawn.length} distinct links; hover a line for its words.</p>`;
+  return `<figure class="pic"><svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Graph of ${esc(g.name)}">${edgesSvg}${nodesSvg}</svg>${legend}</figure>`;
+};
+
+const jsonPart = (s, colon, num, lit) => {
+  if (s && colon) return `<span class="j-k">${s}</span>${colon}`;
+  if (s) return `<span class="j-s">${s}</span>`;
+  if (num) return `<span class="j-n">${num}</span>`;
+  return `<span class="j-l">${lit}</span>`;
+};
+const highlight = (json) => esc(json).replace(/(&quot;(?:[^&]|&(?!quot;))*?&quot;)(\s*:)?|\b(-?\d+)\b|\b(true|false|null)\b/g, (m, s, colon, num, lit) => jsonPart(s, colon, num, lit));
+
+const prepare = (entry) => {
+  const g = normalize(entry.graph);
+  const viewer = Object.keys(g.nodes).find((id) => g.nodes[id]._tag === "Human");
+  const layout = entry.graph.layout ?? {};
+  const naive = deriveView(g, viewer);
+  const tailored = applyLayout(naive, layout);
+  return { entry, g, viewer, layout, naive, tailored, live: entry.live ?? {}, checks: { naive: checkView(g, naive), tailored: checkView(g, tailored, layout) } };
+};
+
+const PREPARED = GALLERY.map(prepare);
+
+const counts = (p) => {
+  const agents = Object.values(p.g.nodes).filter((n) => n._tag === "Agent").length;
+  const hosts = uniq(Object.values(p.g.nodes).map((n) => n.host).filter(Boolean)).length;
+  return `${plural(Object.keys(p.g.nodes).length, "node")} · ${plural(p.g.edges.length, "edge")} · ${plural(agents, "agent")}${hosts ? ` · ${plural(hosts, "machine")}` : ""}`;
+};
+
+const galleryCard = (state, p, gi) => `<article class="g" id="g${gi + 1}">
+  <header><h2>${gi + 1}. ${esc(p.entry.graph.name)}</h2><p>${esc(p.entry.graph.about)}</p></header>
+  <div class="row">
+    ${picture(p)}
+    <div><h3>Naive: deriveView, no layout ${badge(p.checks.naive)}</h3>${screen(state, p, gi, "naive")}${failures(p.checks.naive)}</div>
+    <div><h3>Tailored: the graph's layout ${badge(p.checks.tailored)}</h3>${screen(state, p, gi, "tailored")}${layoutLine(p.layout)}${failures(p.checks.tailored)}</div>
+  </div>
+  <div class="foot"><button class="pill" data-act="json" data-g="${gi}">${state.json[gi] ? "Hide" : "Show"} the JSON</button><span class="lay">${counts(p)}</span></div>
+  ${state.json[gi] ? `<pre class="json">${highlight(JSON.stringify(p.entry.graph, null, 2))}</pre>` : ""}
+</article>`;
+
+const tally = (variant) => PREPARED.filter((p) => p.checks[variant].ok).length;
+
+const legend = () => `<div class="legend">${Object.keys(KIND_WORDS).map((k) => `<span><i style="background:var(--k-${k})"></i>${KIND_WORDS[k]}</span>`).join("")}<span>dashed line: never shown</span><span>dotted: on request</span></div>`;
+
+const header = (state) => `<div class="top">
+  <h1>Storm graph gallery: ${GALLERY.length} agent graphs and the UI derived from each</h1>
+  <p class="lede">Each graph is data in the shape of design section 6. <code>deriveView(graph, viewer)</code> turns it into a screen with no layout (naive); the graph's own layout tailors it (rename, pin, reorder, hide, group, terminal). <code>checkView</code> runs live on both: every node shown exactly once or hidden by an edge the graph declares, nothing on a shown-always edge hidden, nothing on screen that is not in the graph. Naive views pass ${tally("naive")} of ${GALLERY.length}; tailored pass ${tally("tailored")} of ${GALLERY.length}. Click any sidebar entry or card in a screen to move.</p>
+  <h2>What the derive rules got wrong or could not say</h2>
+  <ol>
+    <li><b>The design's own preset fails the law.</b> In graph 1 the <code>review</code> state machine has no edge at all, and the <code>room</code> is named only inside <code>reports(..., { via: "room" })</code>. Derive walks edges, so neither has a home and both show as broken. A live structure needs an edge that says who works it, so I added one edge kind, <code>uses</code> (an agent or workflow uses a machine, workflow or worktree), and every other graph uses it. <code>via</code> should become an edge too, or go.</li>
+    <li><b><code>shown</code> means two things.</b> On an edge it decides whether the traffic shows; derive also uses it to decide whether the node at the far end shows. Workers stay visible in graph 2 only because <code>spawns</code> defaults to always while <code>reports</code> is never. The two should be separate: traffic visibility on edges, node visibility from what reaches it.</li>
+    <li><b>Layout hide fights the law.</b> Graph 4's layout hides the worktrees; they are reached by a <code>uses</code> edge that defaults to always, so checkView reports the tailored view as broken. That is correct by the law as written, but it means "hide worktrees" (Shane's own preset in the brief) has to be said in the graph (<code>shown: "never"</code> on <code>uses</code>), not in the layout. Either the law should allow layout hides, or layout should not offer hide.</li>
+    <li><b>Ownership is a guess.</b> A card goes into the team of the first node the walk reaches it from; a panel goes to the nearest team that contains everyone connected to it. Ties are broken by an edge-kind ranking (starts, reports, talks, takes, uses, advises, reads, wakes) that nobody wrote down. Visible results: Gas Town's merge queues sit on the Deacon, not the Refineries; graph 8's miner becomes a card under whichever agent it advises first, and graph 20's miner under the Web PM. A node that serves many (a miner, a supervisor's tool, a shared room) needs its own placement, something like "background", instead of borrowing a parent.</li>
+    <li><b>No viewer, no UI.</b> Tether's factory has no human in the loop, but derive needs a viewer to start from. I added an observe-only human. The language should have a watcher kind, or derive should start from roots when nobody is attached.</li>
+    <li><b>"Counts only" can't be said.</b> Graph 14 wants work agents shown as a number at home. Visibility has three values, so they are never-shown and the only trace is the folded list. It wants <code>shown: "count"</code>.</li>
+    <li><b>Hand-offs are run-time.</b> In the Swarm graph, who holds the conversation changes as triage hands off. The graph is static, so the naive view puts specialists under triage forever; the tailored one pins all three. It needs a hand-off edge whose live end comes from the session, not the graph.</li>
+    <li><b>Missing node kinds.</b> Tools (graph 15) are code nodes here and land in Automations beside cron jobs; the Slack bridge (13) does too. A research report (11) has no artifact node. Memory is still absent, as the design says.</li>
+    <li><b>Status is not in the graph, rightly, so derive needs a second input.</b> Live status, pool instances, queue items and machine states come from a fixture here (hashed from the id). The real <code>View.derive</code> takes the graph plus the sessions read model; a pool's running instances are never graph nodes, so "worker 3 is blocked" can only come from sessions.</li>
+    <li><b>Teams flatten well.</b> A Team node merges into the parent graph with its nodes prefixed and edges to the team rewired to the node it exposes (the monoid merge). The 55-agent graph derives into 3 sidebar entries, a lead each with 16 cards, and folded worker chatter. The only loss is the team itself as a thing to select; the team name survives only as a sidebar group.</li>
+    <li><b>Room membership is borrowed.</b> There is no member edge, so <code>talks(x, room)</code> means "is in the room". Rooms the viewer is not in become panels in a team, read-only.</li>
+    <li><b>Herdr's example apps are not graphs.</b> <code>~/.config/herdr-app/mods/</code> holds 37 mods (agent-chat, agents, changes, confirm, files, help, five herdr-web-browser parts, highlights, leader, librarian, machine-add, menu, new-menu, notices, options, pane, peek, picker, prompt, rooms, secret, show, spaces, tabs, terminals-bar, terminals-pane, threads, toast, usage, win98, workspace-chrome, workspace-status, worktree). Almost all are UI chrome; only threads (crews with a lead label, the keeper), rooms and agent-chat describe how agents relate. So the list's "Herdr example apps" became one graph, Herdr as it runs today (7), and Gas Town and Hangar's ideas took the other slots.</li>
+  </ol>
+  ${legend()}
+  <div class="tools"><button class="pill" data-act="theme">${state.light ? "Dark" : "Light"} theme</button></div>
+</div>`;
+
+const page = (state) => `<div class="app ${state.light ? "light" : ""}">${header(state)}${PREPARED.map((p, gi) => galleryCard(state, p, gi)).join("")}</div>`;
+
+const update = (state, data) => {
+  if (data.act === "select") return { ...state, sel: { ...state.sel, [data.key]: data.id } };
+  if (data.act === "json") return { ...state, json: { ...state.json, [data.g]: !state.json[data.g] } };
+  if (data.act === "toggle") return { ...state, open: { ...state.open, [data.key]: !state.open[data.key] } };
+  if (data.act === "theme") return { ...state, light: !state.light };
+  return state;
+};
+
+const mount = (root, state) => {
+  root.innerHTML = page(state);
+  root.onclick = (event) => {
+    const target = event.target.closest("[data-act]");
+    if (target) mount(root, update(state, target.dataset));
+  };
+};
+
+mount(document.getElementById("root"), { sel: {}, json: {}, open: {}, light: new URLSearchParams(location.search).has("light") });
+</script>
+</body>
+</html>
