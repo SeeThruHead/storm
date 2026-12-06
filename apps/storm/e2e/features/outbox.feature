@@ -52,3 +52,27 @@ Feature: Nothing I send is lost
     And the line to the server comes back
     Then the shell is in the "light" theme
     And Storm opened in another window is in the "light" theme
+
+  Scenario: A message left on its way by a closed tab is sent once by the tab that takes over
+    When my own Storm is open in a second tab
+    And the answer to my next "SendFromWindow" never comes
+    And I type "Sent by the tab that was closed" and press Enter
+    And I close the first tab once Storm has answered
+    Then in the second tab my message "Sent by the tab that was closed" is in the chat exactly once
+    And in the second tab nothing is waiting to send
+
+  Scenario: A message Storm refused is sent once when I retry it
+    When Storm refuses my next "SendFromWindow"
+    And I type "Refused, then retried" and press Enter
+    Then "Message from storm-window" shows as failed: "The message could not be delivered."
+    When I press "Retry" on "Message from storm-window"
+    Then my message "Refused, then retried" is in the chat exactly once
+    And nothing has failed to send
+
+  Scenario: A message Storm refused is gone once I discard it
+    When Storm refuses my next "SendFromWindow"
+    And I type "Refused, then discarded" and press Enter
+    Then "Message from storm-window" shows as failed: "The message could not be delivered."
+    When I press "Discard" on "Message from storm-window"
+    Then nothing has failed to send
+    And my message "Refused, then discarded" is not in the chat

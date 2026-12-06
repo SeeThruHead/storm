@@ -1,9 +1,10 @@
 import { expect } from "@playwright/test"
-import type { APIRequestContext, Page } from "@playwright/test"
+import type { APIRequestContext, BrowserContext, Page } from "@playwright/test"
 import { Schema } from "effect"
 import { createBdd } from "playwright-bdd"
 import type { FreshStorm } from "../ownStorm.ts"
 import { ownerTokenIn, test } from "./fixtures.ts"
+import { openedAt } from "./shell.ts"
 
 const { When, Then } = createBdd(test)
 
@@ -73,4 +74,52 @@ const terminalCount = async (request: APIRequestContext, storm: FreshStorm): Pro
 
 Then("Storm runs exactly one terminal", async ({ request, fresh }) => {
   expect(await terminalCount(request, fresh)).toBe(1)
+})
+
+const secondTab = (context: BrowserContext): Page => {
+  const tab = context.pages().at(-1)
+  if (tab === undefined) throw new Error("no tab is open")
+  return tab
+}
+
+When("my own Storm is open in a second tab", async ({ context, fresh }) => {
+  await openedAt(await context.newPage(), fresh.url)
+})
+
+When("the answer to my next {string} never comes", ({ line }, tag: string) => {
+  line.holdsAnswerTo(tag)
+})
+
+When("I close the first tab once Storm has answered", async ({ page, line }) => {
+  await line.answerHeld
+  await page.close()
+})
+
+Then("in the second tab my message {string} is in the chat exactly once", async ({ context }, text: string) => {
+  const tab = secondTab(context)
+  await expect(messageFrom(tab, "Shane", text).last()).toBeVisible()
+  await expect(messageFrom(tab, "Shane", text)).toHaveCount(1)
+})
+
+Then("in the second tab nothing is waiting to send", async ({ context }) => {
+  await expect(thread(secondTab(context)).locator(".chat-sending")).toHaveCount(0)
+})
+
+When("Storm refuses my next {string}", ({ line }, tag: string) => {
+  line.refuses(tag)
+})
+
+const failedRow = (page: Page, what: string) =>
+  page.getByLabel("Changes not yet saved").getByRole("listitem").filter({ hasText: what })
+
+Then("{string} shows as failed: {string}", async ({ page }, what: string, reason: string) => {
+  await expect(failedRow(page, what)).toContainText(`failed: ${reason}`)
+})
+
+When("I press {string} on {string}", async ({ page }, button: string, what: string) => {
+  await failedRow(page, what).getByRole("button", { name: button }).click()
+})
+
+Then("my message {string} is not in the chat", async ({ page }, text: string) => {
+  await expect(messageFrom(page, "Shane", text)).toHaveCount(0)
 })

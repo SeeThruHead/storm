@@ -27,7 +27,7 @@ tasks:
     command: bun run test
     env:
       VITEST_COVERAGE: "on"
-    inputs: ["**/*", "@group(upstream)"]
+    inputs: ["**/*", "@group(upstream)", /.tickets/*]
   format:
     command: bun run format
     inputs: ["**/*", /.oxfmtrc.json]

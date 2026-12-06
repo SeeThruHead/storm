@@ -14,6 +14,7 @@ Shane's own agentic development environment. The product is in `docs/brief.md`; 
 - `bun run stories` plays every design-system story (`moon run stories:play`) in Chromium at phone and 1440 widths, in dark and light, with an axe accessibility audit. `bun run --cwd apps/stories dev` serves the stories; `?theme=light` switches a story's theme.
 - `bun run spar:refresh` replaces the vendored Spar with `~/code/spar`'s `HEAD`; see `vendor/spar/CHANGES.md`.
 - Never invoke a tool binary directly; use the package scripts or moon. Heavy runs on STHDEV go through `heavy` (`heavy bun run check`, `heavy bun run e2e`).
+- Tickets are `.tickets/sto-<id>.md`, made with `tk`. tk names a ticket from the initials of the folder it runs in, so one made in a worktree comes out as `sibh-3mo1` or similar: rename the file and its `id:` to `sto-`. `tools/tickets.test.ts` fails the check on any other name.
 
 ## Tooling
 

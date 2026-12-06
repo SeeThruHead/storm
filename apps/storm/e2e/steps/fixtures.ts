@@ -23,7 +23,12 @@ type Line = {
   readonly down: () => Promise<void>
   readonly up: () => void
   readonly losesAnswerTo: (tag: string) => void
+  readonly holdsAnswerTo: (tag: string) => void
+  readonly answerHeld: Promise<void>
+  readonly refuses: (tag: string) => void
 }
+
+type Fault = "lost" | "held" | "refused"
 
 const WireLine = Schema.fromJsonString(
   Schema.Struct({
@@ -34,19 +39,52 @@ const WireLine = Schema.fromJsonString(
   })
 )
 
-const wireLinesIn = (message: string | Buffer) =>
+const textLinesOf = (message: string | Buffer): ReadonlyArray<string> =>
   String(message)
     .split("\n")
     .filter((line) => line.trim() !== "")
-    .flatMap((line) => Option.toArray(Schema.decodeOption(WireLine)(line)))
 
-const requestsTagged = (message: string | Buffer, tags: ReadonlySet<string>): ReadonlyArray<string> =>
+const wireLinesIn = (message: string | Buffer) =>
+  textLinesOf(message).flatMap((line) => Option.toArray(Schema.decodeOption(WireLine)(line)))
+
+type Faulted = { readonly text: string; readonly tag: string; readonly id: string | number; readonly fault: Fault }
+
+const faultedRequest =
+  (faults: ReadonlyMap<string, Fault>) =>
+  (text: string): ReadonlyArray<Faulted> =>
+    Option.toArray(Schema.decodeOption(WireLine)(text)).flatMap(({ _tag, tag = "", id = "" }) => {
+      const fault = faults.get(tag)
+      return _tag === "Request" && fault !== undefined ? [{ text, tag, id, fault }] : []
+    })
+
+const faultAnswered = (message: string | Buffer, awaited: ReadonlyMap<string, Fault>): Fault | undefined =>
   wireLinesIn(message)
-    .filter((line) => line._tag === "Request" && tags.has(line.tag ?? ""))
-    .map((line) => String(line.id))
+    .filter((line) => line._tag === "Exit")
+    .map((line) => awaited.get(String(line.requestId)))
+    .find((fault) => fault !== undefined)
 
-const answersOneOf = (message: string | Buffer, ids: ReadonlySet<string>): boolean =>
-  wireLinesIn(message).some((line) => line._tag === "Exit" && ids.has(String(line.requestId)))
+const Refusal = Schema.fromJsonString(
+  Schema.TaggedStruct("Exit", {
+    requestId: Schema.Union([Schema.String, Schema.Finite]),
+    exit: Schema.TaggedStruct("Failure", {
+      cause: Schema.Tuple([
+        Schema.TaggedStruct("Fail", {
+          error: Schema.TaggedStruct("Undelivered", { to: Schema.String, reason: Schema.String })
+        })
+      ])
+    })
+  })
+)
+
+const refusalOf = (requestId: string | number): string =>
+  `${Schema.encodeSync(Refusal)({
+    _tag: "Exit",
+    requestId,
+    exit: {
+      _tag: "Failure",
+      cause: [{ _tag: "Fail", error: { _tag: "Undelivered", to: "storm-pm", reason: "the line refused it" } }]
+    }
+  })}\n`
 
 type Said = { readonly at: number; readonly kind: string; readonly text: string; readonly where: string }
 
@@ -252,23 +290,31 @@ export const test = base.extend<{
   line: async ({ page }, use) => {
     const open = new Set<WebSocketRoute>()
     const lineDown = new Set<"down">()
-    const losing = new Set<string>()
+    const faults = new Map<string, Fault>()
+    const held = Promise.withResolvers<void>()
     const closeAll = () =>
       Promise.all([...open].map((socket) => socket.close({ code: 1006, reason: "the line was cut" })))
     await page.routeWebSocket(/\/rpc\/ws$/, async (socket) => {
       if (lineDown.has("down")) return socket.close({ code: 1006, reason: "the line is down" })
       const server = socket.connectToServer()
-      const awaited = new Set<string>()
+      const awaited = new Map<string, Fault>()
       open.add(socket)
       socket.onClose(() => open.delete(socket))
       socket.onMessage((message) => {
-        requestsTagged(message, losing).forEach((id) => awaited.add(id))
-        server.send(message)
+        const faulted = textLinesOf(message).flatMap(faultedRequest(faults))
+        faulted.forEach(({ tag }) => faults.delete(tag))
+        faulted.filter(({ fault }) => fault !== "refused").forEach(({ id, fault }) => awaited.set(String(id), fault))
+        const refused = faulted.filter(({ fault }) => fault === "refused")
+        if (refused.length === 0) return server.send(message)
+        const forwarded = textLinesOf(message).filter((text) => !refused.some((each) => each.text === text))
+        if (forwarded.length > 0) server.send(forwarded.map((text) => `${text}\n`).join(""))
+        return refused.forEach(({ id }) => socket.send(refusalOf(id)))
       })
       server.onMessage((message) => {
-        if (!answersOneOf(message, awaited)) return socket.send(message)
+        const fault = faultAnswered(message, awaited)
+        if (fault === undefined) return socket.send(message)
         awaited.clear()
-        losing.clear()
+        if (fault === "held") return held.resolve()
         return socket.close({ code: 1006, reason: "the answer was lost" })
       })
     })
@@ -284,7 +330,14 @@ export const test = base.extend<{
         lineDown.delete("down")
       },
       losesAnswerTo: (tag) => {
-        losing.add(tag)
+        faults.set(tag, "lost")
+      },
+      holdsAnswerTo: (tag) => {
+        faults.set(tag, "held")
+      },
+      answerHeld: held.promise,
+      refuses: (tag) => {
+        faults.set(tag, "refused")
       }
     })
   }
