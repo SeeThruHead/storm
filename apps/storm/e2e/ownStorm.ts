@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process"
 import { once } from "node:events"
-import { mkdtempSync, readdirSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type APIRequestContext, expect } from "@playwright/test"
@@ -58,17 +58,48 @@ const killed = async (child: ChildProcess): Promise<void> => {
   await exit
 }
 
-const answering = async (request: APIRequestContext, url: string): Promise<void> => {
-  await expect
-    .poll(
-      () =>
-        request.get(url).then(
-          (answer) => answer.status() < 500,
-          () => false
-        ),
-      { timeout: readyWithin }
+const ownerTokenFile = (data: string): string => join(data, "secrets", "shane", "storm-token")
+
+const hasExited = (child: ChildProcess): boolean => child.exitCode !== null || child.signalCode !== null
+
+const answersTo = (request: APIRequestContext, url: string, token: string): Promise<boolean> =>
+  request.get(url, { headers: { cookie: `storm_token=${token}` }, maxRedirects: 0 }).then(
+    (answer) => answer.status() === 200,
+    () => false
+  )
+
+type Readiness = "ready" | "no owner token yet" | "not answering to its own owner token"
+
+const readiness = async (request: APIRequestContext, url: string, data: string): Promise<Readiness> => {
+  if (!existsSync(ownerTokenFile(data))) return "no owner token yet"
+  const token = readFileSync(ownerTokenFile(data), "utf8")
+  return (await answersTo(request, url, token)) ? "ready" : "not answering to its own owner token"
+}
+
+type Outcome = "ready" | "its server exited" | "it never answered to its own owner token"
+
+const answering = async (
+  request: APIRequestContext,
+  url: string,
+  data: string,
+  server: ChildProcess,
+  output: Output
+): Promise<void> => {
+  const polled = expect
+    .poll(() => readiness(request, url, data), { timeout: readyWithin })
+    .toBe("ready")
+    .then(
+      (): Outcome => "ready",
+      (): Outcome => "it never answered to its own owner token"
     )
-    .toBe(true)
+  const ended = hasExited(server)
+    ? Promise.resolve<Outcome>("its server exited")
+    : once(server, "exit").then((): Outcome => "its server exited")
+  const outcome = await Promise.race([polled, ended])
+  if (outcome === "ready") return
+  throw new Error(
+    `The Storm at ${url} with data ${data} never answered as itself: ${outcome}. Its output:\n${textOf(output)}`
+  )
 }
 
 export const ownStorm = async (
@@ -82,8 +113,9 @@ export const ownStorm = async (
   const output: Output = new Set()
   const first = started("holder", env, output)
   const holders = new Set<ChildProcess>([first])
-  const servers = new Set<ChildProcess>([started("server", env, output)])
-  await answering(request, url)
+  const firstServer = started("server", env, output)
+  const servers = new Set<ChildProcess>([firstServer])
+  await answering(request, url, data, firstServer, output)
 
   return {
     url,
@@ -92,8 +124,9 @@ export const ownStorm = async (
     restartServer: async () => {
       await Promise.all([...servers].map(stopped))
       servers.clear()
-      servers.add(started("server", env, output))
-      await answering(request, url)
+      const server = started("server", env, output)
+      servers.add(server)
+      await answering(request, url, data, server, output)
     },
     startNewerHolder: async () => {
       const before = socketsIn(data)
@@ -109,8 +142,9 @@ export const ownStorm = async (
       servers.clear()
       holders.clear()
       holders.add(started("holder", env, output))
-      servers.add(started("server", env, output))
-      await answering(request, url)
+      const server = started("server", env, output)
+      servers.add(server)
+      await answering(request, url, data, server, output)
     },
     stop: async () => {
       await Promise.all([...servers].map(stopped))
@@ -135,7 +169,7 @@ export const freshStorm = async (request: APIRequestContext, port: number): Prom
     { STORM_PORT: String(port), STORM_DATA_DIR: data, STORM_TERMINALS: "in-process" },
     output
   )
-  await answering(request, url)
+  await answering(request, url, data, server, output)
 
   return { url, data, output: () => textOf(output), stop: () => stopped(server) }
 }
