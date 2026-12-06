@@ -80,13 +80,6 @@ const notFound = (terminal: TerminalId) =>
 const ownerOnly = (owner: Option.Option<NodeName>) =>
   Option.match(owner, { onNone: () => ({}), onSome: (one) => ({ owner: one }) })
 
-const listedBy = (holder: Holder, owner: Option.Option<NodeName>) =>
-  holder.client.ListTerminals(ownerOnly(owner)).pipe(
-    Effect.timeoutOption(listWithin),
-    Effect.map(Option.getOrElse((): ReadonlyArray<Terminal> => [])),
-    Effect.catchTag("RpcClientError", () => Effect.succeed<ReadonlyArray<Terminal>>([]))
-  )
-
 const answers = (holder: Holder) =>
   holder.client.ListTerminals({}).pipe(
     Effect.timeoutOption(listWithin),
@@ -112,13 +105,37 @@ export const layer = (folder: string): Layer.Layer<Terminals, HolderMissing, Fil
         return holder
       })
 
+      const removed = (socket: string) => fs.remove(socket, { force: true }).pipe(Effect.ignore)
+
+      const forgottenIfDead = (holder: Holder) =>
+        Effect.flatMap(Local.listening(holder.socket), (alive) => (alive ? Effect.void : removed(holder.socket)))
+
+      const listedBy = (holder: Holder, owner: Option.Option<NodeName>) =>
+        holder.client.ListTerminals(ownerOnly(owner)).pipe(
+          Effect.timeoutOption(listWithin),
+          Effect.catchTag("RpcClientError", () => Effect.succeed(Option.none<ReadonlyArray<Terminal>>())),
+          Effect.flatMap(
+            Option.match({
+              onSome: (listed) => Effect.succeed<ReadonlyArray<Terminal>>(listed),
+              onNone: () => Effect.as(forgottenIfDead(holder), [])
+            })
+          )
+        )
+
       const refreshed = Effect.gen(function* () {
-        const sockets = yield* socketsIn(folder)
+        const found = yield* socketsIn(folder)
         const known = yield* Ref.get(holders)
-        const gone = [...HashMap.values(known)].filter((holder) => !sockets.includes(holder.socket))
+        const unknown = found.filter((socket) => !HashMap.has(known, socket))
+        const alive = yield* Effect.forEach(unknown, Local.listening, { concurrency: "unbounded" })
+        yield* Effect.forEach(
+          unknown.filter((_, at) => !alive[at]),
+          removed,
+          { discard: true }
+        )
+        const gone = [...HashMap.values(known)].filter((holder) => !found.includes(holder.socket))
         yield* Effect.forEach(gone, (holder) => Scope.close(holder.scope, Exit.void), { discard: true })
         const fresh = yield* Effect.forEach(
-          sockets.filter((socket) => !HashMap.has(known, socket)),
+          unknown.filter((_, at) => alive[at]),
           open
         )
         const kept = gone.reduce((all, holder) => HashMap.remove(all, holder.socket), known)

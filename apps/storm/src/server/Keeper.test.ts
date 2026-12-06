@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { handledTools } from "@storm/sessions/agent/AgentTools.ts"
 import { Terminals } from "@storm/sessions/Terminals.ts"
-import { Context, Effect, Exit, Fiber, FileSystem, Layer, Option, Schedule, Stream } from "effect"
+import { Context, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Schedule, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as Keeper from "./Keeper.ts"
 
@@ -22,6 +22,8 @@ const encoder = new TextEncoder()
 const size = { cols: 80, rows: 24 }
 
 const handOverWithin = "3 seconds"
+
+const holderUp = "3 seconds"
 
 const services = Layer.merge(BunServices.layer, SecureRandom.layerWebCrypto)
 
@@ -105,5 +107,30 @@ describe("Keeper with a terminal holder", () => {
       )
       assert.isUndefined(newer.pollUnsafe())
     }).pipe(Effect.scoped, Effect.provide(services), Effect.timeout("40 seconds"))
+  )
+
+  it.live("a socket left by a crashed holder is skipped and removed, even when it looks newest", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const data = yield* fs.makeTempDirectoryScoped({ prefix: "keeper-" })
+      const settings = settingsIn(data)
+      yield* Effect.forkScoped(Keeper.holder(settings))
+      yield* Effect.sleep(holderUp)
+      const crashed = `${data}/holder/ffffffff-ffff-7fff-bfff-ffffffffffff.sock`
+      yield* fs.writeFileString(crashed, "")
+
+      const server = yield* Layer.build(Keeper.layer(settings))
+      const terminals = Context.get(server, Terminals)
+      const started = yield* terminals.start({ owner: agent, size, command: ["/bin/bash", "--norc"] })
+      const [took, listed] = yield* Effect.timed(terminals.list(Option.some(agent)))
+      const stillThere = yield* fs.exists(crashed)
+
+      assert.deepStrictEqual(
+        listed.map((terminal) => terminal.id),
+        [started.id]
+      )
+      assert.isBelow(Duration.toMillis(took), 500)
+      assert.isFalse(stillThere)
+    }).pipe(Effect.scoped, Effect.provide(services), Effect.timeout("30 seconds"))
   )
 })

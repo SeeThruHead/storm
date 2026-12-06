@@ -66,4 +66,20 @@ describe("Local", () => {
       assert.strictEqual(greeting, "hello early")
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer), Effect.timeout("10 seconds"))
   )
+
+  it.live("listening tells a served socket from one nothing answers on", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const socket = yield* socketIn
+      const dead = `${socket}.dead`
+      yield* served(socket)
+      yield* fs.writeFileString(dead, "")
+
+      const live = yield* Local.listening(socket)
+      const gone = yield* Local.listening(dead)
+
+      assert.isTrue(live)
+      assert.isFalse(gone)
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+  )
 })
