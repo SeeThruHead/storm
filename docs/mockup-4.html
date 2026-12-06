@@ -147,6 +147,8 @@ kbd { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-r
 .card-on, .card-pr { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .card-on .txt, .card-pr .txt { overflow: hidden; text-overflow: ellipsis; }
 .card-pr { font-family: var(--font-mono); font-size: 11.5px; }
+.card-pr > * { flex: none; }
+.card-pr > .txt { flex: 1 1 0; min-width: 0; }
 .stage { font-family: var(--font-sans); font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); flex: none; }
 .stage.failed { background: var(--blocked-soft); color: var(--blocked); }
 .stage.merged { background: var(--done-soft); color: var(--done); }
@@ -165,13 +167,18 @@ kbd { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-r
 .t-dim { color: var(--term-dim); } .t-ok { color: #98c379; } .t-bad { color: #e06c75; } .t-acc { color: #e5c07b; } .t-warn { color: #d19a66; } .t-blue { color: #61afef; }
 .cursor { display: inline-block; width: 8px; height: 15px; vertical-align: text-bottom; background: var(--term-fg); opacity: 0.8; }
 
-.board { width: 330px; flex: none; overflow-y: auto; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--border); padding: 12px 12px 14px; display: grid; gap: 4px; align-content: start; }
+.board { width: clamp(260px, 27vw, 330px); flex: none; min-width: 0; overflow-x: hidden; overflow-y: auto; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--border); padding: 12px 12px 14px; display: grid; gap: 4px; align-content: start; }
 .board h3 { margin: 4px 4px 6px; font-size: 12px; font-weight: 600; color: var(--muted); display: flex; gap: 8px; }
 .b-row { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 2px 10px; padding: 8px 6px; border-radius: var(--radius); align-items: start; }
 .b-row.on { background: var(--selected); }
 .b-name { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--strong); display: flex; gap: 6px; align-items: center; }
 .b-line { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; min-width: 0; }
 .b-line > * { white-space: nowrap; flex: none; }
+.b-line.mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+* { scrollbar-width: thin; scrollbar-color: var(--hover) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--hover); border-radius: 4px; }
 .b-line .txt { overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 0; }
 .b-line.mono { font-family: var(--font-mono); font-size: 11.5px; }
 .steps { display: inline-flex; gap: 3px; flex: none; }
@@ -254,7 +261,7 @@ button.blk-head:hover { background: var(--hover); }
 .viewer-cap { display: flex; gap: 12px; align-items: center; color: #e3e3e4; font-size: 13px; }
 .scrim { display: none; }
 
-@media (max-width: 1100px) {
+@media (max-width: 1180px) {
   .board { display: none; }
 }
 @media (max-width: 760px) {
@@ -788,10 +795,10 @@ ${svgText(226, 168, "storm-pm", 14, "#ffffff", 'font-weight="600"')}${svgText(22
     const y = (v) => 330 - v * 100;
     return `<svg viewBox="0 0 720 405" role="img" aria-label="Bar chart of primitives:test durations over the last 12 runs" font-family="Inter, system-ui, sans-serif">
 <rect width="720" height="405" fill="#17191d"/>
-${svgText(30, 40, "primitives:test, seconds per run", 18, "#e3e3e4", 'font-weight="600"')}
+
 ${[0, 1, 2, 3].map((v) => `<line x1="70" x2="690" y1="${y(v)}" y2="${y(v)}" stroke="#2c2e31"/>${svgText(40, y(v) + 5, `${v}s`, 14, "#a0a2a6")}`).join("")}
 ${runs.map((v, i) => `<rect x="${86 + i * 50}" y="${y(v)}" width="32" height="${v * 100}" rx="3" fill="${i === 8 ? "#f0705f" : "#96b2d7"}"/>${svgText(94 + i * 50, 356, String(i + 1), 14, "#a0a2a6")}`).join("")}
-${svgText(470, 80, "run 9: replay order failed", 15, "#f0705f")}
+${svgText(476, 84, "run 9: replay order failed", 15, "#f0705f", `text-anchor="end"`)}
 ${svgText(330, 386, "run", 14, "#a0a2a6")}
 </svg>`;
   },
