@@ -16,6 +16,7 @@ import { InboxReading, openTab } from "./InboxRows.ts"
 import { Outgoing, Transcript, messageKey, noTranscript } from "./Thread.ts"
 import type { MessageSent as Sent } from "./Thread.ts"
 import { Category, Level, Reading, Since, decisions, everything, kept, toggled } from "./TimelineRows.ts"
+import { Arrival, Press } from "./Presses.ts"
 
 export const Page = Schema.Literals(["inbox", "timeline", "graph", "settings", "search"])
 export type Page = typeof Page.Type
@@ -55,6 +56,10 @@ export const LiveState = Schema.Struct({
   inbox: Schema.Array(Item),
   now: Schema.DateTimeUtc,
   transcript: Transcript,
+  arrived: Schema.Array(Arrival),
+  presses: Schema.Array(Press),
+  pressed: Schema.Int,
+  refusedPress: Schema.NullOr(Press),
   viewer: Viewer
 })
 export type LiveState = typeof LiveState.Type
@@ -77,6 +82,10 @@ export const initialState: LiveState = {
   inbox: [],
   now: DateTime.makeUnsafe(0),
   transcript: noTranscript,
+  arrived: [],
+  presses: [],
+  pressed: 0,
+  refusedPress: null,
   viewer: {
     slice: null,
     agent: null,
@@ -114,6 +123,15 @@ const viewing = (state: LiveState, viewer: Partial<Viewer>): LiveState => ({
 const reading = (state: LiveState, changed: Partial<Reading>): LiveState =>
   viewing(state, { timeline: { ...state.viewer.timeline, ...changed } })
 
+const arrivedAt = (state: LiveState, arrival: Arrival): LiveState =>
+  state.arrived.includes(arrival) ? state : { ...state, arrived: [...state.arrived, arrival] }
+
+export const PressAt = Schema.Struct({ key: Schema.String, at: Schema.DateTimeUtc })
+export type PressAt = typeof PressAt.Type
+
+export const Taken = Schema.Struct({ seqs: Schema.Array(Schema.Int), refused: Schema.NullOr(Press) })
+export type Taken = typeof Taken.Type
+
 const inboxReading = (state: LiveState, changed: Partial<InboxReading>): LiveState =>
   viewing(state, { inbox: { ...state.viewer.inbox, ...changed } })
 
@@ -121,7 +139,10 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
   state: LiveState,
   initialState,
   actions: {
-    graphChanged: Store.action(Definition, (state: LiveState, graph: Definition): LiveState => ({ ...state, graph })),
+    graphChanged: Store.action(Definition, (state: LiveState, graph: Definition): LiveState => ({
+      ...arrivedAt(state, "graph"),
+      graph
+    })),
     mappingLoaded: Store.action(Mapping, (state: LiveState, mapping: Mapping): LiveState => ({ ...state, mapping })),
     processesLoaded: Store.action(Processes, (state: LiveState, processes: Processes): LiveState => ({
       ...state,
@@ -181,7 +202,10 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     ),
     terminalsLoaded: Store.action(
       Schema.Array(Terminal),
-      (state: LiveState, terminals: ReadonlyArray<Terminal>): LiveState => ({ ...state, terminals })
+      (state: LiveState, terminals: ReadonlyArray<Terminal>): LiveState => ({
+        ...arrivedAt(state, "terminals"),
+        terminals
+      })
     ),
     panePicked: Store.action(Schema.NullOr(TerminalId), (state: LiveState, pane: TerminalId | null): LiveState =>
       viewing(state, { pane })
@@ -227,7 +251,7 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     ),
     timelineLevelSet: Store.action(Level, (state: LiveState, level: Level): LiveState => reading(state, { level })),
     preferencesLoaded: Store.action(Preferences, (state: LiveState, preferences: Preferences): LiveState =>
-      viewing(state, {
+      viewing(arrivedAt(state, "preferences"), {
         ...(preferences.theme === undefined ? {} : { theme: preferences.theme }),
         ...(preferences.motion === undefined ? {} : { motion: preferences.motion }),
         ...(preferences.performance === undefined ? {} : { performance: preferences.performance })
@@ -246,7 +270,18 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     ),
     timelineCaughtUp: Store.action(Schema.Struct({}), (state: LiveState): LiveState =>
       reading(state, { seen: state.viewer.timeline.seen === null ? null : state.facts.length })
-    )
+    ),
+    pressQueued: Store.action(PressAt, (state: LiveState, press: PressAt): LiveState => ({
+      ...state,
+      presses: [...state.presses, { seq: state.pressed, key: press.key, at: press.at }],
+      pressed: state.pressed + 1,
+      refusedPress: null
+    })),
+    pressesTaken: Store.action(Taken, (state: LiveState, taken: Taken): LiveState => ({
+      ...state,
+      presses: state.presses.filter((press) => !taken.seqs.includes(press.seq)),
+      refusedPress: taken.refused ?? state.refusedPress
+    }))
   },
   selectors: {
     viewer: Store.selector(Viewer, (state: LiveState) => state.viewer)
