@@ -1,12 +1,14 @@
 import * as Local from "@storm/framework/Local.ts"
+import { HolderGeneration, generateId } from "@storm/kernel/Ids.ts"
 import * as HeldTerminals from "@storm/sessions/HeldTerminals.ts"
+import { TerminalStartFailed } from "@storm/sessions/Terminal.ts"
 import { TerminalActions } from "@storm/sessions/TerminalActions.ts"
 import * as TerminalHandlers from "@storm/sessions/TerminalHandlers.ts"
+import { type StartRequest, Terminals } from "@storm/sessions/Terminals.ts"
 import * as TerminalKeeper from "@storm/sessions/keeper/TerminalKeeper.ts"
-import { Effect, FileSystem, Layer, Option, Path, Schedule, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Path, Ref, Schedule } from "effect"
 import type { PlatformError } from "effect/PlatformError"
 import type { SecureRandom } from "effect/crypto"
-import type { Terminals } from "@storm/sessions/Terminals.ts"
 
 export type Settings = {
   readonly data: string
@@ -20,7 +22,11 @@ const scrollbackLimit = 1_048_576
 
 const ownerOnly = 0o700
 
-const socketOf = (data: string) => `${data}/holder/holder.sock`
+const lookForNewer = "2 seconds"
+
+const lookForEnded = "1 second"
+
+const folderOf = (data: string) => `${data}/holder`
 
 const kept = Effect.fn("Keeper.kept")(function* (settings: Settings) {
   const fs = yield* FileSystem.FileSystem
@@ -39,45 +45,38 @@ const kept = Effect.fn("Keeper.kept")(function* (settings: Settings) {
 
 const inProcess = (settings: Settings) => Layer.unwrap(kept(settings))
 
-export class HolderMissing extends Schema.TaggedError<HolderMissing, { readonly brand: unique symbol }>()(
-  "HolderMissing",
-  { socket: Schema.String }
-) {
-  override get message() {
-    return `No terminal holder answers on ${this.socket}; start storm-holder.service (or STORM_ROLE=holder) first. Storm will not keep terminals itself, or they would die with the next restart.`
-  }
-}
-
-const holderWait = "30 seconds"
-
-const reached = Effect.fn("Keeper.reached")(function* (socket: string) {
-  yield* answering(socket).pipe(
-    Effect.filterOrFail(
-      (answers) => answers,
-      () => new HolderMissing({ socket })
-    ),
-    Effect.retry(Schedule.max([Schedule.spaced("200 millis"), Schedule.during(holderWait)]))
-  )
-
-  return HeldTerminals.layer(socket)
-})
-
 export const layer = (
   settings: Settings
 ): Layer.Layer<
   Terminals,
-  HolderMissing | PlatformError,
+  HeldTerminals.HolderMissing | PlatformError,
   FileSystem.FileSystem | Path.Path | SecureRandom.SecureRandom
-> => (settings.terminals === "held" ? Layer.unwrap(reached(socketOf(settings.data))) : inProcess(settings))
+> => (settings.terminals === "held" ? HeldTerminals.layer(folderOf(settings.data)) : inProcess(settings))
 
-export class HolderRunning extends Schema.TaggedError<HolderRunning, { readonly brand: unique symbol }>()(
-  "HolderRunning",
-  { socket: Schema.String }
-) {
-  override get message() {
-    return `A terminal holder already answers on ${this.socket}; stop it before starting another.`
-  }
-}
+const handingOver = (request: StartRequest) =>
+  new TerminalStartFailed({
+    owner: request.owner,
+    message: "This terminal holder is handing over to a newer one; start the terminal again."
+  })
+
+const refusingWhile = (draining: Ref.Ref<boolean>) =>
+  Layer.effect(
+    Terminals,
+    Effect.map(Terminals, (base) =>
+      Terminals.of({
+        ...base,
+        start: (request) =>
+          Effect.flatMap(Ref.get(draining), (now) => (now ? Effect.fail(handingOver(request)) : base.start(request)))
+      })
+    )
+  )
+
+const served = (settings: Settings, socket: string, draining: Ref.Ref<boolean>) =>
+  Local.layer(TerminalActions, socket).pipe(
+    Layer.provide(TerminalHandlers.handlers),
+    Layer.provideMerge(refusingWhile(draining)),
+    Layer.provide(inProcess(settings))
+  )
 
 const answering = (socket: string) =>
   Effect.scoped(Effect.flatMap(Local.client(TerminalActions, socket), (holder) => holder.ListTerminals({}))).pipe(
@@ -86,19 +85,36 @@ const answering = (socket: string) =>
     Effect.orElseSucceed(() => false)
   )
 
-const claimed = Effect.fn("Keeper.claimed")(function* (socket: string) {
-  const fs = yield* FileSystem.FileSystem
+const newerAnswers = Effect.fn("Keeper.newerAnswers")(function* (folder: string, generation: HolderGeneration) {
   const path = yield* Path.Path
-  if (yield* answering(socket)) return yield* new HolderRunning({ socket })
-  yield* fs.makeDirectory(path.dirname(socket), { recursive: true, mode: ownerOnly })
-  yield* fs.chmod(path.dirname(socket), ownerOnly)
-  yield* fs.remove(socket, { force: true })
+  const sockets = yield* HeldTerminals.socketsIn(folder)
+  const newer = sockets.filter((socket) => HeldTerminals.newerThan(path, socket, generation))
+  const answered = yield* Effect.forEach(newer, answering, { concurrency: "unbounded" })
 
-  return Local.layer(TerminalActions, socket)
+  return answered.some((yes) => yes)
 })
 
-export const holder = (settings: Settings) =>
-  Layer.unwrap(claimed(socketOf(settings.data))).pipe(
-    Layer.provide(TerminalHandlers.handlers),
-    Layer.provide(inProcess(settings))
+const noneRunning = (terminals: Terminals["Service"]) =>
+  Effect.map(terminals.list(Option.none()), (all) => all.every((terminal) => terminal.state._tag === "Exited"))
+
+export const holder = Effect.fn("Keeper.holder")(function* (settings: Settings) {
+  const fs = yield* FileSystem.FileSystem
+  const folder = folderOf(settings.data)
+  yield* fs.makeDirectory(folder, { recursive: true, mode: ownerOnly })
+  yield* fs.chmod(folder, ownerOnly)
+  const generation = yield* generateId(HolderGeneration)
+  const socket = HeldTerminals.socketFor(folder, generation)
+  const draining = yield* Ref.make(false)
+  yield* Effect.addFinalizer(() => fs.remove(socket, { force: true }).pipe(Effect.ignore))
+  const built = yield* Layer.build(served(settings, socket, draining))
+  const terminals = Context.get(built, Terminals)
+  yield* Effect.logInfo("terminal holder listening", { "holder.generation": generation, socket })
+
+  yield* newerAnswers(folder, generation).pipe(
+    Effect.repeat({ schedule: Schedule.spaced(lookForNewer), until: (found) => found })
   )
+  yield* Ref.set(draining, true)
+  yield* Effect.logInfo("a newer terminal holder answers; handing over", { "holder.generation": generation })
+  yield* noneRunning(terminals).pipe(Effect.repeat({ schedule: Schedule.spaced(lookForEnded), until: (done) => done }))
+  yield* Effect.logInfo("every terminal has ended; this holder exits", { "holder.generation": generation })
+})

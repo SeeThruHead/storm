@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process"
 import { once } from "node:events"
-import { mkdtempSync } from "node:fs"
+import { mkdtempSync, readdirSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type APIRequestContext, expect } from "@playwright/test"
@@ -8,12 +8,17 @@ import { type APIRequestContext, expect } from "@playwright/test"
 export type OwnStorm = {
   readonly url: string
   readonly restartServer: () => Promise<void>
+  readonly startNewerHolder: () => Promise<void>
+  readonly firstHolderExits: () => Promise<void>
   readonly stop: () => Promise<void>
 }
 
 type Role = "holder" | "server"
 
 const readyWithin = 20_000
+
+const socketsIn = (data: string): number =>
+  readdirSync(join(data, "holder"), "utf8").filter((name) => name.endsWith(".sock")).length
 
 const started = (role: Role, env: Readonly<Record<string, string>>): ChildProcess =>
   spawn("bun", ["src/main.ts"], {
@@ -49,7 +54,8 @@ export const ownStorm = async (
   const data = mkdtempSync(join(tmpdir(), "storm-own-"))
   const env = { STORM_PORT: String(port), STORM_DATA_DIR: data, STORM_TERMINALS: terminals }
   const url = `http://127.0.0.1:${port}/`
-  const holder = started("holder", env)
+  const first = started("holder", env)
+  const holders = new Set<ChildProcess>([first])
   const servers = new Set<ChildProcess>([started("server", env)])
   await answering(request, url)
 
@@ -61,9 +67,17 @@ export const ownStorm = async (
       servers.add(started("server", env))
       await answering(request, url)
     },
+    startNewerHolder: async () => {
+      const before = socketsIn(data)
+      holders.add(started("holder", env))
+      await expect.poll(() => socketsIn(data), { timeout: readyWithin }).toBeGreaterThan(before)
+    },
+    firstHolderExits: async () => {
+      await expect.poll(() => first.exitCode, { timeout: readyWithin }).toBe(0)
+    },
     stop: async () => {
       await Promise.all([...servers].map(stopped))
-      await stopped(holder)
+      await Promise.all([...holders].map(stopped))
     }
   }
 }

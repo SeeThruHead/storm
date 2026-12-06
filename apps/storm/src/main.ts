@@ -40,7 +40,7 @@ const agents = Effect.flatMap(Config.option(Config.NonEmptyString("STORM_CLAUDE_
 )
 
 const holder = (real: Keeper.Settings) =>
-  Keeper.holder(real).pipe(Layer.provide(BunServices.layer), Layer.provide(SecureRandom.layerWebCrypto))
+  Effect.scoped(Keeper.holder(real)).pipe(Effect.provide(Layer.merge(BunServices.layer, SecureRandom.layerWebCrypto)))
 
 const web = Effect.gen(function* () {
   const { port, hostname, dist, backend, real } = yield* settings
@@ -56,7 +56,7 @@ const web = Effect.gen(function* () {
 
 const launched = Effect.gen(function* () {
   const { role, real } = yield* settings
-  if (role === "holder") return yield* Layer.launch(holder(real))
+  if (role === "holder") return yield* holder(real)
 
   return yield* Layer.launch(Layer.unwrap(web))
 })

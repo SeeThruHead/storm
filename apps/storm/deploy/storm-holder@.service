@@ -1,5 +1,5 @@
 [Unit]
-Description=Storm terminal holder: owns every terminal so they outlive a Storm server restart
+Description=Storm terminal holder for deploy %i: owns terminals so they outlive Storm server restarts, and exits once a newer holder answers and its last terminal ends
 
 [Service]
 Type=simple

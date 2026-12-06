@@ -36,6 +36,9 @@ export type SessionId = typeof SessionId.Type
 export const TerminalId = Uuid7.pipe(Schema.brand("TerminalId"))
 export type TerminalId = typeof TerminalId.Type
 
+export const HolderGeneration = Uuid7.pipe(Schema.brand("HolderGeneration"))
+export type HolderGeneration = typeof HolderGeneration.Type
+
 export const EntryId = Uuid7.pipe(Schema.brand("EntryId"))
 export type EntryId = typeof EntryId.Type
 

@@ -43,3 +43,22 @@ When("I close every terminal pane", async ({ page }) => {
     await expect(panes(page)).toHaveCount(count - index - 1)
   }, Promise.resolve())
 })
+
+const firstPane = (page: Page) => panes(page).first()
+
+When("I open another terminal pane", async ({ page }) => {
+  const before = await panes(page).count()
+  await page.keyboard.press("Control+a")
+  await page.keyboard.press("%")
+  await expect(panes(page)).toHaveCount(before + 1)
+})
+
+When("I type {string} in the first pane", async ({ page }, text: string) => {
+  await firstPane(page).locator(".terminal-host").click()
+  await page.keyboard.type(text)
+  await page.keyboard.press("Enter")
+})
+
+Then("the first pane shows {string}", async ({ page }, text: string) => {
+  await expect(firstPane(page).locator(".xterm-rows")).toContainText(text, { timeout: 15_000 })
+})

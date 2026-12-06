@@ -2,7 +2,7 @@ import { expect } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
 import { test } from "./fixtures.ts"
 
-const { Given, When } = createBdd(test)
+const { Given, When, Then } = createBdd(test)
 
 Given("Storm runs with a terminal holder", async ({ own }) => {
   expect(own.url).toMatch(/^http:/)
@@ -15,4 +15,12 @@ When("I open that Storm", async ({ page, own }) => {
 
 When("the server restarts", async ({ own }) => {
   await own.restartServer()
+})
+
+When("a newer holder starts", async ({ own }) => {
+  await own.startNewerHolder()
+})
+
+Then("the first holder exits", async ({ own }) => {
+  await own.firstHolderExits()
 })

@@ -1,7 +1,6 @@
 [Unit]
 Description=Storm node (real composition) on port 4310
-After=network.target storm-holder.service
-Wants=storm-holder.service
+After=network.target
 
 [Service]
 Type=simple

@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { handledTools } from "@storm/sessions/agent/AgentTools.ts"
 import { Terminals } from "@storm/sessions/Terminals.ts"
-import { Effect, FileSystem, Layer, Option, Schedule, Stream } from "effect"
+import { Context, Effect, Exit, Fiber, FileSystem, Layer, Option, Schedule, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as Keeper from "./Keeper.ts"
 
@@ -18,6 +18,12 @@ const settingsIn = (data: string): Keeper.Settings => ({
 })
 
 const encoder = new TextEncoder()
+
+const size = { cols: 80, rows: 24 }
+
+const handOverWithin = "3 seconds"
+
+const services = Layer.merge(BunServices.layer, SecureRandom.layerWebCrypto)
 
 const shows = (text: string) =>
   Effect.gen(function* () {
@@ -61,7 +67,7 @@ describe("Keeper with a terminal holder", () => {
       const fs = yield* FileSystem.FileSystem
       const data = yield* fs.makeTempDirectoryScoped({ prefix: "keeper-" })
       const settings = settingsIn(data)
-      yield* Layer.build(Keeper.holder(settings))
+      yield* Effect.forkScoped(Keeper.holder(settings))
       const server = Keeper.layer(settings)
 
       const before = yield* Effect.scoped(startedByAgent.pipe(Effect.provide(server)))
@@ -70,10 +76,34 @@ describe("Keeper with a terminal holder", () => {
       assert.strictEqual(after.id, before.id)
       assert.strictEqual(after.title, "agent scratch")
       assert.strictEqual(after.state._tag, "Running")
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(Layer.merge(BunServices.layer, SecureRandom.layerWebCrypto)),
-      Effect.timeout("30 seconds")
-    )
+    }).pipe(Effect.scoped, Effect.provide(services), Effect.timeout("30 seconds"))
+  )
+
+  it.live("a newer holder takes new terminals, and the older one exits once its last terminal ends", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const data = yield* fs.makeTempDirectoryScoped({ prefix: "keeper-" })
+      const settings = settingsIn(data)
+      const older = yield* Effect.forkScoped(Keeper.holder(settings))
+      const server = yield* Layer.build(Keeper.layer(settings))
+      const terminals = Context.get(server, Terminals)
+      const first = yield* terminals.start({ owner: agent, size, command: ["/bin/bash", "--norc"] })
+
+      const newer = yield* Effect.forkScoped(Keeper.holder(settings))
+      yield* Effect.sleep(handOverWithin)
+      const second = yield* terminals.start({ owner: agent, size, command: ["/bin/bash", "--norc"] })
+      const olderBeforeStop = older.pollUnsafe()
+      yield* terminals.stop(first.id)
+      const olderExit = yield* Fiber.await(older).pipe(Effect.timeout("10 seconds"))
+      const left = yield* terminals.list(Option.some(agent))
+
+      assert.isUndefined(olderBeforeStop)
+      assert.isTrue(Exit.isSuccess(olderExit))
+      assert.deepStrictEqual(
+        left.map((terminal) => [terminal.id, terminal.state._tag]),
+        [[second.id, "Running"]]
+      )
+      assert.isUndefined(newer.pollUnsafe())
+    }).pipe(Effect.scoped, Effect.provide(services), Effect.timeout("40 seconds"))
   )
 })
