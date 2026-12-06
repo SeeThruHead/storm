@@ -550,6 +550,24 @@ button.blk-head:hover { background: var(--hover); }
 .nav-btn.on { background: var(--selected); color: var(--strong); }
 .nav-btn svg { width: 15px; height: 15px; color: var(--muted); flex: none; }
 .nav-btn kbd { font-size: 10.5px; padding: 0 4px; background: none; color: var(--faint); }
+.head-ico { width: 24px; height: 24px; display: grid; place-items: center; color: var(--strong); flex: none; }
+.head-ico svg { width: 20px; height: 20px; }
+.page-strip { flex-wrap: wrap; align-content: center; align-items: center; gap: 6px 10px; padding-top: 8px; }
+.ip { display: grid; gap: 8px; }
+.ip h3 { margin: 6px 0 0; }
+.ip-from { display: flex; gap: 10px; align-items: center; }
+.ip-from > span:last-child { display: grid; gap: 1px; font-size: 12.5px; }
+.ip-text { margin: 0; font-size: 13.5px; color: var(--strong); line-height: 1.45; }
+.ip-src { display: grid; gap: 4px; width: 100%; padding: 9px 10px; border-radius: var(--radius); background: var(--raised); font-size: 12.5px; text-align: left; }
+.ip-src:hover { background: var(--hover); }
+.ip-src-top { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+.ip-src-top svg { width: 14px; height: 14px; flex: none; }
+.ip-quote { font-size: 12px; color: var(--text); padding-top: 4px; border-top: 1px solid var(--border); }
+.ip-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.ip-acts .btn { height: 28px; font-size: 12px; }
+.pp-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border-radius: var(--radius); font-size: 12.5px; color: var(--text); }
+button.pp-row:hover { background: var(--hover); }
+.pp-row.on { background: var(--selected); color: var(--strong); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .bio { display: grid; gap: 2px; padding: 4px 6px 6px 48px; font-size: 12px; color: var(--text); }
 button.next { width: 100%; border-radius: var(--radius); align-items: center; }
 button.next:hover { background: var(--hover); }
@@ -586,6 +604,8 @@ button.next:hover { background: var(--hover); }
   .bl-row .repo, .d-embed .repo { display: none; }
   .v-sub { display: none; }
   .v-tools { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
+  .page-strip { flex-wrap: nowrap; align-content: normal; align-items: center; padding-bottom: 8px; }
+  .page-strip > * { flex: none; flex-wrap: nowrap; white-space: nowrap; }
   .in-row { grid-template-columns: 8px 24px minmax(0, 1fr); }
   .in-side { grid-column: 3; justify-items: start; }
   .fact { grid-template-columns: 44px auto minmax(0, 1fr); }
@@ -1549,8 +1569,8 @@ const startState = {
   main: MAIN_NAMES.includes(hashValue("view")) ? hashValue("view") : "chat",
   tickets: { slice: startSlice, mode: hashValue("mode") === "backlog" ? "backlog" : "kanban", repo: hashValue("repo") ?? "all", sel: hashValue("ticket"), open: hashValue("ticket"), saved: hashValue("saved") ?? "all", group: hashValue("group") ?? "status", sort: "priority" },
   docs: { slice: startSlice, open: hashValue("doc"), step: Number(hashValue("step") ?? 1) - 1, block: hashValue("block") === null ? null : Number(hashValue("block")), editing: null, slash: null },
-  inbox: { tab: "open", sel: 0, read: {}, done: {}, snoozed: {}, snoozing: false },
-  timeline: { level: "slice", kind: "all", win: "week" },
+  inbox: { tab: "open", sel: 0, read: {}, done: {}, snoozed: {}, snoozing: false, slice: "all" },
+  timeline: { level: "slice", kind: "all", win: "week", slice: "all" },
   search: { open: flag("search"), q: hashValue("q") ?? "", sel: 0 },
   docEdits: {},
   comments: {},
@@ -1604,8 +1624,9 @@ const initial = { ...startState, chat: startState.chat ?? homeAgent(screenOf(sta
 const focusOn = (s, id) => ({ ...s, focusReq: { id, n: s.focusReq.n + 1 } });
 const leaveSlice = (s, slice) => ({ ...s, rail: { ...s.rail, pin: null, preview: null, focus: null }, session: null, history: { ...s.history, sel: 0 }, notice: null, term: s.term && sliceOf(screenOf(s).g, s.term) === slice ? s.term : null, focus: "chat", mode: null, viewer: null, drawer: false });
 const visibleAgent = (s, id) => Boolean(id) && mayView(screenOf(s).g, s.at, ownerOf(id));
-const pickSlice = (s, slice) => !screenOf(s).view.sidebar.some((e) => e.id === slice) ? s : leaveSlice({ ...s, agentPicked: false, slice, chat: s.lastBySlice[slice] ?? homeAgent(screenOf(s), slice) }, slice);
-const pickAgent = (s, id) => !visibleAgent(s, id) ? s : leaveSlice({ ...s, agentPicked: true, chat: id, slice: sliceOf(screenOf(s).g, id), lastBySlice: { ...s.lastBySlice, [sliceOf(screenOf(s).g, id)]: id } }, sliceOf(screenOf(s).g, id));
+const leavePage = (s) => pageOpen(s) ? { ...s, main: "chat" } : s;
+const pickSlice = (s, slice) => !screenOf(s).view.sidebar.some((e) => e.id === slice) ? s : leaveSlice({ ...leavePage(s), agentPicked: false, slice, chat: s.lastBySlice[slice] ?? homeAgent(screenOf(s), slice) }, slice);
+const pickAgent = (s, id) => !visibleAgent(s, id) ? s : leaveSlice({ ...leavePage(s), agentPicked: true, chat: id, slice: sliceOf(screenOf(s).g, id), lastBySlice: { ...s.lastBySlice, [sliceOf(screenOf(s).g, id)]: id } }, sliceOf(screenOf(s).g, id));
 const sliceAfterMove = (scr, slice) => {
   const entries = scr.view.sidebar;
   if (entries.some((e) => e.id === slice)) return slice;
@@ -1644,6 +1665,9 @@ const toggleWidget = (name) => (s) => ({ ...s, widgets: { ...s.widgets, [name]: 
 
 const VIEW_LABEL = { chat: "the chat", board: "the board", room: "the room", docs: "the docs" };
 const openView = (name) => (s) => focusOn({ ...s, main: name, boardPop: false, history: { ...s.history, open: false } }, "view");
+const pageOpen = (s) => s.main === "inbox" || (s.main === "timeline" && s.timeline.level === "all");
+const scopedTimeline = (s) => openView("timeline")(tlSet(s, { level: s.agentPicked ? "agent" : "slice" }));
+const pageTimeline = (s) => openView("timeline")(tlSet(s, { level: "all" }));
 const backToChat = (s) => done({ ...s, main: "chat" }, `Back to ${s.chat}'s chat`);
 const involves = (t, id) => [t.who, t.rev].includes(id);
 const mineTicket = (s, t) => s.agentPicked && involves(t, s.chat);
@@ -1805,7 +1829,7 @@ const slashPick = (s, a) => {
 
 const inboxVisible = (s) => INBOX.filter((n) => reachableSlice(s, n.slice));
 const INBOX_TABS = { open: (s, n) => !s.inbox.done[n.id] && !s.inbox.snoozed[n.id], snoozed: (s, n) => Boolean(s.inbox.snoozed[n.id]) && !s.inbox.done[n.id], done: (s, n) => Boolean(s.inbox.done[n.id]) };
-const inboxList = (s) => inboxVisible(s).filter((n) => INBOX_TABS[s.inbox.tab](s, n)).toSorted((a, b) => a.age - b.age);
+const inboxList = (s) => inboxVisible(s).filter((n) => INBOX_TABS[s.inbox.tab](s, n)).filter((n) => s.inbox.slice === "all" || n.slice === s.inbox.slice).toSorted((a, b) => a.age - b.age);
 const unreadCount = (s) => inboxVisible(s).filter((n) => INBOX_TABS.open(s, n) && !s.inbox.read[n.id]).length;
 const inSet = (s, patch) => ({ ...s, inbox: { ...s.inbox, ...patch } });
 const inCurrent = (s) => inboxList(s)[Math.min(s.inbox.sel, inboxList(s).length - 1)] ?? null;
@@ -1832,6 +1856,7 @@ const LEVEL_KEEP = { all: () => true, slice: (s, f) => f.slice === s.slice, agen
 const tlFacts = (s, level) => [...sentFacts(s), ...FACTS]
   .filter((f) => reachableSlice(s, f.slice))
   .filter((f) => LEVEL_KEEP[level](s, f))
+  .filter((f) => level !== "all" || s.timeline.slice === "all" || f.slice === s.timeline.slice)
   .filter((f) => s.timeline.kind === "all" || f.kind === s.timeline.kind)
   .filter((f) => f.age <= TIME_WINDOWS.find(([k]) => k === s.timeline.win)[2])
   .toSorted((a, b) => a.age - b.age);
@@ -2025,7 +2050,7 @@ const COMMANDS = [
   [/^((open|show|go to) )?(docs|documents|prds|wiki)$/, (s) => done(openView("docs")(s), `Opened ${labelOf(screenOf(s).g, s.slice)}'s docs`)],
   [/^(chat|back to chat)$/, backToChat],
   [/^((open|show|go to) )?inbox$/, (s) => done(openView("inbox")(s), `Inbox: ${plural(unreadCount(s), "unread item")}`)],
-  [/^((open|show|go to) )?(timeline|history of slice|fact log)$/, (s) => done(openView("timeline")(s), "Opened the timeline")],
+  [/^((open|show|go to) )?(timeline|history of slice|fact log)$/, (s) => done(scopedTimeline(s), "Opened the timeline")],
   [/^(search|find) (.+)$/, (s, m) => openSearch(srSet(s, { q: m[2], sel: 0 }))],
   [/^who knows( about)? (.+)$/, (s, m) => openSearch(srSet(s, { q: m[2], sel: 0 }))],
   [/^edit last (.+)$/, (s, m) => roomEdit(s, m[1])],
@@ -2084,7 +2109,8 @@ const KEYS = [
     ["r", "The slice's room: its agents talking, people from Slack, and you. Type to post; \"edit last\" and \"delete last\" change your post", openView("room")],
     ["d", "The slice's docs. ↑ ↓ pick a block, Enter edits it, a adds one (type / for the block menu), x removes, Space ticks, [ ] other docs, 1 to 4 a PRD's steps", openView("docs")],
     ["I", "Inbox, for all your work: ↑ ↓ pick, Enter opens, e done, u read or unread, s then 1 to 3 snooze, t Open, Snoozed or Done", openView("inbox")],
-    ["T", "Timeline, the fact log: l everything, this slice or the picked agent; k kind; w time", openView("timeline")],
+    ["T", "Timeline of this slice, or of the picked agent: l steps the level, k kind, w time", scopedTimeline],
+    ["E", "Timeline of everything, a page across all slices: k kind, w time, chips pick a slice", pageTimeline],
     ["/", "Search tickets, docs, messages and who knows what; also Ctrl+K", openSearch],
   ]],
   ["Where you sit (mockup switches)", [
@@ -2156,6 +2182,11 @@ const REDUCERS = {
   copy: (s, a) => a.what === "link" ? tkCopyLink(s) : tkCopyBranch(s),
   openRoom: (s, a) => openView("room")(a.slice === s.slice ? s : pickSlice(s, a.slice)),
   inPick,
+  inSel: (s, a) => inSet(s, { sel: Math.max(0, inboxList(s).findIndex((n) => n.id === a.id)), snoozing: false }),
+  inSlice: (s, a) => inSet(s, { slice: a.value, sel: 0, snoozing: false }),
+  tlSlice: (s, a) => tlSet(s, { slice: a.value }),
+  scopedTimeline,
+  pageTimeline,
   inTab: (s, a) => inTab(s, a.value),
   inSnooze: (s, a) => inSnooze(a.i)(s),
   inAct: (s, a) => ({ done: inDone, read: inRead, snooze: inSnoozeAsk })[a.what](inSet(s, { sel: Math.max(0, inboxList(s).findIndex((n) => n.id === a.id)) })),
@@ -2430,7 +2461,7 @@ const rollLine = (ctx, ids, running) => {
   return `${running} running${lost ? `, ${lost} unreachable` : ""}`;
 };
 const withheldSlice = (ctx, e) => `
-<button class="${cx("slice", ctx.s.slice === e.id && "on")}" ${act({ type: "slice", id: e.id })}>
+<button class="${cx("slice", ctx.s.slice === e.id && !pageOpen(ctx.s) && "on")}" ${act({ type: "slice", id: e.id })}>
   ${tile(e.id, 32, ICONS.lock)}
   <span class="sl-top"><span class="sl-name">${esc(WITHHELD_LABEL[e.id] ?? e.id)}</span></span>
   <span class="sl-roll"><span class="dot ${e.running ? "st-working" : "st-asleep"}"></span>${e.running} ${e.running === 1 ? "agent" : "agents"} running</span>
@@ -2440,7 +2471,7 @@ const slice = (ctx, e) => {
   const fresh = GROWTH.some((g) => e.id in g.nodes && ctx.s.clock - g.at < 10);
   const lost = countOf(ctx.live, e.instances, "unreachable");
   return e.withheld ? withheldSlice(ctx, e) : `
-<button class="${cx("slice", ctx.s.slice === e.id && "on")}" ${act({ type: "slice", id: e.id })}>
+<button class="${cx("slice", ctx.s.slice === e.id && !pageOpen(ctx.s) && "on")}" ${act({ type: "slice", id: e.id })}>
   ${boss(e.id, 32)}
   <span class="sl-top"><span class="sl-name">${esc(labelOf(ctx.g, e.id))}</span>${fresh ? '<span class="sl-new">new</span>' : ""}<span class="sl-heads">${e.instances.map((x) => `<span style="opacity:${isRunning(ctx.live, x) ? 1 : 0.35}">${boss(x, 16)}</span>`).join("")}</span></span>
   <span class="sl-roll"><span class="dot ${e.running ? "st-working" : "st-asleep"}"></span>${rollLine(ctx, e.instances, e.running)}${lost ? ' <span class="dot st-unreachable"></span>' : ""}</span>
@@ -2451,7 +2482,7 @@ const sidebar = (ctx) => `
 <aside class="${cx("side", ctx.s.drawer && "open")}">
   <div class="side-top"><span class="brand">Storm</span></div>
   <nav class="slices" id="slices" data-scroll aria-label="Slices">${ctx.view.sidebar.map((e) => slice(ctx, e)).join("")}</nav>
-  <div class="side-nav"><button class="${cx("nav-btn", ctx.s.main === "inbox" && "on")}" id="nav-inbox" ${act({ type: "view", view: "inbox" })}>${ICONS.inbox}<span class="grow">Inbox</span>${unreadCount(ctx.s) ? `<span class="hist-count">${unreadCount(ctx.s)}</span>` : ""}<kbd>^a I</kbd></button><button class="${cx("nav-btn", ctx.s.main === "timeline" && "on")}" ${act({ type: "view", view: "timeline" })}>${ICONS.history}<span class="grow">Timeline</span><kbd>^a T</kbd></button><button class="nav-btn" ${act({ type: "openSearch" })}>${ICONS.search}<span class="grow">Search</span><kbd>^a /</kbd></button></div>
+  <div class="side-nav"><button class="${cx("nav-btn", ctx.s.main === "inbox" && "on")}" id="nav-inbox" ${act({ type: "view", view: "inbox" })}>${ICONS.inbox}<span class="grow">Inbox</span>${unreadCount(ctx.s) ? `<span class="hist-count">${unreadCount(ctx.s)}</span>` : ""}<kbd>^a I</kbd></button><button class="${cx("nav-btn", ctx.s.main === "timeline" && pageOpen(ctx.s) && "on")}" id="nav-timeline" ${act({ type: "pageTimeline" })}>${ICONS.history}<span class="grow">Timeline</span><kbd>^a E</kbd></button><button class="nav-btn" ${act({ type: "openSearch" })}>${ICONS.search}<span class="grow">Search</span><kbd>^a /</kbd></button></div>
   <div class="side-foot"><button class="icon-btn" ${act({ type: "theme" })} title="Light or dark (Ctrl+A l)" aria-label="Light or dark">${ICONS.moon}</button><span class="view-at grow">Viewing from <b>${esc(VIEWPOINTS[ctx.s.at].short)}</b></span><kbd title="Ctrl+A v switches">^a v</kbd></div>
 </aside>
 ${ctx.s.drawer ? `<div class="scrim" ${act({ type: "drawer" })}></div>` : ""}`;
@@ -2616,7 +2647,7 @@ const rightPanels = (ctx, entry) => {
 };
 const board = (ctx, entry, pop) => {
   const team = ctx.view.strip[ctx.s.slice] ?? [];
-  const sections = boardSections(ctx, entry, team);
+  const sections = pageOpen(ctx.s) ? PAGES[ctx.s.main].panel(ctx) : boardSections(ctx, entry, team);
   return `
 <aside class="${cx("board", pop && "pop")}" id="${pop ? "board-pop" : "board"}" data-scroll aria-label="Board">
   ${pop ? `<div class="pop-head"><span class="grow">Board</span><kbd>Esc</kbd><button class="icon-btn tiny" ${act({ type: "escape" })} aria-label="Close the board">${ICONS.close}</button></div>` : ""}
@@ -2679,7 +2710,7 @@ const viewPane = (ctx, entry, v) => `
   <div class="${cx("v-body", v.flat && !entry.withheld && "flat")}" id="${v.bodyId ?? "v-body"}" data-scroll>${entry.withheld ? withheldNote(entry) : v.body}</div>
   ${composerBox(ctx.s, v.composer)}
 </section>`;
-const viewComposer = (s, entry) => ({ agent: entry.withheld ? "" : s.chat, thread: threadOf(s), readonly: readOnly(s), hint: entry.withheld ? "Commands only here, such as view from work" : `A command such as chat, room or docs, or a message to ${s.chat}` });
+const viewComposer = (s, entry) => pageOpen(s) ? { agent: "", thread: threadOf(s), readonly: false, hint: "Commands only on this page, such as go to homelab, open ST-131 or search lint" } : ({ agent: entry.withheld ? "" : s.chat, thread: threadOf(s), readonly: readOnly(s), hint: entry.withheld ? "Commands only here, such as view from work" : `A command such as chat, room or docs, or a message to ${s.chat}` });
 
 const tkCard = (s, t, sel) => `
 <button class="${cx("tk", mineTicket(s, t) && "mine", sel && "sel")}" id="tk-${attr(t.id)}" data-ticket="${attr(t.id)}" ${act({ type: "openTicket", id: t.id })} aria-label="${attr(`${t.id} ${t.title}`)}">
@@ -2922,7 +2953,7 @@ const inRow = (ctx, n, sel) => {
 <div class="${cx("in-row", sel && "sel", unread && "unread")}" id="in-${attr(n.id)}" data-item="${attr(n.id)}" role="option" aria-selected="${sel}">
   <span class="dot ${unread ? "in-dot" : "st-none"}" aria-label="${unread ? "unread" : "read"}"></span>
   <span>${someone(n.from, 24)}</span>
-  <button class="in-main" ${act({ type: "inPick", id: n.id })}>
+  <button class="in-main" ${act({ type: "inSel", id: n.id })}>
     <span class="in-top"><b class="strong">${esc(nameOf(n.from))}</b><span class="in-kind">${esc(INBOX_KIND[n.kind])}</span><span class="muted">${esc(labelOf(ctx.g, n.slice))} · ${esc(refLabel(n.ref))}</span></span>
     <span class="in-text">${withMentions(n.text)}</span>
   </button>
@@ -2940,13 +2971,13 @@ const inboxView = (ctx, entry) => {
     title: "Inbox",
     sub: `Your work across every slice you can see · ${plural(unreadCount(s), "unread")}`,
     right: '<span class="sync"><span class="dot st-working"></span>Read, done and snooze follow you on every device</span>',
-    tools: `${segmented("Inbox list", "inTab", s.inbox.tab, Object.keys(INBOX_TABS).map((k) => [k, `${k[0].toUpperCase()}${k.slice(1)} ${inboxVisible(s).filter((n) => INBOX_TABS[k](s, n)).length}`]))}`,
+    tools: s.widgets.team ? "" : PAGES.inbox.controls(ctx),
     body: `<div class="in-list" role="listbox" aria-label="Inbox">${list.length ? list.map((n) => inRow(ctx, n, n.id === cur?.id)).join("") : '<div class="hist-empty">Nothing here.</div>'}</div>`,
     composer: viewComposer(s, entry),
   });
 };
 const factRow = (ctx, f, compact) => `
-<button class="${cx("fact", ctx.s.agentPicked && f.actor === ctx.s.chat && "mine")}" data-fact="${attr(f.id)}" ${act(REF_ACT(f.ref))}>
+<button class="${cx("fact", ctx.s.agentPicked && !pageOpen(ctx.s) && f.actor === ctx.s.chat && "mine")}" data-fact="${attr(f.id)}" ${act(REF_ACT(f.ref))}>
   <span class="fact-time mono">${esc(f.age === 0 ? "now" : ago(f.age))}</span>
   <span>${someone(f.actor, compact ? 18 : 22)}</span>
   <span class="fact-main"><span class="fact-top"><b class="strong">${esc(nameOf(f.actor))}</b><span class="fact-kind">${esc(FACT_KIND[f.kind])}</span>${compact ? "" : `<span class="muted">${esc(labelOf(ctx.g, f.slice))}</span>`}</span><span>${esc(f.text)}</span></span>
@@ -2959,7 +2990,7 @@ const timelineColumn = (ctx) => {
   const s = ctx.s;
   const level = s.agentPicked ? "agent" : "slice";
   const facts = tlFacts({ ...s, timeline: { ...s.timeline, kind: "all", win: "week" } }, level);
-  return `<aside class="bt-tl" id="bt-tl" data-scroll aria-label="Timeline"><h4>${ICONS.history}<span>${esc(level === "agent" ? `${s.chat}'s timeline` : "What changed")}</span><button class="react" ${act({ type: "view", view: "timeline" })}>All <kbd>^a T</kbd></button></h4>${facts.slice(0, 14).map((f) => factRow(ctx, f, true)).join("") || '<div class="kb-empty">Nothing this week</div>'}</aside>`;
+  return `<aside class="bt-tl" id="bt-tl" data-scroll aria-label="Timeline"><h4>${ICONS.history}<span>${esc(level === "agent" ? `${s.chat}'s timeline` : "What changed")}</span><button class="react" ${act({ type: "scopedTimeline" })}>Open <kbd>^a T</kbd></button></h4>${facts.slice(0, 14).map((f) => factRow(ctx, f, true)).join("") || '<div class="kb-empty">Nothing this week</div>'}</aside>`;
 };
 const timelineView = (ctx, entry) => {
   const s = ctx.s;
@@ -2971,7 +3002,7 @@ const timelineView = (ctx, entry) => {
     title: "Timeline",
     sub: `${plural(facts.length, "fact")} · ${level === "all" ? "everything you can see" : level === "agent" ? `${s.chat}'s actions` : `the ${labelOf(ctx.g, s.slice)} slice`}`,
     right: '<span class="sync">a projection of the fact log; every fact carries its actor and slice</span>',
-    tools: `${segmented("Level", "tlLevel", level, levels)}<span class="tl-lab">Kind</span>${segmented("Kind", "tlKind", s.timeline.kind, [["all", "All"], ...Object.entries(FACT_KIND)])}<span class="tl-lab">Time</span>${segmented("Time", "tlWin", s.timeline.win, TIME_WINDOWS.map(([k, name]) => [k, name]))}`,
+    tools: level === "all" ? (s.widgets.team ? "" : PAGES.timeline.controls(ctx)) : `${segmented("Level", "tlLevel", level, levels)}<span class="tl-lab">Kind</span>${segmented("Kind", "tlKind", s.timeline.kind, [["all", "All"], ...Object.entries(FACT_KIND)])}<span class="tl-lab">Time</span>${segmented("Time", "tlWin", s.timeline.win, TIME_WINDOWS.map(([k, name]) => [k, name]))}`,
     body: `<div class="tl-list">${facts.map((f) => factRow(ctx, f, false)).join("") || '<div class="hist-empty">Nothing matches.</div>'}</div>`,
     composer: viewComposer(s, entry),
   });
@@ -2995,26 +3026,102 @@ const mainPane = (ctx, entry) => MAIN_VIEWS[ctx.s.main] ? MAIN_VIEWS[ctx.s.main]
 const headRoll = (ctx, entry) => entry.withheld
   ? `${entry.running} ${entry.running === 1 ? "agent" : "agents"} running · pushed by the work Mac`
   : `${rollLine(ctx, entry.instances, entry.running)} · ${machinesLine(entry.instances)} · ${processOf(ctx.g, ctx.s.slice).name}${processKeyOf(ctx.g, ctx.s.slice) === DEFAULT_PROCESS ? ", shared" : ", its own"}`;
+const sliceCounts = (items) => uniq(items.map((x) => x.slice)).map((id) => [id, items.filter((x) => x.slice === id).length]);
+const sliceChips = (ctx, type, current, items) => `<span class="tl-lab">Slice</span>${segmented("Slice", type, current, [["all", `All ${items.length}`], ...sliceCounts(items).map(([id, n]) => [id, `${labelOf(ctx.g, id)} ${n}`])])}`;
+const inboxOpen = (s) => inboxVisible(s).filter((n) => INBOX_TABS.open(s, n));
+const inboxTabItems = (s) => inboxVisible(s).filter((n) => INBOX_TABS[s.inbox.tab](s, n));
+const allFacts = (s) => tlFacts(tlSet(s, { slice: "all" }), "all");
+const windowName = (s) => TIME_WINDOWS.find(([k]) => k === s.timeline.win)[1].toLowerCase();
+const ticketSource = (ctx, id) => Option.of(ticketById(id)).map((t) => `
+<button class="ip-src" ${act({ type: "openTicket", id })}>
+  <span class="ip-src-top">${statusChip(t.status)}<span class="tk-id">${esc(t.id)}</span><span class="repo">${esc(t.repo)}</span></span>
+  <span class="strong">${esc(t.title)}</span>
+  <span class="muted">${esc(labelOf(ctx.g, ticketSlice(id)))} board · ${esc(t.who ? `assigned to ${t.who}` : "unassigned")} · ${esc(STORES[boardOf(ticketSlice(id)).store].name)}</span>
+  ${Option.of(commentsOf(ctx.s, t).at(-1)).map((c) => `<span class="ip-quote"><b>${esc(nameOf(c.who))}</b> ${withMentions(c.text)}</span>`)[0] ?? ""}
+</button>`)[0] ?? "";
+const docSource = (ctx, id) => Option.of(docById(id)).map((d) => `
+<button class="ip-src" ${act({ type: "openDoc", id })}>
+  <span class="ip-src-top">${d.kind === "prd" ? ICONS.prd : ICONS.doc}<span>${d.kind === "prd" ? "PRD" : "Doc"} · ${esc(nameOf(d.owner))} · updated ${esc(d.updated)}</span></span>
+  <span class="strong">${esc(d.title)}</span>
+  <span class="muted">${esc(labelOf(ctx.g, docSlice(id)))} docs · synced to ${esc((DOC_SPACES[docSlice(id)] ?? DOC_SPACES.storm).target)}</span>
+  ${Option.of(d.body.find(([k]) => k === "p")).map(([, text]) => `<span class="ip-quote">${esc(text)}</span>`)[0] ?? ""}
+</button>`)[0] ?? "";
+const roomSource = (ctx, id) => `
+<button class="ip-src" ${act({ type: "openRoom", slice: id })}>
+  <span class="ip-src-top">${ICONS.room ?? ""}<span>#${esc(id)} room${ROOMS[id]?.slack ? ` · Slack ${esc(ROOMS[id].slack.channel)}, ${esc(ROOMS[id].slack.state)}` : ""}</span></span>
+  ${(ROOMS[id]?.lines ?? []).slice(-2).map(([who, time, text]) => `<span class="ip-quote"><b>${esc(nameOf(who))}</b> <span class="muted">${esc(time)}</span> ${withMentions(text)}</span>`).join("")}
+</button>`;
+const SOURCES = { ticket: ticketSource, doc: docSource, room: roomSource };
+const inboxPanel = (ctx) => {
+  const s = ctx.s;
+  const n = inCurrent(s);
+  if (!n) return '<h3>Inbox</h3><div class="next"><span>Nothing in this list.</span></div>';
+  const [kind, value] = Object.entries(n.ref)[0];
+  return `
+<div class="ip" id="inbox-item" data-item="${attr(n.id)}">
+  <h3>${esc(INBOX_KIND[n.kind])}</h3>
+  <div class="ip-from">${someone(n.from, 28)}<span><b class="strong">${esc(nameOf(n.from))}</b><span class="muted">${esc(HUMANS[n.from]?.role ?? labelOf(ctx.g, n.slice))} · ${esc(ago(n.age))}${s.inbox.snoozed[n.id] ? ` · snoozed until ${esc(s.inbox.snoozed[n.id].toLowerCase())}` : ""}</span></span></div>
+  <p class="ip-text">${withMentions(n.text)}</p>
+  <h3>Where it came from</h3>
+  ${SOURCES[kind](ctx, value)}
+  <h3>Do</h3>
+  <div class="ip-acts"><button class="btn" ${act({ type: "inPick", id: n.id })}>Open <kbd>Enter</kbd></button><button class="btn" ${act({ type: "inAct", what: "done", id: n.id })}>${s.inbox.done[n.id] ? "Not done" : "Done"} <kbd>e</kbd></button><button class="btn" ${act({ type: "inAct", what: "read", id: n.id })}>${s.inbox.read[n.id] ? "Unread" : "Read"} <kbd>u</kbd></button><button class="btn" ${act({ type: "inAct", what: "snooze", id: n.id })}>Snooze <kbd>s</kbd></button></div>
+</div>`;
+};
+const countRows = (rows, type, current, label) => rows.map(([key, n]) => `<button class="${cx("pp-row", current === key && "on")}" aria-pressed="${current === key}" ${act({ type, value: current === key ? "all" : key })}>${label(key)}<span class="grow"></span><span class="hist-count">${n}</span></button>`).join("");
+const timelinePanel = (ctx) => {
+  const s = ctx.s;
+  const facts = allFacts(s);
+  const kinds = Object.keys(FACT_KIND).map((k) => [k, facts.filter((f) => f.kind === k).length]).filter(([, n]) => n > 0);
+  const actors = uniq(facts.map((f) => f.actor)).map((a) => [a, facts.filter((f) => f.actor === a).length]).toSorted((a, b) => b[1] - a[1]).slice(0, 5);
+  return `
+<div class="ip" id="timeline-summary">
+  <h3>By slice, ${esc(windowName(s))}</h3>
+  ${countRows(sliceCounts(facts).toSorted((a, b) => b[1] - a[1]), "tlSlice", s.timeline.slice, (id) => `${boss(id, 20)}<span>${esc(labelOf(ctx.g, id))}</span>`)}
+  <h3>By kind</h3>
+  ${countRows(kinds, "tlKind", s.timeline.kind, (k) => `<span>${esc(FACT_KIND[k])}</span>`)}
+  <h3>Most active</h3>
+  ${actors.map(([a, n]) => `<div class="pp-row">${someone(a, 20)}<span>${esc(nameOf(a))}</span><span class="grow"></span><span class="hist-count">${n}</span></div>`).join("")}
+</div>`;
+};
+const PAGES = {
+  inbox: {
+    icon: ICONS.inbox,
+    title: "Inbox",
+    roll: (ctx) => `${inboxOpen(ctx.s).length} open across ${plural(uniq(inboxOpen(ctx.s).map((n) => n.slice)).length, "slice")}`,
+    controls: (ctx) => `${segmented("Inbox list", "inTab", ctx.s.inbox.tab, Object.keys(INBOX_TABS).map((k) => [k, `${k[0].toUpperCase()}${k.slice(1)} ${inboxVisible(ctx.s).filter((n) => INBOX_TABS[k](ctx.s, n)).length}`]))}${sliceChips(ctx, "inSlice", ctx.s.inbox.slice, inboxTabItems(ctx.s))}`,
+    panel: inboxPanel,
+  },
+  timeline: {
+    icon: ICONS.history,
+    title: "Timeline",
+    roll: (ctx) => `${plural(allFacts(ctx.s).length, "fact")} across ${plural(uniq(allFacts(ctx.s).map((f) => f.slice)).length, "slice")}, ${windowName(ctx.s)}`,
+    controls: (ctx) => `<span class="tl-lab">Kind</span>${segmented("Kind", "tlKind", ctx.s.timeline.kind, [["all", "All"], ...Object.entries(FACT_KIND)])}<span class="tl-lab">Time</span>${segmented("Time", "tlWin", ctx.s.timeline.win, TIME_WINDOWS.map(([k, name]) => [k, name]))}${sliceChips(ctx, "tlSlice", ctx.s.timeline.slice, allFacts(ctx.s))}`,
+    panel: timelinePanel,
+  },
+};
+const pageHead = (ctx, page) => `
+    <div class="head page-head">
+      <button class="icon-btn mob" ${act({ type: "drawer" })} aria-label="Slices">${ICONS.menu}</button>
+      <span class="head-ico">${page.icon}</span>
+      <span class="head-name">${esc(page.title)}</span>
+      <span class="head-roll">${esc(page.roll(ctx))}</span>
+      ${ctx.s.widgets.board ? `<button class="btn board-hint" ${act({ type: "prefixKey", key: "b" })}>Panel <kbd>^a b</kbd></button>` : ""}
+    </div>`;
+const pageStrip = (ctx, page) => ctx.s.widgets.team ? `<div class="team page-strip" id="team" data-scroll data-axis="x" aria-label="${attr(page.title)} controls">${page.controls(ctx)}</div>` : "";
 const view = (s) => {
   const ctx = { s, ...screenOf(s) };
   const entry = ctx.view.sidebar.find((e) => e.id === s.slice) ?? { running: 0, instances: [] };
-  const team = ctx.view.strip[s.slice] ?? [];
+  const page = pageOpen(s) ? PAGES[s.main] : null;
   return `
-<div class="app" data-mapping="${MAPPING.key}" data-at="${s.at}" data-law="${ctx.law.ok ? "holds" : attr(ctx.law.failures.join("; "))}">
+<div class="app" data-mapping="${MAPPING.key}" data-at="${s.at}" data-law="${ctx.law.ok ? "holds" : attr(ctx.law.failures.join("; "))}" data-page="${page ? attr(s.main) : ""}">
   ${sidebar(ctx)}
   <main class="main">
-    <div class="head">
-      <button class="icon-btn mob" ${act({ type: "drawer" })} aria-label="Slices">${ICONS.menu}</button>
-      ${entry.withheld ? tile(s.slice, 24, ICONS.lock) : boss(s.slice, 24)}
-      <span class="head-name">${esc(entry.withheld ? WITHHELD_LABEL[s.slice] ?? s.slice : labelOf(ctx.g, s.slice))}</span>
-      <span class="head-roll">${esc(headRoll(ctx, entry))}</span>
-      ${entry.withheld ? "" : nightlyChip(ctx)}
-      ${s.widgets.board ? `<button class="btn board-hint" ${act({ type: "prefixKey", key: "b" })}>Board <kbd>^a b</kbd></button>` : ""}
-    </div>
-    ${s.widgets.team ? `<div class="team" id="team" data-scroll data-axis="x" aria-label="Team">${entry.withheld ? withheldStrip() : team.map((i) => card(ctx, i)).join("")}</div>` : ""}
+    ${page ? pageHead(ctx, page) : sliceHead(ctx, entry)}
+    ${page ? pageStrip(ctx, page) : sliceStrip(ctx, entry)}
     <div class="body">
-      <div class="${cx("panes", s.term && "split")}">${mainPane(ctx, entry)}${s.term ? termPane(s) : ""}</div>
-      ${rightPanels(ctx, entry)}
+      <div class="${cx("panes", s.term && "split")}">${mainPane(ctx, page ? { ...entry, withheld: false } : entry)}${s.term ? termPane(s) : ""}</div>
+      ${rightPanels(ctx, page ? { ...entry, withheld: false } : entry)}
     </div>
     ${s.prefix ? '<kbd class="prefix">^a</kbd>' : ""}
   </main>
@@ -3022,6 +3129,19 @@ const view = (s) => {
 ${s.help ? keysDialog() : ""}
 ${s.viewer !== null ? viewerDialog(s) : ""}
 ${s.search.open ? searchDialog(s) : ""}`;
+};
+const sliceStrip = (ctx, entry) => ctx.s.widgets.team ? `<div class="team" id="team" data-scroll data-axis="x" aria-label="Team">${entry.withheld ? withheldStrip() : (ctx.view.strip[ctx.s.slice] ?? []).map((i) => card(ctx, i)).join("")}</div>` : "";
+const sliceHead = (ctx, entry) => {
+  const s = ctx.s;
+  return `
+    <div class="head">
+      <button class="icon-btn mob" ${act({ type: "drawer" })} aria-label="Slices">${ICONS.menu}</button>
+      ${entry.withheld ? tile(s.slice, 24, ICONS.lock) : boss(s.slice, 24)}
+      <span class="head-name">${esc(entry.withheld ? WITHHELD_LABEL[s.slice] ?? s.slice : labelOf(ctx.g, s.slice))}</span>
+      <span class="head-roll">${esc(headRoll(ctx, entry))}</span>
+      ${entry.withheld ? "" : nightlyChip(ctx)}
+      ${s.widgets.board ? `<button class="btn board-hint" ${act({ type: "prefixKey", key: "b" })}>Board <kbd>^a b</kbd></button>` : ""}
+    </div>`;
 };
 
 const root = document.getElementById("root");
