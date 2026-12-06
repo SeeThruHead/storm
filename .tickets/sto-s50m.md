@@ -1,6 +1,6 @@
 ---
 id: sto-s50m
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T05:36:10Z

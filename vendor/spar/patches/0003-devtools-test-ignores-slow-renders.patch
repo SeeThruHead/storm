@@ -1,0 +1,21 @@
+diff --git i/vendor/spar/packages/spar/test/tools.test.ts w/vendor/spar/packages/spar/test/tools.test.ts
+index 22746fc..d6c9acb 100644
+--- i/vendor/spar/packages/spar/test/tools.test.ts
++++ w/vendor/spar/packages/spar/test/tools.test.ts
+@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
+ import { fireEvent, screen } from "@testing-library/dom"
+ import { Effect, Layer, Schema } from "effect"
+ import { SecureRandom } from "effect/crypto"
+-import { App, Router, State as OneState, Store, UiState, compose, uses } from "spar"
++import { App, Router, State as OneState, Store, UiState, View, compose, uses } from "spar"
+ import { install, uninstall } from "spar/devtools/client"
+ import { FetchHttpClient } from "effect/http"
+ import * as Cell from "../src/internal/cell.ts"
+@@ -45,6 +45,7 @@ const Desk = compose(
+ const layer = Layer.mergeAll(Tally.layer, Router.Router.layerMemory("/")).pipe(
+   Layer.provide(SecureRandom.layerWebCrypto),
+   Layer.provideMerge(OneState.layer),
++  Layer.provideMerge(Layer.succeed(View.SlowAfter, Number.POSITIVE_INFINITY)),
+ )
+ 
+ const mounted = Effect.gen(function* () {

@@ -38,3 +38,9 @@ not as a themed Spar UI kit.
   On a loaded CI runner the second report ("report never loaded") sometimes landed later, and the test
   failed with only the first (Storm main run 4727, after both retries). It now waits until two reports
   have arrived, checking every 5 ms for up to 2 seconds, and fails on timeout. Test only. To go upstream.
+- **`0003-devtools-test-ignores-slow-renders.patch`**: `test/tools.test.ts` "once installed, an app that
+  never mentions them gets the tools and the one log" checks the devtools log holds exactly three entries.
+  On a loaded CI runner a render took 17 ms, over `View.SlowAfter`'s 16 ms default, so Spar logged a
+  `SPAR_COMPONENT_WAITED` entry first and the test saw four (Storm PR run 4732). The test's layer now sets
+  `View.SlowAfter` to infinity, as `fork.test.ts` and `timeline.test.ts` already do, because it is about
+  the log of actions, not render timing. Test only. To go upstream.
