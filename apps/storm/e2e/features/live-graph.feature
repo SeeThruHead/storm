@@ -16,3 +16,9 @@ Feature: Watching the team graph live
     When I send "Count it on the edge"
     Then the live graph shows a message moving from "storm-window" to "storm-pm"
     And the live graph counts messages on its edges and draws nothing travelling
+
+  Scenario: A keyboard user can reach the live graph and scroll it, and axe finds nothing wrong on the Graph page
+    When I open the Graph page
+    Then axe finds no accessibility problems on the page
+    When I tab to the live graph and press the right arrow
+    Then the live graph has scrolled sideways

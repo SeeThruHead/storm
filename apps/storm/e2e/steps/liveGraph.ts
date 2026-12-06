@@ -3,7 +3,7 @@ import type { Browser, Locator, Page } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
 import { test } from "./fixtures.ts"
 
-const { Given, Then } = createBdd(test)
+const { Given, When, Then } = createBdd(test)
 
 const liveGraph = (page: Page) => page.getByRole("region", { name: "Live graph" })
 
@@ -66,4 +66,31 @@ Then(
 Then("the {string} node lists {string}", async ({ browser }, node: string, entry: string) => {
   const queues = graphWindow(browser).getByRole("list", { name: "Queues" })
   await expect(queues.getByText(new RegExp(`^${node}: .*${entry}`))).toBeAttached({ timeout: 10_000 })
+})
+
+When("I open the Graph page", async ({ page }) => {
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: /Graph/ }).click()
+  await expect(liveGraph(page).locator(".graph-node").first()).toBeVisible()
+})
+
+const graphFocused = (page: Page): Promise<boolean> =>
+  liveGraph(page).evaluate((region) => document.activeElement === region)
+
+const tabUntilGraph = async (page: Page, left: number): Promise<void> => {
+  if (await graphFocused(page)) return
+  if (left === 0) throw new Error("Tab never reached the live graph.")
+  await page.keyboard.press("Tab")
+  await tabUntilGraph(page, left - 1)
+}
+
+When("I tab to the live graph and press the right arrow", async ({ page }) => {
+  await page.locator("body").focus()
+  await tabUntilGraph(page, 60)
+  await expect(liveGraph(page)).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("ArrowRight")
+})
+
+Then("the live graph has scrolled sideways", async ({ page }) => {
+  await expect.poll(() => liveGraph(page).evaluate((region) => region.scrollLeft)).toBeGreaterThan(0)
 })

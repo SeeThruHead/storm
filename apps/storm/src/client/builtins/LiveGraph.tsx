@@ -42,7 +42,7 @@ export const LiveGraph = define({
     },
     Effect.map(
       View.of((props) => (
-        <section class="live-graph" aria-label="Live graph">
+        <section class="live-graph" aria-label="Live graph" tabIndex={0}>
           <svg
             class="live-graph-canvas"
             viewBox={`0 0 ${props.drawing.width} ${props.drawing.height}`}
