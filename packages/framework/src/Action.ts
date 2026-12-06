@@ -1,5 +1,6 @@
 import { type Cause, Context, Effect, Schema, type Stream } from "effect"
 import { Tool, Toolkit } from "effect/ai"
+import { ClusterSchema } from "effect/cluster"
 import { Headers } from "effect/http"
 import { Rpc, RpcGroup, RpcMessage } from "effect/rpc"
 
@@ -44,6 +45,15 @@ export const stream = <
   Rpc.make(tag, { payload: contract.payload, success: contract.success, error: contract.error, stream: true })
     .annotate(Kind, "stream")
     .annotate(Description, contract.description)
+
+export const mailbox = <const Tag extends string, Payload extends Schema.Top>(
+  tag: Tag,
+  contract: { readonly description: string; readonly payload: Payload }
+) =>
+  Rpc.make(tag, { payload: contract.payload })
+    .annotate(Kind, "command")
+    .annotate(Description, contract.description)
+    .annotate(ClusterSchema.Persisted, true)
 
 export const group = RpcGroup.make
 

@@ -15,11 +15,14 @@
     "check": "bun run format && bun run lint && bun run typecheck && bun run test"
   },
   "dependencies": {
+    "@effect/sql-sqlite-bun": "4.2.0",
     "@storm/framework": "workspace:*",
     "@storm/kernel": "workspace:*",
+    "@storm/primitives": "workspace:*",
     "effect": "4.2.0"
   },
   "devDependencies": {
+    "@effect/platform-bun": "4.2.0",
     "@effect/tsgo": "0.76.0",
     "@effect/vitest": "4.2.0",
     "@storm/lint": "workspace:*",

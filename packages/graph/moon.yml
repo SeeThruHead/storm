@@ -10,6 +10,8 @@ fileGroups:
     - /packages/testing/src/**/*
     - /packages/kernel/package.json
     - /packages/kernel/src/**/*
+    - /packages/primitives/package.json
+    - /packages/primitives/src/**/*
     - /packages/framework/package.json
     - /packages/framework/src/**/*
 tasks:

@@ -45,6 +45,9 @@ export type FactId = typeof FactId.Type
 export const InboxItemId = Uuid7.pipe(Schema.brand("InboxItemId"))
 export type InboxItemId = typeof InboxItemId.Type
 
+export const MessageId = Uuid7.pipe(Schema.brand("MessageId"))
+export type MessageId = typeof MessageId.Type
+
 const Slug = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/))
 
 export const NodeName = Slug.pipe(Schema.brand("NodeName"))

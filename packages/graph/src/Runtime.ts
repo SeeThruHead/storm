@@ -1,0 +1,56 @@
+import type { NodeName } from "@storm/kernel/Ids.ts"
+import { FactLog } from "@storm/primitives/FactLog.ts"
+import { Effect, Layer, Schema, Stream, SubscriptionRef } from "effect"
+import { slicesOf } from "./Definition.ts"
+import type { Definition, Mapping, Processes } from "./Definition.ts"
+import { EditRefused } from "./Edit.ts"
+import type { Edit } from "./Edit.ts"
+import { Flow } from "./Flow.ts"
+import { Graph } from "./Graph.ts"
+import * as NodeEntity from "./NodeEntity.ts"
+import { Network, isFlow, nodeName } from "./Network.ts"
+import { expand } from "./Preset.ts"
+
+export type Options = {
+  readonly graph: Definition
+  readonly owner: NodeName
+  readonly mapping: Mapping
+  readonly processes: Processes
+}
+
+const unsaved = (edit: Edit) => new EditRefused({ edit, message: "The edit could not be saved, so it was not made." })
+
+const live = (options: Options) =>
+  Layer.effect(
+    Graph,
+    Effect.gen(function* () {
+      const network = yield* Network
+      const log = yield* FactLog
+      const decodeFlow = Schema.decodeUnknownEffect(Schema.toCodecJson(Flow))
+      const current = yield* SubscriptionRef.get(network.definition)
+      const names = yield* Effect.forEach(Object.keys(current.nodes), nodeName)
+      yield* Effect.forEach(names, network.wake)
+
+      return Graph.of({
+        definition: SubscriptionRef.get(network.definition),
+        definitionChanges: SubscriptionRef.changes(network.definition),
+        slices: Effect.map(SubscriptionRef.get(network.definition), (definition) =>
+          slicesOf(definition, options.processes)
+        ),
+        mapping: Effect.succeed(options.mapping),
+        processes: Effect.succeed(options.processes),
+        apply: (edit: Edit) =>
+          network.apply(edit).pipe(Effect.mapError((error) => (error._tag === "EditRefused" ? error : unsaved(edit)))),
+        flow: log.appended.pipe(
+          Stream.filter(isFlow),
+          Stream.mapEffect((fact) => decodeFlow(fact.data).pipe(Effect.orDie))
+        )
+      })
+    })
+  )
+
+export const layer = (options: Options) =>
+  live(options).pipe(
+    Layer.provide(NodeEntity.layer),
+    Layer.provideMerge(Network.layer(expand(options.graph, options.processes, options.owner)))
+  )
