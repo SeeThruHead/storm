@@ -27,4 +27,9 @@ not as a themed Spar UI kit.
 
 ## Patches
 
-None.
+- **`0001-handle-while-attached.patch`**: `Handle.whileAttached(handle, use)` runs `use(node)` in its own
+  scope for each node the handle is attached to, once the node is on the page, and closes that scope when
+  the node leaves or another takes its place. It is how a view hosts a widget that owns its own DOM, such as
+  the xterm.js terminal: the widget is built on attach and disposed on detach, and no view code touches the
+  node. `test/whileAttached.test.tsx` shows a node attached, released when hidden, and attached again when
+  shown. To go upstream.
