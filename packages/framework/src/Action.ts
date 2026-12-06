@@ -16,31 +16,19 @@ export type Contract<Payload extends Schema.Top, Success extends Schema.Top, Err
   readonly error: Error
 }
 
-export const query = <
-  const Tag extends string,
-  Payload extends Schema.Top,
-  Success extends Schema.Top,
-  Error extends Schema.Top
->(
-  tag: Tag,
-  contract: Contract<Payload, Success, Error>
-) =>
-  Rpc.make(tag, { payload: contract.payload, success: contract.success, error: contract.error })
-    .annotate(Kind, "query")
-    .annotate(Description, contract.description)
+const unary =
+  (kind: "query" | "command") =>
+  <const Tag extends string, Payload extends Schema.Top, Success extends Schema.Top, Error extends Schema.Top>(
+    tag: Tag,
+    contract: Contract<Payload, Success, Error>
+  ) =>
+    Rpc.make(tag, { payload: contract.payload, success: contract.success, error: contract.error })
+      .annotate(Kind, kind)
+      .annotate(Description, contract.description)
 
-export const command = <
-  const Tag extends string,
-  Payload extends Schema.Top,
-  Success extends Schema.Top,
-  Error extends Schema.Top
->(
-  tag: Tag,
-  contract: Contract<Payload, Success, Error>
-) =>
-  Rpc.make(tag, { payload: contract.payload, success: contract.success, error: contract.error })
-    .annotate(Kind, "command")
-    .annotate(Description, contract.description)
+export const query = unary("query")
+
+export const command = unary("command")
 
 export const stream = <
   const Tag extends string,

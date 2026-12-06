@@ -1,0 +1,38 @@
+import { assert, layer } from "@effect/vitest"
+import * as Action from "@storm/framework/Action.ts"
+import { client, serve } from "@storm/framework/Server.testing.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
+import { Effect, Layer } from "effect"
+import * as Api from "./Api.ts"
+import * as Fakes from "./Fakes.ts"
+
+layer(serve(Api.actions, Api.handlers.pipe(Layer.provide(Fakes.layer))))("the Storm API", (served) => {
+  served.effect("serves every context's actions from one endpoint", () =>
+    Effect.gen(function* () {
+      const storm = yield* client(Api.actions)
+      const slices = yield* storm.ListSlices()
+      const rooms = yield* storm.ListRooms()
+      const boards = yield* storm.ListBoards()
+      const spaces = yield* storm.ListDocSpaces()
+      const facts = yield* storm.ListFacts({ filter: { slice: NodeName.make("storm") } })
+      const inbox = yield* storm.ListInbox()
+      const agents = yield* storm.ListAgents()
+
+      assert.deepStrictEqual(
+        [slices, rooms, boards, spaces].map((list) => list.length),
+        [5, 5, 5, 5]
+      )
+      assert.isTrue(facts.length > 0)
+      assert.isTrue(inbox.length > 0)
+      assert.isTrue(agents.length > 0)
+    })
+  )
+
+  served.effect("keeps every action tag unique across contexts, so merging drops none", () =>
+    Effect.sync(() => {
+      const perContext = Api.groups.map((group) => group.requests.size).reduce((total, size) => total + size, 0)
+
+      assert.strictEqual(Action.catalogue(Api.actions).length, perContext)
+    })
+  )
+})

@@ -1,7 +1,9 @@
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
 import { Config, Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
+import * as Api from "./server/Api.ts"
 import * as Client from "./server/Client.ts"
+import * as Fakes from "./server/Fakes.ts"
 
 const settings = Config.all({
   port: Config.Port("STORM_PORT").pipe(Config.withDefault(4310)),
@@ -11,7 +13,10 @@ const settings = Config.all({
 
 const server = Layer.unwrap(
   Effect.map(settings, ({ port, hostname, dist }) =>
-    HttpRouter.serve(Client.routes(dist)).pipe(Layer.provide(BunHttpServer.layer({ port, hostname })))
+    HttpRouter.serve(Layer.mergeAll(Api.routes, Client.routes(dist))).pipe(
+      Layer.provide(Fakes.layer),
+      Layer.provide(BunHttpServer.layer({ port, hostname }))
+    )
   )
 )
 

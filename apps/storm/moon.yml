@@ -10,6 +10,25 @@ fileGroups:
     - /packages/testing/src/**/*
     - /vendor/spar/packages/spar/package.json
     - /vendor/spar/packages/spar/src/**/*
+    - /packages/kernel/package.json
+    - /packages/kernel/src/**/*
+    - /packages/framework/package.json
+    - /packages/framework/src/**/*
+  contexts:
+    - /packages/graph/package.json
+    - /packages/graph/src/**/*
+    - /packages/comms/package.json
+    - /packages/comms/src/**/*
+    - /packages/work/package.json
+    - /packages/work/src/**/*
+    - /packages/artifacts/package.json
+    - /packages/artifacts/src/**/*
+    - /packages/timeline/package.json
+    - /packages/timeline/src/**/*
+    - /packages/inbox/package.json
+    - /packages/inbox/src/**/*
+    - /packages/sessions/package.json
+    - /packages/sessions/src/**/*
   client:
     - src/client/**/*
     - index.html
@@ -17,15 +36,15 @@ fileGroups:
 tasks:
   typecheck:
     command: bun run typecheck
-    inputs: ["**/*", "@group(upstream)"]
+    inputs: ["**/*", "@group(upstream)", "@group(contexts)"]
   lint:
     command: bun run lint
-    inputs: ["**/*", "@group(upstream)"]
+    inputs: ["**/*", "@group(upstream)", "@group(contexts)"]
   test:
     command: bun run test
     env:
       VITEST_COVERAGE: "on"
-    inputs: ["**/*", "@group(upstream)"]
+    inputs: ["**/*", "@group(upstream)", "@group(contexts)"]
   format:
     command: bun run format
     inputs: ["**/*", /.oxfmtrc.json]
@@ -36,6 +55,14 @@ tasks:
   e2e:
     command: bun run e2e
     deps: [build]
-    inputs: ["src/**/*", "e2e/features/**/*", "e2e/steps/**/*", "playwright.config.ts", "@group(upstream)"]
+    inputs:
+      [
+        "src/**/*",
+        "e2e/features/**/*",
+        "e2e/steps/**/*",
+        "playwright.config.ts",
+        "@group(upstream)",
+        "@group(contexts)"
+      ]
   check:
     deps: [typecheck, lint, format, test]

@@ -21,6 +21,15 @@
   },
   "dependencies": {
     "@effect/platform-bun": "4.2.0",
+    "@storm/artifacts": "workspace:*",
+    "@storm/comms": "workspace:*",
+    "@storm/framework": "workspace:*",
+    "@storm/graph": "workspace:*",
+    "@storm/inbox": "workspace:*",
+    "@storm/kernel": "workspace:*",
+    "@storm/sessions": "workspace:*",
+    "@storm/timeline": "workspace:*",
+    "@storm/work": "workspace:*",
     "effect": "4.2.0",
     "spar": "workspace:*"
   },
