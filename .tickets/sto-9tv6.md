@@ -1,6 +1,6 @@
 ---
 id: sto-9tv6
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T13:33:43Z
