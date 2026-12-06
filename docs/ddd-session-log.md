@@ -19,5 +19,9 @@ A running log of designing the ADE this way, kept so it can become a write-up (S
 - Some hotspots on the first board are already answered by later notes in the brief: the PM is its own agent (PM, tech lead and developers are the only layers), and the team topology is a graph Shane designs. The walk confirms these with him instead of asking again.
 - Walk order: phase by phase, left to right, one stop per message so it reads on a phone. First stop: setting up a team, and what a slice is.
 
+## 5 Dec evening: the drift from runtime to gatekeeper
+- The brief said "the graph is the runtime, not a picture", yet the design page turned the graph into an authority that other code asks for permission (authorize, Permit, Refused). Shane caught it: "It's not a gate. These are the real nodes. The agent lives in a node." Lesson: an agent translating a stakeholder's idea into architecture pulls it toward familiar patterns (a policy service) just as the first pass pulled toward Macro and the Spar kit. Keeping his words verbatim made the drift checkable; showing him the design page earlier would have caught it sooner.
+- Process lesson: the PM described the design page for hours without putting it in front of him. Show the artifact, don't summarise it.
+
 ## Next
 Walk the board with Shane: correct the words, add missing events, resolve or assign each hotspot, mark pivotal events, then group into bounded contexts and draw the context map.
