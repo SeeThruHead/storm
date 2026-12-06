@@ -15,7 +15,7 @@ const liveGraph = Reactive.succeed({ component: ComponentName.make("storm/live-g
 const pageTitles: Readonly<Record<Page, string>> = {
   inbox: "Inbox",
   timeline: "Timeline",
-  graph: "Team graph",
+  graph: "Graph",
   settings: "Settings",
   search: "Search"
 }

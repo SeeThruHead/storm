@@ -19,7 +19,7 @@ const pickedSlice = () => document.querySelector('.slice[aria-current="true"] .s
 
 const started = Effect.fnUntraced(function* (fake: Effect.Success<typeof ScreensFake.make>) {
   yield* Testing.mount(Shell)
-  yield* Testing.eventually(() => expect(pickedSlice()).toBe("Storm"))
+  yield* Testing.eventually(() => expect(pickedSlice()).toBe("storm-pm"))
   return fake
 })
 

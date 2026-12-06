@@ -39,7 +39,7 @@ Then("the rail marks {string} as current", async ({ page }, label: string) => {
 })
 
 Then("{string} has the same face in the chat as on the team strip", async ({ page }, who: string) => {
-  const onStrip = page.getByRole("region", { name: "Team" }).getByRole("img", { name: new RegExp(`^${who}, `) })
+  const onStrip = page.getByRole("region", { name: "Agents" }).getByRole("img", { name: new RegExp(`^${who}, `) })
   const inChat = thread(page)
     .getByRole("article", { name: `Message from ${who}` })
     .last()
@@ -50,7 +50,7 @@ Then("{string} has the same face in the chat as on the team strip", async ({ pag
 
 When("I open {string}'s card on the team strip", async ({ page }, who: string) => {
   await page
-    .getByRole("region", { name: "Team" })
+    .getByRole("region", { name: "Agents" })
     .locator("button.card")
     .filter({ has: page.getByRole("img", { name: new RegExp(`^${who}, `) }) })
     .click()
@@ -172,4 +172,10 @@ When("I press Escape", async ({ page }) => {
 
 Then("no dialog is open", async ({ page }) => {
   await expect(page.getByRole("dialog")).toHaveCount(0)
+})
+
+Then("the current sidebar entry shows {string} with its face", async ({ page }, who: string) => {
+  const entry = page.getByRole("navigation", { name: "Chats" }).locator('button[aria-current="true"]')
+  await expect(entry.locator(".sl-name")).toHaveText(who)
+  await expect(entry.getByRole("img", { name: new RegExp(`^${who}, `) })).toBeVisible()
 })

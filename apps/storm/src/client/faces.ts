@@ -14,15 +14,6 @@ const initials = (name: string): string =>
     .join("")
     .slice(0, 2)
 
-export const sliceFace = (slice: string): Face =>
-  Option.match(
-    Option.flatMap(setFor(slice), (characters) => Option.fromNullishOr(characters[0])),
-    {
-      onNone: () => ({ _tag: "Initials", initials: initials(slice), who: slice }),
-      onSome: (sprite) => ({ _tag: "Sprite", sprite, who: slice })
-    }
-  )
-
 export const memberFace = (slice: string, node: string): Face =>
   Option.match(
     Option.flatMap(setFor(slice), (characters) => Option.fromNullishOr(characters[spread(node) % characters.length])),
@@ -31,3 +22,6 @@ export const memberFace = (slice: string, node: string): Face =>
       onSome: (sprite) => ({ _tag: "Sprite", sprite, who: node })
     }
   )
+
+export const entryFace = (slice: string, display: string, leader: string | null): Face =>
+  leader === null ? { _tag: "Initials", initials: initials(display), who: display } : memberFace(slice, leader)

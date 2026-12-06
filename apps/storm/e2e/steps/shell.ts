@@ -4,9 +4,9 @@ import { createBdd } from "playwright-bdd"
 
 const { Given, When, Then } = createBdd()
 
-const slices = (page: Page) => page.getByRole("navigation", { name: "Slices" })
+const slices = (page: Page) => page.getByRole("navigation", { name: "Chats" })
 
-const strip = (page: Page) => page.getByRole("region", { name: "Team" })
+const strip = (page: Page) => page.getByRole("region", { name: "Agents" })
 
 const sliceButton = (page: Page, name: string) =>
   slices(page)
@@ -27,7 +27,7 @@ Given("Storm is running", async ({ request }) => {
 When("I open it", async ({ page }) => {
   await page.goto("/")
   await expect(slices(page)).toBeVisible()
-  await expect(sliceButton(page, "Storm")).toHaveAttribute("aria-current", "true")
+  await expect(sliceButton(page, "storm-pm")).toHaveAttribute("aria-current", "true")
 })
 
 Then("the columns run left to right as {string}", async ({ page }, order: string) => {
@@ -48,11 +48,11 @@ Then("the {string} column is {int} pixels wide", async ({ page }, column: string
   expect((await boxOf(page, `.column[aria-label="${column}"]`)).width).toBe(width)
 })
 
-When("I pick the {string} slice", async ({ page }, name: string) => {
+When("I pick {string} in the sidebar", async ({ page }, name: string) => {
   await sliceButton(page, name).click()
 })
 
-Then("the {string} slice is current", async ({ page }, name: string) => {
+Then("{string} is current in the sidebar", async ({ page }, name: string) => {
   await expect(sliceButton(page, name)).toHaveAttribute("aria-current", "true")
 })
 

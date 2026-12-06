@@ -10,9 +10,9 @@ Feature: The Storm shell
     And the "strip" slot is 86 pixels tall
     And the "sidebar" column is 248 pixels wide
 
-  Scenario: Switching slice from the sidebar
-    When I pick the "Homelab" slice
-    Then the "Homelab" slice is current
+  Scenario: Switching to another leader from the sidebar
+    When I pick "homelab-keeper" in the sidebar
+    Then "homelab-keeper" is current in the sidebar
     And the header reads "Homelab"
 
   Scenario: Picking an agent from the team strip
@@ -22,10 +22,10 @@ Feature: The Storm shell
 
   Scenario: The Ctrl+A popup runs a real command
     When I press Ctrl+A
-    Then I see the Ctrl+A popup listing "next slice" and "next layout"
+    Then I see the Ctrl+A popup listing "next in the sidebar" and "next layout"
     When I press "s"
     Then the Ctrl+A popup is closed
-    And the "Homelab" slice is current
+    And "homelab-keeper" is current in the sidebar
 
   Scenario: Swapping between two layout configs
     When I press Ctrl+A

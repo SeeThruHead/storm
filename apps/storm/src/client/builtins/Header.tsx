@@ -17,7 +17,7 @@ const summary = (state: LiveState): string => {
     onNone: () => "",
     onSome: (slice) => `, ${slice.process.display}`
   })
-  return `${running.length} running, ${all.length} on the team${process}`
+  return `${running.length} running, ${all.length} ${all.length === 1 ? "agent" : "agents"}${process}`
 }
 
 export const Header = define({

@@ -10,7 +10,7 @@ Given("Storm runs with a terminal holder", async ({ own }) => {
 
 When("I open that Storm", async ({ page, own }) => {
   await page.goto(own.url)
-  await expect(page.getByRole("navigation", { name: "Slices" })).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "Chats" })).toBeVisible()
 })
 
 When("the server restarts", async ({ own }) => {

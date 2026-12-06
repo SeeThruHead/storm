@@ -17,6 +17,6 @@ When("the line to the server is cut and comes back", async ({ page, line }) => {
 When("I open Storm in a second tab", async ({ page }) => {
   const second = await page.context().newPage()
   await second.goto("/")
-  await expect(second.getByRole("navigation", { name: "Slices" })).toBeVisible()
+  await expect(second.getByRole("navigation", { name: "Chats" })).toBeVisible()
   await page.bringToFront()
 })

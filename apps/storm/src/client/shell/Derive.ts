@@ -27,6 +27,7 @@ export type Entry = {
   readonly members: ReadonlyArray<NodeName>
   readonly running: number
   readonly unreachable: number
+  readonly leader: NodeName | null
 }
 
 const parentOf = (graph: Definition, name: NodeName): Option.Option<NodeName> => {
@@ -94,7 +95,8 @@ export const entries = (state: LiveState): ReadonlyArray<Entry> =>
       slice,
       members,
       running: known.filter(isRunning).length,
-      unreachable: known.filter((status) => status.state === "unreachable").length
+      unreachable: known.filter((status) => status.state === "unreachable").length,
+      leader: Option.getOrNull(leaderOf(state, slice))
     }
   })
 
@@ -130,15 +132,34 @@ export const currentScreen = (state: LiveState): Option.Option<Screen> =>
 const roleOf = (node: Node | undefined): Option.Option<string> =>
   node !== undefined && (node._tag === "Agent" || node._tag === "Pool") ? Option.some(node.role) : Option.none()
 
+const isWindowIn = (state: LiveState, slice: NodeName) => (name: NodeName) => {
+  const node = state.graph.nodes[name]
+  return node?._tag === "Window" && node.in === slice
+}
+
+const windowIn = (state: LiveState, slice: NodeName): Option.Option<NodeName> =>
+  Option.fromNullishOr(names(state.graph).find(isWindowIn(state, slice)))
+
+const wiredTo = (state: LiveState, slice: NodeName): Option.Option<NodeName> =>
+  Option.flatMap(windowIn(state, slice), (window) =>
+    Option.fromNullishOr(
+      state.graph.edges.find((edge) => edge.kind === "talks" && edge.from === window && inSlice(state, slice)(edge.to))
+    ).pipe(Option.map((edge) => edge.to))
+  )
+
+const byRole = (state: LiveState, slice: Slice): Option.Option<NodeName> =>
+  Option.fromNullishOr(
+    names(state.graph)
+      .filter(inSlice(state, slice.node))
+      .find((name) => Option.contains(roleOf(state.graph.nodes[name]), slice.process.chat))
+  )
+
+const leaderOf = (state: LiveState, slice: Slice): Option.Option<NodeName> =>
+  Option.orElse(wiredTo(state, slice.node), () => byRole(state, slice))
+
 export const chatAgent = (state: LiveState): Option.Option<NodeName> =>
   Option.orElse(Option.fromNullishOr(state.viewer.agent), () =>
-    Option.flatMap(currentSlice(state), (slice) =>
-      Option.fromNullishOr(
-        names(state.graph)
-          .filter(inSlice(state, slice.node))
-          .find((name) => Option.contains(roleOf(state.graph.nodes[name]), slice.process.chat))
-      )
-    )
+    Option.flatMap(currentSlice(state), (slice) => leaderOf(state, slice))
   )
 
 const running = (state: LiveState, owner: NodeName): ReadonlyArray<Terminal> =>
@@ -164,14 +185,7 @@ export const closing = (state: LiveState): Option.Option<Terminal> =>
     Option.fromNullishOr(panes(state).at(-1))
   )
 export const windowOf = (state: LiveState): Option.Option<NodeName> =>
-  Option.flatMap(currentSlice(state), (slice) =>
-    Option.fromNullishOr(
-      names(state.graph).find((name) => {
-        const node = state.graph.nodes[name]
-        return node?._tag === "Window" && node.in === slice.node
-      })
-    )
-  )
+  Option.flatMap(currentSlice(state), (slice) => windowIn(state, slice.node))
 
 export const promptKeys = (state: LiveState): ReadonlyArray<string> =>
   Option.match(windowOf(state), {

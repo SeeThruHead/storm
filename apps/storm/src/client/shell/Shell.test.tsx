@@ -25,9 +25,9 @@ const pickedSlice = () => document.querySelector('.slice[aria-current="true"] .s
 it.live("the standard screen lays out sidebar, centre and agent panel from the fake backend over RPC", () =>
   Effect.gen(function* () {
     yield* Testing.mount(Shell)
-    yield* Testing.find("navigation", "Slices")
-    yield* Testing.eventually(() => expect(pickedSlice()).toBe("Storm"))
-    yield* Testing.find("region", "Team")
+    yield* Testing.find("navigation", "Chats")
+    yield* Testing.eventually(() => expect(pickedSlice()).toBe("storm-pm"))
+    yield* Testing.find("region", "Agents")
     yield* Testing.find("complementary", "Agent")
     expect(columnNames()).toEqual(["sidebar", "centre", "right"])
   }).pipe(Effect.scoped, Effect.provide(shell))
@@ -36,8 +36,8 @@ it.live("the standard screen lays out sidebar, centre and agent panel from the f
 it.live("picking a slice in the sidebar moves the header and team to that slice", () =>
   Effect.gen(function* () {
     yield* Testing.mount(Shell)
-    yield* pick("Homelab")
-    yield* Testing.eventually(() => expect(pickedSlice()).toBe("Homelab"))
+    yield* pick("homelab-keeper")
+    yield* Testing.eventually(() => expect(pickedSlice()).toBe("homelab-keeper"))
     yield* Testing.eventually(() => expect(document.querySelector(".head h1")?.textContent).toBe("Homelab"))
   }).pipe(Effect.scoped, Effect.provide(shell))
 )
@@ -45,24 +45,24 @@ it.live("picking a slice in the sidebar moves the header and team to that slice"
 it.live("Ctrl+A opens the key popup and the next key runs its command and closes it", () =>
   Effect.gen(function* () {
     yield* Testing.mount(Shell)
-    yield* Testing.eventually(() => expect(pickedSlice()).toBe("Storm"))
+    yield* Testing.eventually(() => expect(pickedSlice()).toBe("storm-pm"))
     yield* ctrlA
     yield* Testing.find("dialog", "Ctrl+A keys")
     yield* key("s")
     yield* Testing.gone("dialog", "Ctrl+A keys")
-    yield* Testing.eventually(() => expect(pickedSlice()).toBe("Homelab"))
+    yield* Testing.eventually(() => expect(pickedSlice()).toBe("homelab-keeper"))
   }).pipe(Effect.scoped, Effect.provide(shell))
 )
 
 it.live("a key outside the bindings closes the popup without doing anything", () =>
   Effect.gen(function* () {
     yield* Testing.mount(Shell)
-    yield* Testing.eventually(() => expect(pickedSlice()).toBe("Storm"))
+    yield* Testing.eventually(() => expect(pickedSlice()).toBe("storm-pm"))
     yield* ctrlA
     yield* Testing.find("dialog", "Ctrl+A keys")
     yield* key("q")
     yield* Testing.gone("dialog", "Ctrl+A keys")
-    expect(pickedSlice()).toBe("Storm")
+    expect(pickedSlice()).toBe("storm-pm")
   }).pipe(Effect.scoped, Effect.provide(shell))
 )
 
@@ -75,6 +75,6 @@ it.live("swapping to the focus screen config rearranges and deletes slots with n
     yield* key("L")
     yield* Testing.eventually(() => expect(columnNames()).toEqual(["centre", "sidebar"]))
     yield* Testing.gone("complementary", "Agent")
-    yield* Testing.gone("region", "Team")
+    yield* Testing.gone("region", "Agents")
   }).pipe(Effect.scoped, Effect.provide(shell))
 )

@@ -35,7 +35,7 @@ export const Strip = define({
       })
     )
   )((props) => (
-    <section class="strip" aria-label="Team">
+    <section class="strip" aria-label="Agents">
       <For each={props.cards} by={cardKey}>
         {(card, key) => (
           <TeamCard

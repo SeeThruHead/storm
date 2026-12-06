@@ -1,4 +1,4 @@
-Feature: Chatting with a slice's leader
+Feature: Chatting with a leader
 
   Background:
     Given Storm is running
@@ -58,3 +58,9 @@ Feature: Chatting with a slice's leader
     Then a dialog shows "Chat screen sketch" full size
     When I press Escape
     Then no dialog is open
+
+  Scenario: The sidebar entry is its leader, and opens the leader's chat
+    Then the current sidebar entry shows "storm-pm" with its face
+    When I pick "homelab-keeper" in the sidebar
+    And I pick "storm-pm" in the sidebar
+    Then the chat is with "storm-pm"

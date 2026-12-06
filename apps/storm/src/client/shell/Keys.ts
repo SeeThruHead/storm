@@ -41,16 +41,16 @@ const direction = (press: string): -1 | 1 => (press === "n" ? 1 : -1)
 const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
 
 export const bindings: ReadonlyArray<Binding> = [
-  bind("Slices", "s", "next slice", ["s"])(nextSlice, () => ({})),
-  bind("Slices", "1-9", "slice 1 to 9", digits)(sliceAt, (press) => ({ index: Number(press) - 1 })),
-  bind("Slices", "n p", "agent after, before", ["n", "p"])(stepAgent, (press) => ({ by: direction(press) })),
-  bind("Slices", "0", "the slice's chat", ["0"])(pickAgent, () => ({ agent: null })),
+  bind("Sidebar", "s", "next in the sidebar", ["s"])(nextSlice, () => ({})),
+  bind("Sidebar", "1-9", "entry 1 to 9", digits)(sliceAt, (press) => ({ index: Number(press) - 1 })),
+  bind("Sidebar", "n p", "agent after, before", ["n", "p"])(stepAgent, (press) => ({ by: direction(press) })),
+  bind("Sidebar", "0", "the leader's chat", ["0"])(pickAgent, () => ({ agent: null })),
   bind("Chat", "[ ]", "your prompt before, after", ["[", "]"])(stepPrompt, (press) => ({
     by: press === "]" ? (1 as const) : (-1 as const)
   })),
   bind("Pages", "I", "inbox", ["I"])(openPage, () => ({ page: "inbox" as const })),
   bind("Pages", "E", "all of the timeline", ["E"])(openPage, () => ({ page: "timeline" as const })),
-  bind("Pages", "G", "team graph", ["G"])(openPage, () => ({ page: "graph" as const })),
+  bind("Pages", "G", "graph", ["G"])(openPage, () => ({ page: "graph" as const })),
   bind("Pages", ",", "settings", [","])(openPage, () => ({ page: "settings" as const })),
   bind("Pages", "/", "search", ["/"])(openPage, () => ({ page: "search" as const })),
   bind("Widgets", "l", "light or dark", ["l"])(toggleTheme, () => ({})),
