@@ -515,6 +515,12 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
     <span class="t-call">specifies</span>(<span class="t-str">"roadmap"</span>, <span class="t-str">"stormBoard"</span>),
   ],
 })</code></pre>
+<ul>
+<li><strong>Your workflow never changes when a company's tools do.</strong> Every outside system sits behind an adapter layer: boards (Storm's own, tk, Linear, Jira), doc spaces (Storm's own, Notion, Obsidian, Confluence), and chat bridges (Slack and any other <code>effect/chat</code> adapter). Moving from Jira to Linear, Confluence to Notion, or Slack to something else swaps one layer. The graph, the screens and the agents' tools stay as they are, because they only ever speak Storm's own model.</li>
+<li><strong>Doc spaces sync like boards:</strong> a doc space names its sync target and syncs through an outbox, showing its state. Editing is Storm's own blocks; the target holds a copy.</li>
+<li><strong>The Timeline</strong> is a projection of the fact log shown as a stream you filter by kind, slice, agent and time, at three levels: everything, one slice, one agent. It sits beside the board (the current state and how it got there, as Jira shows a board and its history). Because every fact carries its actor and its slice, the agent-level timeline (tickets it created, what it said in a room, its PRs and deploys) is a filter, not a separate record. It follows left to right like every panel.</li>
+<li><strong>The inbox is a page about overall work,</strong> one list per person (assignments, mentions, replies, agent results; read, done, snooze), and not part of the agent screens. It has no grouping that recreates "Needs you".</li>
+</ul>
 
 <h3>The screen narrows left to right</h3>
 <p>The sidebar picks the slice, the cards pick the agent, and every panel to the right of the cards is about that agent: its chat, its board (its PR, worktree, queue and history) and its session history. The slice-wide board shows only when no agent is singled out (selecting the slice itself, or Esc from the cards). This is a rule of derive, not of one layout: whatever the mapping puts in each place, a panel never shows more than the selection to its left.</p>
