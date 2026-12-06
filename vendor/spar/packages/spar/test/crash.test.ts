@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { screen } from "@testing-library/dom"
-import { Context, Effect, Layer, SubscriptionRef, pipe, Schema } from "effect"
+import { Context, Effect, Layer, Schedule, SubscriptionRef, pipe, Schema } from "effect"
 import { App, Props, Reactive, View, compose, withProps } from "spar"
 import * as Testing from "spar/testing"
 import { BrokenPartView, FussyItemView, PageView, WidgetView } from "./crashes.tsx"
@@ -130,9 +130,12 @@ describe("crashes", () => {
         yield* Testing.mount(Page(SlowWidget))
         yield* Testing.click("button", "Rename")
         yield* Testing.click("button", "Rename")
-        yield* Effect.sleep("50 millis")
 
-        const defects = yield* reports.seen
+        const defects = yield* reports.seen.pipe(
+          Effect.filterOrFail((all) => all.length >= 2),
+          Effect.retry(Schedule.spaced("10 millis")),
+          Effect.timeout("2 seconds")
+        )
 
         expect(defects.map(String).toSorted()).toEqual([
           "TypeError: cannot shout that",
