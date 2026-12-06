@@ -5,6 +5,7 @@ export const stories = [
   { path: "/chips", title: "Chips" },
   { path: "/panel", title: "Panel" },
   { path: "/dialog", title: "Dialog" },
+  { path: "/scrollbar", title: "Scrollbar" },
   { path: "/key-popup", title: "Key popup" }
 ] as const
 

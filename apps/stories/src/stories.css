@@ -8,6 +8,7 @@
   margin: 0 auto;
   padding: 24px 16px 48px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 .story-main h1 {
@@ -43,4 +44,20 @@
   gap: 2px;
   padding: 6px;
   background: var(--chrome);
+}
+.story-scroll {
+  width: 420px;
+  max-width: 100%;
+  height: 180px;
+  margin: 0 0 12px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+.story-scroll.wide {
+  height: auto;
+}
+.story-row > * {
+  min-width: 0;
+  max-width: 100%;
 }

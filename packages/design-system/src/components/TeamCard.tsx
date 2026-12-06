@@ -21,14 +21,14 @@ export const CardTop = View.make("CardTop", { name: Schema.String, time: Schema.
 ))
 
 export const CardDoing = View.make("CardDoing", { state: AgentState, children: Content }, ({ state, children }) => (
-  <span class="card-on">
+  <span class="card-doing">
     <StatusDot state={state} />
     <span class="txt">{children}</span>
   </span>
 ))
 
 export const CardWork = View.make("CardWork", { children: Content }, ({ children }) => (
-  <span class="card-pr">{children}</span>
+  <span class="card-work">{children}</span>
 ))
 
 export const Machine = View.make("Machine", { name: Schema.String, offline: Schema.Boolean }, ({ name, offline }) => (

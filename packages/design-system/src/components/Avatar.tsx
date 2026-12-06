@@ -13,10 +13,12 @@ export const Face = Schema.Union([
 
 export type Face = typeof Face.Type
 
+const initialsScale = 0.38
+
 const sized = (size: number) => ({
   width: `${size}px`,
   height: `${size}px`,
-  "font-size": `${Math.round(size * 0.38)}px`
+  "font-size": `${Math.round(size * initialsScale)}px`
 })
 
 const describe = (face: Face): string => {

@@ -6,7 +6,7 @@ export default mergeConfig(
   packageSuite({
     name: "design-system",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
-    uncovered: ["**/*.d.ts", "src/avatars/sprites.ts"]
+    uncovered: ["**/*.d.ts", "src/avatars/sprites.ts", "src/test/**"]
   }),
   {
     plugins: [sparJsx],
