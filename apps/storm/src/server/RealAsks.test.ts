@@ -51,13 +51,14 @@ const turnOf =
   (_, turn) =>
     turn === 0 ? first : [init, saying("Noted."), done]
 
-const settings = (directory: string) => ({
+const settings = (directory: string): Real.Settings => ({
   data: `${directory}/data`,
   graph: `${directory}/graph.json`,
   home: directory,
   shell: "/bin/bash",
   path: "/usr/bin:/bin",
   machine: "sthdev",
+  terminals: "in-process",
   agents: Option.none()
 })
 
