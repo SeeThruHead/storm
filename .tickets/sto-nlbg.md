@@ -1,6 +1,6 @@
 ---
 id: sto-nlbg
-status: open
+status: closed
 deps: [sto-fl5r]
 links: []
 created: 2026-12-06T05:06:09Z

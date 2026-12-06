@@ -1,6 +1,6 @@
 ---
 id: sto-ej7r
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T07:21:05Z

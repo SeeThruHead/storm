@@ -1,6 +1,6 @@
 ---
 id: sto-av9c
-status: open
+status: closed
 deps: [sto-uswc]
 links: []
 created: 2026-12-06T05:31:49Z

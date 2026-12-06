@@ -1,6 +1,6 @@
 ---
 id: sto-1qp2
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T06:40:11Z

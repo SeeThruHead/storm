@@ -1,6 +1,6 @@
 ---
 id: sto-uswc
-status: open
+status: closed
 deps: [sto-jenh]
 links: []
 created: 2026-12-06T05:31:49Z
