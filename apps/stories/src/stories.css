@@ -36,3 +36,11 @@
 .story-index a {
   color: var(--accent);
 }
+.story-sidebar {
+  width: 260px;
+  max-width: 100%;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  background: var(--chrome);
+}

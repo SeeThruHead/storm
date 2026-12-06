@@ -1,5 +1,8 @@
 export const stories = [
   { path: "/avatar", title: "Avatar" },
+  { path: "/sidebar-entry", title: "Sidebar entry" },
+  { path: "/team-card", title: "Team card" },
+  { path: "/chips", title: "Chips" },
   { path: "/panel", title: "Panel" },
   { path: "/key-popup", title: "Key popup" }
 ] as const

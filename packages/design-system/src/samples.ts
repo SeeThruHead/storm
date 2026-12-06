@@ -77,3 +77,10 @@ export const ctrlAKeys: ReadonlyArray<KeyGroup> = [
     ])
   }
 ]
+
+export const kindChoices = [
+  { value: "all", label: "All" },
+  { value: "messages", label: "Messages" },
+  { value: "tools", label: "Tool calls" },
+  { value: "prs", label: "Pull requests" }
+] as const
