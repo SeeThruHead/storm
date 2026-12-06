@@ -38,3 +38,8 @@ Feature: Chatting with a slice's leader
     When I store "gitea-value-8c41f" as the "Gitea token"
     Then the secret request says the "Gitea token" is stored
     And "gitea-value-8c41f" is nowhere in the page
+
+  Scenario: The leader's talk with its team is folded away
+    Then I see a folded "Talk with storm-lead" card in the chat
+    When I open the "Talk with storm-lead" card
+    Then it shows "storm-lead to storm-pm" saying "On it, after the rail lands"

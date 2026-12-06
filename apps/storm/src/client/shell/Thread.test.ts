@@ -36,6 +36,8 @@ const shape = (items: ReadonlyArray<ChatItem>): ReadonlyArray<string> =>
     if (item._tag === "Tools") return `tools: ${item.calls.map((call) => call.tool).join(", ")}`
     if (item._tag === "Ask") return `asks: ${item.question} -> ${item.answer ?? "unanswered"}`
     if (item._tag === "Secret") return `secret: ${item.name} ${item.stored ? "stored" : "wanted"}`
+    if (item._tag === "Chatter")
+      return `chatter: ${item.lines.map((line) => `${line.from}>${line.to} ${line.text}`).join(" | ")}`
     return `sending: ${item.text}`
   })
 
@@ -94,7 +96,10 @@ describe("thread", () => {
       { _tag: "UserTurn", id: entryId(3), at: at(3), text: "storm-lead: Status?" }
     ]
 
-    assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries }, [])), ["me: Are you there?"])
+    assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries }, [])), [
+      "me: Are you there?",
+      "chatter: storm-lead>storm-pm Status?"
+    ])
   })
 
   it("shows a message once when both the flow and the transcript have it", () => {
@@ -149,6 +154,23 @@ describe("thread", () => {
     assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries: stored }, [])), [
       "asks: Rail or composer? -> Composer",
       "secret: Gitea token stored"
+    ])
+  })
+
+  it("folds the leader's talk with other agents into one item, apart from what it tells Shane", () => {
+    const entries: ReadonlyArray<TranscriptEntry> = [
+      { _tag: "ToolCall", id: entryId(1), at: at(1), tool: "tell_storm_lead", summary: '{"text":"Take sto-toui"}' },
+      { _tag: "UserTurn", id: entryId(2), at: at(2), text: "storm-lead: On it" },
+      { _tag: "UserTurn", id: entryId(3), at: at(3), text: "storm-lead (again): On it" },
+      { _tag: "ToolCall", id: entryId(4), at: at(4), tool: "tell_storm_window", summary: '{"text":"The lead has it"}' },
+      { _tag: "UserTurn", id: entryId(5), at: at(5), text: "storm-lead: Pushed" }
+    ]
+
+    assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries }, [])), [
+      "chatter: storm-pm>storm-lead Take sto-toui | storm-lead>storm-pm On it",
+      "storm-pm: The lead has it",
+      "tools: tell_storm_window",
+      "chatter: storm-lead>storm-pm Pushed"
     ])
   })
 })

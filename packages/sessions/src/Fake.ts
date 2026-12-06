@@ -454,20 +454,31 @@ export const layer = Layer.effect(
       .at(0)?.summary.id
     const asked = yield* DateTime.now
     yield* Effect.forEach(newest === undefined ? [] : [newest], (session) =>
-      Effect.andThen(
-        note(session, {
-          _tag: "Question",
-          at: asked,
-          question: "Which should I build first, the message rail or the composer?",
-          options: ["The message rail", "The composer"]
-        }),
-        note(session, {
-          _tag: "SecretAsked",
-          at: asked,
-          name: "Gitea token",
-          reason: "to open pull requests on Gitea as storm-pm",
-          path: "shared/gitea/storm-pm-token"
-        })
+      Effect.forEach(
+        [
+          {
+            _tag: "ToolCall",
+            at: asked,
+            tool: "tell_storm_lead",
+            summary: '{"text":"Take the chat screen after the rail"}'
+          },
+          { _tag: "UserTurn", at: asked, text: "storm-lead: On it, after the rail lands" },
+          {
+            _tag: "Question",
+            at: asked,
+            question: "Which should I build first, the message rail or the composer?",
+            options: ["The message rail", "The composer"]
+          },
+          {
+            _tag: "SecretAsked",
+            at: asked,
+            name: "Gitea token",
+            reason: "to open pull requests on Gitea as storm-pm",
+            path: "shared/gitea/storm-pm-token"
+          }
+        ],
+        (fields) => note(session, fields),
+        { discard: true }
       )
     )
 

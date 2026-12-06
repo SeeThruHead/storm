@@ -17,7 +17,7 @@ import type { LiveState } from "../shell/Live.ts"
 import { reconnecting } from "../shell/Reconnect.ts"
 import { Sdk } from "../shell/Sdk.ts"
 import { noTranscript, thread } from "../shell/Thread.ts"
-import type { Ask, Call, ChatItem, Said, Secret, Sending, Transcript } from "../shell/Thread.ts"
+import type { Ask, Call, ChatItem, Line, Said, Secret, Sending, Transcript } from "../shell/Thread.ts"
 
 const NoOptions = Schema.Struct({})
 
@@ -77,6 +77,51 @@ const ToolsRow = compose(
             <li>
               <span class="pill">{Reactive.map(call, (now) => now.tool)}</span>
               <span class="mono">{Reactive.map(call, (now) => now.summary)}</span>
+            </li>
+          )}
+        </For>
+      </ul>
+    </ToolCard>
+  </div>
+))
+
+const others = (lines: ReadonlyArray<Line>, agent: string): string =>
+  [...new Set(lines.flatMap((line) => [line.from, line.to]).filter((who) => who !== agent))].join(", ")
+
+const chatterSummary = (lines: ReadonlyArray<Line>): string =>
+  lines.length === 1 ? (lines[0]?.text ?? "") : `${lines.length} messages`
+
+const ChatterRow = compose(
+  withProps({ lines: Props.Reactive(Schema.Array(Schema.Any)), agent: Schema.String }),
+  withEffectProps(
+    Effect.fnUntraced(function* (props: {
+      readonly lines: Reactive.Reactive<ReadonlyArray<Line>>
+      readonly agent: string
+    }) {
+      const open = yield* UiState.make("open", Schema.Boolean, false)
+      const first = yield* props.lines.get
+      return {
+        open,
+        onToggle: UiState.update(open, (now: boolean) => !now),
+        title: `Talk with ${others(first, props.agent)}`
+      }
+    })
+  )
+)((props) => (
+  <div class="chat-tools">
+    <ToolCard
+      tool={props.title}
+      summary={Reactive.map(props.lines, chatterSummary)}
+      state="done"
+      open={props.open}
+      onToggle={props.onToggle}
+    >
+      <ul class="tool-calls">
+        <For each={props.lines} by={(line) => line.key}>
+          {(line) => (
+            <li>
+              <span class="pill">{Reactive.map(line, (now) => `${now.from} to ${now.to}`)}</span>
+              <span>{Reactive.map(line, (now) => now.text)}</span>
             </li>
           )}
         </For>
@@ -205,6 +250,14 @@ const ChatRow = compose(
         return {
           body: yield* View.child(ToolsRow, {
             calls: Reactive.map(props.item, (item) => (item._tag === "Tools" ? item.calls : []))
+          })
+        }
+      }
+      if (first._tag === "Chatter") {
+        return {
+          body: yield* View.child(ChatterRow, {
+            lines: Reactive.map(props.item, (item) => (item._tag === "Chatter" ? item.lines : [])),
+            agent: first.who
           })
         }
       }

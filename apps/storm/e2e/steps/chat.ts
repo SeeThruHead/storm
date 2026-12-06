@@ -108,3 +108,18 @@ Then("{string} is nowhere in the page", async ({ page }, value: string) => {
   expect(html).not.toContain(value)
   expect(typed).not.toContain(value)
 })
+
+const card = (page: Page, title: string) => thread(page).getByRole("button", { name: new RegExp(`^${title}`) })
+
+Then("I see a folded {string} card in the chat", async ({ page }, title: string) => {
+  await expect(card(page, title)).toHaveAttribute("aria-expanded", "false")
+})
+
+When("I open the {string} card", async ({ page }, title: string) => {
+  await card(page, title).click()
+  await expect(card(page, title)).toHaveAttribute("aria-expanded", "true")
+})
+
+Then("it shows {string} saying {string}", async ({ page }, who: string, text: string) => {
+  await expect(thread(page).getByRole("listitem").filter({ hasText: who }).filter({ hasText: text })).toBeVisible()
+})
