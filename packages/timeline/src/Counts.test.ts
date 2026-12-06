@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { HashMap, Option, Schema } from "effect"
-import { Counts, combine, countKey, empty, one, rekeyed, since } from "./Counts.ts"
+import { Counts, combine, countKey, empty, one, quarter, quarterStart, rekeyed, since } from "./Counts.ts"
 import type { CountKey } from "./Counts.ts"
 
 const Counted = Schema.Struct({
@@ -25,8 +25,8 @@ const bucketsShape = (buckets: HashMap.HashMap<number, HashMap.HashMap<CountKey,
 
 const shape = (counts: Counts) => ({
   total: tallyShape(counts.total),
-  minutes: bucketsShape(counts.minutes),
-  hours: bucketsShape(counts.hours),
+
+  quarters: bucketsShape(counts.quarters),
   newest: counts.newest
 })
 
@@ -68,17 +68,21 @@ describe("Counts", () => {
     assert.strictEqual(sum(byActor.total), items.length)
   })
 
-  it.prop("since the last hour counts exactly the items in it", { items: Items }, ({ items }) => {
-    const counts = folded(items)
-    const from = Math.floor((counts.newest - 30 * 60_000) / 60_000) * 60_000
-    const inside = items.filter((item) => item.at >= from)
-    const tally = since(counts, Option.some(from))
+  it.prop(
+    "since any quarter-hour boundary in the last day, it counts exactly the items after it",
+    { items: Items, back: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 95 })) },
+    ({ items, back }) => {
+      const counts = folded(items)
+      const from = quarterStart(counts.newest) - back * quarter
+      const inside = items.filter((item) => item.at >= from)
+      const tally = since(counts, Option.some(from))
 
-    assert.strictEqual(
-      Array.from(HashMap.values(tally)).reduce((a, b) => a + b, 0),
-      inside.length
-    )
-  })
+      assert.strictEqual(
+        Array.from(HashMap.values(tally)).reduce((a, b) => a + b, 0),
+        inside.length
+      )
+    }
+  )
 
   it("survives its JSON encoding", () => {
     const counts = folded([

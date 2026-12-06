@@ -23,19 +23,18 @@ type Buckets = typeof Buckets.Type
 
 export const Counts = Schema.Struct({
   total: Tally,
-  minutes: Buckets,
-  hours: Buckets,
+  quarters: Buckets,
   newest: Schema.Int
 })
 export type Counts = typeof Counts.Type
 
-const minute = 60_000
-const hour = 60 * minute
-const day = 24 * hour
+export const quarter = 15 * 60_000
+
+const day = 24 * 60 * 60_000
 
 const bucketOf = (at: number, width: number): number => Math.floor(at / width) * width
 
-export const empty: Counts = { total: HashMap.empty(), minutes: HashMap.empty(), hours: HashMap.empty(), newest: 0 }
+export const empty: Counts = { total: HashMap.empty(), quarters: HashMap.empty(), newest: 0 }
 
 const addTally = (left: Tally, right: Tally): Tally =>
   HashMap.reduce(right, left, (sum, n, key) =>
@@ -58,8 +57,7 @@ export const combine = (left: Counts, right: Counts): Counts => {
   const newest = Math.max(left.newest, right.newest)
   return {
     total: addTally(left.total, right.total),
-    minutes: recent(addBuckets(left.minutes, right.minutes), minute, hour, newest),
-    hours: recent(addBuckets(left.hours, right.hours), hour, day, newest),
+    quarters: recent(addBuckets(left.quarters, right.quarters), quarter, day, newest),
     newest
   }
 }
@@ -68,8 +66,7 @@ export const one = (at: number, key: CountKey): Counts => {
   const tally: Tally = HashMap.make([key, 1])
   return {
     total: tally,
-    minutes: HashMap.make([bucketOf(at, minute), tally]),
-    hours: HashMap.make([bucketOf(at, hour), tally]),
+    quarters: HashMap.make([bucketOf(at, quarter), tally]),
     newest: at
   }
 }
@@ -82,8 +79,7 @@ const rekeyTally = (tally: Tally, rekey: (key: CountKey) => CountKey): Tally =>
 export const rekeyed = (counts: Counts, rekey: (key: CountKey) => CountKey): Counts => ({
   ...counts,
   total: rekeyTally(counts.total, rekey),
-  minutes: HashMap.map(counts.minutes, (tally) => rekeyTally(tally, rekey)),
-  hours: HashMap.map(counts.hours, (tally) => rekeyTally(tally, rekey))
+  quarters: HashMap.map(counts.quarters, (tally) => rekeyTally(tally, rekey))
 })
 
 const sinceIn = (buckets: Buckets, from: number): Tally =>
@@ -91,13 +87,12 @@ const sinceIn = (buckets: Buckets, from: number): Tally =>
     bucket >= from ? addTally(sum, tally) : sum
   )
 
+export const quarterStart = (at: number): number => bucketOf(at, quarter)
+
 export const since = (counts: Counts, from: Option.Option<number>): Tally =>
   Option.match(from, {
     onNone: () => counts.total,
-    onSome: (start) =>
-      start >= counts.newest - hour
-        ? sinceIn(counts.minutes, bucketOf(start, minute))
-        : sinceIn(counts.hours, bucketOf(start, hour))
+    onSome: (start) => sinceIn(counts.quarters, quarterStart(start))
   })
 
 export const entries = (tally: Tally): ReadonlyArray<readonly [KeyParts, number]> =>
