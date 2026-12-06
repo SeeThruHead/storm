@@ -23,6 +23,8 @@ const built = Effect.fnUntraced(function* (minify: boolean) {
   return yield* Effect.tryPromise((): Promise<typeof Siblings> => import(path))
 })
 
+const buildsWithin = 30_000
+
 const statuses = () => screen.getAllByRole("status").map((node) => node.textContent)
 
 const shows = (expected: ReadonlyArray<string>) =>
@@ -52,6 +54,7 @@ describe("a production build, minified", () => {
       expect(new Set(inBrowser.stores).size).toBe(2)
       expect(inBrowser).toEqual(yield* plain.rendered)
     }),
+    buildsWithin,
   )
 
   it.live("shares neither UI state nor a scoped store between siblings", () =>
@@ -67,5 +70,6 @@ describe("a production build, minified", () => {
       yield* pressed("Open plums", 1)
       yield* shows(["true", "0", "false", "1", "false", "true"])
     }).pipe(Effect.scoped),
+    buildsWithin,
   )
 })

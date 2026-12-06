@@ -29,7 +29,9 @@ not as a themed Spar UI kit.
 
 ## Patches
 
-None. The refresh to upstream main 6e54310 dropped all eight:
+- **`0001-minified-build-tests-time-budget.patch`**: `test/minified.test.ts` runs one or two cold production `Bun.build`s inside a test. Alone they take about 1.3 s, but in Storm's CI, with every project's tests running at once, one took 5060 ms and failed vitest's default 5 s budget. The two tests now give themselves 30 s (`buildsWithin`). Upstream can take it as it is.
+
+The refresh to upstream main 6e54310 dropped all eight earlier patches:
 
 - **`0001-handle-while-attached.patch`**: upstream's `Part.host(tag, run)` does the same job (a scope for
   each node the element is attached to, closed when it leaves). Storm's terminal pane now hosts xterm.js
