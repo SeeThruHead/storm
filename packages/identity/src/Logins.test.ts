@@ -3,11 +3,11 @@ import { Principals } from "@storm/framework/Identity.ts"
 import { nodeActor } from "@storm/kernel/Actor.ts"
 import { owner } from "@storm/kernel/Actor.testing.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
-import { Effect, Layer, Option, Redacted, Schema } from "effect"
+import { DateTime, Duration, Effect, Layer, Option, Redacted, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { TestClock } from "effect/testing"
 import { LoginRefused } from "./LoginCode.ts"
-import { Logins, layer, tokenName } from "./Logins.ts"
+import { Logins, layer, tokenName, withCode } from "./Logins.ts"
 import { Vault } from "./Vault.ts"
 import * as VaultMemory from "./VaultMemory.ts"
 
@@ -112,5 +112,27 @@ describe("logging a browser in as the owner", () => {
       assert.deepStrictEqual(asOwner, Option.some(owner))
       assert.isTrue(Option.isNone(nobody))
     }).pipe(Effect.provide(logins))
+  )
+})
+
+describe("the codes Storm holds", () => {
+  it.prop(
+    "minting a code drops every code that has expired and keeps every one still live",
+    { ages: Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 120 }))) },
+    ({ ages }) => {
+      const now = DateTime.makeUnsafe(1_800_000_000_000)
+      const held = ages.map((age) => ({
+        code: Redacted.make(`code-${age}`),
+        expires: DateTime.addDuration(now, Duration.seconds(60 - age))
+      }))
+
+      const after = withCode(held, now, Redacted.make("fresh"))
+
+      assert.deepStrictEqual(
+        after.slice(0, -1).map((entry) => Redacted.value(entry.code)),
+        ages.filter((age) => age < 60).map((age) => `code-${age}`)
+      )
+      assert.strictEqual(after.map((entry) => Redacted.value(entry.code)).at(-1), "fresh")
+    }
   )
 })

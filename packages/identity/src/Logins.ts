@@ -14,7 +14,7 @@ export type Owner = { readonly name: NodeName; readonly actor: PersonActor }
 
 export type Roster = { readonly owner: Option.Option<Owner>; readonly agents: ReadonlyArray<NodeName> }
 
-type Pending = { readonly code: Redacted.Redacted; readonly expires: DateTime.Utc }
+export type Pending = { readonly code: Redacted.Redacted; readonly expires: DateTime.Utc }
 
 export class Logins extends Context.Service<
   Logins,
@@ -48,6 +48,12 @@ const liveAt =
   (now: DateTime.Utc) =>
   (entry: Pending): boolean =>
     DateTime.isGreaterThan(entry.expires, now)
+
+export const withCode = (
+  held: ReadonlyArray<Pending>,
+  now: DateTime.Utc,
+  code: Redacted.Redacted
+): ReadonlyArray<Pending> => [...held.filter(liveAt(now)), { code, expires: DateTime.addDuration(now, codeLifetime) }]
 
 const matching = (pending: ReadonlyArray<Pending>, code: string): ReadonlyArray<boolean> =>
   pending.map((held) => sameSecret(Redacted.value(held.code), code))
@@ -91,7 +97,7 @@ export const make = Effect.fn("Logins.make")(function* (roster: Roster) {
     yield* ownerOf(roster, caller)
     const code = yield* fresh
     const now = yield* DateTime.now
-    yield* Ref.update(pending, (held) => [...held, { code, expires: DateTime.addDuration(now, codeLifetime) }])
+    yield* Ref.update(pending, (held) => withCode(held, now, code))
 
     return LoginCode.make(Redacted.value(code))
   })
