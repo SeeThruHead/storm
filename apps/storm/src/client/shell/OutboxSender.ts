@@ -79,9 +79,6 @@ const lockHeld = Effect.fn("OutboxSender.lockHeld")(function* (name: string) {
   yield* Effect.promise(() => acquired.promise)
 })
 
-const resumed = (item: Pending): Pending =>
-  item.state._tag === "Sending" ? { ...item, state: { _tag: "Queued" } } : item
-
 const outcome = (outbox: Outbox.Outbox, item: Pending, cause: Cause.Cause<Failure>, now: DateTime.Utc) => {
   const failure = Cause.findErrorOption(cause)
   if (Option.isNone(failure)) return Outbox.unreached(outbox, item.key, now)
@@ -147,8 +144,9 @@ const make = Effect.gen(function* () {
   const claimed = (me: Actor, now: DateTime.Utc) =>
     turn.withPermits(1)(
       updated((outbox) => {
-        const due = Outbox.ready(outbox, me, now)
-        return [due.reduce((next, item) => Outbox.sending(next, item.key), outbox), due] as const
+        const current = Outbox.expired(outbox, now)
+        const due = Outbox.ready(current, me, now)
+        return [due.reduce((next, item) => Outbox.sending(next, item.key), current), due] as const
       })
     )
 
@@ -166,7 +164,7 @@ const make = Effect.gen(function* () {
     yield* reloaded(me)
     yield* Effect.forkScoped(Stream.runForEach(store.changed(me), () => reloaded(me)))
     yield* lockHeld(`storm-outbox/${Outbox.actorKey(me)}`)
-    yield* changed((outbox) => outbox.map(resumed))
+    yield* changed(Outbox.resumed)
     yield* Stream.merge(
       live.state.changes.pipe(
         Stream.map((state) => state.outbox),

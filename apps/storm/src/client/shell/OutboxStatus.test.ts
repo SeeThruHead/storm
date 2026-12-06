@@ -5,6 +5,7 @@ import { ActionKey, NodeName } from "@storm/kernel/Ids.ts"
 import { DateTime, Schema } from "effect"
 import { initialState } from "./Live.ts"
 import type { LiveState } from "./Live.ts"
+import { notConfirmed } from "./Outbox.ts"
 import type { ItemState, Pending } from "./Outbox.ts"
 import { failedItems, waitingCount, waitingLine } from "./OutboxStatus.tsx"
 
@@ -23,13 +24,14 @@ const item = (n: number, state: ItemState, actor: Pending["actor"] = owner): Pen
 const signedInWith = (outbox: ReadonlyArray<Pending>): LiveState => ({ ...initialState, me: owner, outbox })
 
 describe("the outbox status", () => {
-  it("counts only what couldn't reach Storm, and lists what was refused with its reason", () => {
+  it("counts only what couldn't reach Storm, and lists what was refused or not confirmed with its reason", () => {
     const state = signedInWith([
       item(1, { _tag: "Queued" }),
       item(2, { _tag: "Sending" }),
       item(3, { _tag: "Waiting", retryAt: DateTime.makeUnsafe(0), tries: 2 }),
       item(4, { _tag: "Failed", reason: "This window has no edges yet, so a message would go nowhere." }),
-      item(5, { _tag: "Waiting", retryAt: DateTime.makeUnsafe(0), tries: 1 }, agent)
+      item(5, { _tag: "Waiting", retryAt: DateTime.makeUnsafe(0), tries: 1 }, agent),
+      item(6, { _tag: "Unconfirmed", reason: notConfirmed })
     ])
 
     assert.strictEqual(waitingCount(state), 1)
@@ -37,8 +39,10 @@ describe("the outbox status", () => {
       {
         key: key(4),
         what: "Message from storm-window",
+        outcome: "failed",
         reason: "This window has no edges yet, so a message would go nowhere."
-      }
+      },
+      { key: key(6), what: "Message from storm-window", outcome: "was not confirmed", reason: notConfirmed }
     ])
   })
 

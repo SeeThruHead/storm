@@ -1,7 +1,7 @@
 import { canReach } from "@storm/graph/Route.ts"
 import { noTranscript, thread } from "./Thread.ts"
 import type { ChatItem, Outgoing, Said, Transcript } from "./Thread.ts"
-import { mine } from "./Outbox.ts"
+import { mine, stoppedReason } from "./Outbox.ts"
 import type { Pending } from "./Outbox.ts"
 import type { Definition, Mapping, Node, Slice } from "@storm/graph/Definition.ts"
 import { slicesOf } from "@storm/graph/Definition.ts"
@@ -220,7 +220,7 @@ const outgoingOf = (item: Pending): ReadonlyArray<Outgoing> =>
         {
           key: item.key,
           text: item.action.payload.text,
-          failed: item.state._tag === "Failed" ? item.state.reason : null
+          failed: stoppedReason(item.state)
         }
       ]
     : []
@@ -264,5 +264,5 @@ export const answerRefusal =
   (question: EntryId) =>
   (state: LiveState): string => {
     const failed = state.outbox.find(isAnswerTo(question))?.state
-    return failed?._tag === "Failed" ? failed.reason : ""
+    return failed === undefined ? "" : (stoppedReason(failed) ?? "")
   }

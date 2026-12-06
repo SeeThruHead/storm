@@ -55,8 +55,8 @@ export const Shell = Effect.fn("Shell")(
     View.of((props) => (
       <div class="storm" data-theme={props.theme} data-motion={props.motion}>
         <ThemeStyle />
-        {props.screen}
         <OutboxStatus />
+        {props.screen}
         {props.waiting === null ? null : (
           <p class="press-waiting" role="status">
             {props.waiting}

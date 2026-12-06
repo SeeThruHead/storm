@@ -16,6 +16,8 @@ type Step = typeof Step.Type
 
 const now = DateTime.makeUnsafe(0)
 
+const far = DateTime.makeUnsafe(8_640_000_000_000_000)
+
 const keyAt = (outbox: Outbox.Outbox, at: number) => outbox[Math.abs(at) % Math.max(outbox.length, 1)]?.key
 
 const stepped = (outbox: Outbox.Outbox, step: Step): Outbox.Outbox => {
@@ -45,6 +47,50 @@ const pending = (n: number, overrides: Partial<Outbox.Pending> = {}): Outbox.Pen
 })
 
 describe("the outbox", () => {
+  it.prop(
+    "an action not safe to repeat that loses its answer is never sent again on its own: it waits as not confirmed",
+    { item: Outbox.Pending, tries: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 })) },
+    ({ item, tries }) => {
+      if (Outbox.repeatsSafely[item.action._tag]) return
+      const start: Outbox.Outbox = [{ ...item, state: { _tag: "Sending" } }]
+      const lost = Array.from({ length: tries }, () => item.key).reduce(
+        (before, itemKey) => Outbox.unreached(before, itemKey, now),
+        start
+      )
+      const reloaded = Outbox.resumed(start)
+
+      assert.strictEqual(lost[0]?.state._tag, "Unconfirmed")
+      assert.strictEqual(reloaded[0]?.state._tag, "Unconfirmed")
+      assert.deepStrictEqual(Outbox.ready(lost, item.actor, far), [])
+      assert.deepStrictEqual(Outbox.ready(reloaded, item.actor, far), [])
+      assert.strictEqual(Outbox.ready(Outbox.retried(lost, item.key), item.actor, now)[0]?.key, item.key)
+    }
+  )
+
+  it.prop(
+    "an action safe to repeat that was on its way when the page went away is sent again after the reload",
+    { item: Outbox.Pending },
+    ({ item }) => {
+      if (!Outbox.repeatsSafely[item.action._tag]) return
+      const reloaded = Outbox.resumed([{ ...item, state: { _tag: "Sending" } }])
+
+      assert.strictEqual(reloaded[0]?.state._tag, "Queued")
+    }
+  )
+
+  it.prop(
+    "nothing is sent on its own once it is a week old: it fails and waits for someone to retry or discard it",
+    { item: Outbox.Pending, extra: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 })) },
+    ({ item, extra }) => {
+      const queued: Outbox.Outbox = [{ ...item, made: now, state: { _tag: "Queued" } }]
+      const weekLater = DateTime.addDuration(now, Duration.sum(Outbox.confirmWithin, Duration.millis(extra)))
+      const justInside = DateTime.addDuration(now, Duration.subtract(Outbox.confirmWithin, Duration.millis(1)))
+
+      assert.strictEqual(Outbox.expired(queued, weekLater)[0]?.state._tag, "Failed")
+      assert.strictEqual(Outbox.expired(queued, justInside), queued)
+    }
+  )
+
   it.prop(
     "nothing leaves the outbox unless it is settled: sending, failing to reach, refusals and retries keep every item",
     { items: Items, steps: Schema.Array(Step) },
@@ -83,9 +129,10 @@ describe("the outbox", () => {
   })
 
   it.prop(
-    "an item that can't reach the server keeps its key and waits longer each time, never more than the longest wait",
+    "an action safe to repeat that can't reach the server keeps its key and waits longer each time, never more than the longest wait",
     { item: Outbox.Pending, tries: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 40 })) },
     ({ item, tries }) => {
+      if (!Outbox.repeatsSafely[item.action._tag]) return
       const start: Outbox.Outbox = [{ ...item, state: { _tag: "Queued" } }]
       const outbox = Array.from({ length: tries }, () => item.key).reduce(
         (before, itemKey) => Outbox.unreached(before, itemKey, now),

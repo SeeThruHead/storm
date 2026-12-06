@@ -85,7 +85,9 @@ describe("the outbox sender", () => {
   it.live("a change Shane queued before the page went away is sent when he comes back, and leaves storage", () =>
     Effect.gen(function* () {
       window.localStorage.clear()
-      window.localStorage.setItem(shaneSlot, savedByShane)
+      const made = yield* DateTime.now
+      const fresh = yield* Schema.encodeEffect(Saved)({ ...queuedByShane, made })
+      window.localStorage.setItem(shaneSlot, fresh)
 
       const saved = yield* Effect.gen(function* () {
         const { call } = yield* StormApi

@@ -7,7 +7,12 @@ import { mine } from "./Outbox.ts"
 import type { Pending, UserAction } from "./Outbox.ts"
 import { OutboxSender } from "./OutboxSender.ts"
 
-export type Failed = { readonly key: ActionKey; readonly what: string; readonly reason: string }
+export type Failed = {
+  readonly key: ActionKey
+  readonly what: string
+  readonly outcome: "failed" | "was not confirmed"
+  readonly reason: string
+}
 
 const whatOf = (action: UserAction): string => {
   if (action._tag === "SendFromWindow") return `Message from ${action.payload.window}`
@@ -26,10 +31,14 @@ const yours = (state: LiveState): ReadonlyArray<Pending> => (state.me === null ?
 export const waitingCount = (state: LiveState): number =>
   yours(state).filter((item) => item.state._tag === "Waiting").length
 
-export const failedItems = (state: LiveState): ReadonlyArray<Failed> =>
-  yours(state).flatMap((item) =>
-    item.state._tag === "Failed" ? [{ key: item.key, what: whatOf(item.action), reason: item.state.reason }] : []
-  )
+const stoppedOf = (item: Pending): ReadonlyArray<Failed> => {
+  const what = whatOf(item.action)
+  if (item.state._tag === "Failed") return [{ key: item.key, what, outcome: "failed", reason: item.state.reason }]
+  if (item.state._tag !== "Unconfirmed") return []
+  return [{ key: item.key, what, outcome: "was not confirmed", reason: item.state.reason }]
+}
+
+export const failedItems = (state: LiveState): ReadonlyArray<Failed> => yours(state).flatMap(stoppedOf)
 
 export const waitingLine = (count: number): string | null => {
   if (count === 0) return null
@@ -59,7 +68,7 @@ export const OutboxStatus = Effect.fn("OutboxStatus")(
           {props.failed.map((item) => (
             <li key={item.key} class="outbox-failed-item">
               <p>
-                <strong>{item.what}</strong> failed: {item.reason}
+                <strong>{item.what}</strong> {item.outcome}: {item.reason}
               </p>
               <button type="button" class="btn" onClick={() => props.onRetry(item.key)}>
                 Retry
