@@ -42,6 +42,9 @@
   --scrim: rgba(0, 0, 0, 0.62);
   --sc-thumb: rgba(227, 227, 228, 0.42);
   --shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  --float: rgba(37, 39, 43, 0.92);
+  --float-border: rgba(255, 255, 255, 0.08);
+  --float-shadow: 0 20px 44px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", "Source Code Pro", ui-monospace, Menlo, monospace;
   --radius: 6px;
@@ -82,6 +85,9 @@
   --scrim: rgba(10, 10, 8, 0.4);
   --sc-thumb: rgba(31, 32, 35, 0.4);
   --shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+  --float: rgba(255, 255, 255, 0.94);
+  --float-border: rgba(0, 0, 0, 0.1);
+  --float-shadow: 0 16px 36px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--chrome); color: var(--text); font-family: var(--font-sans); font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
@@ -219,7 +225,22 @@ kbd { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-r
 .next .mono { color: var(--faint); font-size: 11.5px; flex: 0 0 6.5ch; white-space: nowrap; overflow: hidden; }
 .next > span:last-child { min-width: 0; }
 
+.chat-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; container: chat / inline-size; }
 .tx { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 14px 12px; }
+.rail { position: absolute; top: 50%; right: 22px; z-index: 6; width: 24px; display: flex; flex-direction: column; transform: translateY(-50%); }
+.rail-tick { display: flex; width: 100%; flex: none; align-items: center; justify-content: center; padding: 4.5px 0; border-radius: 2px; cursor: pointer; }
+.rail-tick:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.rail-mark { display: block; height: 2px; width: 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 18%, transparent); transition: width 150ms ease-out, background-color 150ms ease-out; }
+.rail-tick.lit .rail-mark { width: 10px; background: color-mix(in srgb, var(--text) 30%, transparent); }
+.rail:hover .rail-mark, .rail:has(:focus-visible) .rail-mark, .rail.open .rail-mark { width: 12px; background: color-mix(in srgb, var(--text) 50%, transparent); }
+.rail:hover .rail-tick.lit .rail-mark, .rail:has(:focus-visible) .rail-tick.lit .rail-mark, .rail.open .rail-tick.lit .rail-mark { width: 20px; background: var(--text); }
+.rail-card { position: absolute; right: 54px; top: clamp(8px, var(--rail-card-top), calc(100% - 128px)); z-index: 7; width: 288px; padding: 16px; display: grid; gap: 4px; border-radius: var(--radius); border: 1px solid var(--float-border); background: var(--float); box-shadow: var(--float-shadow); backdrop-filter: blur(40px); font-size: 12px; line-height: 1.375; overflow-wrap: anywhere; }
+.rail-card p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.rail-prompt { -webkit-line-clamp: 2; color: var(--text); }
+.rail-reply { -webkit-line-clamp: 3; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .rail-mark { transition: none; } }
+@container chat (max-width: 511px) { .rail, .rail-card { display: none; } }
+@container chat (min-width: 512px) { .tx.has-rail { padding-right: 48px; } }
 .tx-inner { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .msg { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; }
 .who { font-size: 13px; font-weight: 600; color: var(--strong); }
@@ -602,11 +623,22 @@ const FOLDED = [
   ["storm-lead", "storm-worker-3", "ST-140: the slice sidebar in apps/storm. Run the dev server so Shane can look."],
   ["storm-lead", "storm-pm", "PR 212 in review, PR 213 fixing lint, worker 3 has the sidebar up on :5173."],
 ];
+const turns = (id, rows) => rows.flatMap(([time, ask, reply], k) => [
+  { type: "text", id: `e${k}u`, who: "Shane", time, text: ask },
+  { type: "text", id: `e${k}r`, who: id, time, text: reply },
+]);
 const PM_TX = [
+  ...turns("storm-pm", [
+    ["08:41", "Morning. What did the team get done overnight?", "The nightly check passed at 07:00. storm-worker-1 got the event log green, and storm-worker-2 found the generic-cast gap in the no-casts fixture."],
+    ["08:55", "Put the event log ahead of the lint fixture today.", "Done. storm-lead moved ST-131 to the top; storm-worker-2 keeps ST-134 because it is half done."],
+    ["09:08", "Does the work queue need a dead letter before the primitives ship?", "storm-lead thinks so. ST-137 is next in the queue, and he'll ask you how many retries before an item dead-letters."],
+    ["09:20", "Start a third worker for the sidebar once I send the sketch.", "Ready. storm-lead starts storm-worker-3 in a fresh worktree as soon as the sketch lands."],
+  ]),
   { type: "image", id: "i0", who: "Shane", time: "09:31", text: "This is how I want the sidebar. Slices only, the team as cards.", art: "sketch", caption: "sketch.png, pasted by Shane" },
   { type: "text", id: "m2", who: "storm-pm", time: "09:32", text: "Got it. storm-lead gave it to storm-worker-3 as ST-140; the event log and the lint fixture carry on with the other two." },
   { type: "folded", id: "f1", between: "storm-lead and the workers", items: FOLDED },
   { type: "image", id: "i1", who: "storm-pm", time: "09:44", text: "storm-worker-3's screenshot of the sidebar running on its dev server:", art: "screen", caption: "localhost:5173, taken by storm-worker-3 in sk/st-140-slice-sidebar" },
+  { type: "text", id: "m3", who: "Shane", time: "09:45", text: "Run the primitives tests again, and show me what changed in the work queue." },
   { type: "tool", id: "t1", tool: "Bash", summary: "bun run moon run primitives:test", output: [
     ["t-dim", "$ bun run moon run primitives:test"],
     ["t-ok", "  pass  EventLog appends rows and replays in order (4)"],
@@ -623,10 +655,12 @@ const PM_TX = [
     ["", "  })"],
   ] },
   { type: "image", id: "i2", who: "storm-pm", time: "09:47", text: "Check times on the primitives package this morning. Run 9 is the replay-order failure, fixed in run 10.", art: "chart", caption: "primitives:test, last 12 runs, seconds" },
+  { type: "text", id: "m4", who: "Shane", time: "09:49", text: "Where are we on the primitives plan?" },
   { type: "todo", id: "td1", title: "Primitives, first cut", items: [
     [true, "EventLog as a plain SQL table"], [true, "WorkQueue with claim once per id"], [true, "Inbox with wake rules"],
     [false, "Machine with typed transitions"], [false, "Ask slot with a timeout"], [false, "Projection rebuilt on start"],
   ] },
+  { type: "text", id: "m5", who: "storm-pm", time: "09:49", text: "Three of six done. The machine, the ask slot and the projection come next, in that order." },
   { type: "fromWork", id: "x1", time: "09:52", text: "Change Storm's scrollbar: copy Orca's exactly, always visible." },
   { type: "toWork", id: "x2", who: "storm-pm", time: "09:53", text: "Taken: storm-lead gave it to the mockup worker as ST-141. I'll answer here when it lands." },
   { type: "question", id: "q1", who: "storm-lead", text: "Should the work queue dead-letter after 3 or 5 retries?", options: ["3 retries", "5 retries", "Ask me each time"] },
@@ -636,20 +670,34 @@ const otherTx = (clock, id) => {
   const st = statusAt(clock, id);
   const work = WORK[id];
   return [
+    ...turns(id, [
+      ["07:20", "Morning. Pick up where you left off.", work?.ticket ? `Picking up ${work.ticket}, ${TICKETS[work.ticket]}.` : "Picking up my queue where I left it last night."],
+      ["07:34", "Read AGENTS.md before you change anything.", "Read it. Package scripts and moon only, no tool binaries, no comments, and a review before every push."],
+      ["07:49", "Keep the change small, one PR.", work ? `One PR from ${work.branch}, nothing else in it.` : "One change at a time, each reported back before the next."],
+    ]),
     { type: "text", id: "a1", who: "Shane", time: "08:02", text: "What are you on?" },
     { type: "text", id: "a2", who: id, time: "08:02", text: st ? `${st.on}.${work ? ` Working in ~/code/${work.tree} on ${work.branch}.` : ""}` : "Not started yet." },
     { type: "tool", id: "a3", tool: "Read", summary: id.includes("worker") ? "packages/lint/house-rules.ts" : "AGENTS.md", output: [["t-dim", "Read 212 lines"]] },
+    { type: "text", id: "a7", who: "Shane", time: "08:05", text: "Run the affected checks." },
     { type: "tool", id: "a4", tool: "Bash", summary: "bun run check:affected", output: [["t-ok", "  pass  typecheck, lint, test"], ["t-dim", "  3 projects, 2 cached"]] },
+    { type: "text", id: "a8", who: id, time: "08:06", text: "Typecheck, lint and tests pass; two of the three projects came from the cache." },
+    { type: "text", id: "a9", who: "Shane", time: "08:09", text: "Anything blocking you?" },
     ...(id === "storm-worker-3" ? [{ type: "image", id: "a6", who: id, time: "08:09", text: "The sidebar on :5173 after the first pass:", art: "screen", caption: "localhost:5173" }] : []),
-    { type: "text", id: "a5", who: id, time: "08:10", text: "Next is the full check, then I report up." },
+    { type: "text", id: "a5", who: id, time: "08:10", text: "Nothing. Next is the full check, then I report up." },
   ];
 };
 const HOME_TX = {
   "storm-pm": PM_TX,
   "homelab-keeper": [
+    ...turns("homelab-keeper", [
+      ["07:12", "Is the media stack healthy after last night's update?", "Every container is up. Sonarr restarted twice while its database migrated, then settled."],
+      ["07:30", "Which images are still on latest?", "Sonarr and Radarr in the media stack, and the Gitea runner. homelab-worker is pinning the media ones now."],
+      ["07:44", "Snapshot the Gitea data before you touch the runner.", "Snapshot taken on Unraid as gitea-2026-12-05-0744. The runner token is next."],
+    ]),
     { type: "text", id: "h1", who: "Shane", time: "07:58", text: "Did the Gitea runner token get rotated?" },
     { type: "text", id: "h2", who: "homelab-keeper", time: "07:59", text: "Rotating it now. The new token goes straight into OpenBao; the runner on STHDEV picks it up on restart. homelab-worker is pinning the media stack's image digests on sk/pin-media-digests, PR 88." },
     { type: "tool", id: "h3", tool: "Bash", summary: "sth-bao list shared/gitea/", output: [["t-dim", "$ sth-bao list shared/gitea/"], ["", "runner-token"], ["", "admin-token"]] },
+    { type: "text", id: "h5", who: "Shane", time: "08:03", text: "Show me the digest change." },
     { type: "diff", id: "h4", file: "stacks/media/compose.yml", add: 2, del: 2, lines: [
       ["hunk", "@@ -4,8 +4,8 @@ services:"],
       ["del", "    image: lscr.io/linuxserver/sonarr:latest"],
@@ -657,20 +705,44 @@ const HOME_TX = {
       ["del", "    image: lscr.io/linuxserver/radarr:latest"],
       ["add", "    image: lscr.io/linuxserver/radarr@sha256:9b27d3c1"],
     ] },
+    { type: "text", id: "h6", who: "homelab-keeper", time: "08:04", text: "Two images, both pinned to the digests running now, so nothing changes until Renovate proposes a bump." },
+    { type: "text", id: "h7", who: "Shane", time: "08:06", text: "When can the runner restart?" },
+    { type: "text", id: "h8", who: "homelab-keeper", time: "08:06", text: "Any time; nothing is queued. Your call:" },
     { type: "question", id: "hq", who: "homelab-keeper", text: "Restart the Gitea runner now, or at 02:00 when nothing is queued?", options: ["Now", "At 02:00", "Ask me later"] },
   ],
   "media-pm": [
+    ...turns("media-pm", [
+      ["Sat 10:02", "Queue the weekend encodes: Perfect Blue, Ghost in the Shell, Akira.", "Queued all three on AV1. media-encoder starts with Perfect Blue."],
+      ["Sat 14:40", "How does Perfect Blue look at crf 28?", "Clean. VMAF 95.1, and the file went from 31 GB to 6.4 GB."],
+      ["Sat 19:15", "Keep the original audio tracks, no transcoding.", "Done for the rest of the queue: audio is copied as it is."],
+      ["Sun 09:30", "Did Ghost in the Shell finish?", "Finished at 08:52. It's in Plex under Movies, subtitles included."],
+    ]),
     { type: "text", id: "md1", who: "Shane", time: "Sun 21:10", text: "Anything left in the encode queue?" },
     { type: "text", id: "md2", who: "media-pm", time: "Sun 21:11", text: "Only Akira. media-encoder has it on AV1 at 61%; I'm asleep until something new lands in the watch folder." },
+    { type: "text", id: "md5", who: "Shane", time: "Sun 21:14", text: "What's the ETA on Akira?" },
     { type: "tool", id: "md3", tool: "Bash", summary: "sth-encode status", output: [["t-dim", "$ sth-encode status"], ["", "  Akira (1988)   AV1 crf 28   61%   eta 1h 40m"], ["t-dim", "  queue: empty"]] },
+    { type: "text", id: "md6", who: "media-pm", time: "Sun 21:14", text: "About 1h 40m. I'll tell you when it lands in Plex." },
     { type: "todo", id: "md4", title: "Weekend encodes", items: [[true, "Perfect Blue"], [true, "Ghost in the Shell"], [false, "Akira"]] },
   ],
   "research-pm": [
     { type: "text", id: "r1", who: "Shane", time: "now", text: "How do the terminal servers keep sessions alive across client restarts? herdr-core, reach, tmux, Zellij." },
     { type: "text", id: "r2", who: "research-pm", time: "now", text: "On it. research-scout is cloning herdr-core and reach on the homelab server; I'm reading Zellij's session server first." },
+    ...turns("research-pm", [
+      ["now", "Start with Zellij; I care most about how it reattaches.", "Reading zellij-server now. Each session is a server process, and a client reattaches over a Unix socket."],
+      ["now", "Does tmux keep panes alive if the server binary is upgraded?", "Yes, the running server keeps the old binary, but a newer client refuses to attach to it until the server restarts."],
+      ["now", "What does herdr-core keep on disk?", "research-scout is reading it: a registry of terminals in SQLite, and scrollback in a file per terminal."],
+      ["now", "And reach?", "reach maps a machine, space and name to the current terminal id, so an address survives a restart."],
+      ["now", "Write it up as one page when all four are done.", "Will do: a section per server, with what survives a restart of each."],
+    ]),
     { type: "todo", id: "r3", title: "Terminal servers", items: [[false, "Zellij: server process and session files"], [false, "tmux: the server socket"], [false, "herdr-core: hc and the registry"], [false, "reach: stable addresses"]] },
   ],
   "wt-checkout-retry": [
+    ...turns("wt-checkout-retry", [
+      ["09:02", "Pick up AT-311: retry a declined card once.", "On it in atlas/.wt/checkout-retry. The gateway already tags declines as soft or hard, so the retry can key off that."],
+      ["09:20", "Which declines count as soft?", "Issuer unavailable, do not honor, and try again later. Insufficient funds stays hard."],
+      ["09:41", "Don't retry if the first call timed out; we could charge twice.", "Agreed. A timeout comes back as it is; only an explicit soft decline retries, with the same idempotency key."],
+      ["09:58", "Start the dev server so I can try it.", "atlas web is up on :3000 in this worktree."],
+    ]),
     { type: "text", id: "w1", who: "Shane", time: "10:12", text: "Where is the retry at?" },
     { type: "text", id: "w2", who: "wt-checkout-retry", time: "10:13", text: "The charge call now retries once, only on a soft decline. PR 4471 is waiting on review; atlas web is up on :3000 in this worktree if you want to try a declined test card." },
     { type: "diff", id: "w3", file: "src/checkout/charge.ts", add: 3, del: 1, lines: [
@@ -680,12 +752,23 @@ const HOME_TX = {
       ["add", "  if (first.decline !== \"soft\") return first"],
       ["add", "  return gateway.charge(card, amount)"],
     ] },
+    { type: "text", id: "w5", who: "Shane", time: "10:15", text: "Run the checkout tests." },
     { type: "tool", id: "w4", tool: "Bash", summary: "pnpm --filter checkout run test", output: [["t-ok", "  pass  retries once on a soft decline"], ["t-ok", "  pass  never retries a hard decline"], ["", "  Tests 14 passed   3.2s"]] },
+    { type: "text", id: "w6", who: "wt-checkout-retry", time: "10:15", text: "All 14 pass, including both retry cases." },
   ],
   "beacon-pm": [
+    ...turns("beacon-pm", [
+      ["08:20", "What's in this sprint for Beacon?", "The invoice export: CSV first, then a date filter, then emailing it when it's ready."],
+      ["08:34", "Who's on the CSV export?", "beacon-worker, as BC-77. beacon-lead reviews it."],
+      ["08:50", "Keep amounts in cents in the CSV, no floats.", "Passed to beacon-lead; the export writes integer cents and a currency column."],
+    ]),
     { type: "text", id: "b1", who: "Shane", time: "09:05", text: "What's the plan for the invoice export?" },
     { type: "text", id: "b2", who: "beacon-pm", time: "09:06", text: "beacon-lead split it in three. beacon-worker has the CSV export (BC-77) in review as PR 1042; the date filter and the email go next." },
     { type: "todo", id: "b3", title: "Invoice export", items: [[true, "CSV export for invoices"], [false, "Date range filter"], [false, "Email the export when ready"]] },
+    { type: "text", id: "b4", who: "Shane", time: "09:12", text: "Does the export need paging for big accounts?" },
+    { type: "text", id: "b5", who: "beacon-pm", time: "09:13", text: "Yes, past ten thousand rows. That's BC-81, queued after the email." },
+    { type: "text", id: "b6", who: "Shane", time: "09:20", text: "Ship the CSV as soon as review passes." },
+    { type: "text", id: "b7", who: "beacon-pm", time: "09:20", text: "Will do. beacon-lead merges it once PR 1042 is approved." },
   ],
 };
 const offlineNotice = (s, id) => isOffline(s.offline, id) ? [{ type: "notice", id: "off", text: `${machineOf(id).name} is unreachable. This chat is as of ${dur(lastSeen(s.clock, s.offline, id))} ago; anything you send waits in the outbox until ${machineOf(id).name} is back.` }] : [];
@@ -742,6 +825,7 @@ const startState = {
   scrollTick: 0,
   focusReq: { id: null, n: 0 },
   draft: { text: "", n: 0 },
+  rail: { active: {}, pin: null, preview: null, focus: null, jump: 0 },
 };
 
 const screenOf = (s) => {
@@ -753,7 +837,7 @@ const screenOf = (s) => {
 const initial = { ...startState, chat: startState.chat ?? homeAgent(screenOf(startState), startState.slice) };
 
 const focusOn = (s, id) => ({ ...s, focusReq: { id, n: s.focusReq.n + 1 } });
-const leaveSlice = (s, slice) => ({ ...s, notice: null, term: s.term && sliceOf(screenOf(s).g, s.term) === slice ? s.term : null, focus: "chat", mode: null, viewer: null, drawer: false });
+const leaveSlice = (s, slice) => ({ ...s, rail: { ...s.rail, pin: null, preview: null, focus: null }, notice: null, term: s.term && sliceOf(screenOf(s).g, s.term) === slice ? s.term : null, focus: "chat", mode: null, viewer: null, drawer: false });
 const visibleAgent = (s, id) => Boolean(id) && mayView(screenOf(s).g, s.at, ownerOf(id));
 const pickSlice = (s, slice) => !screenOf(s).view.sidebar.some((e) => e.id === slice) ? s : leaveSlice({ ...s, slice, chat: s.lastBySlice[slice] ?? homeAgent(screenOf(s), slice) }, slice);
 const pickAgent = (s, id) => !visibleAgent(s, id) ? s : leaveSlice({ ...s, chat: id, slice: sliceOf(screenOf(s).g, id), lastBySlice: { ...s.lastBySlice, [sliceOf(screenOf(s).g, id)]: id } }, sliceOf(screenOf(s).g, id));
@@ -793,6 +877,80 @@ const toggleFold = (s) => Option.of(blockKey(s, "folded")).map((k) => ({ ...s, o
 const toggleMic = (s) => s.dictating ? { ...s, dictating: false, draft: { text: DICTATED, n: s.draft.n + 1 }, focusReq: { id: "composer", n: s.focusReq.n + 1 } } : { ...s, dictating: true };
 const toggleWidget = (name) => (s) => ({ ...s, widgets: { ...s.widgets, [name]: !s.widgets[name] } });
 
+const RAIL_MAX_TICKS = 20;
+const RAIL_IDLE_MS = 120;
+const RAIL_CLOSE_MS = 100;
+const RAIL_TICK_PX = 11;
+const RAIL_CARD_FIRST_LINE_PX = 24;
+const RAIL_ARRIVED_PX = 2;
+const RAIL_BOTTOM_PX = 4;
+const RAIL_PROMPTS = ["text", "image"];
+const RAIL_REPLIES = ["text", "image", "toWork"];
+const RAIL_EDGE = { "-1": "Already at your first prompt", 1: "Already at your latest prompt" };
+const RAIL_WHEEL_LINE_PX = 16;
+const RAIL_WALK = { ArrowDown: (i) => i + 1, ArrowUp: (i) => i - 1, Home: () => 0, End: (i, n) => n - 1 };
+const isPrompt = (b) => b.who === "Shane" && RAIL_PROMPTS.includes(b.type);
+const turnReply = (blocks, from, to) => blocks.slice(from + 1, to).filter((b) => RAIL_REPLIES.includes(b.type) && b.who !== "Shane" && b.text).map((b) => b.text).at(-1) ?? "";
+const railItems = (blocks) => {
+  const prompts = blocks.flatMap((b, at) => isPrompt(b) ? [{ id: b.id, at, text: b.text ?? "", hasImages: b.type === "image" }] : []);
+  return prompts.map((p, k) => ({ ...p, reply: turnReply(blocks, p.at, prompts[k + 1]?.at ?? blocks.length) }));
+};
+const railOf = (s) => railItems(blocksFor(s, s.chat));
+const railLabel = (item) => item.text || (item.hasImages ? "Image attachment" : "Message");
+const railActive = (s, items) => s.rail.active[s.chat] ?? items.at(-1)?.id ?? null;
+const railSet = (s, patch) => ({ ...s, rail: { ...s.rail, ...patch } });
+const railSame = (s, next) => JSON.stringify(s.rail) === JSON.stringify(next.rail) ? s : next;
+const hasPrompt = (s, id) => railOf(s).some((p) => p.id === id);
+const railEvict = (picked, kept, keep) => {
+  const loose = picked.filter((i) => !kept.includes(i));
+  const nearest = loose.reduce((best, i) => best === null || Math.abs(i - keep) < Math.abs(best - keep) ? i : best, null);
+  return nearest === null ? picked : picked.filter((i) => i !== nearest);
+};
+const railTicks = (items, keepIds) => {
+  if (items.length <= RAIL_MAX_TICKS) return items;
+  const last = items.length - 1;
+  const even = uniq(Array.from({ length: RAIL_MAX_TICKS }, (_, k) => Math.round((k * last) / (RAIL_MAX_TICKS - 1))));
+  const kept = uniq([0, last, ...keepIds.map((id) => items.findIndex((p) => p.id === id)).filter((i) => i >= 0)]);
+  const picked = kept.reduce((acc, keep) => acc.includes(keep) ? acc : railEvict([...acc, keep], kept, keep), even);
+  return picked.toSorted((a, b) => a - b).map((i) => items[i]);
+};
+const railJump = (s, id, by) => !hasPrompt(s, id) ? s : railSet(s, {
+  active: { ...s.rail.active, [s.chat]: id },
+  pin: { chat: s.chat, id, top: null },
+  preview: by === "pointer" ? s.rail.preview : { id, by },
+  jump: s.rail.jump + 1,
+});
+const railStep = (dir) => (s) => {
+  const items = railOf(s);
+  const from = items.findIndex((p) => p.id === (s.rail.preview?.id ?? railActive(s, items)));
+  return Option.of(items[from + dir]).map((p) => railJump(s, p.id, "key"))[0] ?? s;
+};
+const railStepSaying = (dir) => (s) => {
+  const next = railStep(dir)(s);
+  const items = railOf(next);
+  const at = items.findIndex((p) => p.id === next.rail.active[next.chat]);
+  const edge = items.length === 0 ? "No prompts of yours in this chat" : RAIL_EDGE[dir];
+  return next === s ? done(s, edge) : done(next, `Prompt ${at + 1} of ${items.length}: ${railLabel(items[at])}`);
+};
+const railFocusOn = (s, id) => !id ? s : focusOn(railSet(s, { focus: id, preview: { id, by: "focus" } }), `rail-${id}`);
+const railFocusRail = (s) => railFocusOn(s, s.rail.focus ?? railActive(s, railOf(s)));
+const railWalk = (s, a) => {
+  const items = railOf(s);
+  const from = items.findIndex((p) => p.id === (s.rail.focus ?? railActive(s, items)));
+  return railFocusOn(s, items[RAIL_WALK[a.key](from, items.length)]?.id);
+};
+const railRead = (s, a) => {
+  const pin = s.rail.pin?.chat === a.chat ? s.rail.pin : null;
+  if (a.chat !== s.chat || !a.id) return s;
+  if (pin && pin.top === null) return railSet(s, { pin: { ...pin, top: a.top } });
+  if (pin && Math.abs(a.top - pin.top) <= RAIL_ARRIVED_PX) return s;
+  return railSame(s, railSet(s, { pin: null, active: { ...s.rail.active, [s.chat]: a.id }, preview: s.rail.preview?.by === "key" ? null : s.rail.preview }));
+};
+const railPreview = (s, a) => !hasPrompt(s, a.id) ? s : railSame(s, railSet(s, { preview: { id: a.id, by: a.by } }));
+const railUnpreview = (s, a) => s.rail.preview?.by !== a.by ? s : railSet(s, { preview: null });
+const railFocusIn = (s, a) => !hasPrompt(s, a.id) ? s : railSame(s, railSet(s, { focus: a.id, preview: { id: a.id, by: "focus" } }));
+const railBlur = (s) => railSame(s, railSet(s, { focus: null, preview: s.rail.preview?.by === "focus" ? null : s.rail.preview }));
+
 const WIDGET_WORDS = [
   ["team", ["team", "cards", "team cards", "agents"]],
   ["board", ["board", "status board", "who has what"]],
@@ -826,6 +984,7 @@ const COMMANDS = [
   [/^(open|go to|switch to|show) (.+)$/, (s, m) => OPEN_TARGETS.map((f) => f(s, m[2])).find(Boolean)],
   [/^view from (home|sthdev|work|work mac)$/, (s, m) => sitAt(s, /work/.test(m[1]) ? "work-mac" : "home")],
   [/^(mac mini|sthdev|homelab server) (offline|online)$/, (s, m) => setMachine(s, MACHINE_WORDS[m[1]], m[2] === "online")],
+  [/^(previous|prev|next) (prompt|message)$/, (s, m) => railStepSaying(m[1] === "next" ? 1 : -1)(s)],
   [/^split( terminal)?$/, (s) => done(split(s), "Split a terminal beside the chat")],
   [/^close( terminal)?$/, (s) => done(closeTerm(s), "Closed the terminal")],
 ];
@@ -854,6 +1013,8 @@ const KEYS = [
     ["i", "Open the latest image full size, then ← → and Esc", openViewer],
     ["e", "Open or close every tool card", (s) => ({ ...s, expandAll: !s.expandAll, open: {} })],
     ["f", "Show or hide lead-to-worker messages", toggleFold],
+    ["[ ]", "Previous or next prompt you sent: scrolls there, lights its tick on the right edge and shows its card", null],
+    ["g", "Focus your prompts on the right edge: ↑ ↓ Home End walk them with their cards, Enter jumps, Esc closes the card", railFocusRail],
   ]],
   ["Panes", [
     ["%", "Split: a terminal opens beside the chat", split],
@@ -874,6 +1035,8 @@ const PREFIX = {
   ...Object.fromEntries(KEYS.flatMap(([, rows]) => rows).filter(([, , f]) => f).map(([k, , f]) => [k, f])),
   n: stepAgent(1),
   p: stepAgent(-1),
+  "[": railStep(-1),
+  "]": railStep(1),
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), nthSlice(n)])),
 };
 
@@ -888,7 +1051,14 @@ const REDUCERS = {
   drawer: (s) => ({ ...s, drawer: !s.drawer }),
   theme: (s) => ({ ...s, theme: s.theme === "dark" ? "light" : "dark" }),
   help: (s) => ({ ...s, help: !s.help, prefix: false }),
-  escape: (s) => ({ ...s, help: false, prefix: false, drawer: false, mode: null, viewer: null, boardPop: false }),
+  escape: (s) => ({ ...s, help: false, prefix: false, drawer: false, mode: null, viewer: null, boardPop: false, rail: { ...s.rail, preview: null } }),
+  railJump: (s, a) => railJump(s, a.id, "pointer"),
+  railRead,
+  railPreview,
+  railUnpreview,
+  railFocusIn,
+  railBlur,
+  railWalk,
   narrow: (s, a) => ({ ...s, narrow: a.on, boardPop: a.on && s.boardPop }),
   prefix: (s) => ({ ...s, prefix: true }),
   prefixKey: (s, a) => (PREFIX[a.key] || ((x) => x))({ ...s, prefix: false }),
@@ -984,7 +1154,7 @@ ${svgText(330, 386, "run", 14, "#a0a2a6")}
 };
 
 const msg = (b) => `
-<div class="msg">
+<div class="msg"${isPrompt(b) ? ` data-rail-id="${attr(b.id)}"` : ""}>
   <div>${avatar(b.who, 32)}</div>
   <div><div class="who">${esc(b.who)}<time>${esc(b.time)}</time></div><div>${esc(b.text)}</div></div>
 </div>`;
@@ -1040,13 +1210,35 @@ const withheldNote = (entry) => `
   <p>The only way work and home talk is the work Mac sending a message to a home agent; that agent's reply is the one thing that goes back.</p>
   <p class="muted">At the work Mac this slice opens like any other. In this mockup, <kbd>Ctrl</kbd> <kbd>a</kbd> <kbd>v</kbd> or "view from work" switches where you are sitting.</p>
 </div>`;
-const chatPane = (s, entry) => `
+const railTick = (s, item, items, lit, tabId, carded) => `<button type="button" class="${cx("rail-tick", item.id === lit && "lit")}" id="rail-${attr(item.id)}" data-rail-tick="${attr(item.id)}" tabindex="${item.id === tabId ? 0 : -1}" aria-label="${attr(`Message ${items.indexOf(item) + 1} of ${items.length}: ${railLabel(item)}`)}"${item.id === railActive(s, items) ? ' aria-current="true"' : ""}${carded ? ' aria-describedby="rail-card"' : ""} ${act({ type: "railJump", id: item.id })}><span class="rail-mark" aria-hidden="true"></span></button>`;
+const railCard = (item, k, count) => `
+<div class="rail-card" id="rail-card" data-rail-card role="tooltip" style="--rail-card-top: calc(50% - ${(count * RAIL_TICK_PX) / 2}px + ${k * RAIL_TICK_PX + RAIL_TICK_PX / 2 - RAIL_CARD_FIRST_LINE_PX}px)">
+  <p class="rail-prompt">${esc(railLabel(item))}</p>
+  ${item.reply ? `<p class="rail-reply">${esc(item.reply)}</p>` : ""}
+</div>`;
+const messageRail = (s, items) => {
+  if (items.length === 0) return "";
+  const active = railActive(s, items);
+  const ticks = railTicks(items, [active, s.rail.focus, s.rail.preview?.id]);
+  const carded = ticks.findIndex((p) => p.id === s.rail.preview?.id);
+  const lit = carded >= 0 ? ticks[carded].id : active;
+  const tabId = [s.rail.focus, active].find((id) => ticks.some((p) => p.id === id)) ?? ticks[0].id;
+  return `
+<div class="${cx("rail", carded >= 0 && "open")}" data-rail role="toolbar" aria-label="Your messages" aria-orientation="vertical">${ticks.map((p, k) => railTick(s, p, items, lit, tabId, k === carded)).join("")}</div>
+${carded >= 0 ? railCard(ticks[carded], carded, ticks.length) : ""}`;
+};
+const chatPane = (s, entry) => {
+  const items = entry.withheld ? [] : railOf(s);
+  return `
 <section class="${cx("pane", s.focus === "chat" && "focus")}" ${act({ type: "focus", pane: "chat" })}>
-  <div class="tx" id="tx" data-scroll>
+  <div class="chat-body">
+  <div class="${cx("tx", items.length > 0 && "has-rail")}" id="tx" data-scroll data-chat="${attr(s.chat)}">
     <div class="tx-inner">
       ${entry.withheld ? withheldNote(entry) : blocksFor(s, s.chat).map((b) => BLOCKS[b.type](s, b, `${s.chat}:${b.id}`)).join("")}
       ${s.pending === s.chat && !entry.withheld ? `<div class="typing">${esc(s.chat)} is typing…</div>` : ""}
     </div>
+  </div>
+  ${messageRail(s, items)}
   </div>
   <div class="composer"><div class="composer-box">
     <textarea id="composer" data-keep data-scroll data-agent="${attr(entry.withheld ? "" : s.chat)}" rows="1" placeholder="${s.dictating ? "Listening…" : entry.withheld ? "Commands only here, such as view from work" : `Message ${attr(s.chat)}`}"></textarea>
@@ -1054,6 +1246,7 @@ const chatPane = (s, entry) => `
     <button class="icon-btn send" ${act({ type: "sendFrom", input: "composer", agent: s.chat })} aria-label="Send">${ICONS.send}</button>
   </div>${s.dictating ? '<div class="listening">● Listening through sth-dictate</div>' : ""}${s.notice && !s.dictating ? `<div class="did">${ICONS.check}<span>${esc(s.notice.text)}</span></div>` : ""}</div>
 </section>`;
+};
 const termPane = (s) => `
 <section class="${cx("pane term-pane", s.focus === "term" && "focus")}" ${act({ type: "focus", pane: "term" })}>
   <div class="pane-head">${avatar(s.term, 16)}<b>zsh</b><span class="grow">${esc(s.term)}</span><button class="icon-btn tiny" ${act({ type: "closeTerm" })} title="Close (Ctrl+A x)" aria-label="Close terminal">${ICONS.close}</button></div>
@@ -1153,6 +1346,7 @@ const COMMAND_EXAMPLES = [
   ["show the PR", "PR lifecycle on, with the board"],
   ["hide the nightly chip", "Any widget: team cards, board, queue, PR lifecycle, nightly"],
   ["open the screenshot", "Full size; also \"open the sketch\", \"open the chart\""],
+  ["previous prompt", "Jump to the prompt you sent before this one; \"next prompt\" goes forward"],
   ["split", "A terminal beside the chat; \"close terminal\" closes it"],
   ["open the board", "The board; below 1180px wide it opens over the chat"],
   ["view from home", "Sit at a home machine; \"view from work\" sits at the work Mac"],
@@ -1232,6 +1426,34 @@ const restore = (snap, s, prev) => {
     el.focus();
     el.scrollIntoView({ block: "nearest" });
   });
+  Option.of(s.rail.jump !== prev.rail.jump && byId("tx")).forEach(landJump(s));
+};
+const promptTop = (tx, el) => el.getBoundingClientRect().top - tx.getBoundingClientRect().top + tx.scrollTop - parseFloat(getComputedStyle(tx).paddingTop);
+const railReading = (tx) => {
+  const tops = [...tx.querySelectorAll("[data-rail-id]")].map((el) => [el.dataset.railId, promptTop(tx, el)]);
+  const atBottom = tx.scrollHeight - tx.clientHeight - tx.scrollTop <= RAIL_BOTTOM_PX;
+  const fold = atBottom ? tops.at(-1) : tops.findLast(([, top]) => top <= tx.scrollTop + RAIL_ARRIVED_PX) ?? tops[0];
+  return { type: "railRead", chat: tx.dataset.chat, id: fold?.[0] ?? null, top: tx.scrollTop };
+};
+const landJump = (s) => (tx) => {
+  Option.of(tx.querySelector(`[data-rail-id="${CSS.escape(s.rail.active[s.chat])}"]`)).forEach((el) => tx.scrollTo(0, promptTop(tx, el)));
+  setTimeout(() => post(railReading(tx)), 0);
+};
+const readWhenSettled = (tx) => {
+  const top = tx.scrollTop;
+  setTimeout(() => Option.of(tx.isConnected && tx.scrollTop === top).filter(Boolean).forEach(() => post(railReading(tx))), RAIL_IDLE_MS);
+};
+const inRail = (el) => el instanceof Element && Boolean(el.closest("[data-rail], [data-rail-card]"));
+const railHovered = () => Boolean(document.querySelector("[data-rail]:hover, [data-rail-card]:hover"));
+const tickOf = (el) => el instanceof Element ? el.closest("[data-rail-tick]") : null;
+const leftRail = (e) => e.pointerType !== "touch" && inRail(e.target) && !inRail(e.relatedTarget);
+const RAIL_EVENTS = {
+  scroll: (e) => Option.of(e.target.id === "tx" ? e.target : null).forEach(readWhenSettled),
+  pointerover: (e) => Option.of(e.pointerType !== "touch" && tickOf(e.target)).forEach((el) => post({ type: "railPreview", id: el.dataset.railTick, by: "pointer" })),
+  pointerout: (e) => Option.of(leftRail(e)).filter(Boolean).forEach(() => setTimeout(() => Option.of(!railHovered()).filter(Boolean).forEach(() => post({ type: "railUnpreview", by: "pointer" })), RAIL_CLOSE_MS)),
+  focusin: (e) => Option.of(tickOf(e.target)).filter((el) => el.matches(":focus-visible")).forEach((el) => post({ type: "railFocusIn", id: el.dataset.railTick })),
+  focusout: (e) => Option.of(inRail(e.target)).filter(Boolean).forEach(() => setTimeout(() => Option.of(!inRail(document.activeElement)).filter(Boolean).forEach(() => post({ type: "railBlur" })), 0)),
+  wheel: (e) => Option.of(inRail(e.target) && !e.ctrlKey && byId("tx")).forEach((tx) => tx.scrollBy(0, e.deltaY * ([1, RAIL_WHEEL_LINE_PX, tx.clientHeight][e.deltaMode] ?? 1))),
 };
 const takeValue = (id) => Option.of(byId(id)).map((el) => {
   const v = el.value;
@@ -1258,6 +1480,7 @@ const keyAction = (s, e) => {
   if (!inField && e.key === "?") return { type: "help" };
   if (e.target.id === "composer" && e.key === "Enter" && !e.shiftKey) return { type: "sendFrom", input: "composer", agent: e.target.dataset.agent };
   if (e.target.type === "password" && e.key === "Enter") return { type: "storeSecret", id: e.target.dataset.key, input: e.target.id };
+  if (e.target.dataset?.railTick && RAIL_WALK[e.key]) return { type: "railWalk", key: e.key };
   return null;
 };
 
@@ -1275,6 +1498,7 @@ const mount = () => {
     });
   };
   window.matchMedia(NARROW).onchange = (e) => post({ type: "narrow", on: e.matches });
+  Object.entries(RAIL_EVENTS).forEach(([name, handle]) => document.addEventListener(name, handle, { capture: true, passive: true }));
   run(initial, { ...initial, scrollTick: -1 });
   setInterval(() => post({ type: "tick" }), 2000);
 };
