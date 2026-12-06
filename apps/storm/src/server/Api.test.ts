@@ -17,6 +17,7 @@ layer(serve(Api.actions, Api.handlers.pipe(Layer.provide(Fakes.layer))))("the St
       const facts = yield* storm.ListFacts({ filter: { slice: NodeName.make("storm") } })
       const inbox = yield* storm.ListInbox()
       const agents = yield* storm.ListAgents()
+      const terminals = yield* storm.ListTerminals({})
 
       assert.deepStrictEqual(
         [slices, rooms, boards, spaces].map((list) => list.length),
@@ -25,6 +26,7 @@ layer(serve(Api.actions, Api.handlers.pipe(Layer.provide(Fakes.layer))))("the St
       assert.isTrue(facts.length > 0)
       assert.isTrue(inbox.length > 0)
       assert.isTrue(agents.length > 0)
+      assert.isTrue(terminals.length > 0)
     })
   )
 

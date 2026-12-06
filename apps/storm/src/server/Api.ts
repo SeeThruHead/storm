@@ -9,6 +9,8 @@ import { InboxActions } from "@storm/inbox/Actions.ts"
 import * as Inbox from "@storm/inbox/Handlers.ts"
 import { SessionsActions } from "@storm/sessions/Actions.ts"
 import * as Sessions from "@storm/sessions/Handlers.ts"
+import { TerminalActions } from "@storm/sessions/TerminalActions.ts"
+import * as Terminals from "@storm/sessions/TerminalHandlers.ts"
 import { TimelineActions } from "@storm/timeline/Actions.ts"
 import * as Timeline from "@storm/timeline/Handlers.ts"
 import { WorkActions } from "@storm/work/Actions.ts"
@@ -21,7 +23,8 @@ export const actions = GraphActions.merge(
   ArtifactsActions,
   TimelineActions,
   InboxActions,
-  SessionsActions
+  SessionsActions,
+  TerminalActions
 )
 
 export const handlers = Layer.mergeAll(
@@ -31,7 +34,8 @@ export const handlers = Layer.mergeAll(
   Artifacts.handlers,
   Timeline.handlers,
   Inbox.handlers,
-  Sessions.handlers
+  Sessions.handlers,
+  Terminals.handlers
 )
 
 export const routes = Server.layer(actions).pipe(Layer.provide(handlers))
@@ -43,5 +47,6 @@ export const groups = [
   ArtifactsActions,
   TimelineActions,
   InboxActions,
-  SessionsActions
+  SessionsActions,
+  TerminalActions
 ] as const
