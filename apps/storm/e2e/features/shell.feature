@@ -37,8 +37,3 @@ Feature: The Storm shell
     And I press "L"
     Then the columns run left to right as "sidebar, centre, right"
 
-  Scenario: Switching to light carries the theme's text colour into every slot
-    When I press Ctrl+A
-    And I press "l"
-    Then the shell is in the "light" theme
-    And the agent panel's sessions use the theme's text colour

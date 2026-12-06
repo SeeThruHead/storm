@@ -42,6 +42,7 @@ export const Shell = compose(
         prefix,
         keys,
         theme: Reactive.map(live.state, (state) => state.viewer.theme),
+        motion: Reactive.map(live.state, (state) => state.viewer.motion),
         screen: yield* Reactive.mapBy(
           (screen: Screen) => screen.name,
           Mount,
@@ -54,7 +55,7 @@ export const Shell = compose(
     })
   )
 )((props) => (
-  <div class="storm" data-theme={props.theme}>
+  <div class="storm" data-theme={props.theme} data-motion={props.motion}>
     <ThemeStyle />
     {props.screen}
     <Show when={props.prefix}>

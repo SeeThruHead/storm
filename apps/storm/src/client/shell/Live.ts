@@ -4,6 +4,7 @@ import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Status } from "@storm/sessions/Session.ts"
 import { Terminal } from "@storm/sessions/Terminal.ts"
 import { Fact } from "@storm/timeline/Fact.ts"
+import { Motion, Preferences } from "@storm/identity/Preference.ts"
 import { InboxItemId } from "@storm/kernel/Ids.ts"
 import { Item, Tab } from "@storm/inbox/Item.ts"
 import { DateTime, Schema } from "effect"
@@ -35,6 +36,7 @@ export const Viewer = Schema.Struct({
   timeline: Reading,
   inbox: InboxReading,
   performance: Schema.Boolean,
+  motion: Motion,
   editor: Editor
 })
 export type Viewer = typeof Viewer.Type
@@ -88,6 +90,7 @@ export const initialState: LiveState = {
     timeline: everything,
     inbox: openTab,
     performance: false,
+    motion: "device",
     editor: idle
   }
 }
@@ -223,6 +226,13 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
       reading(state, { agent })
     ),
     timelineLevelSet: Store.action(Level, (state: LiveState, level: Level): LiveState => reading(state, { level })),
+    preferencesLoaded: Store.action(Preferences, (state: LiveState, preferences: Preferences): LiveState =>
+      viewing(state, {
+        ...(preferences.theme === undefined ? {} : { theme: preferences.theme }),
+        ...(preferences.motion === undefined ? {} : { motion: preferences.motion }),
+        ...(preferences.performance === undefined ? {} : { performance: preferences.performance })
+      })
+    ),
     editorSet: Store.action(Editor, (state: LiveState, editor: Editor): LiveState => viewing(state, { editor })),
     timelineSinceSet: Store.action(Since, (state: LiveState, since: Since): LiveState => reading(state, { since })),
     timelinePaused: Store.action(Schema.Boolean, (state: LiveState, paused: boolean): LiveState =>

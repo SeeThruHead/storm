@@ -1,8 +1,8 @@
 Feature: Editing the team graph
 
   Background:
-    Given Storm is running
-    When I open it
+    Given a Storm of its own is running
+    When I open my own Storm
 
   Scenario: An agent added in the graph editor gets a card, and the next message from the leader takes the new edge to it
     Given the live graph is open in another window

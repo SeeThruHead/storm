@@ -3,6 +3,7 @@ import * as Comms from "@storm/comms/Handlers.ts"
 import * as Performance from "@storm/framework/Performance.ts"
 import * as Server from "@storm/framework/Server.ts"
 import * as Graph from "@storm/graph/Handlers.ts"
+import * as Identity from "@storm/identity/Handlers.ts"
 import * as Inbox from "@storm/inbox/Handlers.ts"
 import * as Sessions from "@storm/sessions/Handlers.ts"
 import * as Terminals from "@storm/sessions/TerminalHandlers.ts"
@@ -18,6 +19,7 @@ export const handlers = Layer.mergeAll(
   Artifacts.handlers,
   Timeline.handlers,
   Inbox.handlers,
+  Identity.handlers,
   Sessions.handlers,
   Terminals.handlers,
   Performance.handlers

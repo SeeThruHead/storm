@@ -1,0 +1,7 @@
+# Theme and widgets are per-person facts in identity, and follow the person between devices
+
+- **Date:** 2026-12-06
+- **Who:** storm-worker-keeper
+- **Decision:** A person's preferences (theme, movement on the live graph, the performance panel) are a `person.preferences-set` fact holding the whole set for one person. `PreferencesStore` in the identity context folds the log into the newest set per person and serves it through `WatchPreferences` and `SetPreferences`. The window watches the preferences of the graph's window owner (the person until contracts' CurrentActor lands) and applies them; Ctrl+A l, Ctrl+A P and the Settings page all save through the one `PreferencesCommands.saved` path. Each fact carries the whole set, so the newest fact is the answer and no merge rule is needed. The schemas (`Preference.ts`) are split from the store (`PreferencesStore.ts`) so the browser bundle imports only the schemas. Journeys that change a preference run on a Storm of their own, because a saved preference now outlives the test that saved it.
+- **Why:** Shane asked for theme and widgets to follow him between his Mac and phone, which rules out browser storage. Identity owns principals, so what a principal prefers sits with it. A fact log fold keeps the history and survives a restart without a new table.
+- **Alternatives:** Browser local storage (stays on one device); a preferences table (a second source of truth beside the log); one fact per changed field (needs a merge rule, and an unset field is hard to say).

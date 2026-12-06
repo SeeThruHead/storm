@@ -1,8 +1,8 @@
 Feature: Performance numbers on screen
 
   Background:
-    Given Storm is running
-    When I open it
+    Given a Storm of its own is running
+    When I open my own Storm
 
   Scenario: The panel shows live figures, and a slow server call is marked over its budget
     When I press Ctrl+A then "P"

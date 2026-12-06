@@ -25,6 +25,7 @@ import * as AgentStates from "./AgentStates.ts"
 import * as AgentSessions from "./AgentSessions.ts"
 import * as Keeper from "./Keeper.ts"
 import * as LogInbox from "./LogInbox.ts"
+import * as PreferencesStore from "@storm/identity/PreferencesStore.ts"
 import * as LogTimeline from "./LogTimeline.ts"
 import * as TerminalFacts from "./TerminalFacts.ts"
 
@@ -83,7 +84,9 @@ const live = Effect.fn("Real.live")(function* (settings: Settings, claude: Optio
     Layer.provide(nodes)
   )
 
-  return Layer.mergeAll(timeline, sessions, inbox, tokens, Comms.layer, Work.layer, Artifacts.layer)
+  const preferences = PreferencesStore.facts.pipe(Layer.provide(nodes))
+
+  return Layer.mergeAll(timeline, sessions, inbox, tokens, preferences, Comms.layer, Work.layer, Artifacts.layer)
 })
 
 const composed = (settings: Settings, claude: Option.Option<Layer.Layer<ClaudeCode>>) =>

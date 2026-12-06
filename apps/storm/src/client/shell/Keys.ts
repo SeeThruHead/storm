@@ -12,11 +12,10 @@ import {
   sliceAt,
   splitPane,
   stepAgent,
-  stepPrompt,
-  toggleTheme,
-  togglePerformance
+  stepPrompt
 } from "./Commands.ts"
 import type { Live } from "./Live.ts"
+import { togglePerformance, toggleTheme } from "./PreferencesCommands.ts"
 import type { StormApi } from "./StormApi.ts"
 
 export type Binding = {

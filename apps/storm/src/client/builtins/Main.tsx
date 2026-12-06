@@ -24,7 +24,7 @@ const pageTitles: Readonly<Record<Page, string>> = {
 
 const chatPlacement = Schema.decodeSync(Placement)({ component: "storm/chat" })
 
-const ownPages: ReadonlyArray<Page> = ["inbox", "timeline", "graph"]
+const ownPages: ReadonlyArray<Page> = ["inbox", "timeline", "graph", "settings"]
 
 const isPlainPage = (page: Page | null): boolean => page !== null && !ownPages.includes(page)
 
@@ -33,6 +33,8 @@ const pageTitle = (state: LiveState): string => (state.viewer.page === null ? ""
 const terminalPane = ComponentName.make("storm/terminal")
 
 const inboxPlacement: Placement = { component: ComponentName.make("storm/inbox"), options: {} }
+
+const settingsPlacement: Placement = { component: ComponentName.make("storm/settings"), options: {} }
 
 const timelinePlacement: Placement = { component: ComponentName.make("storm/timeline"), options: {} }
 
@@ -54,6 +56,7 @@ export const Main = define({
           onInbox: sdk.live.select((state) => state.viewer.page === "inbox"),
           onTimeline: sdk.live.select((state) => state.viewer.page === "timeline"),
           onGraph: sdk.live.select((state) => state.viewer.page === "graph"),
+          onSettings: sdk.live.select((state) => state.viewer.page === "settings"),
           onChat: sdk.live.select((state) => state.viewer.page === null),
           pageTitle: sdk.live.select(pageTitle),
           chat: Reactive.succeed(chatPlacement),
@@ -85,6 +88,9 @@ export const Main = define({
           <Mount placement={liveGraph} />
           <Mount placement={graphEditor} />
         </div>
+      </Show>
+      <Show when={props.onSettings}>
+        <Mount placement={Reactive.succeed(settingsPlacement)} />
       </Show>
       <Show when={props.onChat}>
         <Mount placement={props.chat} />

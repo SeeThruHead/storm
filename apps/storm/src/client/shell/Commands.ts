@@ -112,14 +112,6 @@ export const openTimelineHere = define("timeline.here", Schema.Struct({}), () =>
   })
 )
 
-export const toggleTheme = define("theme.toggle", Schema.Struct({}), () =>
-  Effect.gen(function* () {
-    const live = yield* Live
-    const state = yield* live.state.get
-    yield* live.commands.themeSet(state.viewer.theme === "dark" ? "light" : "dark")
-  })
-)
-
 export const nextScreen = define("screen.next", Schema.Struct({}), () =>
   Effect.gen(function* () {
     const live = yield* Live
@@ -337,14 +329,6 @@ export const catchUpTimeline = define("timeline.catch-up", Schema.Struct({}), ()
 
 export const recordFact = define("timeline.record", Schema.Struct({ fact: Fact }), ({ fact }) =>
   Effect.flatMap(Effect.service(Live), (live) => live.commands.factArrived(fact))
-)
-
-export const togglePerformance = define("performance.toggle", Schema.Struct({}), () =>
-  Effect.gen(function* () {
-    const live = yield* Live
-    const state = yield* live.state.get
-    yield* live.commands.performanceShown(!state.viewer.performance)
-  })
 )
 
 export const LevelPick = Schema.Literals(["everything", "group", "agent"])

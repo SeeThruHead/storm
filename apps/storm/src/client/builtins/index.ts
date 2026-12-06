@@ -5,6 +5,7 @@ import { ColumnsLayout } from "./Columns.tsx"
 import { GraphEditor } from "./GraphEditor.tsx"
 import { Header } from "./Header.tsx"
 import { Inbox } from "./Inbox.tsx"
+import { Settings } from "./Settings.tsx"
 import { LiveGraph } from "./LiveGraph.tsx"
 import { Main } from "./Main.tsx"
 import { PerformancePanel } from "./PerformancePanel.tsx"
@@ -26,6 +27,7 @@ export const builtins: Registry = [
   TerminalPane,
   Timeline,
   Inbox,
+  Settings,
   LiveGraph,
   GraphEditor,
   PerformancePanel

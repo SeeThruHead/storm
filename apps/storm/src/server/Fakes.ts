@@ -6,6 +6,7 @@ import { Graph as GraphService } from "@storm/graph/Graph.ts"
 import type { MessageSent } from "@storm/graph/Flow.ts"
 import * as Inbox from "@storm/inbox/Fake.ts"
 import * as Vault from "@storm/identity/Vault.ts"
+import * as PreferencesStore from "@storm/identity/PreferencesStore.ts"
 import type { Principals } from "@storm/framework/Identity.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
@@ -64,6 +65,7 @@ const withTerminals = <E, R, PE, PR>(
         Work.layer,
         Artifacts.layer,
         Inbox.layer,
+        PreferencesStore.memory,
         sessionsHearing,
         TerminalFacts.over(terminals)
       ).pipe(Layer.provide(facts))

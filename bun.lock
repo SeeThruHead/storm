@@ -235,7 +235,9 @@
     "packages/identity": {
       "name": "@storm/identity",
       "dependencies": {
+        "@storm/framework": "workspace:*",
         "@storm/kernel": "workspace:*",
+        "@storm/primitives": "workspace:*",
         "effect": "4.2.0",
       },
       "devDependencies": {

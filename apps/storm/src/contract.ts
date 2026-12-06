@@ -1,6 +1,7 @@
 import { ArtifactsActions } from "@storm/artifacts/Actions.ts"
 import { CommsActions } from "@storm/comms/Actions.ts"
 import { GraphActions } from "@storm/graph/Actions.ts"
+import { IdentityActions } from "@storm/identity/Actions.ts"
 import { InboxActions } from "@storm/inbox/Actions.ts"
 import { SessionsActions } from "@storm/sessions/Actions.ts"
 import { TerminalActions } from "@storm/sessions/TerminalActions.ts"
@@ -16,6 +17,7 @@ export const groups = [
   ArtifactsActions,
   TimelineActions,
   InboxActions,
+  IdentityActions,
   SessionsActions,
   TerminalActions,
   PerformanceActions
@@ -27,6 +29,7 @@ export const actions = GraphActions.merge(
   ArtifactsActions,
   TimelineActions,
   InboxActions,
+  IdentityActions,
   SessionsActions,
   TerminalActions,
   PerformanceActions

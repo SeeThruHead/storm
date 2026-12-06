@@ -15,7 +15,9 @@
     "check": "bun run format && bun run lint && bun run typecheck && bun run test"
   },
   "dependencies": {
+    "@storm/framework": "workspace:*",
     "@storm/kernel": "workspace:*",
+    "@storm/primitives": "workspace:*",
     "effect": "4.2.0"
   },
   "devDependencies": {
