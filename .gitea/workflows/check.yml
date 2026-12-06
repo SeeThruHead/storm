@@ -19,6 +19,11 @@ jobs:
     runs-on: sthdev
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch the base branch moon compares against
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags origin "+refs/heads/${{ github.base_ref }}:refs/heads/${{ github.base_ref }}"
       - name: Install
         run: bun install --frozen-lockfile
       - name: Install Chromium for the end-to-end tests
