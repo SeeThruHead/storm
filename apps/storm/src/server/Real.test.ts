@@ -82,6 +82,52 @@ describe("the real composition", () => {
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     { timeout: 30_000 }
   )
+
+  it.live(
+    "keeps a changed node, an undone edit and a new mapping across a restart, each on the timeline by the window's owner",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const directory = yield* fs.makeTempDirectoryScoped()
+        yield* fs.writeFileString(`${directory}/graph.json`, JSON.stringify(graph))
+        const lead = NodeName.make("storm-lead")
+
+        const mapped = yield* Effect.gen(function* () {
+          const storm = yield* client(actions)
+          const now = yield* storm.GetGraph()
+          const node = now.nodes[lead]
+          if (node?._tag !== "Agent") return yield* Effect.die("storm-lead is not an agent")
+          yield* storm.ApplyEdit({ edit: { _tag: "ChangeNode", name: lead, node: { ...node, brief: "Leads Storm" } } })
+          const guestNode = { _tag: "Human", display: "Guest" } as const
+          yield* storm.ApplyEdit({ edit: { _tag: "AddNode", name: guest, node: guestNode } })
+          yield* storm.ApplyEdits({ edits: [{ _tag: "RemoveNode", name: guest }] })
+          const mapping = yield* storm.GetMapping()
+
+          return yield* storm.SetMapping({ mapping: { ...mapping, name: "edited", rules: mapping.rules.slice(1) } })
+        }).pipe(Effect.provide(realStorm(directory)))
+
+        const after = yield* Effect.gen(function* () {
+          const storm = yield* client(actions)
+          const graphNow = yield* storm.GetGraph()
+          const mapping = yield* storm.GetMapping()
+          const facts = yield* storm.ListFacts({ filter: { actor: shane } })
+
+          return { graphNow, mapping, said: facts.map((fact) => fact.text) }
+        }).pipe(Effect.provide(realStorm(directory)))
+
+        const leadAfter = after.graphNow.nodes[lead]
+        assert.strictEqual(leadAfter?._tag === "Agent" ? leadAfter.brief : undefined, "Leads Storm")
+        assert.isFalse(guest in after.graphNow.nodes)
+        assert.deepStrictEqual(after.mapping, mapped)
+        assert.includeMembers(after.said, [
+          "changed storm-lead",
+          "added guest",
+          "removed guest",
+          "changed the screen mapping to edited"
+        ])
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    { timeout: 30_000 }
+  )
 })
 
 const lead = NodeName.make("storm-lead")

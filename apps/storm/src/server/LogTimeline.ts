@@ -2,7 +2,7 @@ import type { Definition } from "@storm/graph/Definition.ts"
 import { Edit } from "@storm/graph/Edit.ts"
 import { Flow, flowKind } from "@storm/graph/Flow.ts"
 import { Graph } from "@storm/graph/Graph.ts"
-import { editKind } from "@storm/graph/Network.ts"
+import { EditMade, MappingSet, editKind, editMadeKind, mappingSetKind } from "@storm/graph/GraphFacts.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { FactId, generateId } from "@storm/kernel/Ids.ts"
 import type { MessageId, NodeName, TerminalId } from "@storm/kernel/Ids.ts"
@@ -89,26 +89,37 @@ const saidOfFlow = (flow: Flow): Said => {
   }
 }
 
-const byGraph = (about: NodeName, text: string): Said => ({
-  actor: { _tag: "System", name: "graph" },
-  about: Option.some(about),
-  kind: "node",
-  text,
-  ref: Option.none()
-})
+const theGraph: Actor = { _tag: "System", name: "graph" }
 
-const saidOfEdit = (edit: Edit): Said => {
+const saidOfEdit = (edit: Edit, actor: Actor = theGraph): Said => {
+  const about = (node: NodeName, text: string): Said => ({
+    actor,
+    about: Option.some(node),
+    kind: "node",
+    text,
+    ref: Option.none()
+  })
   switch (edit._tag) {
     case "AddNode":
-      return byGraph(edit.name, `added ${edit.name}`)
+      return about(edit.name, `added ${edit.name}`)
     case "RemoveNode":
-      return byGraph(edit.name, `removed ${edit.name}`)
+      return about(edit.name, `removed ${edit.name}`)
     case "Connect":
-      return byGraph(edit.edge.from, `connected ${edit.edge.from} to ${edit.edge.to} (${edit.edge.kind})`)
+      return about(edit.edge.from, `connected ${edit.edge.from} to ${edit.edge.to} (${edit.edge.kind})`)
     case "Cut":
-      return byGraph(edit.edge.from, `cut ${edit.edge.from} from ${edit.edge.to} (${edit.edge.kind})`)
+      return about(edit.edge.from, `cut ${edit.edge.from} from ${edit.edge.to} (${edit.edge.kind})`)
+    case "ChangeNode":
+      return about(edit.name, `changed ${edit.name}`)
   }
 }
+
+const saidOfMapping = ({ mapping, by }: MappingSet): Said => ({
+  actor: by,
+  about: Option.none(),
+  kind: "other",
+  text: `changed the screen mapping to ${mapping.name}`,
+  ref: Option.none()
+})
 
 const reading = <A, I>(schema: Schema.Codec<A, I>, said: (value: A) => Said) => {
   const decode = Schema.decodeUnknownOption(Schema.toCodecJson(schema))
@@ -119,7 +130,9 @@ const terminalRef = (terminal: TerminalId): Ref => ({ _tag: "TerminalRef", termi
 
 const readers: ReadonlyMap<string, (data: unknown) => Option.Option<Said>> = new Map([
   [flowKind, reading(Flow, saidOfFlow)],
-  [editKind, reading(Edit, saidOfEdit)],
+  [editKind, reading(Edit, (edit) => saidOfEdit(edit))],
+  [editMadeKind, reading(EditMade, ({ edit, by }) => saidOfEdit(edit, by))],
+  [mappingSetKind, reading(MappingSet, saidOfMapping)],
   [sessionStarted, reading(SessionStarted, ({ agent }) => byNode(agent, "session", "started a Claude session"))],
   [letterBegun, reading(LetterBegun, ({ agent }) => byNode(agent, "session", "began work on a letter"))],
   [

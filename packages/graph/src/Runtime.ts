@@ -1,11 +1,16 @@
+import { nodeActor } from "@storm/kernel/Actor.ts"
+import { FactId, generateId } from "@storm/kernel/Ids.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
+import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
-import { Array as Arr, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
-import { slicesOf } from "./Definition.ts"
+import { Array as Arr, DateTime, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { MappingUnsaved, slicesOf } from "./Definition.ts"
 import type { Definition, Mapping, Node, Processes } from "./Definition.ts"
 import { EditRefused } from "./Edit.ts"
 import type { Edit } from "./Edit.ts"
 import { Flow, isFlow } from "./Flow.ts"
+import { encodeMappingSet, mappingOf, mappingSetKind } from "./GraphFacts.ts"
 import { Graph } from "./Graph.ts"
 import * as NodeEntity from "./NodeEntity.ts"
 import { Network, nodeName } from "./Network.ts"
@@ -21,7 +26,8 @@ export type Options = {
 
 const isWindow = (node: Node): boolean => node._tag === "Window"
 
-const unsaved = (edit: Edit) => new EditRefused({ edit, message: "The edit could not be saved, so it was not made." })
+const unsaved = (edits: Arr.NonEmptyReadonlyArray<Edit>) =>
+  new EditRefused({ edit: Arr.headNonEmpty(edits), message: "The edit could not be saved, so it was not made." })
 
 const live = (options: Options) =>
   Layer.effect(
@@ -30,6 +36,33 @@ const live = (options: Options) =>
       const network = yield* Network
       const log = yield* FactLog
       const decodeFlow = Schema.decodeUnknownEffect(Schema.toCodecJson(Flow))
+      const random = yield* SecureRandom.SecureRandom
+      const by = nodeActor(options.owner)
+      const past = yield* log.after(start, Number.MAX_SAFE_INTEGER)
+      const lastMapping = Arr.findLast(past.map(mappingOf), Option.isSome).pipe(Option.flatten)
+      const mapping = yield* SubscriptionRef.make(Option.getOrElse(lastMapping, () => options.mapping))
+
+      const setMapping = Effect.fn("Graph.setMapping")(function* (next: Mapping) {
+        const id = yield* generateId(FactId).pipe(Effect.provideService(SecureRandom.SecureRandom, random))
+        const at = yield* DateTime.now
+        const data = yield* encodeMappingSet({ mapping: next, by }).pipe(Effect.orDie)
+        yield* log
+          .append([{ id, at, kind: mappingSetKind, data }])
+          .pipe(
+            Effect.mapError(
+              () => new MappingUnsaved({ message: "The mapping could not be saved, so it was not changed." })
+            )
+          )
+        yield* SubscriptionRef.set(mapping, next)
+
+        return next
+      })
+
+      const applyAll = (edits: Arr.NonEmptyReadonlyArray<Edit>) =>
+        network
+          .apply(edits, by)
+          .pipe(Effect.mapError((error) => (error._tag === "EditRefused" ? error : unsaved(edits))))
+
       const current = yield* SubscriptionRef.get(network.definition)
       const names = yield* Effect.forEach(Object.keys(current.nodes), nodeName)
       yield* Effect.forEach(names, network.wake)
@@ -66,10 +99,12 @@ const live = (options: Options) =>
         slices: Effect.map(SubscriptionRef.get(network.definition), (definition) =>
           slicesOf(definition, options.processes)
         ),
-        mapping: Effect.succeed(options.mapping),
+        mapping: SubscriptionRef.get(mapping),
+        mappingChanges: SubscriptionRef.changes(mapping),
+        setMapping,
         processes: Effect.succeed(options.processes),
-        apply: (edit: Edit) =>
-          network.apply(edit).pipe(Effect.mapError((error) => (error._tag === "EditRefused" ? error : unsaved(edit)))),
+        apply: (edit: Edit) => applyAll([edit]),
+        applyAll,
         flow: log.appended.pipe(
           Stream.filter(isFlow),
           Stream.mapEffect((fact) => decodeFlow(fact.data).pipe(Effect.orDie))

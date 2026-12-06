@@ -13,6 +13,9 @@ export const handlers = GraphActions.toLayer(
       GetMapping: () => graph.mapping,
       ListProcesses: () => graph.processes,
       ApplyEdit: ({ edit }) => graph.apply(edit),
+      ApplyEdits: ({ edits }) => graph.applyAll(edits),
+      SetMapping: ({ mapping }) => graph.setMapping(mapping),
+      WatchMapping: () => graph.mappingChanges,
       WatchFlow: () => graph.flow,
       SendFromWindow: ({ window, text }) => graph.sendFromWindow(window, text)
     })

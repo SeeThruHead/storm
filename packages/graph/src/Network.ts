@@ -1,14 +1,18 @@
+import type { Actor } from "@storm/kernel/Actor.ts"
 import { FactId, MessageId, NodeName, generateId } from "@storm/kernel/Ids.ts"
-import { FactKind, start } from "@storm/primitives/Fact.ts"
 import type { StoredFact } from "@storm/primitives/Fact.ts"
+import { start } from "@storm/primitives/Fact.ts"
+import type { FactKind } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import type { FactLogUnavailable } from "@storm/primitives/FactLog.ts"
 import { Context, DateTime, Effect, HashMap, Layer, Option, Ref, Result, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { Definition, Node } from "./Definition.ts"
-import { Edit, apply } from "./Edit.ts"
+import { applyAll } from "./Edit.ts"
+import type { Edit } from "./Edit.ts"
 import type { EditRefused } from "./Edit.ts"
 import { Flow, flowKind, isFlow } from "./Flow.ts"
+import { editMadeKind, editOf, encodeEditMade } from "./GraphFacts.ts"
 import { GraphNode } from "./Mailbox.ts"
 import { NoOutlet, NotParked, Undelivered } from "./NodeKind.ts"
 import type { Message, NodeContext, Outlet } from "./NodeKind.ts"
@@ -17,7 +21,7 @@ import type { Hop } from "./Route.ts"
 import * as Queue from "./Queue.ts"
 import type { QueueItem } from "./Queue.ts"
 
-export const editKind = FactKind.make("graph.edited")
+export { editKind } from "./GraphFacts.ts"
 
 export const maxAttempts = 3
 
@@ -32,10 +36,17 @@ const sameHop =
   (other: Hop): boolean =>
     other.to === hop.to && other.along === hop.along
 
-const replay = (base: Definition, edits: ReadonlyArray<Edit>): Definition =>
-  edits.reduce((definition, edit) => Result.getOrElse(apply(definition, edit), () => definition), base)
+const replay = (base: Definition, past: ReadonlyArray<StoredFact>): Definition =>
+  past.reduce(
+    (definition, fact) =>
+      Option.match(editOf(fact), {
+        onNone: () => definition,
+        onSome: (edit) => Result.getOrElse(applyAll(definition, [edit]), () => definition)
+      }),
+    base
+  )
 
-const isEdit = (fact: StoredFact): boolean => fact.kind === editKind
+const isAddNode = (edit: Edit): edit is Extract<Edit, { readonly _tag: "AddNode" }> => edit._tag === "AddNode"
 
 const isTakeable = (hop: Hop, node: Node): boolean => hop.along === "takes" && node._tag === "Queue"
 
@@ -52,7 +63,10 @@ export class Network extends Context.Service<
   Network,
   {
     readonly definition: SubscriptionRef.SubscriptionRef<Definition>
-    readonly apply: (edit: Edit) => Effect.Effect<Definition, EditRefused | FactLogUnavailable>
+    readonly apply: (
+      edits: ReadonlyArray<Edit>,
+      by: Actor
+    ) => Effect.Effect<Definition, EditRefused | FactLogUnavailable>
     readonly record: (flow: Flow) => Effect.Effect<void>
     readonly wake: (name: NodeName) => Effect.Effect<void>
     readonly contextFor: (name: NodeName) => NodeContext
@@ -71,13 +85,10 @@ export class Network extends Context.Service<
         const log = yield* FactLog
         const clientFor = yield* GraphNode.client
         const random = yield* SecureRandom.SecureRandom
-        const encodeEdit = Schema.encodeEffect(Schema.toCodecJson(Edit))
         const encodeFlow = Schema.encodeEffect(Schema.toCodecJson(Flow))
-        const decodeEdits = Schema.decodeUnknownEffect(Schema.Array(Schema.toCodecJson(Edit)))
 
         const past = yield* log.after(start, Number.MAX_SAFE_INTEGER)
-        const edits = yield* decodeEdits(past.filter(isEdit).map((fact) => fact.data))
-        const definition = yield* SubscriptionRef.make(replay(base, edits))
+        const definition = yield* SubscriptionRef.make(replay(base, past))
         const attempts = yield* Ref.make(HashMap.empty<MessageId, number>())
 
         const newId = <A>(id: Schema.Codec<A, string>) =>
@@ -127,19 +138,23 @@ export class Network extends Context.Service<
             .pipe(Effect.catch((error) => Effect.logWarning("node not woken", error)))
         })
 
-        const applyEdit = Effect.fn("Network.apply")(function* (edit: Edit) {
+        const applyEdits = Effect.fn("Network.apply")(function* (edits: ReadonlyArray<Edit>, by: Actor) {
           const next = yield* SubscriptionRef.modifyEffect(
             definition,
             Effect.fnUntraced(function* (current: Definition) {
-              const changed = yield* Effect.fromResult(apply(current, edit))
-              const data = yield* encodeEdit(edit).pipe(Effect.orDie)
-              const entry = yield* fact(editKind, data)
-              yield* log.append([entry])
+              const changed = yield* Effect.fromResult(applyAll(current, edits))
+              const entries = yield* Effect.forEach(edits, (edit) =>
+                encodeEditMade({ edit, by }).pipe(
+                  Effect.orDie,
+                  Effect.flatMap((data) => fact(editMadeKind, data))
+                )
+              )
+              yield* log.append(entries)
 
               return [changed, changed] as const
             })
           )
-          if (edit._tag === "AddNode") yield* wake(edit.name)
+          yield* Effect.forEach(edits.filter(isAddNode), (edit) => wake(edit.name))
 
           return next
         })
@@ -245,7 +260,7 @@ export class Network extends Context.Service<
 
         return Network.of({
           definition,
-          apply: applyEdit,
+          apply: applyEdits,
           record,
           wake,
           contextFor,

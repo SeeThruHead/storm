@@ -1,13 +1,14 @@
 import { NodeName } from "@storm/kernel/Ids.ts"
-import { Result, Schema } from "effect"
+import { Option, Result, Schema } from "effect"
 import { Definition, Edge, Node } from "./Definition.ts"
 
 export const AddNode = Schema.TaggedStruct("AddNode", { name: NodeName, node: Node })
 export const RemoveNode = Schema.TaggedStruct("RemoveNode", { name: NodeName })
 export const Connect = Schema.TaggedStruct("Connect", { edge: Edge })
 export const Cut = Schema.TaggedStruct("Cut", { edge: Edge })
+export const ChangeNode = Schema.TaggedStruct("ChangeNode", { name: NodeName, node: Node })
 
-export const Edit = Schema.Union([AddNode, RemoveNode, Connect, Cut])
+export const Edit = Schema.Union([AddNode, RemoveNode, Connect, Cut, ChangeNode])
 export type Edit = typeof Edit.Type
 
 export class EditRefused extends Schema.TaggedError<EditRefused, { readonly brand: unique symbol }>()("EditRefused", {
@@ -16,6 +17,9 @@ export class EditRefused extends Schema.TaggedError<EditRefused, { readonly bran
 }) {}
 
 const has = (definition: Definition, name: NodeName): boolean => Object.hasOwn(definition.nodes, name)
+
+const nodeOf = (definition: Definition, name: NodeName): Option.Option<Node> =>
+  has(definition, name) ? Option.fromNullishOr(definition.nodes[name]) : Option.none()
 
 const sameEdge =
   (left: Edge) =>
@@ -45,6 +49,14 @@ const removeEdge = (definition: Definition, edge: Edge): Result.Result<Definitio
     ? Result.succeed({ ...definition, edges: definition.edges.filter((other) => !sameEdge(edge)(other)) })
     : Result.fail(`${edge.from} does not ${edge.kind} ${edge.to}.`)
 
+const changeNode = (definition: Definition, name: NodeName, node: Node): Result.Result<Definition, string> => {
+  const before = nodeOf(definition, name)
+  if (Option.isNone(before)) return Result.fail(`There is no node ${name}.`)
+  if (before.value._tag !== node._tag) return Result.fail(`${name} is a ${before.value._tag} and stays one.`)
+
+  return Result.succeed({ ...definition, nodes: { ...definition.nodes, [name]: node } })
+}
+
 const step = (definition: Definition, edit: Edit): Result.Result<Definition, string> => {
   switch (edit._tag) {
     case "AddNode":
@@ -59,11 +71,46 @@ const step = (definition: Definition, edit: Edit): Result.Result<Definition, str
       return addEdge(definition, edit.edge)
     case "Cut":
       return removeEdge(definition, edit.edge)
+    case "ChangeNode":
+      return changeNode(definition, edit.name, edit.node)
   }
 }
 
 export const apply = (definition: Definition, edit: Edit): Result.Result<Definition, EditRefused> =>
   Result.mapError(step(definition, edit), (message) => new EditRefused({ edit, message }))
+
+export const applyAll = (definition: Definition, edits: ReadonlyArray<Edit>): Result.Result<Definition, EditRefused> =>
+  edits.reduce<Result.Result<Definition, EditRefused>>(
+    (result, edit) => Result.flatMap(result, (current) => apply(current, edit)),
+    Result.succeed(definition)
+  )
+
+const restored = (before: Definition, name: NodeName): ReadonlyArray<Edit> =>
+  Option.match(nodeOf(before, name), {
+    onNone: () => [],
+    onSome: (node) => [
+      AddNode.make({ name, node }),
+      ...before.edges.filter(touches(name)).map((edge) => Connect.make({ edge }))
+    ]
+  })
+
+export const inverse = (before: Definition, edit: Edit): ReadonlyArray<Edit> => {
+  switch (edit._tag) {
+    case "AddNode":
+      return [RemoveNode.make({ name: edit.name })]
+    case "RemoveNode":
+      return restored(before, edit.name)
+    case "Connect":
+      return [Cut.make({ edge: edit.edge })]
+    case "Cut":
+      return [Connect.make({ edge: edit.edge })]
+    case "ChangeNode":
+      return Option.match(nodeOf(before, edit.name), {
+        onNone: () => [],
+        onSome: (node) => [ChangeNode.make({ name: edit.name, node })]
+      })
+  }
+}
 
 export const isWired = (definition: Definition): boolean =>
   definition.edges.every((edge) => has(definition, edge.from) && has(definition, edge.to))
