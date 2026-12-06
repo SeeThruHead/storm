@@ -1,6 +1,6 @@
 ---
 id: sto-mx0o
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T16:24:05Z
