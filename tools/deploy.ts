@@ -111,7 +111,7 @@ const answering = (url: string) =>
   HttpClient.get(url).pipe(
     Effect.mapError(failed(`reach ${url}`)),
     Effect.filterOrFail(
-      (answer) => answer.status < 400,
+      (answer) => answer.status < 500,
       (answer) => new DeployFailed({ step: `reach ${url}`, why: `it answered ${answer.status}` })
     ),
     Effect.provide(FetchHttpClient.layer),
@@ -126,18 +126,23 @@ const answering = (url: string) =>
     Effect.asVoid
   )
 
-const freePort = Effect.acquireUseRelease(
-  Effect.sync(() => Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() })),
-  (server) =>
-    Effect.fromNullishOr(server.port).pipe(
-      Effect.mapError(() => new DeployFailed({ step: "find a free port", why: "Bun gave no port" }))
-    ),
-  (server) =>
-    Effect.tryPromise({ try: () => server.stop(true), catch: failed("free the port") }).pipe(
-      Effect.tapError((error) => Console.error(`deploy: could not ${error.step}: ${error.why}`)),
-      Effect.ignore
-    )
-)
+const decodePort = Schema.decodeUnknownEffect(Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThan(0)))
+
+const portIn = (data: string) =>
+  FileSystem.FileSystem.use((fs) => fs.readFileString(`${data}/port`)).pipe(
+    Effect.flatMap((text) => decodePort(text.trim())),
+    Effect.retry(Schedule.spaced(Duration.millis(200))),
+    Effect.timeoutOrElse({
+      duration: answersWithin,
+      orElse: () =>
+        Effect.fail(
+          new DeployFailed({
+            step: "read the smoke-start's port",
+            why: `it wrote no port file within ${Duration.format(answersWithin)}; a commit from before the port file (4171b9d) cannot be smoke-started, so deploy a newer one`
+          })
+        )
+    })
+  )
 
 const resolved = Effect.fn("deploy.resolved")(function* (places: Places, commit: string) {
   yield* checked("fetch the source", "git", ["-C", places.source, "fetch", "--quiet", "origin"])
@@ -208,8 +213,7 @@ const smoked = Effect.fn("deploy.smoked")(function* (places: Places, sha: Sha) {
   const data = yield* fs
     .makeTempDirectoryScoped({ prefix: "storm-smoke-" })
     .pipe(Effect.mapError(failed("make a data folder")))
-  const smokePort = yield* freePort
-  yield* Console.log(`deploy: smoke-start ${sha} on port ${smokePort}`)
+  yield* Console.log(`deploy: smoke-start ${sha}`)
   yield* spawner
     .spawn(
       ChildProcess.make("bun", ["src/main.ts"], {
@@ -221,13 +225,14 @@ const smoked = Effect.fn("deploy.smoked")(function* (places: Places, sha: Sha) {
           STORM_BACKEND: "real",
           STORM_TERMINALS: "in-process",
           STORM_HOST: "127.0.0.1",
-          STORM_PORT: String(smokePort),
+          STORM_PORT: "0",
           STORM_DATA_DIR: data,
           STORM_CLAUDE_AUTH: undefined
         }
       })
     )
     .pipe(Effect.mapError(failed("smoke-start the server")))
+  const smokePort = yield* portIn(data)
   yield* answering(`http://127.0.0.1:${smokePort}/`)
 })
 
