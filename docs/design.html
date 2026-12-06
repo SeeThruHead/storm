@@ -233,7 +233,7 @@ main { padding: 24px 16px 64px; }
   <div class="band bottom"><strong>Cluster</strong><span>every machine runs the same node; entities are owned by the node they run on; durable messages and workflows across nodes</span></div>
   <p class="label">Outside systems, each behind an adapter (anti-corruption layer)</p>
   <div class="row">
-    <div class="box ext"><strong>Harnesses</strong>Claude Code, Codex, Pi, OpenCode</div>
+    <div class="box ext"><strong>Harnesses</strong>Claude Code, Codex, Pi, OpenCode, Antigravity, FreeHand</div>
     <div class="box ext"><strong>Trackers</strong>tk files, Linear, Jira (work side)</div>
     <div class="box ext"><strong>Forge and CI</strong>Gitea, GitHub</div>
     <div class="box ext"><strong>Your devices</strong>phone push, Pebble, browser</div>
@@ -443,6 +443,43 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <li><strong>Teams compose cleanly:</strong> a team node merges into its parent with names prefixed, which confirms the monoid merge; the 55-agent graph derives into three sidebar entries of 16 cards each.</li>
 </ul>
 <p>Herdr's 37 mods turned out to be UI chrome, not graphs, so they became one graph of Herdr as it runs today. The graph-language sketch in section 6 is revised to these rules when the Topology package is built.</p>
+
+<h3>The hierarchy is data; a mapping decides the UI</h3>
+<p>After mockup round 2 you asked for the hierarchy as typed data of any depth, and a separate, swappable mapping from that hierarchy to the screen. That splits what the derive rules above did in one step into two values:</p>
+<ul>
+<li><strong>The hierarchy lives in the graph.</strong> A <code>group</code> node kind (a slice, an area, a team of teams) to any depth; every node may say which group it is <code>in</code>, its <code>level</code> (any name you choose: slice, lead, worker, or none) and free <code>tags</code>. Whether you usually talk to a node is already in the graph as a <code>talks</code> edge, so it can drive the mapping too.</li>
+<li><strong>A mapping places each node.</strong> A mapping is a list of rules, each matching by level, tag, group, kind or "the viewer talks to it", and saying what the node becomes in each slot: an entry in the sidebar, a heading, a card in the strip across the top when its group is selected, a live panel, a scheduler row, a number inside a roll-up ("Storm · 5 agents running"), or hidden. Rules apply in order; the first match per slot wins.</li>
+<li><strong>Derive takes four inputs:</strong> <code>View.derive({ graph, mapping, live, viewer })</code>. A graph with no mapping gets the default one, which is the rules at the top of this section written as a mapping. The <code>layout</code> part of section 6 folds into the mapping (renames, order and pins are rules too), so there is one place that decides presentation.</li>
+<li><strong>This settles the gallery's hiding finding.</strong> Hiding a node is a presentation choice, so it belongs in the mapping, not on edges and not in a loose layout. An edge's <code>shown</code> goes back to meaning only whose traffic you may see, which is authority, and the work/home boundary stays in the graph where a mapping cannot override it. The gallery's <code>count</code> value becomes a roll-up rule.</li>
+<li><strong>The law, restated:</strong> under any mapping, every node the viewer may see is placed at least once (an entry, a heading, a card, a panel, a row, or counted in a roll-up) or hidden by a rule that names it; nothing the graph's authority hides appears; nothing appears that is not in the graph. Checked by the same property test, now over generated graphs and generated mappings.</li>
+</ul>
+<pre><code><span class="t-kw">const</span> shanes = <span class="t-typ">Graph</span>.<span class="t-call">define</span>({
+  nodes: {
+    shane: <span class="t-typ">Node</span>.<span class="t-call">human</span>(),
+    storm: <span class="t-typ">Node</span>.<span class="t-call">group</span>({ level: <span class="t-str">"slice"</span> }),
+    homelab: <span class="t-typ">Node</span>.<span class="t-call">group</span>({ level: <span class="t-str">"slice"</span> }),
+    pm: <span class="t-typ">Node</span>.<span class="t-call">agent</span>({ in: <span class="t-str">"storm"</span>, level: <span class="t-str">"lead"</span>, harness: <span class="t-str">"claude"</span> }),
+    lead: <span class="t-typ">Node</span>.<span class="t-call">agent</span>({ in: <span class="t-str">"storm"</span>, level: <span class="t-str">"lead"</span>, harness: <span class="t-str">"claude"</span> }),
+    workers: <span class="t-typ">Node</span>.<span class="t-call">pool</span>({ in: <span class="t-str">"storm"</span>, level: <span class="t-str">"worker"</span>, size: <span class="t-num">3</span> }),
+    keeper: <span class="t-typ">Node</span>.<span class="t-call">agent</span>({ in: <span class="t-str">"homelab"</span>, level: <span class="t-str">"lead"</span>, tags: [<span class="t-str">"sidebar"</span>] }),
+  },
+  edges: ({ talks, spawns }) =&gt; [<span class="t-call">talks</span>(<span class="t-str">"shane"</span>, <span class="t-str">"pm"</span>), <span class="t-call">talks</span>(<span class="t-str">"pm"</span>, <span class="t-str">"lead"</span>), <span class="t-call">spawns</span>(<span class="t-str">"lead"</span>, <span class="t-str">"workers"</span>)],
+})
+
+<span class="t-kw">const</span> slicesOnly = <span class="t-typ">Mapping</span>.<span class="t-call">define</span>((m) =&gt; [
+  m.<span class="t-call">level</span>(<span class="t-str">"slice"</span>, { sidebar: m.<span class="t-call">entry</span>({ rollup: m.<span class="t-call">count</span>(<span class="t-str">"running"</span>) }) }),
+  m.<span class="t-call">under</span>(<span class="t-str">"slice"</span>, { strip: m.<span class="t-call">card</span>({ size: <span class="t-str">"short"</span> }) }),
+  m.<span class="t-call">tagged</span>(<span class="t-str">"sidebar"</span>, { sidebar: m.<span class="t-call">entry</span>() }),
+])
+
+<span class="t-kw">const</span> whoITalkTo = <span class="t-typ">Mapping</span>.<span class="t-call">define</span>((m) =&gt; [
+  m.<span class="t-call">talkedTo</span>({ sidebar: m.<span class="t-call">entry</span>() }),
+  m.<span class="t-call">level</span>(<span class="t-str">"slice"</span>, { sidebar: m.<span class="t-call">heading</span>({ rollup: m.<span class="t-call">count</span>(<span class="t-str">"running"</span>) }) }),
+  m.<span class="t-call">level</span>(<span class="t-str">"worker"</span>, { strip: m.<span class="t-call">card</span>(), sidebar: m.<span class="t-call">hidden</span>() }),
+])
+
+<span class="t-kw">const</span> view = <span class="t-typ">View</span>.<span class="t-call">derive</span>({ graph: shanes, mapping: slicesOnly, live, viewer: <span class="t-str">"shane"</span> })</code></pre>
+<p>Your preset under <code>slicesOnly</code>: the sidebar shows Storm and Homelab, each with its roll-up, and no lead or workers; selecting Storm puts the PM, the lead and the three workers in short cards across the top. Swap in <code>whoITalkTo</code> and the same graph shows the PM in the sidebar under a Storm heading. Mockup round 3 shows the same graph under two or three mappings, so the organisation visibly comes from data.</p>
 </section>
 
 <section id="observability">
@@ -509,6 +546,7 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <tr><td>Claude Code</td><td>The Agent SDK's <code>query()</code> with a custom spawn of the user's own <code>claude</code>: streaming input for sends, <code>canUseTool</code> for approvals and question cards, <code>interrupt()</code>, <code>resume</code>, live model and permission-mode changes</td></tr>
 <tr><td>Codex</td><td><code>codex app-server</code> over JSON-RPC: <code>turn/start</code>, <code>turn/steer</code> mid-turn, approval requests, <code>turn/interrupt</code>, <code>thread/resume</code> and fork. T3's <code>effect-codex-app-server</code> package is an MIT Effect reference</td></tr>
 <tr><td>Antigravity, Gemini and about 25 others</td><td>The Agent Client Protocol (ACP): <code>agy acp</code>, <code>gemini --acp</code>; <code>session/prompt</code>, <code>session/request_permission</code>, <code>session/cancel</code>, <code>session/load</code>. So yes, Antigravity can be driven the same way. T3's <code>effect-acp</code> is a reference</td></tr>
+<tr><td>FreeHand (Microsoft Research, MIT, Python)</td><td>Neither app drives it yet. It has a headless mode (<code>freehand -p</code>) and resumable sessions, so it is one more adapter behind the same <code>Harness</code> service: headless runs first, the TUI-backed way for interactive use. It calls provider APIs directly, so on Anthropic models it bills per token rather than through the Claude Code subscription</td></tr>
 <tr><td>Anything with only a TUI</td><td>The agent's own TUI in a terminal; the chat comes from tailing its transcript file; approvals are answered with keystrokes (Herdr's agent-chat, Orca's terminal-backed chat)</td></tr>
 </tbody>
 </table>
