@@ -8,6 +8,7 @@ import { TerminalActions } from "@storm/sessions/TerminalActions.ts"
 import { TimelineActions } from "@storm/timeline/Actions.ts"
 import { WorkActions } from "@storm/work/Actions.ts"
 import { PerformanceActions } from "@storm/framework/PerformanceActions.ts"
+import { Identified } from "@storm/framework/Identity.ts"
 import type { RpcGroup } from "effect/rpc"
 
 export const groups = [
@@ -33,6 +34,6 @@ export const actions = GraphActions.merge(
   SessionsActions,
   TerminalActions,
   PerformanceActions
-)
+).middleware(Identified)
 
 export type Actions = RpcGroup.Rpcs<typeof actions>

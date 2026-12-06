@@ -1,3 +1,4 @@
+import { Principals, forCallers } from "@storm/framework/Identity.ts"
 import { Context, Effect, Layer, MutableRef, Tracer } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
 import { SpanBuffer, recordedOf } from "spar/devtools/spans"
@@ -83,20 +84,20 @@ export const layer: Layer.Layer<SpanBuffer> = Layer.effectContext(
   })
 )
 
-export const routes = Layer.mergeAll(
-  HttpRouter.add(
-    "GET",
-    `${backendPath}/spans`,
-    SpanBuffer.use((buffer) => HttpServerResponse.json(buffer.recent()))
-  ),
-  HttpRouter.add(
-    "GET",
-    `${backendPath}/spans/:traceId`,
-    Effect.gen(function* () {
-      const params = yield* HttpRouter.params
-      const buffer = yield* SpanBuffer
+const traceSpans = Effect.gen(function* () {
+  const params = yield* HttpRouter.params
+  const buffer = yield* SpanBuffer
 
-      return yield* HttpServerResponse.json(buffer.ofTrace(String(params["traceId"])))
-    })
-  )
-)
+  return yield* HttpServerResponse.json(buffer.ofTrace(String(params["traceId"]))).pipe(Effect.orDie)
+})
+
+const recentSpans = SpanBuffer.use((buffer) => HttpServerResponse.json(buffer.recent()).pipe(Effect.orDie))
+
+const spanRoutes = Effect.fnUntraced(function* (router: HttpRouter.HttpRouter) {
+  const principals = yield* Principals
+  const callers = forCallers(principals)
+  yield* router.add("GET", `${backendPath}/spans`, callers(recentSpans))
+  yield* router.add("GET", `${backendPath}/spans/:traceId`, callers(traceSpans))
+})
+
+export const routes = HttpRouter.use(spanRoutes)

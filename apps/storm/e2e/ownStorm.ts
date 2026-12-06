@@ -5,6 +5,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type APIRequestContext, expect } from "@playwright/test"
 
+export const sharedDataFor = (port: number): string => join(tmpdir(), `storm-e2e-shared-${port}`)
+
 export type OwnStorm = {
   readonly url: string
   readonly data: string
@@ -47,7 +49,7 @@ const answering = async (request: APIRequestContext, url: string): Promise<void>
     .poll(
       () =>
         request.get(url).then(
-          (answer) => answer.ok(),
+          (answer) => answer.status() < 500,
           () => false
         ),
       { timeout: readyWithin }
@@ -101,7 +103,7 @@ export const ownStorm = async (
   }
 }
 
-export type FreshStorm = { readonly url: string; readonly stop: () => Promise<void> }
+export type FreshStorm = { readonly url: string; readonly data: string; readonly stop: () => Promise<void> }
 
 export const freshStorm = async (request: APIRequestContext, port: number): Promise<FreshStorm> => {
   const data = mkdtempSync(join(tmpdir(), "storm-fresh-"))
@@ -109,5 +111,5 @@ export const freshStorm = async (request: APIRequestContext, port: number): Prom
   const server = started("server", { STORM_PORT: String(port), STORM_DATA_DIR: data, STORM_TERMINALS: "in-process" })
   await answering(request, url)
 
-  return { url, stop: () => stopped(server) }
+  return { url, data, stop: () => stopped(server) }
 }

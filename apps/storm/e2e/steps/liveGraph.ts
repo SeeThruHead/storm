@@ -1,8 +1,9 @@
 import { expect } from "@playwright/test"
 import type { Browser, Locator, Page } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
+import { test } from "./fixtures.ts"
 
-const { Given, Then } = createBdd()
+const { Given, Then } = createBdd(test)
 
 const liveGraph = (page: Page) => page.getByRole("region", { name: "Live graph" })
 
@@ -15,6 +16,7 @@ const graphWindow = (browser: Browser): Locator => {
 
 Given("the live graph is open in another window", async ({ browser, page: chat }) => {
   const other = await browser.newContext()
+  await other.addCookies(await chat.context().cookies())
   const page = await other.newPage()
   await page.goto(new URL("/", chat.url()).href)
   await page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: /Graph/ }).click()

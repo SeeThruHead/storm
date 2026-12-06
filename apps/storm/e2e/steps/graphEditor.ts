@@ -1,8 +1,9 @@
 import { expect } from "@playwright/test"
 import type { Page } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
+import { test } from "./fixtures.ts"
 
-const { When, Then } = createBdd()
+const { When, Then } = createBdd(test)
 
 const editor = (page: Page) => page.getByRole("complementary", { name: "Graph editor" })
 

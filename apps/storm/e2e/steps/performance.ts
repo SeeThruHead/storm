@@ -1,8 +1,9 @@
 import { expect } from "@playwright/test"
 import type { Page } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
+import { test } from "./fixtures.ts"
 
-const { Then } = createBdd()
+const { Then } = createBdd(test)
 
 const panel = (page: Page) => page.getByRole("complementary", { name: "Performance" })
 

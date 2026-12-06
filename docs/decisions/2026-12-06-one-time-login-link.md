@@ -1,0 +1,7 @@
+# Shane's browser gets its cookie through a one-time link, never the token in a URL
+
+- Date: 2026-12-06
+- Who: storm-worker-contracts
+- Decision: `bun run --cwd apps/storm login` reads the owner's token from the vault, calls `MintLoginCode` with it, and opens `/login?code=<code>` through `sth-seat open` (or prints it with `--print`). The code is 32 random bytes, held only in the server's memory, good once and for 60 seconds, compared in constant time and never logged. `/login` sets the HttpOnly, SameSite=Strict `storm_token` cookie to the owner's token and redirects to `/`, with `no-store` and `no-referrer`. A used, wrong or missing code gets the same plain 403 page. `--rotate` calls `RotateOwnerToken` first, which writes a new token to the vault and drops the old one, logging out every browser that held it. Only the owner's token may call either action.
+- Why: A browser navigation can't set a cookie through RPC, so the hand-over needs one plain page. A code that dies on first use or after a minute is harmless once spent, unlike the token itself, which would sit in browser history, server logs and the `sth-seat` command line if it were the URL.
+- Alternatives: Put the token in the URL (it would leak into history and logs and live forever). A passkey (needs UI, after the Spar refresh). Let any principal mint a code for itself (agents already set their cookie from their own vault file, so it adds a path with no use).

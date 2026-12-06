@@ -4,6 +4,8 @@ import * as Performance from "@storm/framework/Performance.ts"
 import * as Server from "@storm/framework/Server.ts"
 import * as Graph from "@storm/graph/Handlers.ts"
 import * as Identity from "@storm/identity/Handlers.ts"
+import * as LoginPage from "@storm/identity/LoginPage.ts"
+
 import * as Inbox from "@storm/inbox/Handlers.ts"
 import * as Sessions from "@storm/sessions/Handlers.ts"
 import * as Terminals from "@storm/sessions/TerminalHandlers.ts"
@@ -22,7 +24,8 @@ export const handlers = Layer.mergeAll(
   Identity.handlers,
   Sessions.handlers,
   Terminals.handlers,
-  Performance.handlers
+  Performance.handlers,
+  Identity.handlers
 )
 
-export const routes = Server.layer(actions).pipe(Layer.provide(handlers))
+export const routes = Layer.merge(Server.layer(actions).pipe(Layer.provide(handlers)), LoginPage.routes)

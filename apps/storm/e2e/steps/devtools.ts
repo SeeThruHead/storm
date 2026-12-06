@@ -70,7 +70,7 @@ When(
     const answer = await page.request.get(new URL(`/?token=${token}`, fresh.url).href, {
       headers: { authorization: `Bearer ${token}`, cookie: `storm_token=${token}` }
     })
-    expect(answer.ok()).toBe(true)
+    expect(answer.status()).toBe(401)
   }
 )
 

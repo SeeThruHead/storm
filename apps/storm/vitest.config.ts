@@ -6,6 +6,7 @@ const serverSide = [
   "/apps/storm/src/server/",
   "/apps/storm/src/contract.ts",
   "/packages/framework/",
+  "/packages/identity/",
   "/packages/primitives/"
 ]
 

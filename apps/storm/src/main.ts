@@ -2,8 +2,12 @@ import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import { Config, Effect, Layer, Option } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter } from "effect/http"
-import * as Api from "./server/Api.ts"
-import * as Client from "./server/Client.ts"
+import { Command, Flag } from "effect/cli"
+import * as Vault from "@storm/identity/Vault.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
+import * as Login from "./server/Login.ts"
+
+import * as Web from "./server/Web.ts"
 import * as Fakes from "./server/Fakes.ts"
 import * as Keeper from "./server/Keeper.ts"
 import * as Real from "./server/Real.ts"
@@ -48,7 +52,7 @@ const web = Effect.gen(function* () {
   const claude = yield* agents
   const backing = backend === "real" ? Real.layer({ ...real, agents: claude }) : Fakes.withKeeper(real)
 
-  return HttpRouter.serve(Layer.mergeAll(Api.routes, Traces.routes, Client.routes(dist))).pipe(
+  return HttpRouter.serve(Web.routes(dist)).pipe(
     Layer.provide(backing),
     Layer.provide(BunHttpServer.layer({ port, hostname, gracefulShutdownTimeout: streamsCloseWithin })),
     Layer.provide(Performance.layer),
@@ -63,4 +67,32 @@ const launched = Effect.gen(function* () {
   return yield* Layer.launch(Layer.unwrap(web))
 })
 
-BunRuntime.runMain(launched)
+const login = Command.make(
+  "login",
+  {
+    rotate: Flag.Boolean("rotate").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Replace the owner's token first, which logs out every browser holding the old one.")
+    ),
+    print: Flag.Boolean("print").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Print the one-time link instead of opening it, for another device.")
+    ),
+    owner: Flag.String("owner").pipe(Flag.withDescription("The owner's node name."), Flag.withDefault("shane")),
+    url: Flag.String("url").pipe(
+      Flag.withDescription("Where Storm answers, as the browser reaches it."),
+      Flag.withDefault("http://localhost:4310")
+    )
+  },
+  (flags) =>
+    Effect.flatMap(settings, ({ real }) =>
+      Login.run({ ...flags, owner: NodeName.make(flags.owner) }).pipe(
+        Effect.provide(Vault.files(`${real.data}/secrets`)),
+        Effect.scoped
+      )
+    )
+).pipe(Command.withDescription("Log a browser in as Storm's owner with a one-time link."))
+
+const storm = Command.make("storm", {}, () => launched).pipe(Command.withSubcommands([login]))
+
+BunRuntime.runMain(Command.run(storm, { version: "0.0.0" }).pipe(Effect.provide(BunServices.layer)))

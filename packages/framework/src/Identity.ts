@@ -1,6 +1,6 @@
 import { Actor } from "@storm/kernel/Actor.ts"
 import { Array as Arr, Context, Effect, Layer, Option, Redacted, Schema } from "effect"
-import { Cookies, Headers } from "effect/http"
+import { Cookies, Headers, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcMiddleware } from "effect/rpc"
 
 export const tokenCookie = "storm_token"
@@ -13,7 +13,6 @@ export class Principals extends Context.Service<
   Principals,
   {
     readonly identify: (token: Redacted.Redacted) => Effect.Effect<Option.Option<Actor>>
-    readonly anonymous: Actor
   }
 >()("@storm/framework/Principals") {}
 
@@ -47,10 +46,12 @@ export const tokenOf = (headers: Headers.Headers): Option.Option<Redacted.Redact
 
 const unknownToken = new Unidentified({ message: "That token belongs to no one Storm knows." })
 
+const noToken = new Unidentified({ message: "Storm doesn't know who is calling. Log in first." })
+
 export const callerOf = Effect.fnUntraced(function* (headers: Headers.Headers) {
   const principals = yield* Principals
   const token = tokenOf(headers)
-  if (Option.isNone(token)) return principals.anonymous
+  if (Option.isNone(token)) return yield* noToken
   const known = yield* principals.identify(token.value)
 
   return yield* Effect.fromOption(known).pipe(Effect.mapError(() => unknownToken))
@@ -70,22 +71,35 @@ export const identifiedLayer = Layer.effect(
 
 export type Holder = { readonly token: Redacted.Redacted; readonly actor: Actor }
 
-const sameToken = (left: string, right: string): boolean =>
+export const sameSecret = (left: string, right: string): boolean =>
   Array.from(left).reduce(
     (difference, character, index) => difference | (character.charCodeAt(0) ^ right.charCodeAt(index)),
     left.length ^ right.length
   ) === 0
 
-export const principalsOf = (anonymous: Actor, holders: ReadonlyArray<Holder>): Principals["Service"] => ({
+export const principalsOf = (holders: ReadonlyArray<Holder>): Principals["Service"] => ({
   identify: (token) =>
     Effect.succeed(
       Option.map(
-        Arr.last(holders.filter((holder) => sameToken(Redacted.value(holder.token), Redacted.value(token)))),
+        Arr.last(holders.filter((holder) => sameSecret(Redacted.value(holder.token), Redacted.value(token)))),
         (holder) => holder.actor
       )
-    ),
-  anonymous
+    )
 })
 
-export const knownBy = (anonymous: Actor, holders: ReadonlyArray<Holder>) =>
-  Layer.succeed(Principals, principalsOf(anonymous, holders))
+export const knownBy = (holders: ReadonlyArray<Holder>) => Layer.succeed(Principals, principalsOf(holders))
+
+const strangerRefused = HttpServerResponse.text("Storm doesn't know who is calling. Log in first.", {
+  status: 401,
+  headers: { "cache-control": "no-store" }
+})
+
+export const forCallers =
+  (principals: Principals["Service"]) =>
+  <E, R>(handler: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
+    Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+      callerOf(request.headers).pipe(
+        Effect.provideService(Principals, principals),
+        Effect.matchEffect({ onFailure: () => Effect.succeed(strangerRefused), onSuccess: () => handler })
+      )
+    )

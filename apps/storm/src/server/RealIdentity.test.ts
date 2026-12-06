@@ -52,7 +52,7 @@ describe("an agent's token on the real server", () => {
         const storm = serve(actions, Api.handlers.pipe(Layer.provide(backing)), backing)
 
         const { token, refusals } = yield* Effect.gen(function* () {
-          const rpc = yield* client(actions)
+          const rpc = yield* client(actions, Option.none())
           const kept = yield* fs.readFileString(`${directory}/data/secrets/storm-pm/storm-token`)
           yield* rpc.SendFromWindow(
             { window, text: "Sent by the PM" },

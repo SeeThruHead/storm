@@ -2,6 +2,7 @@ import { CurrentActor } from "@storm/framework/Identity.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import { Effect, Option, Stream } from "effect"
 import { IdentityActions } from "./Actions.ts"
+import { Logins } from "./Logins.ts"
 import { PreferencesRefused } from "./Preference.ts"
 import { PreferencesStore } from "./PreferencesStore.ts"
 import { whose } from "./Owner.ts"
@@ -14,6 +15,7 @@ const ownedBy = (caller: Option.Option<NodeName>, named: NodeName | undefined): 
 export const handlers = IdentityActions.toLayer(
   Effect.gen(function* () {
     const store = yield* PreferencesStore
+    const logins = yield* Logins
 
     return IdentityActions.of({
       WatchPreferences: ({ person }) =>
@@ -31,7 +33,9 @@ export const handlers = IdentityActions.toLayer(
             Effect.mapError(() => refused),
             Effect.flatMap((owner) => store.set(owner, preferences))
           )
-        )
+        ),
+      MintLoginCode: () => Effect.flatMap(Effect.service(CurrentActor), logins.mintCode),
+      RotateOwnerToken: () => Effect.flatMap(Effect.service(CurrentActor), logins.rotate)
     })
   })
 )

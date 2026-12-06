@@ -6,7 +6,10 @@ import { Graph as GraphService } from "@storm/graph/Graph.ts"
 import type { MessageSent } from "@storm/graph/Flow.ts"
 import * as Inbox from "@storm/inbox/Fake.ts"
 import * as Vault from "@storm/identity/Vault.ts"
+
 import * as PreferencesStore from "@storm/identity/PreferencesStore.ts"
+import * as VaultMemory from "@storm/identity/VaultMemory.ts"
+import type { Logins } from "@storm/identity/Logins.ts"
 import type { Principals } from "@storm/framework/Identity.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
@@ -55,7 +58,7 @@ const sessionsHearing = Layer.effect(SessionsService, Effect.service(SessionsSer
 
 const withTerminals = <E, R, PE, PR>(
   terminals: Layer.Layer<Terminals, E, R>,
-  principals: Layer.Layer<Principals, PE, PR>
+  principals: Layer.Layer<Principals | Logins, PE, PR>
 ) =>
   principals.pipe(
     Layer.provideMerge(
@@ -72,7 +75,7 @@ const withTerminals = <E, R, PE, PR>(
     )
   )
 
-export const layer = withTerminals(TerminalsFake.layer, Tokens.untokened).pipe(
+export const layer = withTerminals(TerminalsFake.layer, Tokens.layer.pipe(Layer.provide(VaultMemory.memory))).pipe(
   Layer.provide(SecureRandom.layerWebCrypto)
 )
 

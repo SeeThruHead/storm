@@ -1,8 +1,9 @@
 import { expect } from "@playwright/test"
 import type { Page } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
+import { test } from "./fixtures.ts"
 
-const { When, Then } = createBdd()
+const { When, Then } = createBdd(test)
 
 const settings = (page: Page) => page.getByRole("region", { name: "Settings" })
 
@@ -42,6 +43,7 @@ Then("the sidebar does not show {string}", async ({ page }, name: string) => {
 
 Then("Storm opened in another window is in the {string} theme", async ({ browser, page }, theme: string) => {
   const other = await browser.newContext()
+  await other.addCookies(await page.context().cookies())
   const second = await other.newPage()
   await second.goto(page.url())
   await expect(second.locator(".storm")).toHaveAttribute("data-theme", theme)

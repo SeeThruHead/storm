@@ -1,8 +1,9 @@
 import { expect } from "@playwright/test"
 import type { Page } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
+import { test } from "./fixtures.ts"
 
-const { Given, When, Then } = createBdd()
+const { Given, When, Then } = createBdd(test)
 
 const slices = (page: Page) => page.getByRole("navigation", { name: "Chats" })
 
@@ -19,9 +20,9 @@ const boxOf = async (page: Page, selector: string) => {
   return box ?? { x: 0, y: 0, width: 0, height: 0 }
 }
 
-Given("Storm is running", async ({ request }) => {
-  const answer = await request.get("/")
-  expect(answer.ok()).toBe(true)
+Given("Storm is running", async ({ page }) => {
+  const answer = await page.goto("/")
+  expect(answer?.ok()).toBe(true)
 })
 
 export const openedAt = async (page: Page, url: string) => {

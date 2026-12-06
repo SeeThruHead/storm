@@ -2,8 +2,9 @@ import { expect } from "@playwright/test"
 import type { Page } from "@playwright/test"
 import type { DataTable } from "playwright-bdd"
 import { createBdd } from "playwright-bdd"
+import { test } from "./fixtures.ts"
 
-const { When, Then } = createBdd()
+const { When, Then } = createBdd(test)
 
 const timeline = (page: Page) => page.getByRole("region", { name: "Timeline" })
 
