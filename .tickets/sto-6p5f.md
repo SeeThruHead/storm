@@ -1,6 +1,6 @@
 ---
 id: sto-6p5f
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T08:44:30Z
