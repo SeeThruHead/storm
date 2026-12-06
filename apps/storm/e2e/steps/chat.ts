@@ -185,3 +185,25 @@ Then("the current sidebar entry shows {string} with its face", async ({ page }, 
   await expect(entry.locator(".sl-name")).toHaveText(who)
   await expect(entry.getByRole("img", { name: new RegExp(`^${who}, `) })).toBeVisible()
 })
+
+const stepUntil = async (page: Page, key: string, label: string, left: number): Promise<boolean> => {
+  if ((await railEntry(page, label).getAttribute("aria-current")) === "true") return true
+  if (left === 0) return false
+  const popup = page.getByRole("dialog", { name: "Ctrl+A keys" })
+  await thread(page).focus()
+  await page.keyboard.press("Control+a")
+  await expect(popup).toBeVisible()
+  await page.keyboard.press(key)
+  await expect(popup).toBeHidden()
+  return stepUntil(page, key, label, left - 1)
+}
+
+When("I walk with Ctrl+A then {string} until {string} is current", async ({ page }, key: string, label: string) => {
+  const ticks = await page.getByRole("navigation", { name: "Your messages" }).getByRole("button").count()
+  expect(await stepUntil(page, key, label, ticks)).toBe(true)
+})
+
+Then("the rail lists {string} once and {string} once", async ({ page }, first: string, second: string) => {
+  await expect(railEntry(page, first)).toHaveCount(1)
+  await expect(railEntry(page, second)).toHaveCount(1)
+})

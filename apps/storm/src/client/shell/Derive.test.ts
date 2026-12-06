@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Definition } from "@storm/graph/Definition.ts"
 import { mapping, processes } from "@storm/graph/Defaults.ts"
-import { Schema } from "effect"
-import { composerHint, entries } from "./Derive.ts"
+import { EntryId, NodeName } from "@storm/kernel/Ids.ts"
+import type { TranscriptEntry } from "@storm/sessions/Session.ts"
+import { DateTime, Schema } from "effect"
+import { composerHint, entries, promptKeys, prompts } from "./Derive.ts"
 import { initialState } from "./Live.ts"
 
 describe("composerHint", () => {
@@ -32,5 +34,46 @@ describe("entries", () => {
       ["Alpha", "alpha-lead"],
       ["Beta", "beta-pm"]
     ])
+  })
+})
+
+const turn = (n: number, text: string): TranscriptEntry => ({
+  _tag: "UserTurn",
+  id: EntryId.make(`0190d000-0000-7000-8000-00000000000${n}`),
+  at: DateTime.makeUnsafe(n * 1000),
+  text
+})
+
+describe("promptKeys", () => {
+  it("walks the same prompts the rail shows, from the joined transcript of every session the agent had", () => {
+    const joined = [
+      turn(1, "alpha-window: Asked before the agent restarted"),
+      {
+        _tag: "AgentTurn",
+        id: EntryId.make("0190d000-0000-7000-8000-000000000002"),
+        at: DateTime.makeUnsafe(2000),
+        text: "Done"
+      },
+      turn(3, "alpha-window: Asked after the restart")
+    ] satisfies ReadonlyArray<TranscriptEntry>
+    const transcript = { agent: NodeName.make("alpha-lead"), session: null, entries: joined }
+    const state = { ...initialState, graph, mapping, processes, transcript }
+
+    expect(promptKeys(state)).toStrictEqual(prompts(state).map((prompt) => prompt.id))
+    expect(prompts(state).map((prompt) => prompt.label)).toStrictEqual([
+      "Asked before the agent restarted",
+      "Asked after the restart"
+    ])
+  })
+
+  it("ignores a transcript that belongs to another agent than the one being chatted with", () => {
+    const transcript = {
+      agent: NodeName.make("beta-pm"),
+      session: null,
+      entries: [turn(1, "alpha-window: Not this chat")]
+    }
+    const state = { ...initialState, graph, mapping, processes, transcript }
+
+    expect(promptKeys(state)).toStrictEqual([])
   })
 })

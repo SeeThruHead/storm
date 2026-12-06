@@ -1,5 +1,6 @@
 import { canReach } from "@storm/graph/Route.ts"
 import { noTranscript, thread } from "./Thread.ts"
+import type { ChatItem, Said, Transcript } from "./Thread.ts"
 import type { Definition, Mapping, Node, Slice } from "@storm/graph/Definition.ts"
 import { slicesOf } from "@storm/graph/Definition.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
@@ -187,18 +188,6 @@ export const closing = (state: LiveState): Option.Option<Terminal> =>
 export const windowOf = (state: LiveState): Option.Option<NodeName> =>
   Option.flatMap(currentSlice(state), (slice) => windowIn(state, slice.node))
 
-export const promptKeys = (state: LiveState): ReadonlyArray<string> =>
-  Option.match(windowOf(state), {
-    onNone: () => [],
-    onSome: (window) =>
-      thread(
-        window,
-        Object.values(state.messages),
-        { ...noTranscript, agent: Option.getOrNull(chatAgent(state)) },
-        []
-      ).flatMap((item) => (item._tag === "Said" && item.mine ? [item.key] : []))
-  })
-
 export const isWired = (state: LiveState): boolean =>
   Option.match(Option.all([windowOf(state), chatAgent(state)]), {
     onNone: () => false,
@@ -211,3 +200,30 @@ export const composerHint = (state: LiveState): string =>
     onSome: (agent) =>
       isWired(state) ? `Message ${agent}` : `${agent} is not wired to your window, so you can read along but not send`
   })
+
+const currentTranscript = (state: LiveState): Transcript =>
+  state.transcript.agent !== null && Option.contains(chatAgent(state), state.transcript.agent)
+    ? state.transcript
+    : noTranscript
+
+export const chatItems = (state: LiveState): ReadonlyArray<ChatItem> =>
+  Option.match(windowOf(state), {
+    onNone: () => [],
+    onSome: (window) =>
+      thread(window, Object.values(state.messages), currentTranscript(state), isWired(state) ? state.outbox : [])
+  })
+
+export type Prompt = { readonly id: string; readonly label: string; readonly reply: string }
+
+export const prompts = (state: LiveState): ReadonlyArray<Prompt> => {
+  const items = chatItems(state)
+  return items.flatMap((item, at) => {
+    if (item._tag !== "Said" || !item.mine) return []
+    const reply = items.slice(at + 1).find((later): later is Said => later._tag === "Said")
+    return [{ id: item.key, label: item.text, reply: reply !== undefined && !reply.mine ? reply.text : "" }]
+  })
+}
+
+export const promptKeys = (state: LiveState): ReadonlyArray<string> => prompts(state).map((prompt) => prompt.id)
+
+export const chatSession = (state: LiveState): string | null => currentTranscript(state).session

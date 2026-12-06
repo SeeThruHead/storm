@@ -1,24 +1,19 @@
 import { Message } from "@storm/design-system/components/Message.tsx"
 import { QuestionBlock, SecretBlock, ToolCard } from "@storm/design-system/components/Blocks.tsx"
 import { MessageRail } from "@storm/design-system/components/Rail.tsx"
-import type { RailItem } from "@storm/design-system/components/Rail.tsx"
 import { SessionId } from "@storm/kernel/Ids.ts"
-import type { NodeName } from "@storm/kernel/Ids.ts"
-import { AnswerQuestion, ListSessions, StoreSecret, WatchTranscript } from "@storm/sessions/Actions.ts"
-import type { TranscriptEntry } from "@storm/sessions/Session.ts"
-import { Cause, DateTime, Effect, Option, Predicate, Redacted, Schema, Stream } from "effect"
+import { AnswerQuestion, StoreSecret } from "@storm/sessions/Actions.ts"
+import { DateTime, Effect, Option, Predicate, Redacted, Schema, Stream } from "effect"
 import { Events, For, Props, Reactive, Show, UiState, View, compose, withEffectProps, withProps } from "spar"
 import type { Action } from "spar"
 import { memberFace } from "../faces.ts"
 import { PictureRow } from "./Picture.tsx"
 import { pickPrompt, resend, send } from "../shell/Commands.ts"
 import { define, noEvents } from "../shell/Component.ts"
-import { chatAgent, composerHint, currentSlice, isWired, windowOf } from "../shell/Derive.ts"
+import { chatAgent, chatItems, chatSession, composerHint, currentSlice, isWired, prompts } from "../shell/Derive.ts"
 import type { LiveState } from "../shell/Live.ts"
-import { reconnecting } from "../shell/Reconnect.ts"
 import { Sdk } from "../shell/Sdk.ts"
-import { noTranscript, thread } from "../shell/Thread.ts"
-import type { Ask, Call, ChatItem, Details, Line, Said, Secret, Sending, Transcript } from "../shell/Thread.ts"
+import type { Ask, Call, ChatItem, Details, Line, Said, Secret, Sending } from "../shell/Thread.ts"
 
 const NoOptions = Schema.Struct({})
 
@@ -380,44 +375,6 @@ const ChatRow = compose(
   </div>
 ))
 
-const appended = (seen: Transcript, entry: TranscriptEntry): Transcript => ({
-  ...seen,
-  entries: [...seen.entries, entry]
-})
-
-const transcriptOf = (sdk: Sdk["Service"], agent: NodeName | null): Stream.Stream<Transcript> => {
-  const empty: Transcript = { ...noTranscript, agent }
-  if (agent === null) return Stream.make(empty)
-  return Stream.unwrap(
-    Effect.map(sdk.actions.call(ListSessions, { agent }), (sessions) =>
-      Option.match(Option.fromNullishOr(sessions[0]), {
-        onNone: () => Stream.make(empty),
-        onSome: (session) =>
-          sdk.actions
-            .call(WatchTranscript, { session: session.id })
-            .pipe(Stream.scan(() => ({ ...empty, session: session.id }), appended))
-      })
-    )
-  ).pipe(
-    Stream.tapCause((cause) =>
-      Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logWarning("The transcript stopped", cause)
-    ),
-    Stream.catchIf(
-      (error) => error._tag !== "RpcClientError",
-      () => Stream.make(empty)
-    ),
-    Stream.retry(reconnecting),
-    Stream.catchCause(() => Stream.make(empty))
-  )
-}
-
-const promptsOf = (items: ReadonlyArray<ChatItem>): ReadonlyArray<RailItem> =>
-  items.flatMap((item, at) => {
-    if (item._tag !== "Said" || !item.mine) return []
-    const reply = items.slice(at + 1).find((later): later is Said => later._tag === "Said")
-    return [{ id: item.key, label: item.text, reply: reply !== undefined && !reply.mine ? reply.text : "" }]
-  })
-
 const typed = (form: HTMLFormElement): string => {
   const value = new FormData(form).get("message")
   return Predicate.isString(value) ? value.trim() : ""
@@ -439,33 +396,15 @@ export const Chat = define({
     withEffectProps(
       Effect.fnUntraced(function* () {
         const sdk = yield* Sdk
-        const agent = sdk.live.select((state) => Option.getOrNull(chatAgent(state)))
-        const transcript = yield* Reactive.fromStream(
-          noTranscript,
-          Stream.concat(Stream.fromEffect(agent.get), agent.changes).pipe(
-            Stream.changes,
-            Stream.switchMap((picked) => transcriptOf(sdk, picked))
-          )
-        )
-        const both = yield* Reactive.zip(
-          sdk.live.select((state) => state),
-          transcript
-        )
-        const items = Reactive.map(both, ([state, leader]) =>
-          Option.match(windowOf(state), {
-            onNone: () => [],
-            onSome: (window) =>
-              thread(window, Object.values(state.messages), leader, isWired(state) ? state.outbox : [])
-          })
-        )
+        const items = sdk.live.select(chatItems)
         const draft = yield* UiState.make("draft", Schema.String, "")
         const active = sdk.live.select((state) => state.viewer.prompt)
         yield* Effect.forkScoped(Stream.runForEach(active.changes, scrollTo))
         const sendTyped = (text: string) => (text === "" ? Effect.void : sdk.commands.run(send, { text }))
         return {
           items,
-          session: Reactive.map(transcript, (now) => now.session),
-          prompts: Reactive.map(items, promptsOf),
+          session: sdk.live.select(chatSession),
+          prompts: sdk.live.select(prompts),
           active,
           slice: sdk.live.select(sliceName),
           draft,

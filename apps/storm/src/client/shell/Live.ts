@@ -11,7 +11,7 @@ import { Store } from "spar"
 import { Screen, ScreenName } from "./Layout.ts"
 import { standard, screens } from "./Screens.ts"
 import { InboxReading, openTab } from "./InboxRows.ts"
-import { Outgoing, messageKey } from "./Thread.ts"
+import { Outgoing, Transcript, messageKey, noTranscript } from "./Thread.ts"
 import type { MessageSent as Sent } from "./Thread.ts"
 import { Category, Level, Reading, Since, everything, kept, toggled } from "./TimelineRows.ts"
 
@@ -50,6 +50,7 @@ export const LiveState = Schema.Struct({
   facts: Schema.Array(Fact),
   inbox: Schema.Array(Item),
   now: Schema.DateTimeUtc,
+  transcript: Transcript,
   viewer: Viewer
 })
 export type LiveState = typeof LiveState.Type
@@ -71,6 +72,7 @@ export const initialState: LiveState = {
   facts: [],
   inbox: [],
   now: DateTime.makeUnsafe(0),
+  transcript: noTranscript,
   viewer: {
     slice: null,
     agent: null,
@@ -185,6 +187,10 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
           : [...state.viewer.shownTerminals, agent]
       })
     ),
+    transcriptSeen: Store.action(Transcript, (state: LiveState, transcript: Transcript): LiveState => ({
+      ...state,
+      transcript
+    })),
     factArrived: Store.action(Fact, (state: LiveState, fact: Fact): LiveState => ({
       ...state,
       facts: kept(state.facts, fact)

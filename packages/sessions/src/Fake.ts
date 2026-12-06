@@ -1,7 +1,7 @@
 import * as Fake from "@storm/framework/Fake.ts"
 import { EntryId, NodeName, SessionId, generateId } from "@storm/kernel/Ids.ts"
 import type { EntryId as EntryIdType, NodeName as NodeNameType, SessionId as SessionIdType } from "@storm/kernel/Ids.ts"
-import { DateTime, Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
+import { Context, DateTime, Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import {
   AgentNotFound,
@@ -402,8 +402,12 @@ const changedStatuses = Stream.mapAccum(
     [next, Object.values(next).filter((status) => seen[status.agent] !== status)] as const
 )
 
-export const layer = Layer.effect(
-  Sessions,
+export class Letters extends Context.Service<
+  Letters,
+  { readonly heard: (agent: NodeNameType, text: string) => Effect.Effect<void> }
+>()("storm/sessions/Fake/Letters") {}
+
+export const layer = Layer.effectContext(
   Effect.gen(function* () {
     const random = yield* SecureRandom.SecureRandom
     const built = yield* Effect.forEach(Object.entries(rows), ([agent, list]) =>
@@ -463,10 +467,12 @@ export const layer = Layer.effect(
       )
     })
 
-    const newest = built
-      .filter(({ summary }) => summary.agent === "storm-pm")
-      .toSorted((left, right) => right.summary.startedAt.epochMilliseconds - left.summary.startedAt.epochMilliseconds)
-      .at(0)?.summary.id
+    const newestOf = (agent: string): SessionIdType | undefined =>
+      built
+        .filter(({ summary }) => summary.agent === agent)
+        .toSorted((left, right) => right.summary.startedAt.epochMilliseconds - left.summary.startedAt.epochMilliseconds)
+        .at(0)?.summary.id
+    const newest = newestOf("storm-pm")
     const asked = yield* DateTime.now
     yield* Effect.forEach(newest === undefined ? [] : [newest], (session) =>
       Effect.forEach(
@@ -540,7 +546,12 @@ export const layer = Layer.effect(
       const at = yield* DateTime.now
       yield* note(session, { _tag: "SecretStored", at, request })
     })
-    return Sessions.of({
+    const heard = (agent: NodeNameType, text: string) =>
+      Option.match(Option.fromNullishOr(newestOf(agent)), {
+        onNone: () => Effect.void,
+        onSome: (session) => Effect.flatMap(DateTime.now, (at) => note(session, { _tag: "UserTurn", at, text }))
+      })
+    const sessions = Sessions.of({
       agents: Effect.map(SubscriptionRef.get(statuses), (all) => Object.values(all)),
       statuses: SubscriptionRef.changes(statuses).pipe(changedStatuses),
       sessions: Effect.fn("Sessions.sessions")(function* (agent: NodeNameType) {
@@ -567,5 +578,6 @@ export const layer = Layer.effect(
       answer,
       storeSecret: (session, request) => storeSecret(session, request)
     })
+    return Context.make(Sessions, sessions).pipe(Context.add(Letters, Letters.of({ heard })))
   })
 )

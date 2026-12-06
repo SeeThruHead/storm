@@ -1,6 +1,7 @@
 import { MessageSent } from "@storm/graph/Flow.ts"
-import type { EntryId, NodeName, SessionId } from "@storm/kernel/Ids.ts"
-import type { TranscriptEntry } from "@storm/sessions/Session.ts"
+import { NodeName, SessionId } from "@storm/kernel/Ids.ts"
+import type { EntryId } from "@storm/kernel/Ids.ts"
+import { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { DateTime, Option, Schema } from "effect"
 
 export type MessageSent = typeof MessageSent.Type
@@ -83,11 +84,12 @@ type Recorded = Exclude<ChatItem, Sending>
 
 type Timed = { readonly at: DateTime.Utc; readonly item: Recorded }
 
-export type Transcript = {
-  readonly agent: NodeName | null
-  readonly session: SessionId | null
-  readonly entries: ReadonlyArray<TranscriptEntry>
-}
+export const Transcript = Schema.Struct({
+  agent: Schema.NullOr(NodeName),
+  session: Schema.NullOr(SessionId),
+  entries: Schema.Array(TranscriptEntry)
+})
+export type Transcript = typeof Transcript.Type
 
 export const noTranscript: Transcript = { agent: null, session: null, entries: [] }
 

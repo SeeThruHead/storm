@@ -2,16 +2,18 @@ import { BunServices } from "@effect/platform-bun"
 import * as Artifacts from "@storm/artifacts/Fake.ts"
 import * as Comms from "@storm/comms/Fake.ts"
 import * as Graph from "@storm/graph/Fake.ts"
+import { Graph as GraphService } from "@storm/graph/Graph.ts"
 import * as Inbox from "@storm/inbox/Fake.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import * as Sessions from "@storm/sessions/Fake.ts"
+import { Sessions as SessionsService } from "@storm/sessions/Sessions.ts"
 import type { Terminals } from "@storm/sessions/Terminals.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
 import * as Timeline from "@storm/timeline/Fake.ts"
 import * as Work from "@storm/work/Fake.ts"
-import { Layer } from "effect"
+import { Effect, Layer, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as Keeper from "./Keeper.ts"
 import * as LogTimeline from "./LogTimeline.ts"
@@ -24,6 +26,23 @@ const timeline = LogTimeline.over(Timeline.layer, NodeName.make("shane")).pipe(
   Layer.provideMerge(Graph.layer)
 )
 
+const lettersHeard = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const graph = yield* GraphService
+    const letters = yield* Sessions.Letters
+    yield* Effect.forkScoped(
+      Stream.runForEach(graph.flow, (moment) =>
+        moment._tag === "MessageSent" ? letters.heard(moment.to, `${moment.from}: ${moment.text}`) : Effect.void
+      )
+    )
+  })
+)
+
+const sessionsHearing = Layer.effect(SessionsService, Effect.service(SessionsService)).pipe(
+  Layer.provide(Layer.provideMerge(lettersHeard, Sessions.layer)),
+  Layer.provide(Graph.layer)
+)
+
 const withTerminals = <E, R>(terminals: Layer.Layer<Terminals, E, R>) =>
   Layer.mergeAll(
     timeline,
@@ -31,7 +50,7 @@ const withTerminals = <E, R>(terminals: Layer.Layer<Terminals, E, R>) =>
     Work.layer,
     Artifacts.layer,
     Inbox.layer,
-    Sessions.layer,
+    sessionsHearing,
     TerminalFacts.over(terminals)
   ).pipe(Layer.provide(facts))
 
