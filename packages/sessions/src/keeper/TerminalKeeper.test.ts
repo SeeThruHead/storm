@@ -1,18 +1,21 @@
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
+import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Bytes, Config, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, HttpClient } from "effect/http"
-import { type Command, ExitCode, type TerminalChunk, TerminalId } from "./Terminal.ts"
-import { TerminalKeeper } from "./TerminalKeeper.ts"
+import type { TerminalChunk } from "../Terminal.ts"
+import { Terminals } from "../Terminals.ts"
+import * as TerminalKeeper from "./TerminalKeeper.ts"
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
 const scrollbackLimit = 64 * 1024
-const shell: Command = ["bash", "--norc", "--noprofile", "-i"]
 const size = { cols: 120, rows: 40 }
 const home = "/"
+const worker = NodeName.make("storm-worker-3")
+const lead = NodeName.make("storm-lead")
 
 class ProcessGone extends Schema.TaggedError<ProcessGone, { readonly brand: unique symbol }>()("ProcessGone", {
   pid: Schema.Int
@@ -20,16 +23,19 @@ class ProcessGone extends Schema.TaggedError<ProcessGone, { readonly brand: uniq
 
 const keeperIn = Effect.fnUntraced(function* (directory: string) {
   const path = yield* Config.String("PATH")
-  const env = { PATH: path, TERM: "xterm-256color", PS1: "$ " }
 
-  return TerminalKeeper.layer({ directory, scrollbackLimit, env }).pipe(
-    Layer.provide(Layer.mergeAll(BunServices.layer, SecureRandom.layerWebCrypto))
-  )
+  return TerminalKeeper.layer({
+    directory,
+    scrollbackLimit,
+    env: { PATH: path, TERM: "xterm-256color", PS1: "$ " },
+    shell: ["bash", "--norc", "--noprofile", "-i"],
+    home
+  }).pipe(Layer.provide(Layer.mergeAll(BunServices.layer, SecureRandom.layerWebCrypto)))
 })
 
 const scrollbackDirectory = FileSystem.FileSystem.use((fs) => fs.makeTempDirectoryScoped())
 
-const withKeeper = <A, E>(body: (directory: string) => Effect.Effect<A, E, TerminalKeeper | BunServices.BunServices>) =>
+const withKeeper = <A, E>(body: (directory: string) => Effect.Effect<A, E, Terminals | BunServices.BunServices>) =>
   scrollbackDirectory.pipe(
     Effect.flatMap((directory) =>
       keeperIn(directory).pipe(Effect.flatMap((keeper) => body(directory).pipe(Effect.provide(keeper))))
@@ -64,12 +70,15 @@ const collect = <E>(chunks: Stream.Stream<TerminalChunk, E>) =>
   chunks.pipe(Stream.runCollect, Effect.timeout("20 seconds"))
 
 const type = (id: TerminalId, line: string) =>
-  TerminalKeeper.use((keeper) => keeper.write(id, encoder.encode(`${line}\n`)))
+  Terminals.use((terminals) => terminals.write(id, encoder.encode(`${line}\n`)))
 
 const attachUntil = (id: TerminalId, needle: string) =>
-  TerminalKeeper.use((keeper) => readUntil(keeper.attach(id), needle))
+  Terminals.use((terminals) => readUntil(terminals.attach(id), needle))
 
-const startShell = TerminalKeeper.use((keeper) => keeper.start({ command: shell, cwd: home, size }))
+const startShell = Terminals.use((terminals) => terminals.start({ owner: worker, size }))
+
+const run = (command: ReadonlyArray<string>) =>
+  Terminals.use((terminals) => terminals.start({ owner: worker, command, cwd: home, size }))
 
 const isAlive = (pid: number) =>
   Effect.try({ try: () => process.kill(pid, 0), catch: () => new ProcessGone({ pid }) }).pipe(
@@ -80,6 +89,12 @@ const isAlive = (pid: number) =>
 const numberAfter = (label: string, seen: Uint8Array) =>
   Number(new RegExp(`${label}=(\\d+)`).exec(decoder.decode(seen))?.[1])
 
+const shellPid = (id: TerminalId) =>
+  type(id, "echo PID=$$ ready-$((40 + 2))").pipe(
+    Effect.andThen(attachUntil(id, "ready-42")),
+    Effect.map((seen) => numberAfter("PID", seen))
+  )
+
 const fetchText = (url: string) =>
   HttpClient.get(url).pipe(
     Effect.flatMap((response) => response.text),
@@ -87,10 +102,10 @@ const fetchText = (url: string) =>
   )
 
 const firstChunk = (id: TerminalId) =>
-  TerminalKeeper.use((keeper) => keeper.attach(id).pipe(Stream.runHead, Effect.map(Option.getOrThrow)))
+  Terminals.use((terminals) => terminals.attach(id).pipe(Stream.runHead, Effect.map(Option.getOrThrow)))
 
 const serveScript =
-  "const s = Bun.serve({ port: 0, fetch: () => new Response('alive') }); console.log('PORT=' + s.port)"
+  "const s = Bun.serve({ port: 0, fetch: () => new Response('alive') }); console.log('PORT=' + s.port + ' PID=' + process.pid)"
 
 describe("TerminalKeeper", () => {
   it.live("a shell's output arrives byte for byte", () =>
@@ -107,6 +122,19 @@ describe("TerminalKeeper", () => {
         ])
 
         assert.isTrue(contains(seen, expected))
+      })
+    )
+  )
+
+  it.live("a terminal with no command runs the shell in the home folder, as a node of its owner", () =>
+    withKeeper(() =>
+      Effect.gen(function* () {
+        const terminal = yield* startShell
+
+        assert.deepStrictEqual(
+          [terminal.node, terminal.owner, terminal.cwd, terminal.command[0], terminal.state._tag],
+          ["storm-worker-3-terminal-1", worker, home, "bash", "Running"]
+        )
       })
     )
   )
@@ -129,15 +157,14 @@ describe("TerminalKeeper", () => {
   it.live("a dev server keeps serving while no client is attached and after one reattaches", () =>
     withKeeper(() =>
       Effect.gen(function* () {
-        const keeper = yield* TerminalKeeper
-        const terminal = yield* keeper.start({ command: ["bun", "-e", serveScript], cwd: home, size })
+        const terminal = yield* run(["bun", "-e", serveScript])
         const seen = yield* attachUntil(terminal.id, "\n")
         const url = `http://127.0.0.1:${numberAfter("PORT", seen)}/`
 
         const detached = yield* fetchText(url)
         yield* firstChunk(terminal.id)
         const reattached = yield* fetchText(url)
-        const running = yield* isAlive(terminal.pid)
+        const running = yield* isAlive(numberAfter("PID", seen))
 
         assert.deepStrictEqual([detached, reattached, running], ["alive", "alive", true])
       })
@@ -150,10 +177,10 @@ describe("TerminalKeeper", () => {
         Effect.gen(function* () {
           const terminal = yield* startShell
 
-          yield* type(terminal.id, "sleep 1000 & echo BG=$! ready-$((40 + 2))")
+          yield* type(terminal.id, "sleep 1000 & echo BG=$! PID=$$ ready-$((40 + 2))")
           const seen = yield* attachUntil(terminal.id, "ready-42")
 
-          return [terminal.pid, numberAfter("BG", seen)]
+          return [numberAfter("PID", seen), numberAfter("BG", seen)]
         })
       )
       const alive = yield* Effect.forEach(pids, isAlive)
@@ -166,14 +193,14 @@ describe("TerminalKeeper", () => {
   it.live("stopping a terminal ends its program and forgets it", () =>
     withKeeper(() =>
       Effect.gen(function* () {
-        const keeper = yield* TerminalKeeper
+        const terminals = yield* Terminals
         const terminal = yield* startShell
+        const pid = yield* shellPid(terminal.id)
 
-        yield* attachUntil(terminal.id, "$ ")
-        yield* keeper.stop(terminal.id)
-        const running = yield* isAlive(terminal.pid)
-        const kept = yield* keeper.list
-        const refused = yield* Effect.flip(keeper.write(terminal.id, encoder.encode("x")))
+        yield* terminals.stop(terminal.id)
+        const running = yield* isAlive(pid)
+        const kept = yield* terminals.list(Option.none())
+        const refused = yield* Effect.flip(terminals.write(terminal.id, encoder.encode("x")))
 
         assert.isFalse(running)
         assert.deepStrictEqual(kept, [])
@@ -185,35 +212,54 @@ describe("TerminalKeeper", () => {
   it.live("a program that exits ends every attached stream with its exit code and refuses input", () =>
     withKeeper(() =>
       Effect.gen(function* () {
-        const keeper = yield* TerminalKeeper
-        const terminal = yield* keeper.start({ command: ["sh", "-c", "printf done; exit 3"], cwd: home, size })
-        const chunks = yield* collect(keeper.attach(terminal.id))
-        const replay = yield* collect(keeper.attach(terminal.id))
-        const refused = yield* Effect.flip(keeper.write(terminal.id, encoder.encode("x")))
+        const terminals = yield* Terminals
+        const terminal = yield* run(["sh", "-c", "printf done; exit 3"])
+        const chunks = yield* collect(terminals.attach(terminal.id))
+        const replay = yield* collect(terminals.attach(terminal.id))
+        const refused = yield* Effect.flip(terminals.write(terminal.id, encoder.encode("x")))
+        const listed = yield* terminals.list(Option.none())
 
-        assert.deepStrictEqual(chunks.at(-1), { _tag: "Exited", code: ExitCode.make(3) })
+        assert.deepStrictEqual(chunks.at(-1), { _tag: "Exited", code: 3 })
         assert.strictEqual(decoder.decode(allBytes(chunks)), "done")
         assert.deepStrictEqual(
           replay.map((chunk) => chunk._tag),
           ["Scrollback", "Exited"]
         )
         assert.strictEqual(refused._tag, "TerminalExited")
+        assert.include(refused.message, "exited with code 3")
+        assert.deepStrictEqual(
+          listed.map((one) => one.state),
+          [{ _tag: "Exited", code: 3 }]
+        )
       })
     )
   )
 
-  it.live("live chunks arrive in order and match the scrollback", () =>
+  it.live("live chunks arrive in order and match what an agent reads back", () =>
     withKeeper(() =>
       Effect.gen(function* () {
-        const keeper = yield* TerminalKeeper
-        const terminal = yield* keeper.start({ command: ["seq", "1", "5000"], cwd: home, size })
-        const chunks = yield* collect(keeper.attach(terminal.id))
-        const streamed = allBytes(chunks)
-        const kept = yield* keeper.recent(terminal.id, scrollbackLimit)
+        const terminals = yield* Terminals
+        const terminal = yield* run(["seq", "1", "5000"])
+        const chunks = yield* collect(terminals.attach(terminal.id))
+        const recent = yield* terminals.read(terminal.id, scrollbackLimit)
         const expected = Array.from({ length: 5000 }, (_, index) => `${index + 1}\r\n`).join("")
 
-        assert.strictEqual(decoder.decode(streamed), expected)
-        assert.deepStrictEqual(kept, streamed)
+        assert.strictEqual(decoder.decode(allBytes(chunks)), expected)
+        assert.strictEqual(recent.text, expected)
+      })
+    )
+  )
+
+  it.live("an agent reads recent output as plain text, colours removed", () =>
+    withKeeper(() =>
+      Effect.gen(function* () {
+        const terminals = yield* Terminals
+        const terminal = yield* run(["printf", String.raw`\033[32mgreen\033[0m and plain`])
+
+        yield* collect(terminals.attach(terminal.id))
+        const recent = yield* terminals.read(terminal.id, 9)
+
+        assert.strictEqual(recent.text, "and plain")
       })
     )
   )
@@ -221,13 +267,13 @@ describe("TerminalKeeper", () => {
   it.live("resizing changes what the program sees", () =>
     withKeeper(() =>
       Effect.gen(function* () {
-        const keeper = yield* TerminalKeeper
+        const terminals = yield* Terminals
         const terminal = yield* startShell
 
-        yield* keeper.resize(terminal.id, { cols: 100, rows: 30 })
+        yield* terminals.resize(terminal.id, { cols: 100, rows: 30 })
         yield* type(terminal.id, "stty size")
         const seen = yield* attachUntil(terminal.id, "30 100")
-        const kept = yield* keeper.list
+        const kept = yield* terminals.list(Option.none())
 
         assert.isTrue(contains(seen, encoder.encode("30 100")))
         assert.deepStrictEqual(
@@ -238,17 +284,35 @@ describe("TerminalKeeper", () => {
     )
   )
 
+  it.live("listing by owner shows only that owner's terminals", () =>
+    withKeeper(() =>
+      Effect.gen(function* () {
+        const terminals = yield* Terminals
+        yield* startShell
+        yield* terminals.start({ owner: lead, size })
+        const leads = yield* terminals.list(Option.some(lead))
+        const everyone = yield* terminals.list(Option.none())
+
+        assert.deepStrictEqual(
+          leads.map((one) => one.node),
+          ["storm-lead-terminal-2"]
+        )
+        assert.strictEqual(everyone.length, 2)
+      })
+    )
+  )
+
   it.live("scrollback is mirrored to disk and stays bounded", () =>
     withKeeper(
       Effect.fnUntraced(function* (directory: string) {
-        const keeper = yield* TerminalKeeper
+        const terminals = yield* Terminals
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
-        const terminal = yield* keeper.start({ command: ["seq", "1", "100000"], cwd: home, size })
+        const terminal = yield* run(["seq", "1", "100000"])
 
-        yield* collect(keeper.attach(terminal.id))
+        yield* collect(terminals.attach(terminal.id))
         const onDisk = yield* fs.readFile(path.join(directory, `${terminal.id}.log`))
-        const kept = yield* keeper.recent(terminal.id, scrollbackLimit)
+        const kept = encoder.encode((yield* terminals.read(terminal.id, scrollbackLimit)).text)
 
         assert.isAtMost(onDisk.length, scrollbackLimit * 2)
         assert.deepStrictEqual(onDisk.slice(onDisk.length - kept.length), kept)
@@ -257,15 +321,29 @@ describe("TerminalKeeper", () => {
     )
   )
 
+  it.live("a command that cannot start is refused with the reason", () =>
+    withKeeper(() =>
+      Effect.gen(function* () {
+        const missing = yield* Effect.flip(run(["storm-no-such-program"]))
+        const empty = yield* Effect.flip(run([]))
+
+        assert.deepStrictEqual([missing._tag, missing.owner], ["TerminalStartFailed", worker])
+        assert.include(missing.message, "storm-no-such-program")
+        assert.strictEqual(empty.message, "There is no command to run.")
+      })
+    )
+  )
+
   it.live("an unknown terminal is refused by name", () =>
     withKeeper(() =>
       Effect.gen(function* () {
-        const keeper = yield* TerminalKeeper
+        const terminals = yield* Terminals
         const id = yield* Schema.decodeEffect(TerminalId)("01900000-0000-7000-8000-000000000000")
-        const stopped = yield* Effect.flip(keeper.stop(id))
-        const attached = yield* Effect.flip(Stream.runDrain(keeper.attach(id)))
+        const stopped = yield* Effect.flip(terminals.stop(id))
+        const attached = yield* Effect.flip(Stream.runDrain(terminals.attach(id)))
 
         assert.deepStrictEqual([stopped._tag, attached._tag], ["TerminalNotFound", "TerminalNotFound"])
+        assert.include(stopped.message, id)
       })
     )
   )

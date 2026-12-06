@@ -1,20 +1,31 @@
 import { type Cause, Effect, Queue, Schedule, Schema, type Scope, Stream } from "effect"
-import { type Command, ExitCode, Pid, type Size, TerminalStartFailed } from "./Terminal.ts"
+import type { TerminalSize } from "../Terminal.ts"
+
+export const Command = Schema.NonEmptyArray(Schema.NonEmptyString)
+export type Command = typeof Command.Type
+
+export class PtySpawnFailed extends Schema.TaggedError<PtySpawnFailed, { readonly brand: unique symbol }>()(
+  "PtySpawnFailed",
+  { command: Command, reason: Schema.String }
+) {
+  override get message() {
+    return `Could not start ${this.command.join(" ")}: ${this.reason}`
+  }
+}
 
 export type PtySpec = {
   readonly command: Command
   readonly cwd: string
   readonly env: Readonly<Record<string, string>>
-  readonly size: Size
+  readonly size: TerminalSize
 }
 
 export type Pty = {
-  readonly pid: Pid
   readonly output: Stream.Stream<Uint8Array>
-  readonly exited: Effect.Effect<ExitCode>
-  readonly hangUp: Effect.Effect<ExitCode>
+  readonly exited: Effect.Effect<number>
+  readonly hangUp: Effect.Effect<number>
   readonly write: (bytes: Uint8Array) => Effect.Effect<void>
-  readonly resize: (size: Size) => Effect.Effect<void>
+  readonly resize: (size: TerminalSize) => Effect.Effect<void>
 }
 
 type Started = {
@@ -71,8 +82,7 @@ const sweepSession = (session: number) =>
     )
   )
 
-const exitCodeOf = (child: Bun.Subprocess) =>
-  Effect.promise(() => child.exited).pipe(Effect.map((code) => ExitCode.make(code)))
+const exitCodeOf = (child: Bun.Subprocess) => Effect.promise(() => child.exited)
 
 const hasExited = (child: Bun.Subprocess) => child.exitCode !== null || child.signalCode !== null
 
@@ -104,7 +114,7 @@ const spawnIn = (spec: PtySpec, output: Queue.Queue<Uint8Array, Cause.Done>) =>
           exit: () => Queue.endUnsafe(output)
         }
       }),
-    catch: (cause) => new TerminalStartFailed({ command: spec.command, reason: String(cause) })
+    catch: (cause) => new PtySpawnFailed({ command: spec.command, reason: String(cause) })
   }).pipe(
     Effect.flatMap((child) =>
       child.terminal === undefined
@@ -116,19 +126,17 @@ const spawnIn = (spec: PtySpec, output: Queue.Queue<Uint8Array, Cause.Done>) =>
 const release = ({ child, terminal }: Started) =>
   hangUpGroup(child).pipe(Effect.andThen(Effect.sync(() => terminal.close())))
 
-export const spawn: (spec: PtySpec) => Effect.Effect<Pty, TerminalStartFailed, Scope.Scope> = Effect.fn("Pty.spawn")(
+export const spawn: (spec: PtySpec) => Effect.Effect<Pty, PtySpawnFailed, Scope.Scope> = Effect.fn("Pty.spawn")(
   function* (spec: PtySpec) {
     const output = yield* Queue.unbounded<Uint8Array, Cause.Done>()
     const { child, terminal } = yield* Effect.acquireRelease(spawnIn(spec, output), release)
-    const pid = yield* Schema.decodeEffect(Pid)(child.pid).pipe(Effect.orDie)
 
     return {
-      pid,
       output: Stream.fromQueue(output),
       exited: exitCodeOf(child),
       hangUp: hangUpGroup(child),
       write: (bytes: Uint8Array) => Effect.sync(() => terminal.write(bytes)).pipe(Effect.asVoid),
-      resize: (size: Size) => Effect.sync(() => terminal.resize(size.cols, size.rows))
+      resize: (size: TerminalSize) => Effect.sync(() => terminal.resize(size.cols, size.rows))
     }
   }
 )
