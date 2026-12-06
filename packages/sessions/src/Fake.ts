@@ -1,0 +1,495 @@
+import * as Fake from "@storm/framework/Fake.ts"
+import { EntryId, NodeName, SessionId, generateId } from "@storm/kernel/Ids.ts"
+import type { NodeName as NodeNameType, SessionId as SessionIdType } from "@storm/kernel/Ids.ts"
+import { DateTime, Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { AgentNotFound, SessionNotFound, SessionSummary, Status, TranscriptEntry } from "./Session.ts"
+import type { AgentState, TerminalSize } from "./Session.ts"
+import { Sessions } from "./Sessions.ts"
+
+type Step = readonly [at: number, state: AgentState, note: string]
+
+type Row = readonly [
+  harness: string,
+  machine: string,
+  ago: number,
+  title: string,
+  prompt: string,
+  outcome: string,
+  turns: number
+]
+
+const timelines: Readonly<Record<string, { readonly base: number; readonly steps: ReadonlyArray<Step> }>> = {
+  "storm-pm": { base: 1260, steps: [[0, "working", "Keeping the primitives work moving"]] },
+  "storm-lead": { base: 754, steps: [[0, "working", "Reviewing PR 212, the event log"]] },
+  "storm-worker-1": { base: 1930, steps: [[0, "working", ""]] },
+  "storm-worker-2": {
+    base: 412,
+    steps: [
+      [0, "churning", ""],
+      [24, "working", ""]
+    ]
+  },
+  "storm-worker-3": {
+    base: 0,
+    steps: [
+      [8, "starting", "Starting in a fresh worktree"],
+      [11, "working", ""]
+    ]
+  },
+  "homelab-keeper": { base: 330, steps: [[0, "working", "Rotating the Gitea runner token"]] },
+  "homelab-worker": { base: 1220, steps: [[0, "churning", "Pinning image digests for media"]] },
+  "media-pm": { base: 9100, steps: [[0, "asleep", "Nothing queued since Sunday's encodes"]] },
+  "media-encoder": { base: 2710, steps: [[0, "working", "Encoding Akira to AV1, 61%"]] },
+  "research-pm": {
+    base: 0,
+    steps: [
+      [16, "starting", "Starting: compare terminal servers"],
+      [18, "working", "Reading how Zellij keeps sessions alive"]
+    ]
+  },
+  "research-scout": {
+    base: 0,
+    steps: [
+      [20, "starting", "Starting in ~/code/storm"],
+      [22, "working", "Cloning herdr-core and reach"]
+    ]
+  },
+  "wt-checkout-retry": { base: 2400, steps: [[0, "working", ""]] },
+  "wt-search-facets": { base: 640, steps: [[0, "churning", ""]] },
+  "wt-flaky-e2e": { base: 5200, steps: [[0, "asleep", "Waiting for CI on the quarantine PR"]] },
+  "beacon-pm": { base: 3300, steps: [[0, "working", "Planning the invoice export for this sprint"]] },
+  "beacon-lead": { base: 980, steps: [[0, "working", "Reviewing PR 1042, CSV export"]] },
+  "beacon-worker": { base: 1710, steps: [[0, "working", ""]] }
+}
+
+const rows: Readonly<Record<string, ReadonlyArray<Row>>> = {
+  "storm-pm": [
+    [
+      "claude",
+      "sthdev",
+      180,
+      "Slice sidebar brief",
+      "Write the brief for slices in the sidebar: slices only, the team as cards.",
+      "Brief written to docs/brief.md: the sidebar lists slices, the strip holds the team, and the board shows who has what.",
+      14
+    ],
+    [
+      "claude",
+      "sthdev",
+      1500,
+      "Primitives plan",
+      "Plan the primitives package: event log, work queue, inbox, machine, ask slot, projection.",
+      "Six tickets, ordered so the event log lands first and everything else builds on it.",
+      22
+    ],
+    [
+      "codex",
+      "mac-mini",
+      2900,
+      "What to copy from Orca's chat",
+      "Read Orca's native chat and tell me what we should copy.",
+      "The message rail, the session history panel and the steady layout. Notes are in spike-chat.",
+      9
+    ],
+    [
+      "pi",
+      "sthdev",
+      4400,
+      "Team roster for Storm",
+      "Who should be on the Storm slice?",
+      "A PM, a lead and a pool of three workers; the lead starts a worker per ticket.",
+      6
+    ],
+    [
+      "claude",
+      "sthdev",
+      8700,
+      "Naming the slices",
+      "Name the slices: Storm, Homelab, Media, and the work ones.",
+      "Storm, Homelab, Media and Research at home; Atlas and Beacon at work.",
+      5
+    ]
+  ],
+  "storm-lead": [
+    [
+      "claude",
+      "sthdev",
+      60,
+      "Reviewing PR 212",
+      "Review PR 212, the event log.",
+      "Two comments: replay must sort by id, and the projection update belongs in the same transaction. Otherwise good.",
+      11
+    ],
+    [
+      "claude",
+      "sthdev",
+      900,
+      "Handing out the first primitives tickets",
+      "Hand out the first four primitives tickets.",
+      "storm-worker-1 has ST-131 and storm-worker-2 has ST-134; the other two wait for a free worker.",
+      8
+    ],
+    [
+      "codex",
+      "mac-mini",
+      1700,
+      "Why the cast fixture misses generics",
+      "Why does the no-casts fixture miss generic casts?",
+      "The rule only looks at as-expressions; angle-bracket casts are a different node. That is ST-134.",
+      7
+    ],
+    [
+      "claude",
+      "sthdev",
+      3000,
+      "Moon task inputs",
+      "Make every task rerun when the lint config changes.",
+      "Added an upstream file group to every moon.yml and listed it in each task's inputs.",
+      13
+    ],
+    [
+      "pi",
+      "sthdev",
+      5800,
+      "CI on the sthdev runner",
+      "Set up CI on Gitea for the repo.",
+      "check.yml runs bun install --frozen-lockfile, then heavy bun run check, on the sthdev runner.",
+      10
+    ]
+  ],
+  "storm-worker-1": [
+    [
+      "claude",
+      "sthdev",
+      40,
+      "ST-131 event log",
+      "Take ST-131: the event log as a plain SQL table.",
+      "Append-only table with unique ids, a replay in id order, and a property test for the ordering.",
+      19
+    ],
+    [
+      "claude",
+      "sthdev",
+      1300,
+      "Event log replay order",
+      "Replay returns rows out of order under load.",
+      "Replay sorted by insertion time, and two rows in one millisecond swapped. It sorts by id now.",
+      9
+    ],
+    [
+      "codex",
+      "mac-mini",
+      2600,
+      "Migrations only add",
+      "Write the first migration for the event log.",
+      "migrations.ts creates the events table; later migrations may only add columns or tables.",
+      6
+    ],
+    [
+      "claude",
+      "sthdev",
+      4300,
+      "Branded ids in kernel",
+      "Add branded UUIDv7 ids to kernel.",
+      "EventId, TicketId and AgentId, each made through the Crypto service.",
+      8
+    ]
+  ],
+  "storm-worker-2": [
+    [
+      "claude",
+      "mac-mini",
+      30,
+      "ST-134 no-casts fixture",
+      "Take ST-134: the no-casts fixture misses generic casts.",
+      "Added the angle-bracket case to the fixture; the rule now reports both forms.",
+      12
+    ],
+    [
+      "claude",
+      "mac-mini",
+      700,
+      "Lint failed on PR 213",
+      "PR 213's lint job failed.",
+      "An unused import in the fixture file. Fixed and pushed; try 2 is running.",
+      5
+    ],
+    [
+      "codex",
+      "sthdev",
+      2200,
+      "Loading the house rules plugin",
+      "The house rules plugin doesn't load under plain oxlint.",
+      "It needs the effect-tsgo wrapper; plain oxlint has no effecttsgo rules. Noted in AGENTS.md.",
+      7
+    ],
+    [
+      "pi",
+      "mac-mini",
+      5100,
+      "Fixtures that fail loudly",
+      "Make lint fixtures fail when a rule reports nothing.",
+      "The fixture test now fails with NoReport when an expected report is missing.",
+      6
+    ]
+  ],
+  "storm-worker-3": [
+    [
+      "claude",
+      "sthdev",
+      0,
+      "ST-140 slice sidebar",
+      "Take ST-140: the slice sidebar in apps/storm.",
+      "The sidebar renders slices from the mapping; the dev server is up on :5173.",
+      16
+    ],
+    [
+      "claude",
+      "sthdev",
+      1900,
+      "Design tokens on Spar",
+      "Port the mockup's colours into design-system tokens.",
+      "Tokens for chrome, canvas, surface and text in both themes, in Spar's token format.",
+      9
+    ],
+    [
+      "codex",
+      "mac-mini",
+      3500,
+      "xterm.js behind the terminal service",
+      "Wrap xterm.js behind the terminal service interface.",
+      "A terminal service with open, write and resize; xterm.js is the only implementation for now.",
+      11
+    ],
+    [
+      "claude",
+      "sthdev",
+      6000,
+      "Stories for the team cards",
+      "Set up stories for the team cards.",
+      "A story for each status: working, churning, starting, asleep and unreachable.",
+      7
+    ]
+  ],
+  "homelab-keeper": [
+    [
+      "claude",
+      "sthdev",
+      20,
+      "Rotating the Gitea runner token",
+      "Rotate the Gitea runner token.",
+      "The new token is in OpenBao at shared/gitea/runner-token; the runner picks it up on restart.",
+      8
+    ]
+  ],
+  "media-encoder": [
+    ["claude", "homelab", 300, "Encoding Akira", "Encode Akira to AV1.", "Encoding at crf 28, 61% done.", 3]
+  ],
+  "wt-checkout-retry": [
+    [
+      "claude",
+      "work-mac",
+      120,
+      "AT-311 checkout retry",
+      "Retry a declined card once.",
+      "Retries once on a soft decline with the same idempotency key; PR 4471.",
+      14
+    ]
+  ],
+  "beacon-worker": [
+    [
+      "claude",
+      "work-mac",
+      150,
+      "BC-77 CSV export",
+      "Take BC-77: CSV export for invoices.",
+      "Streams rows to CSV with integer cents; PR 1042 is in review.",
+      12
+    ]
+  ]
+}
+
+export const workerThreeStarts = Duration.seconds(8)
+export const devServerUp = Duration.seconds(13)
+
+const text = new TextEncoder()
+
+const agentsKnown = Object.keys(timelines).map((name) => NodeName.make(name))
+
+type Built = {
+  readonly summary: SessionSummary
+  readonly transcript: ReadonlyArray<TranscriptEntry>
+}
+
+const entryOf = Effect.fnUntraced(function* (fields: object) {
+  const id = yield* generateId(EntryId)
+
+  return yield* Schema.decodeUnknownEffect(TranscriptEntry)({ id, ...fields }).pipe(Effect.orDie)
+})
+
+const sessionOf = Effect.fnUntraced(function* (
+  agent: string,
+  [harness, machine, ago, title, prompt, outcome, turns]: Row
+) {
+  const id = yield* generateId(SessionId)
+  const now = yield* DateTime.now
+  const startedAt = DateTime.subtract(now, { minutes: ago })
+  const summary = yield* Schema.decodeUnknownEffect(SessionSummary)({
+    id,
+    agent,
+    harness,
+    machine,
+    startedAt,
+    title,
+    prompt,
+    outcome,
+    turns
+  }).pipe(Effect.orDie)
+  const asked = yield* entryOf({ _tag: "UserTurn", at: startedAt, text: prompt })
+  const answered = yield* entryOf({ _tag: "AgentTurn", at: startedAt, text: outcome })
+
+  return { summary, transcript: [asked, answered] } satisfies Built
+})
+
+const statusOf = Effect.fnUntraced(function* (agent: string, base: number, [, state, note]: Step) {
+  const now = yield* DateTime.now
+
+  return yield* Schema.decodeEffect(Status)({
+    agent,
+    state,
+    note,
+    since: DateTime.subtract(now, { seconds: base })
+  }).pipe(Effect.orDie)
+})
+
+const changedStatuses = Stream.mapAccum(
+  (): Readonly<Record<string, Status>> => ({}),
+  (seen: Readonly<Record<string, Status>>, next: Readonly<Record<string, Status>>) =>
+    [next, Object.values(next).filter((status) => seen[status.agent] !== status)] as const
+)
+
+const arrivals = <A>() =>
+  Stream.mapAccum(
+    () => 0,
+    (seen: number, all: ReadonlyArray<A>) => [all.length, all.slice(seen)] as const
+  )
+
+export const layer = Layer.effect(
+  Sessions,
+  Effect.gen(function* () {
+    const random = yield* SecureRandom.SecureRandom
+    const built = yield* Effect.forEach(Object.entries(rows), ([agent, list]) =>
+      Effect.forEach(list, (row) => sessionOf(agent, row))
+    ).pipe(Effect.map((all) => all.flat()))
+    const current = (agent: string): SessionIdType | undefined =>
+      built.find((session) => session.summary.agent === agent)?.summary.id
+    const linked = (status: Status): Status =>
+      Option.match(Option.fromNullishOr(current(status.agent)), {
+        onNone: () => status,
+        onSome: (session) => ({ ...status, session })
+      })
+
+    const startedNow = yield* Effect.forEach(
+      Object.entries(timelines).flatMap(([agent, { base, steps }]) =>
+        steps.filter(([at]) => at === 0).map((step) => [agent, base, step] as const)
+      ),
+      ([agent, base, step]) => Effect.map(statusOf(agent, base, step), linked)
+    )
+    const statuses = yield* SubscriptionRef.make<Readonly<Record<string, Status>>>(
+      Object.fromEntries(startedNow.map((status) => [status.agent, status]))
+    )
+    const transcripts = yield* SubscriptionRef.make<Readonly<Record<string, ReadonlyArray<TranscriptEntry>>>>(
+      Object.fromEntries(built.map(({ summary, transcript }) => [summary.id, transcript]))
+    )
+    const terminals = yield* SubscriptionRef.make<Readonly<Record<string, ReadonlyArray<Uint8Array>>>>(
+      Object.fromEntries(
+        built.map(({ summary }) => [summary.id, [text.encode(`${summary.agent}@${summary.machine} $ `)]])
+      )
+    )
+
+    const write = (session: SessionIdType, bytes: Uint8Array) =>
+      SubscriptionRef.update(terminals, (all) => ({ ...all, [session]: [...(all[session] ?? []), bytes] }))
+
+    const note = (session: SessionIdType, fields: object) =>
+      Effect.flatMap(Effect.provideService(entryOf(fields), SecureRandom.SecureRandom, random), (entry) =>
+        SubscriptionRef.update(transcripts, (all) => ({ ...all, [session]: [...(all[session] ?? []), entry] }))
+      )
+
+    const become = (agent: string, step: Step) =>
+      Effect.flatMap(Effect.map(statusOf(agent, 0, step), linked), (status) =>
+        SubscriptionRef.update(statuses, (all) => ({ ...all, [agent]: status }))
+      )
+
+    const workerThree = current("storm-worker-3") ?? (yield* Effect.die("storm-worker-3 has no session"))
+    yield* Fake.play([
+      ...Object.entries(timelines).flatMap(([agent, { steps }]) =>
+        steps
+          .filter(([seconds]) => seconds > 0)
+          .map((step) => Fake.step(Duration.seconds(step[0]), become(agent, step)))
+      ),
+      Fake.step(
+        Duration.seconds(12),
+        Effect.flatMap(DateTime.now, (now) =>
+          note(workerThree, { _tag: "ToolCall", at: now, tool: "bash", summary: "bun run --cwd apps/storm dev" })
+        )
+      ),
+      Fake.step(
+        devServerUp,
+        write(workerThree, text.encode("bun run --cwd apps/storm dev\r\n  VITE ready on :5173\r\n"))
+      )
+    ])
+
+    const known = Effect.fnUntraced(function* (session: SessionIdType) {
+      const all = yield* SubscriptionRef.get(terminals)
+
+      return yield* Effect.mapError(
+        Effect.fromNullishOr(all[session]),
+        () => new SessionNotFound({ session, message: `There is no session ${session}.` })
+      )
+    })
+
+    const resize = Effect.fn("Sessions.resize")(function* (session: SessionIdType, size: TerminalSize) {
+      yield* known(session)
+      yield* write(session, text.encode(`\r\n[resized to ${size.cols}x${size.rows}]\r\n`))
+    })
+
+    const output = (session: SessionIdType) =>
+      SubscriptionRef.changes(terminals).pipe(
+        Stream.map((all) => all[session] ?? []),
+        arrivals<Uint8Array>()
+      )
+
+    return Sessions.of({
+      agents: Effect.map(SubscriptionRef.get(statuses), (all) => Object.values(all)),
+      statuses: SubscriptionRef.changes(statuses).pipe(changedStatuses),
+      sessions: Effect.fn("Sessions.sessions")(function* (agent: NodeNameType) {
+        yield* Effect.mapError(
+          Effect.fromNullishOr(agentsKnown.find((name) => name === agent)),
+          () => new AgentNotFound({ agent, message: `There is no agent ${agent}.` })
+        )
+
+        return built
+          .filter(({ summary }) => summary.agent === agent)
+          .map(({ summary }) => summary)
+          .toSorted((left, right) => right.startedAt.epochMilliseconds - left.startedAt.epochMilliseconds)
+      }),
+      transcript: (session) =>
+        Stream.unwrap(
+          Effect.as(
+            known(session),
+            SubscriptionRef.changes(transcripts).pipe(
+              Stream.map((all) => all[session] ?? []),
+              arrivals<TranscriptEntry>()
+            )
+          )
+        ),
+      attach: (session, size) => Stream.unwrap(Effect.as(resize(session, size), output(session))),
+      input: Effect.fn("Sessions.input")(function* (session: SessionIdType, bytes: Uint8Array) {
+        yield* known(session)
+        yield* write(session, bytes)
+      }),
+      resize
+    })
+  })
+)
