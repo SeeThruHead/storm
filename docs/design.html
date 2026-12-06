@@ -638,7 +638,51 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <tr><td><strong>2. Tagging the architecture</strong></td><td>The graph mapping: which agents and things go to which slot and which component</td><td>The mapping rules described above (by level, tag, group, kind), read by derive</td><td>Now, in the first client</td></tr>
 <tr><td><strong>3. Mods</strong></td><td>Custom components in any slot, and one kind of custom component is a whole custom layout rendered with its own components</td><td>Runtime loading, a manifest of what a mod reads and may do enforced by a sandbox (reads through the same RPC and event stream, no private door), versioning against Storm's component API</td><td>Once you say go</td></tr>
 </tbody></table></div>
-<strong>One component model: built-ins and mods are the same thing.</strong> Everything on screen is a smart component that composes. A layout is a component holding components; slots hold components; Storm's built-in screens are components registered exactly as a mod would be, and every component gets the graph, the live state and its options through the same interface. So a mod can bundle several mods, a layout can hold five mods, and someone can use none of Storm's built-ins and fill the whole screen with one mod. The first client is built this way from the start: the root is a layout component reading the layout value, and nothing in the shell knows whether a component is built in. Mod loading itself comes later.</li>
+<strong>One component model: built-ins and mods are the same thing.</strong> Everything on screen is a smart component that composes. A layout is a component holding components; slots hold components; Storm's built-in screens are components registered exactly as a mod would be, and every component gets the graph, the live state and its options through the same interface. So a mod can bundle several mods, a layout can hold five mods, and someone can use none of Storm's built-ins and fill the whole screen with one mod. The first client is built this way from the start: the root is a layout component reading the layout value, and nothing in the shell knows whether a component is built in. Mod loading itself comes later.
+<br><strong>The component SDK.</strong> Spar already routes every element's messages to the root, so what a component needs on top is one SDK, handed to every component the same way. Built-in screens use exactly this SDK, so a mod has the same powers and there is no private door.
+<ul>
+<li><strong>Actions:</strong> <code>sdk.actions.call(action, payload)</code> calls a server action, using the same Action definitions that give the RPC, the CLI command and the MCP tool. What a component may call is listed in its manifest once mods load.</li>
+<li><strong>Commands:</strong> <code>sdk.commands.run(command, args)</code> runs a client-side command, such as opening a pane, focusing an agent or switching slice. The keyboard, the voice names and the composer's commands run the same commands.</li>
+<li><strong>Live state:</strong> <code>sdk.live.select(selector)</code> reads the graph, the mapping, the viewer and every context's live projections as reactive values.</li>
+<li><strong>Events:</strong> Storm's built-in events (an agent started, a ticket moved, a post woke someone) and a component's own events sit on the same client bus. A component declares the events it publishes, each with a Schema, and calls <code>sdk.events.publish</code>; any other component subscribes by naming the publisher and the event. So one mod can publish and another listen, and a payload is checked against its Schema at the bus.</li>
+</ul>
+A sketch: two components that talk through an event, and a layout that holds them beside a built-in.
+<span class="t-kw">const</span> <span class="t-typ">PrQueue</span> = <span class="t-typ">Component</span>.<span class="t-call">define</span>({
+  name: <span class="t-str">"atlas/pr-queue"</span>,
+  options: <span class="t-typ">Schema</span>.<span class="t-call">Struct</span>({ repo: <span class="t-typ">RepoName</span>, limit: <span class="t-typ">Schema</span>.<span class="t-typ">Int</span> }),
+  publishes: { picked: <span class="t-typ">Schema</span>.<span class="t-call">Struct</span>({ pr: <span class="t-typ">PrNumber</span> }) },
+  view: ({ sdk, options }) =&gt; {
+    <span class="t-kw">const</span> prs = sdk.live.<span class="t-call">select</span>(<span class="t-typ">Work</span>.<span class="t-call">openPrs</span>(options.repo))
+    <span class="t-kw">const</span> pick = (pr: <span class="t-typ">PrNumber</span>) =&gt;
+      <span class="t-typ">Effect</span>.<span class="t-call">all</span>([
+        sdk.actions.<span class="t-call">call</span>(<span class="t-typ">Work</span>.assignReview, { pr, to: sdk.live.viewer }),
+        sdk.commands.<span class="t-call">run</span>(<span class="t-typ">Commands</span>.openPane, { kind: <span class="t-str">"diff"</span>, pr }),
+        sdk.events.<span class="t-call">publish</span>(<span class="t-str">"picked"</span>, { pr }),
+      ])
+    <span class="t-kw">return</span> &lt;<span class="t-typ">PrList</span> prs={prs} limit={options.limit} onPick={pick} /&gt;
+  },
+})
+
+<span class="t-kw">const</span> <span class="t-typ">ReviewTimer</span> = <span class="t-typ">Component</span>.<span class="t-call">define</span>({
+  name: <span class="t-str">"atlas/review-timer"</span>,
+  options: <span class="t-typ">Schema</span>.<span class="t-call">Struct</span>({}),
+  view: ({ sdk }) =&gt; {
+    <span class="t-kw">const</span> picked = sdk.events.<span class="t-call">latest</span>(<span class="t-typ">PrQueue</span>, <span class="t-str">"picked"</span>)
+    <span class="t-kw">const</span> started = sdk.events.<span class="t-call">latest</span>(<span class="t-typ">Storm</span>.events.agentStarted)
+    <span class="t-kw">return</span> &lt;<span class="t-typ">Timer</span> since={picked} alsoOn={started} /&gt;
+  },
+})
+
+<span class="t-kw">const</span> <span class="t-typ">AtlasLayout</span> = <span class="t-typ">Component</span>.<span class="t-call">define</span>({
+  name: <span class="t-str">"atlas/layout"</span>,
+  options: <span class="t-typ">Schema</span>.<span class="t-call">Struct</span>({ split: <span class="t-typ">Schema</span>.<span class="t-typ">Number</span> }),
+  view: ({ options }) =&gt; (
+    &lt;<span class="t-typ">Row</span> split={options.split}&gt;
+      &lt;<span class="t-typ">Slot</span> name=<span class="t-str">"queue"</span> accepts={[<span class="t-typ">PrQueue</span>]} /&gt;
+      &lt;<span class="t-typ">Slot</span> name=<span class="t-str">"side"</span> accepts={[<span class="t-typ">ReviewTimer</span>, <span class="t-typ">Builtins</span>.agentChat]} /&gt;
+    &lt;/<span class="t-typ">Row</span>&gt;
+  ),
+})</li>
 </ol>
 </div>
 
