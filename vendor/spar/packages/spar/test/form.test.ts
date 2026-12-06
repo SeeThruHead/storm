@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { fireEvent, screen } from "@testing-library/dom"
 import { Deferred, Effect, Layer, Option, Ref, Schema, SubscriptionRef } from "effect"
-import { Form, Reactive, Timeline, compose } from "spar"
+import { Form, Reactive, Timeline, View, compose } from "spar"
 import * as Trees from "../src/internal/uiTrees.ts"
 import * as Testing from "spar/testing"
 import { SignupView } from "./signup.tsx"
@@ -132,7 +132,14 @@ describe("a form's state is the component's UI state", () => {
       yield* shows("Email problem", "Enter an email address")
       yield* shows("Age problem", "")
       expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Email" }).value).toBe("ada")
-    }).pipe(Effect.provide(Layer.sync(Trees.Tree, Trees.makeTree))),
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.sync(Trees.Tree, Trees.makeTree),
+          Layer.succeed(View.SlowAfter, Number.POSITIVE_INFINITY),
+        ),
+      ),
+    ),
   )
 
   it.live("two forms in one component keep their state apart", () =>

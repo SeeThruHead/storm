@@ -44,3 +44,9 @@ not as a themed Spar UI kit.
   `SPAR_COMPONENT_WAITED` entry first and the test saw four (Storm PR run 4732). The test's layer now sets
   `View.SlowAfter` to infinity, as `fork.test.ts` and `timeline.test.ts` already do, because it is about
   the log of actions, not render timing. Test only. To go upstream.
+- **`0004-form-test-ignores-slow-renders.patch`**: `test/form.test.ts` "typing, leaving a field and a
+  refused submit are in the log, and can be put back" checks the timeline holds exactly two form entries.
+  On a loaded CI runner the first render passed `View.SlowAfter`'s 16 ms default, so Spar noted
+  `waited SignupView` first and the test saw three (Storm main run 4821, after both retries; the same
+  test as sto-s50m). The test now sets `View.SlowAfter` to infinity, as 0003 does, because it is about
+  the form's log, not render timing. Test only. To go upstream.
