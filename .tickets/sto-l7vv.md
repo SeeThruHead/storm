@@ -22,3 +22,9 @@ One PR, with client component work frozen while it's open (storm-lead). Starts o
 
 vendor/spar/UPSTREAM is upstream main; no patches unless one is needed for something upstream lacks; every Storm component written on Component.make; bun run check, bun run e2e and bun run stories pass; CHANGES.md records what was dropped and why.
 
+
+## Notes
+
+**2026-12-06T10:02:34Z**
+
+Refresh to Spar main 204b6fd or later: it also carries the hydrate test fix (af66c5c, page read after the shown callback and report, not a 30 ms sleep) and PR 157 (handleSize and scrollArea tests stub MutationObserver, since happy-dom holds its listener by WeakRef).
