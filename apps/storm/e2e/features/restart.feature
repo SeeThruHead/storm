@@ -23,6 +23,7 @@ Feature: Terminals outlive the server
     When a newer holder starts
     And the server restarts
     And I reload the browser
+    Then 1 terminal pane is open
     And I open another terminal pane
     And I type "echo $KEPT-still" in the first pane
     Then the first pane shows "in-the-old-holder-still"

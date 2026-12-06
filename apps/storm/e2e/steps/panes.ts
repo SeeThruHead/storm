@@ -18,7 +18,7 @@ When(/^I open (\d+) terminal panes?$/, async ({ page }, count: string) => {
   }, Promise.resolve())
 })
 
-Then("{int} terminal panes are open", async ({ page }, count: number) => {
+Then("{int} terminal pane(s) is/are open", async ({ page }, count: number) => {
   await expect(panes(page)).toHaveCount(count)
   await expect(lastPane(page).locator(".xterm-rows")).toBeVisible()
 })
