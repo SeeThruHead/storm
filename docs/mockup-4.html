@@ -285,8 +285,6 @@ kbd { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-r
 .hist-row .btn { height: 22px; padding: 0 8px; font-size: 11px; }
 .hist-mark { background: transparent; color: var(--accent); font-weight: 600; padding: 0; }
 .hist-empty { padding: 14px 12px; font-size: 12px; color: var(--muted); }
-.hist-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 8px 10px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); flex: none; }
-.hist-foot kbd { font-size: 10.5px; padding: 0 5px; }
 .session-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--accent-soft); font-size: 12.5px; }
 .session-bar.live { background: var(--done-soft); }
 .session-tag { font-weight: 600; color: var(--accent); display: inline-flex; gap: 6px; align-items: center; }
@@ -1119,7 +1117,8 @@ const railUnpreview = (s, a) => s.rail.preview?.by !== a.by ? s : railSet(s, { p
 const railFocusIn = (s, a) => !hasPrompt(s, a.id) ? s : railSame(s, railSet(s, { focus: a.id, preview: { id: a.id, by: "focus" } }));
 const MACHINE_ORDER = Object.keys(MACHINES);
 const seesMachine = (s, m) => VIEWPOINTS[s.at].sees.includes(MACHINES[m].boundary);
-const histMachines = (s) => MACHINE_ORDER.filter((m) => seesMachine(s, m));
+const ranOn = (agent) => uniq([RUNS_ON[agent], ...sessionsOf(agent).map((r) => r.machine)]);
+const histMachines = (s) => MACHINE_ORDER.filter((m) => seesMachine(s, m) && ranOn(s.chat).includes(m));
 const histPool = (s, agent) => sessionsOf(agent).filter((r) => seesMachine(s, r.machine)).toSorted((a, b) => a.age - b.age);
 const histQ = (s) => s.history.q.trim().toLowerCase();
 const histMatches = (q, r) => !q || [r.title, r.first, r.reply].some((t) => t.toLowerCase().includes(q));
@@ -1671,8 +1670,7 @@ const historyPanel = (ctx, entry, pop) => {
     ${segmented("Machine", "histMachine", s.history.machine, [["all", "All machines"], ...histMachines(s).map((m) => [m, MACHINES[m].name])])}
   </div>
   ${indexStrip(s)}
-  <div class="hist-list" id="hist-list" role="listbox" aria-label="${attr(`${s.chat}'s sessions`)}" data-scroll>${histList(s)}</div>
-  <div class="hist-foot"><kbd>↑</kbd><kbd>↓</kbd> pick <kbd>Enter</kbd> reopen read-only <kbd>Shift</kbd><kbd>Enter</kbd> resume live <kbd>Esc</kbd> close</div>`;
+  <div class="hist-list" id="hist-list" role="listbox" aria-label="${attr(`${s.chat}'s sessions`)}" data-scroll>${histList(s)}</div>`;
   return `
 <aside class="${cx("board hist", pop && "pop")}" id="hist" aria-label="Session history">
   <div class="hist-head">
