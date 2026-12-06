@@ -257,6 +257,18 @@ const fromTranscript = (window: NodeName, transcript: Transcript): ReadonlyArray
     ? []
     : transcript.entries.flatMap(fromEntry({ window, agent: transcript.agent, entries: transcript.entries }))
 
+const sentTells = (transcript: Transcript): ReadonlyArray<ToolEntry & { readonly message: string }> =>
+  transcript.entries.flatMap((entry) =>
+    entry._tag === "ToolCall" && entry.message !== undefined ? [{ ...entry, message: entry.message }] : []
+  )
+
+const sentIds = (transcript: Transcript): ReadonlyArray<string> => sentTells(transcript).map((entry) => entry.message)
+
+const unpaired = (transcript: Transcript) => {
+  const paired = sentTells(transcript).map((entry) => `${entry.id}-told`)
+  return (timed: Timed): boolean => !paired.includes(timed.item.key)
+}
+
 const voice = (item: Said): string => `${item.mine ? "" : item.who}\u0000${item.text}`
 
 const voices = (timed: ReadonlyArray<Timed>): ReadonlyArray<string> =>
@@ -312,11 +324,13 @@ export const thread = (
   outbox: ReadonlyArray<Outgoing>
 ): ReadonlyArray<ChatItem> => {
   const recorded = fromTranscript(window, transcript)
+  const sent = sentIds(transcript)
   const live = messages
     .filter(touches(window, transcript.agent))
+    .filter((message) => message.id === undefined || !sent.includes(message.id))
     .map(fromMessage(window))
     .toSorted(byTime)
-    .reduce(uncovered(voices(recorded)), { seen: [], kept: [] }).kept
+    .reduce(uncovered(voices(recorded.filter(unpaired(transcript)))), { seen: [], kept: [] }).kept
 
   return [
     ...[...recorded, ...live]

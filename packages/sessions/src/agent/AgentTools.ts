@@ -1,5 +1,5 @@
 import * as Action from "@storm/framework/Action.ts"
-import { type NodeName, TerminalId } from "@storm/kernel/Ids.ts"
+import { type MessageId, type NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Effect, Layer, Option, Schema } from "effect"
 import { Recent, Terminal, TerminalExited, TerminalNotFound, TerminalStartFailed } from "../Terminal.ts"
 import { Terminals } from "../Terminals.ts"
@@ -18,7 +18,7 @@ export class OutletRefused extends Schema.TaggedError<OutletRefused, { readonly 
 export type Outlet = {
   readonly name: OutletName
   readonly description: string
-  readonly send: (text: string) => Effect.Effect<void, OutletRefused>
+  readonly send: (text: string) => Effect.Effect<MessageId, OutletRefused>
 }
 
 const Letter = Schema.Struct({ text: Schema.NonEmptyString })
@@ -171,7 +171,9 @@ export const agentTools = (agent: NodeName, outlets: ReadonlyArray<Outlet>, reco
   const outletGroup = Action.group(...outlets.map(outletAction))
   const group = outletGroup.merge(TerminalTools).merge(AskTools).merge(RecordTools)
   const outletHandlers = outletGroup.toLayer(
-    Object.fromEntries(outlets.map((outlet) => [outlet.name, ({ text }: typeof Letter.Type) => outlet.send(text)]))
+    Object.fromEntries(
+      outlets.map((outlet) => [outlet.name, ({ text }: typeof Letter.Type) => Effect.asVoid(outlet.send(text))])
+    )
   )
 
   return {

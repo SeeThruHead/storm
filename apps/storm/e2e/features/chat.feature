@@ -74,3 +74,13 @@ Feature: Chatting with a leader
     When I pick "homelab-keeper" in the sidebar
     And I pick "storm-pm" in the sidebar
     Then the chat is with "storm-pm"
+
+  Scenario: The same words sent twice are two messages and two replies, before and after a reload
+    When I send "Same again"
+    And "storm-pm" replies "Got it: Same again"
+    And I send "Same again"
+    Then I see my message "Same again" in the chat 2 times
+    And "storm-pm" says "Got it: Same again" 2 times
+    When I reload the browser
+    Then I see my message "Same again" in the chat 2 times
+    And "storm-pm" says "Got it: Same again" 2 times

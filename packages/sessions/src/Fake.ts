@@ -1,6 +1,11 @@
 import * as Fake from "@storm/framework/Fake.ts"
 import { EntryId, NodeName, SessionId, generateId } from "@storm/kernel/Ids.ts"
-import type { EntryId as EntryIdType, NodeName as NodeNameType, SessionId as SessionIdType } from "@storm/kernel/Ids.ts"
+import type {
+  EntryId as EntryIdType,
+  MessageId as MessageIdType,
+  NodeName as NodeNameType,
+  SessionId as SessionIdType
+} from "@storm/kernel/Ids.ts"
 import { Context, DateTime, Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import {
@@ -402,9 +407,16 @@ const changedStatuses = Stream.mapAccum(
     [next, Object.values(next).filter((status) => seen[status.agent] !== status)] as const
 )
 
+const tellTool = (to: NodeNameType): string => `tell_${to.replaceAll("-", "_")}`
+
+const toldSummary = Schema.encodeSync(Schema.fromJsonString(Schema.Struct({ text: Schema.String })))
+
 export class Letters extends Context.Service<
   Letters,
-  { readonly heard: (agent: NodeNameType, text: string) => Effect.Effect<void> }
+  {
+    readonly heard: (agent: NodeNameType, text: string) => Effect.Effect<void>
+    readonly told: (agent: NodeNameType, to: NodeNameType, text: string, message: MessageIdType) => Effect.Effect<void>
+  }
 >()("storm/sessions/Fake/Letters") {}
 
 export const layer = Layer.effectContext(
@@ -551,6 +563,14 @@ export const layer = Layer.effectContext(
         onNone: () => Effect.void,
         onSome: (session) => Effect.flatMap(DateTime.now, (at) => note(session, { _tag: "UserTurn", at, text }))
       })
+    const told = (agent: NodeNameType, to: NodeNameType, text: string, message: MessageIdType) =>
+      Option.match(Option.fromNullishOr(newestOf(agent)), {
+        onNone: () => Effect.void,
+        onSome: (session) =>
+          Effect.flatMap(DateTime.now, (at) =>
+            note(session, { _tag: "ToolCall", at, tool: tellTool(to), summary: toldSummary({ text }), message })
+          )
+      })
     const sessions = Sessions.of({
       agents: Effect.map(SubscriptionRef.get(statuses), (all) => Object.values(all)),
       statuses: SubscriptionRef.changes(statuses).pipe(changedStatuses),
@@ -578,6 +598,6 @@ export const layer = Layer.effectContext(
       answer,
       storeSecret: (session, request) => storeSecret(session, request)
     })
-    return Context.make(Sessions, sessions).pipe(Context.add(Letters, Letters.of({ heard })))
+    return Context.make(Sessions, sessions).pipe(Context.add(Letters, Letters.of({ heard, told })))
   })
 )

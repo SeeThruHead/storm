@@ -49,14 +49,14 @@ export const agentOutlet = (outlet: Outlet): AgentOutlet => {
     description: purposeOf(outlet),
     send: (text) =>
       outlet.send(text).pipe(
-        Effect.asVoid,
-        Effect.mapError(
-          (error) =>
+        Effect.mapBoth({
+          onSuccess: (message) => message.id,
+          onFailure: (error) =>
             new OutletRefused({
               outlet: name,
               reason: error._tag === "NoOutlet" ? `there is no longer an edge to ${error.to}` : error.reason
             })
-        )
+        })
       )
   }
 }

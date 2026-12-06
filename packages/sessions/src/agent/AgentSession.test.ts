@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { NodeName } from "@storm/kernel/Ids.ts"
+import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { Effect, FileSystem, Layer, Option, Ref, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as TerminalsFake from "../TerminalsFake.ts"
@@ -9,6 +9,8 @@ import * as AgentSession from "./AgentSession.ts"
 import { OutletName } from "./AgentTools.ts"
 import { ClaudeCode, HarnessFailed } from "./ClaudeCode.ts"
 import * as Recorded from "./Recorded.ts"
+
+const sentAs = Schema.decodeSync(MessageId)("0190a000-0000-7000-8000-000000000001")
 
 const worker = NodeName.make("storm-worker-3")
 const lead = NodeName.make("storm-lead")
@@ -40,7 +42,11 @@ const started = Effect.fn(function* (told: Ref.Ref<ReadonlyArray<string>>) {
   const tellLead = {
     name: OutletName.make("tell_lead"),
     description: "Send a message to storm-lead.",
-    send: (text: string) => Ref.update(told, (all) => [...all, text])
+    send: (text: string) =>
+      Effect.as(
+        Ref.update(told, (all) => [...all, text]),
+        sentAs
+      )
   }
 
   return yield* AgentSession.start({
@@ -80,6 +86,21 @@ describe("an agent node's Claude session", () => {
         "tell_lead",
         "Told storm-lead."
       ])
+    }).pipe(Effect.scoped, Effect.provide(services))
+  )
+
+  it.live("a message the agent sends through an outlet is in its transcript once, with the id it was sent as", () =>
+    Effect.gen(function* () {
+      const claude = yield* recorded
+      const told = yield* Ref.make<ReadonlyArray<string>>([])
+      const agent = yield* started(told).pipe(Effect.provide(claude.layer))
+
+      yield* agent.take(letter("m-1", "Is step 2 done?"))
+
+      const entries = yield* agent.transcript.pipe(Stream.take(4), Stream.runCollect)
+      const tells = entries.flatMap((entry) => (entry._tag === "ToolCall" ? [[entry.tool, entry.message]] : []))
+
+      assert.deepStrictEqual(tells, [["tell_lead", sentAs]])
     }).pipe(Effect.scoped, Effect.provide(services))
   )
 

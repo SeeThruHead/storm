@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { NodeName } from "@storm/kernel/Ids.ts"
+import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
@@ -14,6 +14,8 @@ import { OutletName } from "./AgentTools.ts"
 import { ClaudeSessionId } from "./ClaudeCode.ts"
 import * as FactLedger from "./FactLedger.ts"
 import * as Recorded from "./Recorded.ts"
+
+const sentAs = Schema.decodeSync(MessageId)("0190a000-0000-7000-8000-000000000001")
 
 const worker = NodeName.make("storm-worker-3")
 const pm = NodeName.make("storm-pm")
@@ -44,7 +46,7 @@ const services = Layer.mergeAll(
 const tellLead = {
   name: OutletName.make("tell_lead"),
   description: "Send a message to storm-lead.",
-  send: () => Effect.void
+  send: () => Effect.succeed(sentAs)
 }
 
 const oneRun = Effect.gen(function* () {

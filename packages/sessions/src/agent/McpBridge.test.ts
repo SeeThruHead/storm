@@ -2,8 +2,8 @@ import { assert, describe, it } from "@effect/vitest"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
 import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js"
-import { NodeName } from "@storm/kernel/Ids.ts"
-import { Deferred, Effect, Layer, Option, Queue, Ref, Stream } from "effect"
+import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
+import { Deferred, Effect, Layer, Option, Queue, Ref, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Terminals } from "../Terminals.ts"
 import * as TerminalsFake from "../TerminalsFake.ts"
@@ -12,6 +12,8 @@ import { NotRecorded, decision } from "./Records.ts"
 import type { Record } from "./Records.ts"
 import { type Outlet, OutletName, OutletRefused, handledTools } from "./AgentTools.ts"
 import * as McpBridge from "./McpBridge.ts"
+
+const sentAs = Schema.decodeSync(MessageId)("0190a000-0000-7000-8000-000000000001")
 
 const worker = NodeName.make("storm-worker-3")
 const lead = NodeName.make("storm-lead")
@@ -23,7 +25,11 @@ const connected = Effect.fn(function* () {
   const tellLead = {
     name: OutletName.make("tell_lead"),
     description: "Send a message to storm-lead.",
-    send: (text: string) => Ref.update(told, (all) => [...all, text])
+    send: (text: string) =>
+      Effect.as(
+        Ref.update(told, (all) => [...all, text]),
+        sentAs
+      )
   }
   const recorded = yield* Ref.make<ReadonlyArray<Record>>([])
   const record = (made: Record) =>

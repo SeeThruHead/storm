@@ -1,4 +1,4 @@
-import { EntryId, MachineName, NodeName, SessionId } from "@storm/kernel/Ids.ts"
+import { EntryId, MachineName, MessageId, NodeName, SessionId } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
 
 export const Harness = Schema.Literals(["claude", "codex", "pi"])
@@ -36,7 +36,8 @@ export const AgentTurn = Schema.TaggedStruct("AgentTurn", { ...entry, text: Sche
 export const ToolCall = Schema.TaggedStruct("ToolCall", {
   ...entry,
   tool: Schema.NonEmptyString,
-  summary: Schema.NonEmptyString
+  summary: Schema.NonEmptyString,
+  message: Schema.optionalKey(MessageId)
 })
 
 export const Question = Schema.TaggedStruct("Question", {

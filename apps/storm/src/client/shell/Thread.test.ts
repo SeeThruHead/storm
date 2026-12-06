@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeActor } from "@storm/kernel/Actor.ts"
 import { owner } from "@storm/kernel/Actor.testing.ts"
-import { EntryId, NodeName } from "@storm/kernel/Ids.ts"
+import { EntryId, MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { DateTime, Schema } from "effect"
 import { thread } from "./Thread.ts"
@@ -14,6 +14,8 @@ const lead = Schema.decodeSync(NodeName)("storm-lead")
 const at = (second: number) => DateTime.makeUnsafe(second * 1000)
 
 const entryId = (n: number) => Schema.decodeSync(EntryId)(`0190a000-0000-7000-8000-${String(n).padStart(12, "0")}`)
+
+const messageId = (n: number) => Schema.decodeSync(MessageId)(`0190a000-0000-7000-8000-${String(n).padStart(12, "0")}`)
 
 const sent = (from: NodeName, to: NodeName, text: string, second: number): MessageSent => ({
   _tag: "MessageSent",
@@ -254,5 +256,44 @@ describe("thread", () => {
 
     assert.deepStrictEqual(shape(items), ["picture: Chat sketch data:image/png;base64,AA"])
     assert.strictEqual(items[0]?._tag === "Picture" ? items[0].who : null, pm)
+  })
+})
+
+const sentAs = (message: MessageSent, n: number): MessageSent => ({ ...message, id: messageId(n) })
+
+const toldAs = (n: number, text: string, message: number): TranscriptEntry => ({
+  _tag: "ToolCall",
+  id: entryId(n),
+  at: at(n),
+  tool: "tell_storm_window",
+  summary: JSON.stringify({ text }),
+  message: messageId(message)
+})
+
+describe("pairing live messages with the transcript", () => {
+  it("the same words sent twice are two messages, and so are two replies that read the same", () => {
+    const messages = [
+      sentAs(sent(window, pm, "Same again", 1), 1),
+      sentAs(sent(pm, window, "Got it: Same again", 2), 2),
+      sentAs(sent(window, pm, "Same again", 3), 3),
+      sentAs(sent(pm, window, "Got it: Same again", 4), 4)
+    ]
+
+    assert.deepStrictEqual(shape(thread(window, messages, { agent: pm, session: null, entries: [] }, [])), [
+      "me: Same again",
+      "storm-pm: Got it: Same again",
+      "me: Same again",
+      "storm-pm: Got it: Same again"
+    ])
+  })
+
+  it("a reply the transcript holds by id shows once, and a reply with the same words it does not hold still shows", () => {
+    const messages = [sentAs(sent(pm, window, "Got it", 2), 2), sentAs(sent(pm, window, "Got it", 6), 6)]
+    const entries = [toldAs(5, "Got it", 6)]
+
+    assert.deepStrictEqual(shape(thread(window, messages, { agent: pm, session: null, entries }, [])), [
+      "storm-pm: Got it",
+      "storm-pm: Got it [tell_storm_window]"
+    ])
   })
 })

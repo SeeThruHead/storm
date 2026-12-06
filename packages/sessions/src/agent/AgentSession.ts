@@ -1,4 +1,4 @@
-import { EntryId, type NodeName, generateId } from "@storm/kernel/Ids.ts"
+import { EntryId, type MessageId, type NodeName, generateId } from "@storm/kernel/Ids.ts"
 import {
   Cause,
   Context,
@@ -114,13 +114,14 @@ const userTurn = (letter: Letter, again: boolean) =>
     }))
   )
 
-const toolCall = (tool: string, input: unknown) =>
+const toolCall = (tool: string, input: unknown, sent: Option.Option<MessageId> = Option.none()) =>
   Effect.all([stamp, encodeJson(input).pipe(Effect.orDie)]).pipe(
     Effect.map(([entry, summary]): TranscriptEntry => ({
       _tag: "ToolCall",
       ...entry,
       tool: Turns.toolName(tool),
-      summary
+      summary,
+      ...Option.match(sent, { onNone: () => ({}), onSome: (message) => ({ message }) })
     }))
   )
 
@@ -142,17 +143,37 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
   const inFlight = yield* Queue.unbounded<Deferred.Deferred<void, TurnFailed>>()
   const ended = yield* Deferred.make<void, TurnFailed>()
   const resume = yield* ledger.session(spec.name)
-  const firstTools = yield* spec.outlets.pipe(
-    Effect.flatMap((outlets) => handledTools(spec.name, outlets, spec.record))
-  )
-  const laterTools = spec.outletChanges.pipe(
-    Stream.mapEffect((outlets) => handledTools(spec.name, outlets, spec.record)),
-    Stream.provideContext(toolNeeds)
-  )
-  const server = yield* McpBridge.serve(Turns.toolServer, firstTools, laterTools)
+  const outletNames = yield* Ref.make<ReadonlyArray<string>>([])
 
   const publish = (entry: Effect.Effect<TranscriptEntry, never, SecureRandom.SecureRandom>) =>
-    entry.pipe(Effect.flatMap((made) => PubSub.publish(transcript, made)))
+    entry.pipe(
+      Effect.flatMap((made) => PubSub.publish(transcript, made)),
+      Effect.provideService(SecureRandom.SecureRandom, random)
+    )
+
+  const told = (outlet: Outlet): Outlet => ({
+    ...outlet,
+    send: (text) =>
+      outlet.send(text).pipe(
+        Effect.tap((message) => publish(toolCall(outlet.name, { text }, Option.some(message)))),
+        Effect.tapError(() => publish(toolCall(outlet.name, { text })))
+      )
+  })
+
+  const tools = (outlets: ReadonlyArray<Outlet>) =>
+    Ref.set(
+      outletNames,
+      outlets.map((outlet) => outlet.name)
+    ).pipe(Effect.andThen(handledTools(spec.name, outlets.map(told), spec.record)))
+
+  const firstTools = yield* spec.outlets.pipe(Effect.flatMap(tools))
+  const laterTools = spec.outletChanges.pipe(Stream.mapEffect(tools), Stream.provideContext(toolNeeds))
+  const server = yield* McpBridge.serve(Turns.toolServer, firstTools, laterTools)
+
+  const isOutlet = (tool: string) => Effect.map(Ref.get(outletNames), (names) => names.includes(Turns.toolName(tool)))
+
+  const called = (tool: string, input: unknown) =>
+    Effect.flatMap(isOutlet(tool), (outlet) => (outlet ? Effect.void : publish(toolCall(tool, input))))
 
   const settleTurn = (failed: boolean) => (done: Deferred.Deferred<void, TurnFailed>) =>
     failed
@@ -167,7 +188,7 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
   const record = Effect.fnUntraced(function* (event: HarnessEvent) {
     if (event._tag === "Started") return yield* ledger.recordSession(spec.name, event.session)
     if (event._tag === "Said") return yield* publish(agentTurn(event.text))
-    if (event._tag === "Called") return yield* publish(toolCall(event.tool, event.input))
+    if (event._tag === "Called") return yield* called(event.tool, event.input)
 
     return yield* turnEnded(event.failed)
   })

@@ -21,8 +21,8 @@ When("I send {string}", async ({ page }, text: string) => {
   await box.pressSequentially(text)
   await box.press("Enter")
   await expect(box).toHaveValue("")
-  await expect(messageFrom(page, "Shane", text)).toBeVisible()
-  await expect(railEntry(page, text)).toBeVisible()
+  await expect(messageFrom(page, "Shane", text).last()).toBeVisible()
+  await expect(railEntry(page, text).last()).toBeVisible()
 })
 
 Then("I see my message {string} in the chat", async ({ page }, text: string) => {
@@ -30,7 +30,7 @@ Then("I see my message {string} in the chat", async ({ page }, text: string) => 
 })
 
 Then("{string} replies {string}", async ({ page }, who: string, text: string) => {
-  await expect(messageFrom(page, who, text)).toBeVisible({ timeout: 10_000 })
+  await expect(messageFrom(page, who, text).last()).toBeVisible({ timeout: 10_000 })
 })
 
 When("I press Ctrl+A then {string}", async ({ page }, key: string) => {
@@ -202,4 +202,12 @@ Then("the rail lists exactly {string}", async ({ page }, sent: string) => {
   await expect
     .poll(() => ticks.evaluateAll((all) => all.map((tick) => tick.getAttribute("aria-label"))))
     .toEqual(labels.map((label, index) => `Message ${index + 1} of ${labels.length}: ${label}`))
+})
+
+Then("I see my message {string} in the chat {int} times", async ({ page }, text: string, times: number) => {
+  await expect(messageFrom(page, "Shane", text)).toHaveCount(times, { timeout: 10_000 })
+})
+
+Then("{string} says {string} {int} times", async ({ page }, who: string, text: string, times: number) => {
+  await expect(messageFrom(page, who, text)).toHaveCount(times, { timeout: 10_000 })
 })
