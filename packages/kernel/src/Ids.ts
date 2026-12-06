@@ -53,6 +53,9 @@ export type MachineName = typeof MachineName.Type
 export const RepoName = Slug.pipe(Schema.brand("RepoName"))
 export type RepoName = typeof RepoName.Type
 
+export const DocSlug = Slug.pipe(Schema.brand("DocSlug"))
+export type DocSlug = typeof DocSlug.Type
+
 export const PersonHandle = Slug.pipe(Schema.brand("PersonHandle"))
 export type PersonHandle = typeof PersonHandle.Type
 
