@@ -19,6 +19,7 @@ import { Network, maxAttempts } from "./Network.ts"
 import { NodeKinds, room } from "./NodeKind.ts"
 import type { Behaviour, Message } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
+import * as Queue from "./Queue.ts"
 import * as Runtime from "./Runtime.ts"
 
 const node = (name: string) => NodeName.make(name)
@@ -292,6 +293,12 @@ describe("Graph runtime", () => {
           fed.map((message) => message.id)
         )
         assert.strictEqual(new Set(claimed).size, claimed.length)
+        const log = yield* FactLog
+        const state = yield* log.state(Queue.queues).pipe(Effect.orDie)
+        assert.deepStrictEqual(
+          Queue.entriesIn(state, NodeName.make("storm-queue")).map((entry) => [entry._tag, entry.item.id]),
+          fed.map((message) => ["Held", message.id])
+        )
       }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
     })
   )

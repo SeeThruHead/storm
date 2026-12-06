@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { DateTime, Option, Schema } from "effect"
 import type { Flow } from "./Flow.ts"
-import { next, step } from "./Queue.ts"
+import { entriesIn, next, step } from "./Queue.ts"
 import type { Queues } from "./Queue.ts"
 
 const queue = NodeName.make("tickets")
@@ -40,5 +40,29 @@ describe("Queue.step", () => {
     const emptied = ids.map(taken).reduce(step, filled)
 
     assert.isTrue(Option.isNone(next(emptied, queue)))
+  })
+})
+
+describe("Queue held items", () => {
+  it.prop("a taken item stays in the queue, held by its taker, never gone", { ids: Ids }, ({ ids }) => {
+    const distinct = [...new Set(ids)]
+    const filled = distinct.map(enqueued).reduce(step, {})
+    const emptied = distinct.map(taken).reduce(step, filled)
+
+    assert.deepStrictEqual(
+      entriesIn(emptied, queue).map((entry) => [entry._tag, entry.item.id]),
+      distinct.map((id) => ["Held", id])
+    )
+    assert.isTrue(entriesIn(emptied, queue).every((entry) => entry._tag === "Held" && entry.by === worker))
+  })
+
+  it.prop("taking an item again keeps its first taker", { ids: Ids }, ({ ids }) => {
+    const filled = ids.map(enqueued).reduce(step, {})
+    const once = ids.map(taken).reduce(step, filled)
+    const again = ids
+      .map((id): Flow => ({ _tag: "ItemTaken", at, queue, by: NodeName.make("other"), item: `item ${id}`, id }))
+      .reduce(step, once)
+
+    assert.deepStrictEqual(again, once)
   })
 })
