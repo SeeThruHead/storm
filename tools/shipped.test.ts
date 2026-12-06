@@ -43,21 +43,22 @@ const repo = Effect.gen(function* () {
   return { directory, opened, changed, closed }
 })
 
-const hooked = (decoy: string, command: ChildProcess.Command): ChildProcess.Command =>
+type Decoy = {
+  readonly repository: string
+  readonly gitDir: string
+  readonly hookEnv: Readonly<Record<string, string>>
+}
+
+const hooked = (decoy: Decoy, command: ChildProcess.Command): ChildProcess.Command =>
   command._tag === "StandardCommand"
     ? ChildProcess.make(command.command, command.args, {
         ...command.options,
-        env: {
-          GIT_DIR: `${decoy}/.git`,
-          GIT_INDEX_FILE: `${decoy}/.git/index`,
-          GIT_COMMON_DIR: `${decoy}/.git`,
-          ...command.options.env
-        },
+        env: { ...decoy.hookEnv, ...command.options.env },
         extendEnv: true
       })
     : command
 
-const insideAHook = (decoy: string) =>
+const insideAHook = (decoy: Decoy) =>
   Layer.effect(
     ChildProcessSpawner.ChildProcessSpawner,
     Effect.map(ChildProcessSpawner.ChildProcessSpawner, (base) =>
@@ -68,19 +69,40 @@ const insideAHook = (decoy: string) =>
 const decoyRepo = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const fixture = yield* fixtureGit
-  const decoy = yield* fs.makeTempDirectoryScoped()
-  yield* fixture(decoy, "init", "--quiet")
-  yield* fs.writeFileString(`${decoy}/branch.txt`, "the branch being pushed\n")
-  yield* committed(fixture, decoy, "The branch being pushed")
+  const repository = yield* fs.makeTempDirectoryScoped()
+  yield* fixture(repository, "init", "--quiet")
+  yield* fs.writeFileString(`${repository}/branch.txt`, "the branch being pushed\n")
+  yield* committed(fixture, repository, "The branch being pushed")
+  const gitDir = `${repository}/.git`
+  const decoy: Decoy = {
+    repository,
+    gitDir,
+    hookEnv: { GIT_DIR: gitDir, GIT_INDEX_FILE: `${gitDir}/index`, GIT_COMMON_DIR: gitDir }
+  }
 
   return decoy
 })
 
-const stateOf = Effect.fn("test.stateOf")(function* (decoy: string) {
+const decoyWorktree = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
-  const config = yield* fs.readFileString(`${decoy}/.git/config`)
-  const refs = yield* git(decoy, "for-each-ref", "--format=%(refname) %(objectname)")
-  const index = yield* fs.readFile(`${decoy}/.git/index`)
+  const fixture = yield* fixtureGit
+  const repository = yield* fs.makeTempDirectoryScoped()
+  const elsewhere = yield* fs.makeTempDirectoryScoped()
+  yield* fixture(repository, "init", "--quiet")
+  yield* fs.writeFileString(`${repository}/main.txt`, "main\n")
+  yield* committed(fixture, repository, "Main")
+  yield* fixture(repository, "worktree", "add", "--quiet", "-b", "pushed", `${elsewhere}/pushed`)
+  const gitDir = `${repository}/.git/worktrees/pushed`
+  const decoy: Decoy = { repository, gitDir, hookEnv: { GIT_DIR: gitDir, GIT_PREFIX: "" } }
+
+  return decoy
+})
+
+const stateOf = Effect.fn("test.stateOf")(function* (decoy: Decoy) {
+  const fs = yield* FileSystem.FileSystem
+  const config = yield* fs.readFileString(`${decoy.repository}/.git/config`)
+  const refs = yield* git(decoy.repository, "for-each-ref", "--format=%(refname) %(objectname)")
+  const index = yield* fs.readFile(`${decoy.gitDir}/index`)
 
   return { config, refs, index: Buffer.from(index).toString("base64") }
 })
@@ -118,17 +140,24 @@ describe("what a deploy ships, read from git", () => {
   )
 })
 
+const leftUntouched = Effect.fn("test.leftUntouched")(function* <E, R>(made: Effect.Effect<Decoy, E, R>) {
+  const decoy = yield* made
+  const before = yield* stateOf(decoy)
+  const { directory, opened, closed } = yield* repo.pipe(Effect.provide(insideAHook(decoy)))
+  const change = yield* changeBetween(directory, opened, closed).pipe(Effect.provide(insideAHook(decoy)))
+  const after = yield* stateOf(decoy)
+
+  assert.deepStrictEqual(after, before)
+  assert.strictEqual(change.commits.length, 2)
+})
+
 describe("what a deploy ships, read inside a git hook", () => {
   it.effect("a hook's repository variables leave the hook's repository untouched: its refs, index and config", () =>
-    Effect.gen(function* () {
-      const decoy = yield* decoyRepo
-      const before = yield* stateOf(decoy)
-      const { directory, opened, closed } = yield* repo.pipe(Effect.provide(insideAHook(decoy)))
-      const change = yield* changeBetween(directory, opened, closed).pipe(Effect.provide(insideAHook(decoy)))
-      const after = yield* stateOf(decoy)
+    leftUntouched(decoyRepo).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+  )
 
-      assert.deepStrictEqual(after, before)
-      assert.strictEqual(change.commits.length, 2)
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+  it.effect(
+    "a hook in a worktree, which sets only GIT_DIR and GIT_PREFIX, leaves the shared config, the refs and the worktree's index untouched",
+    () => leftUntouched(decoyWorktree).pipe(Effect.scoped, Effect.provide(BunServices.layer))
   )
 })
