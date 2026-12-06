@@ -1,71 +1,44 @@
 import type { Definition } from "@storm/graph/Definition.ts"
-import type { KindEntry } from "@storm/graph/Events.ts"
+import type { IconName, KindEntry } from "@storm/graph/Events.ts"
 import { EventKindName } from "@storm/timeline/Fact.ts"
-import type { Fact, FactKind, MarkDetail } from "@storm/timeline/Fact.ts"
+import type { Fact, MarkDetail } from "@storm/timeline/Fact.ts"
 import { EventId, MarkId, NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
-import { timelineCategories } from "@storm/kernel/ShownKinds.ts"
 import { Array as Arr, DateTime, Duration, Option, Schema } from "effect"
 
-export const BuiltIn = Schema.Literals(timelineCategories)
-export type BuiltIn = typeof BuiltIn.Type
-
-export const Category = Schema.Union([BuiltIn, EventKindName])
+export const Category = EventKindName
 export type Category = typeof Category.Type
 
-const builtIns: ReadonlyArray<Category> = BuiltIn.literals
-
-const builtInLabels: Readonly<Record<BuiltIn, string>> = {
-  message: "Message",
-  tool: "Tool",
-  code: "Code",
-  ci: "CI",
-  ask: "Ask",
-  error: "Error",
-  deploy: "Deploy",
-  plan: "Plan"
-}
-
-const builtInLabelOf: ReadonlyMap<string, string> = new Map(Object.entries(builtInLabels))
-
 const sameName = (left: string, right: string): boolean => left === right
-
-export const categoriesOf = (taxonomy: ReadonlyArray<KindEntry>): ReadonlyArray<Category> => [
-  ...builtIns,
-  ...taxonomy.map((entry) => EventKindName.make(entry.kind))
-]
 
 const entryFor = (taxonomy: ReadonlyArray<KindEntry>, category: string): KindEntry | undefined =>
   taxonomy.find((entry) => sameName(entry.kind, category))
 
 export const labelOf = (taxonomy: ReadonlyArray<KindEntry>, category: Category): string =>
-  builtInLabelOf.get(category) ?? entryFor(taxonomy, category)?.label ?? category
+  entryFor(taxonomy, category)?.label ?? category
+
+export const iconOf = (taxonomy: ReadonlyArray<KindEntry>, category: Category): IconName =>
+  entryFor(taxonomy, category)?.icon ?? "page"
 
 export const marksFor = (taxonomy: ReadonlyArray<KindEntry>, category: Category): ReadonlyArray<string> =>
   entryFor(taxonomy, category)?.marks ?? []
 
-const categoryOfKind: Readonly<Record<FactKind, BuiltIn>> = {
-  ticket: "plan",
-  doc: "plan",
-  queue: "plan",
-  room: "message",
-  message: "message",
-  pr: "code",
-  deploy: "deploy",
-  node: "tool",
-  error: "error",
-  session: "tool",
-  terminal: "tool",
-  mark: "tool",
-  other: "tool"
-}
+const covering = (taxonomy: ReadonlyArray<KindEntry>, kind: string): KindEntry | undefined =>
+  taxonomy.find((entry) => (entry.covers ?? []).some((covered) => sameName(covered, kind)))
 
-const builtInByKind: ReadonlyMap<string, BuiltIn> = new Map(Object.entries(categoryOfKind))
+export const categoryOf =
+  (taxonomy: ReadonlyArray<KindEntry>) =>
+  (fact: Fact): Category => {
+    if (fact.marked !== undefined) return fact.marked.kind
+    return EventKindName.make(covering(taxonomy, fact.kind)?.kind ?? fact.kind)
+  }
 
-export const categoryOf = (fact: Fact): Category => {
-  if (fact.marked !== undefined) return fact.marked.kind
-  return builtInByKind.get(fact.kind) ?? EventKindName.make(fact.kind)
-}
+export const categoriesOf = (
+  taxonomy: ReadonlyArray<KindEntry>,
+  facts: ReadonlyArray<Fact>
+): ReadonlyArray<Category> => [
+  ...new Set([...taxonomy.map((entry) => EventKindName.make(entry.kind)), ...facts.map(categoryOf(taxonomy))])
+]
 
 export const Since = Schema.Literals(["hour", "today", "all"])
 export type Since = typeof Since.Type
@@ -156,9 +129,10 @@ const atLevel =
   }
 
 const ofKind =
+  (taxonomy: ReadonlyArray<KindEntry>) =>
   (reading: Reading) =>
   (fact: Fact): boolean =>
-    reading.kinds.length === 0 || reading.kinds.includes(categoryOf(fact))
+    reading.kinds.length === 0 || reading.kinds.includes(categoryOf(taxonomy)(fact))
 
 const seenOf = (reading: Reading, facts: ReadonlyArray<Fact>): ReadonlyArray<Fact> =>
   facts.slice(0, reading.seen ?? facts.length)
@@ -188,6 +162,8 @@ export type Line = {
   readonly pending: boolean
   readonly marks: ReadonlyArray<string>
   readonly label: string
+  readonly category: Category
+  readonly icon: IconName
 }
 
 const dayOf = (fact: Fact): string => DateTime.formatIsoDateUtc(fact.at)
@@ -200,9 +176,6 @@ const firstOfDay = (shown: ReadonlyArray<Fact>, index: number): boolean =>
     onSome: (before) => Option.exists(Arr.get(shown, index), (fact) => dayOf(before) !== dayOf(fact))
   })
 
-const markable = (taxonomy: ReadonlyArray<KindEntry>, fact: Fact): ReadonlyArray<string> =>
-  fact.event === undefined ? [] : marksFor(taxonomy, categoryOf(fact))
-
 export const lines = (
   reading: Reading,
   facts: ReadonlyArray<Fact>,
@@ -210,29 +183,34 @@ export const lines = (
   pending: PendingMarks = {}
 ): ReadonlyArray<Line> => {
   const marks = latestMarks(facts)
-  const shown = oldestFirst(inScope(reading, facts).filter(ofKind(reading)).filter(ofMark(reading, marks))).toReversed()
-  return shown.map((fact, index) => ({
+  const shown = oldestFirst(
+    inScope(reading, facts).filter(ofKind(taxonomy)(reading)).filter(ofMark(reading, marks))
+  ).toReversed()
+  const lineOf = (fact: Fact, index: number, category: Category): Line => ({
     fact,
     day: firstOfDay(shown, index) ? dayOf(fact) : null,
     time: timeOf(fact),
     mark: pendingOf(pending, fact)?.mark ?? markOf(marks, fact),
     pending: pendingOf(pending, fact) !== undefined,
-    marks: markable(taxonomy, fact),
-    label: labelOf(taxonomy, categoryOf(fact))
-  }))
+    marks: fact.event === undefined ? [] : marksFor(taxonomy, category),
+    label: labelOf(taxonomy, category),
+    category,
+    icon: iconOf(taxonomy, category)
+  })
+  return shown.map((fact, index) => lineOf(fact, index, categoryOf(taxonomy)(fact)))
 }
 
-export const waiting = (reading: Reading, facts: ReadonlyArray<Fact>): number =>
+export const waiting = (reading: Reading, facts: ReadonlyArray<Fact>, taxonomy: ReadonlyArray<KindEntry>): number =>
   reading.seen === null
     ? 0
     : facts
         .slice(reading.seen)
         .filter(atLevel(reading))
         .filter(byAgent(reading))
-        .filter(ofKind(reading))
+        .filter(ofKind(taxonomy)(reading))
         .filter(ofMark(reading, latestMarks(facts))).length
 
-export type Count = { readonly category: Category; readonly label: string }
+export type Count = { readonly category: Category; readonly label: string; readonly icon: IconName }
 
 export const counts = (
   reading: Reading,
@@ -240,9 +218,10 @@ export const counts = (
   taxonomy: ReadonlyArray<KindEntry>
 ): ReadonlyArray<Count> => {
   const shown = inScope(reading, facts)
-  return categoriesOf(taxonomy).map((category) => ({
+  return categoriesOf(taxonomy, shown).map((category) => ({
     category,
-    label: `${labelOf(taxonomy, category)} ${shown.filter((fact) => categoryOf(fact) === category).length}`
+    label: `${labelOf(taxonomy, category)} ${shown.filter((fact) => categoryOf(taxonomy)(fact) === category).length}`,
+    icon: iconOf(taxonomy, category)
   }))
 }
 

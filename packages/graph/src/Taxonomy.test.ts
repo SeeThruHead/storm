@@ -2,15 +2,16 @@ import { assert, describe, it } from "@effect/vitest"
 import { NodeActor } from "@storm/kernel/Actor.ts"
 import { MarkId, NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
-import { Effect, Exit, Fiber, Schema, Stream } from "effect"
+import { factKinds, StoredKind } from "@storm/kernel/ShownKinds.ts"
+import { Effect, Exit, Fiber, Option, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { Definition } from "./Definition.ts"
-import { EventKind, decisionKind } from "./Events.ts"
+import { EventKind, decisionKind, storedCategories } from "./Events.ts"
 import * as Fake from "./Fake.ts"
 import { Graph } from "./Graph.ts"
 import * as Defaults from "./Defaults.ts"
 import { expand } from "./Preset.ts"
-import { marksOf, mayEmit, taxonomyOf } from "./Taxonomy.ts"
+import { checked, marksOf, mayEmit, overlapOf, taxonomyOf } from "./Taxonomy.ts"
 
 const graphOf = Schema.decodeUnknownSync(Definition)
 
@@ -50,14 +51,26 @@ const declaring = (kind: string) =>
     events: { [kind]: { label: kind, description: "", emittedBy: ["Agent"] } }
   })
 
-const kinds = (definition: Definition) => taxonomyOf(definition).map((entry) => entry.kind)
+const kinds = (definition: Definition): ReadonlyArray<string> => taxonomyOf(definition).map((entry) => entry.kind)
+
+const categoryNames: ReadonlyArray<string> = storedCategories.map((entry) => entry.kind)
 
 const eventNames = Schema.Array(EventKind.check(Schema.isMaxLength(12)))
 
+const declarations = Schema.Array(
+  Schema.Struct({
+    name: EventKind.check(Schema.isMaxLength(12)),
+    covers: Schema.Array(StoredKind).check(Schema.isMaxLength(3))
+  })
+).check(Schema.isMaxLength(4))
+
 describe("the event taxonomy", () => {
-  it("is the graph's own kinds plus the built-in kinds of the node kinds it holds", () => {
-    assert.sameMembers(kinds(team), ["risk", "shipped", "decision"])
-    assert.deepStrictEqual(kinds(graphOf({ nodes: { shane: { _tag: "Human", display: "Shane" } }, edges: [] })), [])
+  it("is Storm's own categories, the graph's own kinds, and the built-in kinds of the node kinds it holds", () => {
+    assert.sameMembers([...kinds(team)], [...categoryNames, "risk", "shipped", "decision"])
+    assert.deepStrictEqual(
+      kinds(graphOf({ nodes: { shane: { _tag: "Human", display: "Shane" } }, edges: [] })),
+      categoryNames
+    )
   })
 
   it.prop(
@@ -68,7 +81,7 @@ describe("the event taxonomy", () => {
       const listed = kinds({ ...team, events })
 
       assert.strictEqual(new Set(listed).size, listed.length)
-      assert.includeMembers(listed, [...declared, decisionKind])
+      assert.includeMembers([...listed], [...declared, decisionKind])
     }
   )
 
@@ -95,13 +108,62 @@ describe("the event taxonomy", () => {
     assert.deepStrictEqual<ReadonlyArray<string>>(marksOf(ownMarks, decisionKind), ["ok"])
   })
 
-  it("refuses a custom kind named like one of the Timeline's own kinds, so their filters can't merge", () => {
-    assert.isTrue(Exit.isFailure(declaring("message")))
-    assert.isTrue(Exit.isFailure(declaring("error")))
-    assert.isTrue(Exit.isFailure(declaring("plan")))
+  it("refuses a kind named like a stored fact kind, and takes one of Storm's category names as relabelling it", () => {
+    assert.isTrue(Exit.isFailure(declaring("ticket")))
+    assert.isTrue(Exit.isFailure(declaring("room")))
     assert.isTrue(Exit.isFailure(declaring("Not A Slug")))
+    assert.isTrue(Exit.isSuccess(declaring("plan")))
+    assert.isTrue(Exit.isSuccess(declaring("message")))
     assert.isTrue(Exit.isSuccess(declaring("risk")))
   })
+
+  it("lets a graph relabel one of Storm's categories, keeping the facts it gathers unless the graph says otherwise", () => {
+    const relabelled = graphOf({
+      ...team,
+      events: { plan: { label: "Work", description: "Tickets and docs.", emittedBy: [] } }
+    })
+    const plan = taxonomyOf(relabelled).find((entry) => entry.kind === "plan")
+
+    assert.strictEqual(plan?.label, "Work")
+    assert.deepStrictEqual(plan?.covers, ["ticket", "doc", "queue"])
+    assert.isTrue(Option.isNone(overlapOf(taxonomyOf(relabelled))))
+  })
+
+  it.effect("refuses a graph that puts one stored kind under two entries, naming the kind and both", () =>
+    Effect.gen(function* () {
+      const twice = graphOf({
+        ...team,
+        events: { chores: { label: "Chores", description: "", emittedBy: [], covers: ["ticket"] } }
+      })
+      const refused = yield* Effect.flip(checked(twice))
+
+      assert.deepStrictEqual(
+        [refused._tag, refused.kind, refused.first, refused.second],
+        ["KindsOverlap", "ticket", "plan", "chores"]
+      )
+    })
+  )
+
+  it.prop(
+    "puts every stored kind under at most one entry for any graph it accepts, and names a real double claim when it refuses",
+    { declared: declarations },
+    ({ declared }) => {
+      const events = Object.fromEntries(
+        declared.map(({ name: kind, covers }) => [kind, { label: kind, description: "", emittedBy: [], covers }])
+      )
+      const taxonomy = taxonomyOf({ ...team, events })
+      const claimants = (kind: StoredKind) => taxonomy.filter((entry) => (entry.covers ?? []).includes(kind))
+
+      Option.match(overlapOf(taxonomy), {
+        onNone: () => assert.isTrue(factKinds.every((kind) => claimants(kind).length <= 1)),
+        onSome: (overlap) =>
+          assert.includeMembers(
+            claimants(overlap.kind).map((entry) => entry.kind),
+            [overlap.first, overlap.second]
+          )
+      })
+    }
+  )
 
   it("lets a node record a kind its node kind has built in, or one the graph gives its kind or its name", () => {
     assert.isTrue(mayEmit(team, name("storm-pm"), decisionKind))

@@ -155,3 +155,17 @@ Then("every row on the Timeline is by {string}", async ({ page }, actor: string)
   const actors = timeline(page).getByRole("list", { name: "Facts" }).locator(".tl-row .tl-actor")
   await expect.poll(async () => [...new Set(await actors.allTextContents())]).toEqual([actor])
 })
+
+Then("the {string} kind counts {int}", async ({ page }, kind: string, count: number) => {
+  await expect(
+    timeline(page)
+      .getByRole("group", { name: "Kinds" })
+      .getByRole("button", { name: `${kind} ${count}`, exact: true })
+  ).toBeVisible()
+})
+
+Then("every row shown is a {string}", async ({ page }, kind: string) => {
+  const shown = timeline(page).getByRole("list", { name: "Facts" }).locator(".tl-row .tl-kind")
+  await expect(shown.first()).toBeVisible()
+  await expect.poll(async () => [...new Set(await shown.allTextContents())]).toEqual([kind])
+})

@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+
 export const factKinds = [
   "ticket",
   "room",
@@ -14,7 +16,7 @@ export const factKinds = [
   "other"
 ] as const
 
-export const timelineCategories = ["message", "tool", "code", "ci", "ask", "error", "deploy", "plan"] as const
+export const StoredKind = Schema.Literals(factKinds)
+export type StoredKind = typeof StoredKind.Type
 
-export const isReservedKind = (name: string): boolean =>
-  factKinds.some((kind) => kind === name) || timelineCategories.some((category) => category === name)
+export const isStoredKind = (name: string): boolean => factKinds.some((kind) => kind === name)

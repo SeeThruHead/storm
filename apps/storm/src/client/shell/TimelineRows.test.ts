@@ -1,13 +1,25 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Definition } from "@storm/graph/Definition.ts"
 import type { KindEntry } from "@storm/graph/Events.ts"
-import { EventKind } from "@storm/graph/Events.ts"
+import { KindName, storedCategories } from "@storm/graph/Events.ts"
+import { overlapOf, taxonomyOf } from "@storm/graph/Taxonomy.ts"
 import { EventId, FactId, MarkId, NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
-import { EventKindName } from "@storm/timeline/Fact.ts"
-import type { Fact, FactKind } from "@storm/timeline/Fact.ts"
-import { DateTime, Schema } from "effect"
-import { actors, confirmed, counts, decisions, everything, kept, lines, markChoices, waiting } from "./TimelineRows.ts"
+import { EventKindName, FactKind } from "@storm/timeline/Fact.ts"
+import type { Fact } from "@storm/timeline/Fact.ts"
+import { DateTime, Option, Schema } from "effect"
+import {
+  Category,
+  actors,
+  confirmed,
+  counts,
+  decisions,
+  everything,
+  kept,
+  lines,
+  markChoices,
+  waiting
+} from "./TimelineRows.ts"
 import type { Line, PendingMarks, Reading } from "./TimelineRows.ts"
 
 const ids = [
@@ -40,9 +52,18 @@ const texts = (shown: ReadonlyArray<{ readonly fact: Fact }>) => shown.map((line
 
 const riskOf = (shown: ReadonlyArray<Line>) => shown.find((line) => line.fact.text === "risk 1")
 
+const stored = storedCategories
+
+const graphWith = (events: Definition["events"]): Definition =>
+  Schema.decodeSync(Definition)({
+    nodes: { "storm-pm": { _tag: "Agent", role: "PM" } },
+    edges: [],
+    ...(events === undefined ? {} : { events })
+  })
+
 describe("timeline rows", () => {
   it("shows every fact newest first, with a day heading where the day changes", () => {
-    const shown = lines(everything, facts, [])
+    const shown = lines(everything, facts, stored)
     assert.deepStrictEqual(texts(shown), [
       "storm-pm error 3",
       "storm-lead message 2",
@@ -56,10 +77,10 @@ describe("timeline rows", () => {
   })
 
   it("narrows to the picked kinds and agent, and counts kinds within the agent and time", () => {
-    const reading = { ...everything, kinds: ["message" as const], agent: "storm-pm" }
-    assert.deepStrictEqual(texts(lines(reading, facts, [])), ["storm-pm message 0"])
+    const reading = { ...everything, kinds: [Category.make("message")], agent: "storm-pm" }
+    assert.deepStrictEqual(texts(lines(reading, facts, stored)), ["storm-pm message 0"])
     assert.deepStrictEqual(
-      counts(reading, facts, [])
+      counts(reading, facts, stored)
         .filter((count) => count.label.endsWith(" 1"))
         .map((count) => count.category),
       ["message", "error"]
@@ -67,19 +88,19 @@ describe("timeline rows", () => {
   })
 
   it("keeps the window measured from the newest fact", () => {
-    assert.deepStrictEqual(texts(lines({ ...everything, since: "hour" }, facts, [])), [
+    assert.deepStrictEqual(texts(lines({ ...everything, since: "hour" }, facts, stored)), [
       "storm-pm error 3",
       "storm-lead message 2"
     ])
-    assert.strictEqual(lines({ ...everything, since: "today" }, facts, []).length, 3)
+    assert.strictEqual(lines({ ...everything, since: "today" }, facts, stored).length, 3)
   })
 
   it("holds facts that arrive while paused behind a count, until caught up", () => {
     const paused = { ...everything, seen: 2 }
-    assert.deepStrictEqual(texts(lines(paused, facts, [])), ["storm-queue queue 1", "storm-pm message 0"])
-    assert.strictEqual(waiting(paused, facts), 2)
-    assert.strictEqual(waiting({ ...paused, agent: "storm-lead" }, facts), 1)
-    assert.strictEqual(waiting(everything, facts), 0)
+    assert.deepStrictEqual(texts(lines(paused, facts, stored)), ["storm-queue queue 1", "storm-pm message 0"])
+    assert.strictEqual(waiting(paused, facts, stored), 2)
+    assert.strictEqual(waiting({ ...paused, agent: "storm-lead" }, facts, stored), 1)
+    assert.strictEqual(waiting(everything, facts, stored), 0)
   })
 
   it("keeps a fact once however often it arrives", () => {
@@ -89,14 +110,15 @@ describe("timeline rows", () => {
   })
 
   const taxonomy: ReadonlyArray<KindEntry> = [
+    ...stored,
     {
-      kind: EventKind.make("decision"),
+      kind: KindName.make("decision"),
       label: "Decision",
       description: "",
       marks: [Mark.make("fine"), Mark.make("question"), Mark.make("terrible")]
     },
     {
-      kind: EventKind.make("risk"),
+      kind: KindName.make("risk"),
       label: "Risk",
       description: "",
       marks: [Mark.make("watching"), Mark.make("handled")]
@@ -235,4 +257,41 @@ describe("who acted", () => {
 
     assert.deepStrictEqual(actors(rows, withTeam), ["Shane", "graph", "storm-lead", "storm-pm", "storm-queue"])
   })
+})
+
+describe("the Timeline's kinds, read from the graph's taxonomy", () => {
+  it("shows a relabelled category under the graph's label, gathering the same facts", () => {
+    const relabelled = taxonomyOf(graphWith({ plan: { label: "Work", description: "", emittedBy: [] } }))
+    const queued = lines(everything, facts, relabelled).find((line) => line.fact.kind === "queue")
+
+    assert.deepStrictEqual([queued?.category, queued?.label], ["plan", "Work"])
+  })
+
+  it("shows a fact no entry gathers under its own kind name, as a filter of its own", () => {
+    const toolless = taxonomyOf(graphWith({ tool: { label: "Tool", description: "", emittedBy: [], covers: [] } }))
+    const started = [fact(0, "terminal", "storm-pm", "2026-12-06T09:00:00Z")]
+
+    assert.deepStrictEqual(
+      lines(everything, started, toolless).map((line) => [line.category, line.label]),
+      [["terminal", "terminal"]]
+    )
+    assert.include(
+      counts(everything, started, toolless).map((count) => count.label),
+      "terminal 1"
+    )
+  })
+
+  it.prop(
+    "counts every fact under exactly one kind, whatever the graph gathers where",
+    { kinds: Schema.Array(FactKind).check(Schema.isMaxLength(4)), covers: Schema.Array(FactKind) },
+    ({ kinds, covers }) => {
+      const taxonomy = taxonomyOf(graphWith({ spike: { label: "Spike", description: "", emittedBy: [], covers } }))
+      const shown = kinds.map((kind, index) => fact(index, kind, "storm-pm", "2026-12-06T09:00:00Z"))
+      const total = counts(everything, shown, taxonomy)
+        .map((count) => Number(count.label.split(" ").at(-1)))
+        .reduce((sum, count) => sum + count, 0)
+
+      assert.strictEqual(Option.isSome(overlapOf(taxonomy)) || total === shown.length, true)
+    }
+  )
 })

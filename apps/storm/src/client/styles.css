@@ -365,28 +365,28 @@ body,
   --kind-plan: #614e00;
 }
 
-[data-kind="message"] {
+[data-icon="speech"] {
   --kind: var(--kind-message);
 }
-[data-kind="tool"] {
+[data-icon="prompt"] {
   --kind: var(--kind-tool);
 }
-[data-kind="code"] {
+[data-icon="branch"] {
   --kind: var(--kind-code);
 }
-[data-kind="ci"] {
+[data-icon="flask"] {
   --kind: var(--kind-ci);
 }
-[data-kind="ask"] {
+[data-icon="question"] {
   --kind: var(--kind-ask);
 }
-[data-kind="error"] {
+[data-icon="alert"] {
   --kind: var(--kind-error);
 }
-[data-kind="deploy"] {
+[data-icon="rocket"] {
   --kind: var(--kind-deploy);
 }
-[data-kind="plan"] {
+[data-icon="page"] {
   --kind: var(--kind-plan);
 }
 

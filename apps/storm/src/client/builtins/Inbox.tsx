@@ -25,7 +25,7 @@ import { current, groups, shortAgo, shown, tabs, unread } from "../shell/InboxRo
 import type { LiveState } from "../shell/Live.ts"
 import { reconnecting } from "../shell/Reconnect.ts"
 import { Sdk } from "../shell/Sdk.ts"
-import type { Category } from "../shell/TimelineRows.ts"
+import type { IconName } from "@storm/graph/Events.ts"
 import { Icon } from "./Timeline.tsx"
 
 const NoOptions = Schema.Struct({})
@@ -34,14 +34,14 @@ const everyone = ""
 
 const clockEvery = "30 seconds"
 
-const looks: Readonly<Record<ItemKind, { readonly category: Category; readonly label: string }>> = {
-  assigned: { category: "plan", label: "Assigned" },
-  mention: { category: "message", label: "Mention" },
-  reply: { category: "message", label: "Reply" },
-  result: { category: "deploy", label: "Result" },
-  due: { category: "ci", label: "Due" },
-  failed: { category: "error", label: "Failed" },
-  ask: { category: "ask", label: "Ask" }
+const looks: Readonly<Record<ItemKind, { readonly icon: IconName; readonly label: string }>> = {
+  assigned: { icon: "page", label: "Assigned" },
+  mention: { icon: "speech", label: "Mention" },
+  reply: { icon: "speech", label: "Reply" },
+  result: { icon: "rocket", label: "Result" },
+  due: { icon: "flask", label: "Due" },
+  failed: { icon: "alert", label: "Failed" },
+  ask: { icon: "question", label: "Ask" }
 }
 
 export const inboxFeed = Effect.gen(function* () {
@@ -197,12 +197,12 @@ export const Inbox = define({
                 id={`inbox-${item.id}`}
                 role="option"
                 class="in-row"
-                data-kind={looks[item.kind].category}
+                data-icon={looks[item.kind].icon}
                 aria-selected={String(props.selected === item.id)}
                 onClick={props.onPick(item.id)}
               >
                 <span class="in-kind">
-                  <Icon category={looks[item.kind].category} />
+                  <Icon icon={looks[item.kind].icon} />
                   {looks[item.kind].label}
                 </span>
                 <span class="in-from">{fromText(item)}</span>
