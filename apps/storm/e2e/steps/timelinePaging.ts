@@ -62,9 +62,13 @@ Then("every seeded event is listed exactly once, newest first", async ({ page })
 
 Then("the {string} kind counts exactly the rows it lists", async ({ page }, kind: string) => {
   await expect(chip(page, kind)).toBeVisible()
-  const counted = await countOn(page, kind)
   await chip(page, kind).click()
   await scrolledToStart(page)
-  await expect.poll(() => lines(page).count(), { timeout: pagingWithin }).toBe(counted)
+  await expect(async () => {
+    const listed = await lines(page).count()
+    const counted = await countOn(page, kind)
+    expect(listed).toBeGreaterThan(0)
+    expect(listed).toBe(counted)
+  }).toPass({ timeout: pagingWithin })
   await chip(page, kind).click()
 })
