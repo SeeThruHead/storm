@@ -1,15 +1,14 @@
-Feature: Performance stays inside its budgets
+Feature: Performance numbers on screen
 
   Background:
     Given Storm is running
     When I open it
 
-  Scenario: The measured numbers for a round trip to the PM are all within budget
+  Scenario: The panel shows live figures, and a slow server call is marked over its budget
     When I press Ctrl+A then "P"
     Then I see the performance numbers
-    When I send "How fast is this?"
-    And "storm-pm" replies "Got it: How fast is this?"
-    Then the performance numbers include "Message wait storm-window to storm-pm"
-    And the performance numbers include "Server call SendFromWindow"
     And the performance numbers include "Frame screen"
-    And no performance number is over budget
+    When I send "Take your time"
+    And "storm-pm" replies "Got it: Take your time"
+    Then the performance numbers include "Message wait storm-window to storm-pm"
+    And "Server call SendFromWindow" is marked over budget

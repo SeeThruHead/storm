@@ -117,6 +117,12 @@ export const flowPeriod = Duration.seconds(20)
 
 export const answerDelay = Duration.seconds(1)
 
+export const slowText = "Take your time"
+
+export const slowSend = Duration.millis(600)
+
+const dawdle = (text: string) => (text.startsWith(slowText) ? Effect.sleep(slowSend) : Effect.void)
+
 const isOnward = (definition: Definition, message: Message, hop: Hop): boolean =>
   hop.along === "talks" && hop.to !== message.from && definition.nodes[hop.to]?._tag === "Agent"
 
@@ -245,6 +251,7 @@ export const layer = Layer.effect(
       if (definition.nodes[window]?._tag !== "Window") return yield* new NotAWindow({ node: window })
       const outward = hops(definition, window)
       if (!Arr.isReadonlyArrayNonEmpty(outward)) return yield* new Unconnected({ window })
+      yield* dawdle(text)
       const sent = yield* Effect.forEach(outward, (hop) => letter(window, hop, text))
       yield* Effect.forEach(sent, (message) => Effect.forkIn(passOn(definition, message), scope))
 

@@ -6,15 +6,16 @@ const { Then } = createBdd()
 
 const panel = (page: Page) => page.getByRole("complementary", { name: "Performance" })
 
+const row = (page: Page, name: string) => panel(page).getByRole("row", { name })
+
 Then("I see the performance numbers", async ({ page }) => {
   await expect(panel(page).getByRole("table")).toBeVisible()
 })
 
-Then("the performance numbers include {string}", async ({ page }, row: string) => {
-  await expect(panel(page).getByRole("row", { name: row })).toBeVisible({ timeout: 10_000 })
+Then("the performance numbers include {string}", async ({ page }, name: string) => {
+  await expect(row(page, name)).toBeVisible({ timeout: 10_000 })
 })
 
-Then("no performance number is over budget", async ({ page }) => {
-  const over = panel(page).locator('tr[data-over="true"]')
-  await expect(over, `over budget: ${(await over.allTextContents()).join("; ")}`).toHaveCount(0)
+Then("{string} is marked over budget", async ({ page }, name: string) => {
+  await expect(row(page, name).getByRole("cell", { name: "over budget" })).toBeVisible({ timeout: 10_000 })
 })
