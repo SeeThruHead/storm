@@ -1,6 +1,6 @@
 ---
 id: sto-qnth
-status: open
+status: in_progress
 deps: []
 links: []
 created: 2026-12-06T05:06:09Z
