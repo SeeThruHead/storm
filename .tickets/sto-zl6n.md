@@ -1,6 +1,6 @@
 ---
 id: sto-zl6n
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T14:12:01Z
