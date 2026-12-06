@@ -1,7 +1,7 @@
 ---
 id: sto-uswc
 status: open
-deps: []
+deps: [sto-jenh]
 links: []
 created: 2026-12-06T05:31:49Z
 type: feature

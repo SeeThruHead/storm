@@ -1,7 +1,7 @@
 ---
 id: sto-av9c
 status: open
-deps: []
+deps: [sto-uswc]
 links: []
 created: 2026-12-06T05:31:49Z
 type: feature
