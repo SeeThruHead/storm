@@ -237,9 +237,11 @@ body,
 
 .chat-thread {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 16px;
   padding: 16px 8px 16px 16px;
+  overflow-x: hidden;
   overflow-y: auto;
   min-height: 0;
 }
@@ -252,7 +254,14 @@ body,
 
 .chat-item {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  min-width: 0;
+}
+
+.chat-item .msg-body,
+.chat-sending-text {
+  overflow-wrap: anywhere;
 }
 
 .tool-calls {
@@ -267,7 +276,18 @@ body,
 .tool-calls li {
   display: flex;
   gap: 8px;
-  align-items: center;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.tool-calls li > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.tool-calls .pill {
+  flex: none;
 }
 
 .chat-sending {

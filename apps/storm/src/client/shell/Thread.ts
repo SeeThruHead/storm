@@ -19,9 +19,13 @@ export type Said = {
   readonly text: string
   readonly at: DateTime.Utc
   readonly mine: boolean
+  readonly turn: boolean
+  readonly details: Details | null
 }
 
 export type Call = { readonly key: string; readonly tool: string; readonly summary: string }
+
+export type Details = { readonly calls: ReadonlyArray<Call>; readonly notes: ReadonlyArray<string> }
 
 export type Tools = { readonly _tag: "Tools"; readonly key: string; readonly calls: ReadonlyArray<Call> }
 
@@ -98,9 +102,11 @@ const tellTool = (window: NodeName): string => `${tellPrefix}${window.replaceAll
 
 const recipient = (tool: string): string => tool.slice(tellPrefix.length).replaceAll("_", "-")
 
-const said = (key: string, who: NodeName, text: string, at: DateTime.Utc, mine: boolean): Timed => ({
+type Extra = { readonly turn?: boolean; readonly details?: Details }
+
+const said = (key: string, who: NodeName, text: string, at: DateTime.Utc, mine: boolean, extra: Extra = {}): Timed => ({
   at,
-  item: { _tag: "Said", key, who, text, at, mine }
+  item: { _tag: "Said", key, who, text, at, mine, turn: extra.turn ?? false, details: extra.details ?? null }
 })
 
 const fromMessage =
@@ -108,9 +114,13 @@ const fromMessage =
   (message: MessageSent): Timed =>
     said(messageKey(message), message.from, message.text, message.at, message.from === window)
 
-const tools = (entry: Extract<TranscriptEntry, { readonly _tag: "ToolCall" }>): Timed => ({
+type ToolEntry = Extract<TranscriptEntry, { readonly _tag: "ToolCall" }>
+
+const callOf = (entry: ToolEntry): Call => ({ key: entry.id, tool: entry.tool, summary: entry.summary })
+
+const tools = (entry: ToolEntry): Timed => ({
   at: entry.at,
-  item: { _tag: "Tools", key: entry.id, calls: [{ key: entry.id, tool: entry.tool, summary: entry.summary }] }
+  item: { _tag: "Tools", key: entry.id, calls: [callOf(entry)] }
 })
 
 type Context = {
@@ -131,10 +141,11 @@ const chatter = (who: NodeName, key: string, at: DateTime.Utc, from: string, to:
   item: { _tag: "Chatter", key, who, lines: [{ key, from, to, text }] }
 })
 
+const letterHead = /^([a-z0-9][a-z0-9-]*(?: \(again\))?): /
+
 const sender = (text: string): { readonly from: string; readonly rest: string } | null => {
-  const split = text.indexOf(": ")
-  if (split < 1) return null
-  return { from: text.slice(0, split), rest: text.slice(split + 2) }
+  const head = letterHead.exec(text)?.[1]
+  return head === undefined ? null : { from: head, rest: text.slice(head.length + 2) }
 }
 
 const userTurn = ({ window, agent }: Context, entry: Extract<TranscriptEntry, { readonly _tag: "UserTurn" }>) => {
@@ -150,7 +161,11 @@ const toolCall = ({ window, agent }: Context, entry: Extract<TranscriptEntry, { 
     onNone: () => [tools(entry)],
     onSome: (told) =>
       entry.tool === tellTool(window)
-        ? [said(`${entry.id}-told`, agent, told.text, entry.at, false), tools(entry)]
+        ? [
+            said(`${entry.id}-told`, agent, told.text, entry.at, false, {
+              details: { calls: [callOf(entry)], notes: [] }
+            })
+          ]
         : [chatter(agent, entry.id, entry.at, agent, recipient(entry.tool), told.text)]
   })
 }
@@ -159,7 +174,7 @@ const fromEntry =
   (context: Context) =>
   (entry: TranscriptEntry): ReadonlyArray<Timed> => {
     const { agent, entries } = context
-    if (entry._tag === "AgentTurn") return [said(entry.id, agent, entry.text, entry.at, false)]
+    if (entry._tag === "AgentTurn") return [said(entry.id, agent, entry.text, entry.at, false, { turn: true })]
     if (entry._tag === "UserTurn") return userTurn(context, entry)
     if (entry._tag === "ToolCall") return toolCall(context, entry)
     if (entry._tag === "Question") {
@@ -200,9 +215,18 @@ const uncovered =
     return countOf(seen, heard) > countOf(covered, heard) ? { seen, kept: [...so.kept, next] } : { ...so, seen }
   }
 
+const narrates = (last: Said, next: Said): boolean => {
+  if (last.details === null || last.mine) return false
+  return next.turn && next.who === last.who
+}
+
+const narrated = (last: Said, next: Said): Said =>
+  last.details === null ? last : { ...last, details: { ...last.details, notes: [...last.details.notes, next.text] } }
+
 const joined = (last: Recorded, next: Recorded): Recorded | null => {
   if (last._tag === "Tools" && next._tag === "Tools") return { ...last, calls: [...last.calls, ...next.calls] }
   if (last._tag === "Chatter" && next._tag === "Chatter") return { ...last, lines: [...last.lines, ...next.lines] }
+  if (last._tag === "Said" && next._tag === "Said" && narrates(last, next)) return narrated(last, next)
   return null
 }
 

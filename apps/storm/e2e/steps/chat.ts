@@ -123,3 +123,23 @@ When("I open the {string} card", async ({ page }, title: string) => {
 Then("it shows {string} saying {string}", async ({ page }, who: string, text: string) => {
   await expect(thread(page).getByRole("listitem").filter({ hasText: who }).filter({ hasText: text })).toBeVisible()
 })
+
+Then("{string} says a message starting {string}", async ({ page }, who: string, start: string) => {
+  await expect(
+    thread(page)
+      .getByRole("article", { name: `Message from ${who}` })
+      .filter({ hasText: start })
+  ).toHaveCount(1)
+})
+
+Then("no message says {string}", async ({ page }, text: string) => {
+  await expect(thread(page).getByRole("article").filter({ hasText: text })).toHaveCount(0)
+})
+
+Then("nothing in the chat runs past its right edge", async ({ page }) => {
+  const edge = await thread(page).evaluate((log) => {
+    const right = log.getBoundingClientRect().right
+    return Math.max(...Array.from(log.querySelectorAll("*"), (each) => each.getBoundingClientRect().right)) - right
+  })
+  expect(edge).toBeLessThanOrEqual(0)
+})
