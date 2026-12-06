@@ -1,5 +1,6 @@
 import { assert, describe, it, layer } from "@effect/vitest"
-import { Effect, Schema, Stream } from "effect"
+import { Effect, Layer, Schema, Stream } from "effect"
+import { Tool } from "effect/ai"
 import * as Action from "./Action.ts"
 import { client, serve } from "./Server.testing.ts"
 
@@ -66,6 +67,64 @@ layer(serve(Greeter, handlers))("an action group served over HTTP", (served) => 
       const error = yield* Effect.flip(greeter.Greet({ who: "" }))
 
       assert.strictEqual(error._tag, "Missing")
+    })
+  )
+})
+
+const greeterTools = Action.tools(Greeter)
+
+const callTool = (name: string, params: Schema.Json) =>
+  Effect.gen(function* () {
+    const toolkit = yield* greeterTools
+    const results = yield* toolkit.handle(name, params)
+    const collected = yield* Stream.runCollect(results)
+
+    return collected.map((one) => ({ isFailure: one.isFailure, encoded: one.encodedResult }))
+  }).pipe(Effect.provide(Action.toolHandlers(Greeter).pipe(Layer.provide(handlers))))
+
+describe("Action.tools", () => {
+  it("gives an agent one tool per query and command, named for the model, and no streams", () => {
+    const described = Object.values(greeterTools.tools).map((tool) => [tool.name, tool.description])
+
+    assert.deepStrictEqual(described, [
+      ["greet", "Say hello to someone by name."],
+      ["rename", "Change the stored name."]
+    ])
+  })
+
+  it("describes each tool's input with the action's own payload schema", () => {
+    const schema = Object.values(greeterTools.tools).map((tool) => Tool.getJsonSchema(tool))
+
+    assert.deepInclude(schema[0], { type: "object", required: ["who"] })
+  })
+
+  it.effect("a tool call runs the same handler the RPC runs", () =>
+    Effect.gen(function* () {
+      const results = yield* callTool("greet", { who: "Shane" })
+
+      assert.deepStrictEqual(results, [{ isFailure: false, encoded: "hello Shane" }])
+    })
+  )
+
+  it.effect("a typed error comes back to the agent as a failed result, not a crash", () =>
+    Effect.gen(function* () {
+      const results = yield* callTool("greet", { who: "" })
+
+      assert.deepStrictEqual(results, [
+        { isFailure: true, encoded: { _tag: "ActionRefused", action: "Greet", error: { _tag: "Missing", who: "" } } }
+      ])
+    })
+  )
+
+  it.effect("input that doesn't match the payload goes back to the agent as a failure it can correct", () =>
+    Effect.gen(function* () {
+      const results = yield* callTool("greet", { who: 7 })
+
+      assert.deepStrictEqual(
+        results.map((one) => one.isFailure),
+        [true]
+      )
+      assert.include(JSON.stringify(results[0]?.encoded), "ToolParameterValidationError")
     })
   )
 })
