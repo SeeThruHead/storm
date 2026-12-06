@@ -1,6 +1,6 @@
 ---
 id: sto-fl5r
-status: open
+status: closed
 deps: [sto-lyc1, sto-2vvu, sto-k2yx]
 links: []
 created: 2026-12-06T04:44:28Z
