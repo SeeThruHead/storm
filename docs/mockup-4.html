@@ -371,6 +371,9 @@ button.blk-head:hover { background: var(--hover); }
 .listening { display: flex; gap: 8px; align-items: center; padding: 0 6px 6px; font-size: 12.5px; color: var(--blocked); }
 .did { display: flex; gap: 6px; align-items: center; padding: 0 6px 4px; font-size: 12px; color: var(--muted); }
 .did svg { width: 12px; height: 12px; color: var(--done); flex: none; }
+.no-edge { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 14px 6px; padding: 8px 10px; border-radius: var(--radius); background: var(--raised); font-size: 12.5px; color: var(--text); }
+.no-edge > span { flex: 1 1 240px; min-width: 0; }
+.icon-btn.send.off { opacity: 1; color: var(--faint); cursor: default; }
 .chip-n { margin-left: auto; font-size: 12px; color: var(--muted); background: var(--surface); padding: 2px 10px; border-radius: 11px; white-space: nowrap; }
 .pr-sum { display: flex; gap: 14px; padding: 0 6px 8px; font-size: 12px; color: var(--muted); }
 .pr-sum b { color: var(--strong); font-weight: 600; }
@@ -2096,6 +2099,13 @@ const gAdd = (s, a) => {
 const gAddEdge = (s) => Option.of(edgeTargets(s)[s.graph.target]).map((to) => done(gSet(s, { changes: [...s.graph.changes, { edge: { kind: s.graph.edgeKind, from: s.graph.sel, to } }], mode: null }), `Added: ${s.graph.sel} ${EDGE_WORDS[s.graph.edgeKind]} ${to}`))[0] ?? s;
 const gUndo = (s) => s.graph.changes.length ? done(gSet(s, { changes: s.graph.changes.slice(0, -1) }), "Undid the last graph change") : done(s, "Nothing to undo");
 const inEdgeMode = (s) => s.graph.mode === "edge";
+const shaneTalksTo = (s, id) => editedGraph(s).edges.some((e) => e.from === "shane" && e.to === id);
+const entryOf = (s, id) => {
+  const g = editedGraph(s);
+  return g.edges.find((e) => e.from === "shane" && g.nodes[e.to]?.in === sliceOf(g, id))?.to ?? null;
+};
+const noEdgeSay = (s, id) => `You have no edge to ${id}. ${Option.of(entryOf(s, id)).map((to) => `Message ${to}, or add`)[0] ?? "Add"} an edge in the Graph (Ctrl+A G)`;
+const gShaneEdge = (s, a) => shaneTalksTo(s, a.id) ? s : done(gSet(s, { changes: [...s.graph.changes, { edge: { kind: "talks", from: "shane", to: a.id } }] }), `Added: Shane talks to ${a.id}. You can message it now; u on the Graph page undoes it`);
 const pageGraph = (s) => openView("graph")(s);
 const pageSettings = (s) => openView("settings")(s);
 const SETTINGS_SECTIONS = [["mapping", "Mapping"], ["processes", "Processes"], ["widgets", "Widgets"], ["appearance", "Theme and viewpoint"], ["adapters", "Outside tools"]];
@@ -2337,6 +2347,7 @@ const send = (s, a) => {
   const command = runCommand(s, a.text);
   if (command) return command;
   if (a.readonly) return done(s, READ_ONLY_SAY);
+  if (a.blocked) return done(s, noEdgeSay(s, a.agent));
   return a.agent ? sendText(s, a) : done(s, HOME_CANNOT_SAY);
 };
 
@@ -2457,6 +2468,7 @@ const REDUCERS = {
   gAdd,
   gUndo,
   gCancel: (s) => gSet(s, { mode: null }),
+  gShaneEdge,
   widget: (s, a) => setWidget(s, a.name, !s.widgets[a.name]),
   setTheme: (s, a) => ({ ...s, theme: a.value }),
   setAt: (s, a) => s.at === a.value ? s : toggleSeat(s),
@@ -2696,6 +2708,12 @@ const COMPOSER_HINTS = [
   [() => true, (s) => `Message ${s.chat}`],
 ];
 const composerHint = (s, entry) => COMPOSER_HINTS.find(([when]) => when(s, entry))[1](s);
+const noEdge = (s, entry) => !entry.withheld && !readOnly(s) && !shaneTalksTo(s, s.chat);
+const noEdgeLine = (s) => `
+  <div class="no-edge" id="no-edge" data-agent="${attr(s.chat)}"><span class="grow">${esc(noEdgeSay(s, s.chat))}</span><button class="btn" id="add-shane-edge" ${act({ type: "gShaneEdge", id: s.chat })}>Add edge: Shane talks to ${esc(s.chat)}</button></div>`;
+const chatComposer = (s, entry) => noEdge(s, entry)
+  ? { agent: s.chat, thread: threadOf(s), readonly: false, blocked: true, hint: "Commands only here, such as room, docs or go to homelab" }
+  : { agent: entry.withheld ? "" : s.chat, thread: threadOf(s), readonly: readOnly(s), hint: composerHint(s, entry) };
 const chatPane = (s, entry) => {
   const items = entry.withheld ? [] : railOf(s);
   return `
@@ -2709,14 +2727,15 @@ const chatPane = (s, entry) => {
   </div>
   ${messageRail(s, items)}
   </div>
-  ${composerBox(s, { agent: entry.withheld ? "" : s.chat, thread: threadOf(s), readonly: readOnly(s), hint: composerHint(s, entry) })}
+  ${noEdge(s, entry) ? noEdgeLine(s) : ""}
+  ${composerBox(s, chatComposer(s, entry))}
 </section>`;
 };
 const composerBox = (s, c) => `
   <div class="composer"><div class="composer-box">
-    <textarea id="composer" data-keep data-scroll data-agent="${attr(c.agent)}" data-thread="${attr(c.thread)}" data-readonly="${c.readonly ? "1" : ""}" rows="1" placeholder="${attr(s.dictating ? "Listening…" : c.hint)}"></textarea>
+    <textarea id="composer" data-keep data-scroll data-agent="${attr(c.agent)}" data-thread="${attr(c.thread)}" data-readonly="${c.readonly ? "1" : ""}" data-blocked="${c.blocked ? "1" : ""}" rows="1" placeholder="${attr(s.dictating ? "Listening…" : c.hint)}"></textarea>
     <button class="${cx("icon-btn", s.dictating && "live")}" ${act({ type: "mic" })} title="Dictate (Ctrl+A m)" aria-label="${s.dictating ? "Stop dictation" : "Dictate"}" aria-pressed="${s.dictating}">${ICONS.mic}</button>
-    <button class="icon-btn send" ${act({ type: "sendFrom", input: "composer", agent: c.agent, thread: c.thread, readonly: c.readonly })} aria-label="Send">${ICONS.send}</button>
+    <button class="${cx("icon-btn send", c.blocked && "off")}" ${act({ type: "sendFrom", input: "composer", agent: c.agent, thread: c.thread, readonly: c.readonly, blocked: Boolean(c.blocked) })} aria-label="${c.blocked ? "Send commands only" : "Send"}" aria-disabled="${Boolean(c.blocked)}">${ICONS.send}</button>
   </div>${s.dictating ? '<div class="listening">● Listening through sth-dictate</div>' : ""}${s.notice && !s.dictating ? `<div class="did">${ICONS.check}<span>${esc(s.notice.text)}</span></div>` : ""}</div>`;
 const termPane = (s) => `
 <section class="${cx("pane term-pane", s.focus === "term" && "focus")}" ${act({ type: "focus", pane: "term" })}>
@@ -3350,7 +3369,7 @@ const NODE_GLYPH = {
   schedule: KIND_SVG('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'),
 };
 const nodeTile = (g, id) => RUNNABLE.includes(g.nodes[id].kind) ? someone(id, 22) : `<span class="g-glyph">${NODE_GLYPH[g.nodes[id].kind] ?? ""}</span>`;
-const nodeName = (g, id) => RUNNABLE.includes(g.nodes[id].kind) ? id : g.nodes[id].name ?? id;
+const nodeName = (g, id) => !g.nodes[id] || RUNNABLE.includes(g.nodes[id].kind) ? id : g.nodes[id].name ?? id;
 const nodeSub = (g, id) => {
   const n = g.nodes[id];
   if (n.kind === "pool") return `pool of ${n.size ?? POOLS[id]?.length ?? 1} ${n.role}s`;
@@ -3366,7 +3385,7 @@ const gCard = (s, g, slice) => `
 <section class="g-slice" data-slice="${attr(slice)}" aria-label="${attr(labelOf(g, slice))}">
   <div class="g-head">${boss(slice, 22)}<span class="strong grow">${esc(labelOf(g, slice))}</span><span class="g-proc">${esc(processOf(g, slice).name)}</span>${boundaryOf(g, slice) === "work" ? '<span class="g-proc">work</span>' : ""}</div>
   <div class="g-chain">${esc(processOf(g, slice).roles.join(" → "))}; Shane talks to the ${esc(processOf(g, slice).chat)}</div>
-  ${g.edges.filter((e) => e.from === "shane" && g.nodes[e.to]?.in === slice).map((e) => edgeLine(s, g, e, true)).join("")}
+  ${g.edges.filter((e) => e.from === "shane" && sliceOf(g, e.to) === slice).map((e) => edgeLine(s, g, e, true)).join("")}
   <div class="g-nodes">${sliceNodes(g, slice).map((id) => gNode(s, g, id)).join("")}</div>
 </section>`;
 const graphCounts = (s, g) => {
@@ -3694,7 +3713,7 @@ const takeValue = (id) => Option.of(byId(id)).map((el) => {
   return v;
 })[0] ?? "";
 const BOUNDARY = {
-  sendFrom: (a) => ({ type: "send", agent: a.agent, thread: a.thread, readonly: Boolean(a.readonly), text: takeValue(a.input) }),
+  sendFrom: (a) => ({ type: "send", agent: a.agent, thread: a.thread, readonly: Boolean(a.readonly), blocked: Boolean(a.blocked), text: takeValue(a.input) }),
   storeSecret: (a) => takeValue(a.input).length > 0 ? { type: "stored", id: a.id } : null,
   docCommitFrom: (a) => ({ type: "docCommit", text: takeValue(a.input) }),
   commentFrom: (a) => ({ type: "postComment", id: a.id, text: takeValue(a.input) }),
@@ -3749,7 +3768,7 @@ const keyAction = (s, e) => {
   if (s.mode === "answer" && /^[1-9]$/.test(e.key)) return { type: "answerKey", i: Number(e.key) - 1 };
   if (!inField && e.key === "?") return { type: "help" };
   if (viewKeyFor(s, e, inField)) return { type: "viewKey", key: e.key };
-  if (e.target.id === "composer" && e.key === "Enter" && !e.shiftKey) return { type: "sendFrom", input: "composer", agent: e.target.dataset.agent, thread: e.target.dataset.thread, readonly: e.target.dataset.readonly === "1" };
+  if (e.target.id === "composer" && e.key === "Enter" && !e.shiftKey) return { type: "sendFrom", input: "composer", agent: e.target.dataset.agent, thread: e.target.dataset.thread, readonly: e.target.dataset.readonly === "1", blocked: e.target.dataset.blocked === "1" };
   if (e.target.type === "password" && e.key === "Enter") return { type: "storeSecret", id: e.target.dataset.key, input: e.target.id };
   if (e.target.dataset?.railTick && RAIL_WALK[e.key]) return { type: "railWalk", key: e.key };
   return null;
