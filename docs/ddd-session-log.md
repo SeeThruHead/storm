@@ -14,5 +14,10 @@ A running log of designing the ADE this way, kept so it can become a write-up (S
 4. **First board** (chaotic exploration plus a first timeline, done by the agent alone from the notes, steps 1 to 3 of the skill): five phases (set up the teams, ask for work, do the work, deliver, follow up), events in Shane's words, commands and actors, policies, systems, eight hotspots for the open questions, two opportunities. Marked as a first pass: the stakeholder corrects it next.
 5. **Tooling friction:** the storm tool's browser build failed until `bun install` ran in the repo; and the board can't be opened on the work Mac through sth-seat, so the address is given for a browser on the home network.
 
+## 5 Dec, the walk starts (storm-pm)
+- The team moved to the Storm repo: storm-pm (facilitator, scribe, the only one talking to Shane) and storm-lead (architecture, scaffold) in `#storm`. The board file is now `docs/event-storm-first-pass.json`.
+- Some hotspots on the first board are already answered by later notes in the brief: the PM is its own agent (PM, tech lead and developers are the only layers), and the team topology is a graph Shane designs. The walk confirms these with him instead of asking again.
+- Walk order: phase by phase, left to right, one stop per message so it reads on a phone. First stop: setting up a team, and what a slice is.
+
 ## Next
 Walk the board with Shane: correct the words, add missing events, resolve or assign each hotspot, mark pivotal events, then group into bounded contexts and draw the context map.

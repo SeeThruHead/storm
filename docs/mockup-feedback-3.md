@@ -15,6 +15,10 @@ Verbatim where quoted; transcribed from voice.
 
 - Bug, and the hierarchy rule: "When I'm on Storm PM and I click to Homelab, it still shows the Storm PM chat. It doesn't make any sense at all, even in a prototype. That's the hierarchy I was talking about. If I'm clicked on Homelab on the left, everything on the right should be underneath Homelab."
 
+- Scrollbars: "Maybe we don't use the built-in web scroll bars because they're ugly." No native scrollbars at all; Storm draws its own slim overlay scroll indicator as a design-system component (theme tokens, shown while scrolling or on hover, keyboard scrolling unchanged).
+
+- Scrollbar, correcting the above: "Whatever's causing it to hide and show up needs to go away. Just let it stay there forever. In fact, why don't you copy Orca's really nice scroll bar?" Always visible, no show and hide, copied from Orca.
+
 ## For the next round
 - Selecting a slice scopes everything on the right to that slice: its cards, its chat (its own PM's chat by default, or the last agent you had open in that slice), its widgets. Nothing from another slice can appear. Test it by switching slices.
 - Inline images in the chat (a screenshot an agent took, a chart, an image Shane pasted), shown big enough to read, opening full size without the mouse.
