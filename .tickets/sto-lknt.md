@@ -1,6 +1,6 @@
 ---
 id: sto-lknt
-status: in_progress
+status: closed
 deps: [sto-okzs]
 links: []
 created: 2026-12-06T05:06:09Z
