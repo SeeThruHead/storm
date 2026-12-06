@@ -2,6 +2,7 @@ import { once } from "node:events"
 import { createServer } from "node:net"
 import type { WebSocketRoute } from "@playwright/test"
 import { test as base } from "playwright-bdd"
+import { type OwnStorm, ownStorm } from "../ownStorm.ts"
 
 type Line = { readonly cut: () => Promise<void> }
 
@@ -15,7 +16,13 @@ const freePort = async (): Promise<number> => {
   return address.port
 }
 
-export const test = base.extend<{ devPort: number; line: Line }>({
+export const test = base.extend<{ devPort: number; line: Line; own: OwnStorm }>({
+  own: async ({ request }, use) => {
+    const storm = await ownStorm(request, await freePort(), "held")
+    await use(storm)
+    await storm.stop()
+    await request.dispose()
+  },
   devPort: async ({ request }, use) => {
     await use(await freePort())
     await request.dispose()

@@ -1,9 +1,11 @@
-import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
+import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import { Config, Effect, Layer, Option } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { HttpRouter } from "effect/http"
 import * as Api from "./server/Api.ts"
 import * as Client from "./server/Client.ts"
 import * as Fakes from "./server/Fakes.ts"
+import * as Keeper from "./server/Keeper.ts"
 import * as Real from "./server/Real.ts"
 import * as Performance from "@storm/framework/Performance.ts"
 import * as AgentSdk from "@storm/sessions/agent/AgentSdk.ts"
@@ -13,6 +15,7 @@ const here = (relative: string) => new URL(relative, import.meta.url).pathname
 const home = Config.String("HOME")
 
 const settings = Config.all({
+  role: Config.Literals(["server", "holder"], "STORM_ROLE").pipe(Config.withDefault("server")),
   port: Config.Port("STORM_PORT").pipe(Config.withDefault(4310)),
   hostname: Config.String("STORM_HOST").pipe(Config.withDefault("127.0.0.1")),
   dist: Config.String("STORM_CLIENT_DIR").pipe(Config.withDefault(here("../dist"))),
@@ -25,7 +28,8 @@ const settings = Config.all({
     home,
     shell: Config.String("SHELL").pipe(Config.withDefault("/bin/bash")),
     path: Config.String("PATH"),
-    machine: Config.String("STORM_MACHINE").pipe(Config.withDefault("sthdev"))
+    machine: Config.String("STORM_MACHINE").pipe(Config.withDefault("sthdev")),
+    terminals: Config.Literals(["in-process", "held"], "STORM_TERMINALS").pipe(Config.withDefault("in-process"))
   })
 })
 
@@ -33,18 +37,26 @@ const agents = Effect.flatMap(Config.option(Config.NonEmptyString("STORM_CLAUDE_
   Option.isSome(auth) ? Effect.asSome(AgentSdk.settings) : Effect.succeedNone
 )
 
-const server = Layer.unwrap(
-  Effect.gen(function* () {
-    const { port, hostname, dist, backend, real } = yield* settings
-    const claude = yield* agents
-    const backing = backend === "real" ? Real.layer({ ...real, agents: claude }) : Fakes.withKeeper(real)
+const holder = (real: Keeper.Settings) =>
+  Keeper.holder(real).pipe(Layer.provide(BunServices.layer), Layer.provide(SecureRandom.layerWebCrypto))
 
-    return HttpRouter.serve(Layer.mergeAll(Api.routes, Client.routes(dist))).pipe(
-      Layer.provide(backing),
-      Layer.provide(BunHttpServer.layer({ port, hostname })),
-      Layer.provide(Performance.layer)
-    )
-  })
-)
+const web = Effect.gen(function* () {
+  const { port, hostname, dist, backend, real } = yield* settings
+  const claude = yield* agents
+  const backing = backend === "real" ? Real.layer({ ...real, agents: claude }) : Fakes.withKeeper(real)
 
-BunRuntime.runMain(Layer.launch(server))
+  return HttpRouter.serve(Layer.mergeAll(Api.routes, Client.routes(dist))).pipe(
+    Layer.provide(backing),
+    Layer.provide(BunHttpServer.layer({ port, hostname })),
+    Layer.provide(Performance.layer)
+  )
+})
+
+const launched = Effect.gen(function* () {
+  const { role, real } = yield* settings
+  if (role === "holder") return yield* Layer.launch(holder(real))
+
+  return yield* Layer.launch(Layer.unwrap(web))
+})
+
+BunRuntime.runMain(launched)

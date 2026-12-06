@@ -22,12 +22,8 @@ import * as Keeper from "./Keeper.ts"
 import * as LogTimeline from "./LogTimeline.ts"
 import * as TerminalFacts from "./TerminalFacts.ts"
 
-export type Settings = {
-  readonly data: string
+export type Settings = Keeper.Settings & {
   readonly graph: string
-  readonly home: string
-  readonly shell: string
-  readonly path: string
   readonly machine: string
   readonly agents: Option.Option<AgentSdk.Settings>
 }

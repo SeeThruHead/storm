@@ -1,11 +1,13 @@
 [Unit]
 Description=Storm node (real composition) on port 4310
-After=network.target
+After=network.target storm-holder.service
+Wants=storm-holder.service
 
 [Service]
 Type=simple
 WorkingDirectory=%h/deploy/storm/apps/storm
 Environment=STORM_BACKEND=real
+Environment=STORM_TERMINALS=held
 Environment=STORM_PORT=4310
 Environment=STORM_HOST=127.0.0.1
 Environment=STORM_CLAUDE_AUTH=claude-login

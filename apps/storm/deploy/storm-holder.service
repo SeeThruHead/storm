@@ -1,0 +1,15 @@
+[Unit]
+Description=Storm terminal holder: owns every terminal so they outlive a Storm server restart
+
+[Service]
+Type=simple
+WorkingDirectory=%h/deploy/storm/apps/storm
+Environment=STORM_ROLE=holder
+Environment=PATH=%h/.proto/shims:%h/.proto/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.proto/shims/bun src/main.ts
+KillMode=mixed
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -39,6 +39,7 @@ const realStorm = (directory: string) =>
         Real.layer({
           data: `${directory}/data`,
           graph: `${directory}/graph.json`,
+          terminals: "in-process",
           home: directory,
           shell: "/bin/bash",
           path: "/usr/bin:/bin",
@@ -180,6 +181,7 @@ const realLayer = (directory: string) =>
   Real.layer({
     data: `${directory}/data`,
     graph: `${directory}/graph.json`,
+    terminals: "in-process",
     home: directory,
     shell: "/bin/bash",
     path: "/usr/bin:/bin",
