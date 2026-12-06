@@ -73,4 +73,14 @@ describe("thread", () => {
 
     assert.deepStrictEqual(shape(items), ["tools: read", "me: Wait", "tools: bash"])
   })
+
+  it("shows only the window's messages with the agent whose chat is open", () => {
+    const messages = [sent(window, pm, "For the PM", 1), sent(pm, window, "Got it", 2)]
+
+    assert.deepStrictEqual(shape(thread(window, messages, { agent: lead, entries: [] }, [])), [])
+    assert.deepStrictEqual(shape(thread(window, messages, { agent: pm, entries: [] }, [])), [
+      "me: For the PM",
+      "storm-pm: Got it"
+    ])
+  })
 })

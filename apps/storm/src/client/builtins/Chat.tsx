@@ -11,7 +11,7 @@ import type { Action } from "spar"
 import { memberFace } from "../faces.ts"
 import { pickPrompt, resend, send } from "../shell/Commands.ts"
 import { define, noEvents } from "../shell/Component.ts"
-import { chatAgent, currentSlice, windowOf } from "../shell/Derive.ts"
+import { chatAgent, currentSlice, isWired, windowOf } from "../shell/Derive.ts"
 import type { LiveState } from "../shell/Live.ts"
 import { Sdk } from "../shell/Sdk.ts"
 import { noTranscript, thread } from "../shell/Thread.ts"
@@ -172,6 +172,15 @@ const typed = (form: HTMLFormElement): string => {
   return Predicate.isString(value) ? value.trim() : ""
 }
 
+const placeholderOf = (state: LiveState): string => {
+  if (isWired(state))
+    return Option.match(chatAgent(state), { onNone: () => "Message", onSome: (agent) => `Message ${agent}` })
+  return Option.match(chatAgent(state), {
+    onNone: () => "There is no one here to send to",
+    onSome: (agent) => `${agent} is not wired to your window, so you can read along but not send`
+  })
+}
+
 const scrollTo = (key: string | null) =>
   Effect.sync(() =>
     key === null ? undefined : document.getElementById(`msg-${key}`)?.scrollIntoView({ block: "center" })
@@ -205,7 +214,8 @@ export const Chat = define({
         const items = Reactive.map(both, ([state, leader]) =>
           Option.match(windowOf(state), {
             onNone: () => [],
-            onSome: (window) => thread(window, Object.values(state.messages), leader, state.outbox)
+            onSome: (window) =>
+              thread(window, Object.values(state.messages), leader, isWired(state) ? state.outbox : [])
           })
         )
         const draft = yield* UiState.make("draft", Schema.String, "")
@@ -221,7 +231,9 @@ export const Chat = define({
           heading: sdk.live.select((state) =>
             Option.match(chatAgent(state), { onNone: () => "Chat", onSome: (picked) => `Chat with ${picked}` })
           ),
-          hasWindow: sdk.live.select((state) => Option.isSome(windowOf(state))),
+          wired: sdk.live.select(isWired),
+          notWired: sdk.live.select((state) => !isWired(state)),
+          placeholder: sdk.live.select(placeholderOf),
           onRetry: (key: string) => sdk.commands.run(resend, { key }),
           onJump: (key: string) => sdk.commands.run(pickPrompt, { key }),
           onType: (event: Event & { readonly currentTarget: HTMLTextAreaElement }) =>
@@ -259,12 +271,13 @@ export const Chat = define({
           name="message"
           rows={2}
           aria-label="Message"
-          placeholder={Reactive.map(props.hasWindow, (has) => (has ? "Message" : "There is no one here to send to"))}
+          placeholder={props.placeholder}
+          disabled={props.notWired}
           value={props.draft}
           onInput={props.onType}
           onKeydown={props.onKey}
         />
-        <button type="submit" class="btn primary">
+        <button type="submit" class="btn primary" disabled={props.notWired}>
           Send
         </button>
       </form>

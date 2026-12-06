@@ -47,3 +47,24 @@ Then("{string} has the same face in the chat as on the team strip", async ({ pag
   await expect(onStrip).toHaveCount(1)
   await expect(inChat).toHaveAttribute("src", (await onStrip.getAttribute("src")) ?? "missing")
 })
+
+When("I open {string}'s card on the team strip", async ({ page }, who: string) => {
+  await page
+    .getByRole("region", { name: "Team" })
+    .locator("button.card")
+    .filter({ has: page.getByRole("img", { name: new RegExp(`^${who}, `) }) })
+    .click()
+})
+
+Then("the chat is with {string}", async ({ page }, who: string) => {
+  await expect(page.getByRole("region", { name: `Chat with ${who}` })).toBeVisible()
+})
+
+Then("I do not see my message {string} in the chat", async ({ page }, text: string) => {
+  await expect(messageFrom(page, "Shane", text)).toHaveCount(0)
+})
+
+Then("I can read along but not send", async ({ page }) => {
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Send" })).toBeDisabled()
+})

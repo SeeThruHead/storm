@@ -17,3 +17,13 @@ Feature: Chatting with a slice's leader
     Then the rail marks "First question" as current
     When I press Ctrl+A then "]"
     Then the rail marks "Second question" as current
+
+  Scenario: A card on the team strip opens that agent's own chat
+    When I send "Only for the PM"
+    And I open "storm-lead"'s card on the team strip
+    Then the chat is with "storm-lead"
+    And I do not see my message "Only for the PM" in the chat
+    And I can read along but not send
+    When I open "storm-pm"'s card on the team strip
+    Then the chat is with "storm-pm"
+    And I see my message "Only for the PM" in the chat

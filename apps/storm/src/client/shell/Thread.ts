@@ -39,10 +39,13 @@ type Timed = { readonly at: DateTime.Utc; readonly item: Said | Tools }
 export const messageKey = (message: MessageSent): string =>
   message.id ?? `${message.from}>${message.to}@${DateTime.toEpochMillis(message.at)}`
 
+const between = (message: MessageSent, one: NodeName, other: NodeName): boolean =>
+  (message.from === one && message.to === other) || (message.from === other && message.to === one)
+
 const touches =
-  (window: NodeName) =>
+  (window: NodeName, agent: NodeName | null) =>
   (message: MessageSent): boolean =>
-    message.from === window || message.to === window
+    agent === null ? message.from === window || message.to === window : between(message, window, agent)
 
 const said =
   (window: NodeName) =>
@@ -105,7 +108,7 @@ export const thread = (
   transcript: Transcript,
   outbox: ReadonlyArray<Outgoing>
 ): ReadonlyArray<ChatItem> => [
-  ...[...messages.filter(touches(window)).map(said(window)), ...fromTranscript(transcript)]
+  ...[...messages.filter(touches(window, transcript.agent)).map(said(window)), ...fromTranscript(transcript)]
     .toSorted(byTime)
     .map((timed) => timed.item)
     .reduce(folded, []),

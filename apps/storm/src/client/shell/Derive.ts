@@ -1,3 +1,4 @@
+import { canReach } from "@storm/graph/Route.ts"
 import { noTranscript, thread } from "./Thread.ts"
 import type { Definition, Mapping, Node, Slice } from "@storm/graph/Definition.ts"
 import { slicesOf } from "@storm/graph/Definition.ts"
@@ -176,7 +177,16 @@ export const promptKeys = (state: LiveState): ReadonlyArray<string> =>
   Option.match(windowOf(state), {
     onNone: () => [],
     onSome: (window) =>
-      thread(window, Object.values(state.messages), noTranscript, []).flatMap((item) =>
-        item._tag === "Said" && item.mine ? [item.key] : []
-      )
+      thread(
+        window,
+        Object.values(state.messages),
+        { ...noTranscript, agent: Option.getOrNull(chatAgent(state)) },
+        []
+      ).flatMap((item) => (item._tag === "Said" && item.mine ? [item.key] : []))
+  })
+
+export const isWired = (state: LiveState): boolean =>
+  Option.match(Option.all([windowOf(state), chatAgent(state)]), {
+    onNone: () => false,
+    onSome: ([window, agent]) => canReach(state.graph, window, agent)
   })

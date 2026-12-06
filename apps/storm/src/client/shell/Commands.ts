@@ -10,7 +10,8 @@ import {
   paneFolder,
   promptKeys,
   windowOf,
-  windowOwner
+  windowOwner,
+  isWired
 } from "./Derive.ts"
 import { Live, Page } from "./Live.ts"
 import { StormApi } from "./StormApi.ts"
@@ -201,7 +202,7 @@ export const send = define(
     const live = yield* Live
     const state = yield* live.state.get
     const window = windowOf(state)
-    if (Option.isNone(window)) return
+    if (Option.isNone(window) || !isWired(state)) return
     const key = `out-${state.sent}`
     yield* live.commands.sendQueued({ key, text, failed: null })
     yield* deliver(key, window.value, text)
