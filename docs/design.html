@@ -485,6 +485,37 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <h3>A process per slice, shared by default</h3>
 <p>A process (team shape, mapping, automations) is its own graph value, not a carved-out part of one big graph. A slice names the process it runs; by default every slice names your shared preset, and any slice may name its own instead, such as Homelab as a lead with workers or Work as a chat per worktree. The node builds what you see by merging the graphs it may see (the monoid merge, with each slice's nodes prefixed by the slice), so derive and the law work on one graph as before. Work and home is one case of this: the work graph lives in the work Mac's cluster, and a home node only ever receives what the work Mac chooses to send (a message to a home agent, or a running count if you turn that on), so at home a work slice is at most a number. Each agent's card carries its machine, a slice's roll-up counts machines ("5 agents on 2 machines"), and an unreachable machine's agents show as unreachable with when they were last seen.</p>
 
+<h3>Everything Macro does: boards, rooms and docs</h3>
+<p>Macro's tickets, chat and docs come into Storm as graph nodes built on the primitives, so they follow the same rules as everything else (derive, the mapping, left to right, one-way work and home). A full inventory of Macro's capabilities, with Storm's coverage marked, is being written to <code>docs/macro-inventory.md</code>.</p>
+<ul>
+<li><strong>A board is a node</strong> (<code>Node.board</code>) built on the queue-with-statuses primitive: an ordered set of tickets, each in one of the board's statuses, with Work holding the tickets themselves. The kanban is the board grouped by status, and the backlog is the same board in rank order.</li>
+<li><strong>A slice owns its boards</strong> through an <code>owns</code> edge, which is how a board is filtered per slice. One slice may own several boards, and a board shared by two slices is owned by one and read by the other.</li>
+<li><strong>A board spans repos</strong> by listing them: each ticket carries the repo its work lands in, and a worker's worktree and PR come from that repo.</li>
+<li><strong>Each board names its backing store:</strong> Storm's own, tk, Linear, or Jira on the work side. Work syncs through an adapter per store with an outbox (nothing typed is lost; a change waits until the store confirms it), and the board shows its sync state. A Jira board lives in the work Mac's cluster like every other work fact.</li>
+<li><strong>Agents meet boards by edges:</strong> a pool <code>takesFrom</code> a board at a status, and a PM <code>owns</code> or grooms it, so who works which tickets is in the graph.</li>
+<li><strong>A room is a channel node</strong> in Comms, a view of the slice's agents talking. A Slack channel joins a room through an adapter (<code>effect/chat</code>'s Slack adapter). Its people become principals of kind human in Identity and show as humans in the room. What they may say to which agent is an edge like any other.</li>
+<li><strong>A doc is a node</strong> (<code>Node.doc</code>, in Artifacts) with a kind such as PRD or guide. A <code>specifies</code> edge links a PRD to its board or tickets. A feature's life (PRD, then tickets, then PRs, then deploy) is a projection over those edges and the facts on them, not a separate record.</li>
+</ul>
+<pre><code><span class="t-kw">const</span> shanes = <span class="t-typ">Graph</span>.<span class="t-call">define</span>({
+  nodes: {
+    storm: <span class="t-typ">Node</span>.<span class="t-call">group</span>({ level: <span class="t-str">"slice"</span> }),
+    homelab: <span class="t-typ">Node</span>.<span class="t-call">group</span>({ level: <span class="t-str">"slice"</span> }),
+    stormBoard: <span class="t-typ">Node</span>.<span class="t-call">board</span>({
+      statuses: [<span class="t-str">"backlog"</span>, <span class="t-str">"ready"</span>, <span class="t-str">"doing"</span>, <span class="t-str">"review"</span>, <span class="t-str">"done"</span>],
+      repos: [<span class="t-str">"seethruhead/storm"</span>, <span class="t-str">"seethruhead/sth-ui"</span>],
+      store: <span class="t-typ">Store</span>.<span class="t-call">linear</span>({ team: <span class="t-str">"STORM"</span> }),
+    }),
+    homelabBoard: <span class="t-typ">Node</span>.<span class="t-call">board</span>({ statuses: [<span class="t-str">"todo"</span>, <span class="t-str">"doing"</span>, <span class="t-str">"done"</span>], repos: [<span class="t-str">"seethruhead/homelab"</span>], store: <span class="t-typ">Store</span>.<span class="t-call">tk</span>() }),
+    roadmap: <span class="t-typ">Node</span>.<span class="t-call">doc</span>({ kind: <span class="t-str">"prd"</span>, in: <span class="t-str">"storm"</span> }),
+  },
+  edges: ({ owns, takesFrom, specifies }) =&gt; [
+    <span class="t-call">owns</span>(<span class="t-str">"storm"</span>, <span class="t-str">"stormBoard"</span>),
+    <span class="t-call">owns</span>(<span class="t-str">"homelab"</span>, <span class="t-str">"homelabBoard"</span>),
+    <span class="t-call">takesFrom</span>(<span class="t-str">"workers"</span>, <span class="t-str">"stormBoard"</span>, { status: <span class="t-str">"ready"</span> }),
+    <span class="t-call">specifies</span>(<span class="t-str">"roadmap"</span>, <span class="t-str">"stormBoard"</span>),
+  ],
+})</code></pre>
+
 <h3>The screen narrows left to right</h3>
 <p>The sidebar picks the slice, the cards pick the agent, and every panel to the right of the cards is about that agent: its chat, its board (its PR, worktree, queue and history) and its session history. The slice-wide board shows only when no agent is singled out (selecting the slice itself, or Esc from the cards). This is a rule of derive, not of one layout: whatever the mapping puts in each place, a panel never shows more than the selection to its left.</p>
 
