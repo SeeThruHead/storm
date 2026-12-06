@@ -16,3 +16,9 @@ vendor/spar packages test/form.test.ts, 'a form's state is the component's UI st
 
 The test passes reliably when the whole pre-push task set runs in parallel, fixed upstream or by a recorded patch.
 
+
+## Notes
+
+**2026-12-06T07:13:20Z**
+
+6 Dec, main run 4727: a second vendored Spar test failed under load, after CI's two retries: test/crash.test.ts 'a value that cannot be shown and a load that dies behind a placeholder are reported' (line 137) got only 'TypeError: cannot shout that' and not 'report never loaded'. The commit on main (chat faces) doesn't touch Spar, so this is timing under load, like the form-log test.
