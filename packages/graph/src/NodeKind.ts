@@ -3,6 +3,7 @@ import { Context, Effect, Layer, Schema } from "effect"
 import type { Option, Scope, Stream } from "effect"
 import { EdgeKind } from "./Definition.ts"
 import type { Node, NodeKind } from "./Definition.ts"
+import type { QueueItem } from "./Queue.ts"
 
 export const Message = Schema.Struct({
   id: MessageId,
@@ -30,6 +31,7 @@ export type Outlet = {
   readonly along: EdgeKind
   readonly kind: NodeKind
   readonly send: (text: string) => Effect.Effect<Message, NoOutlet | Undelivered>
+  readonly take?: () => Effect.Effect<Option.Option<QueueItem>, NoOutlet | Undelivered>
 }
 
 export type NodeContext = {

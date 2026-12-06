@@ -5,17 +5,17 @@ import { FactLog } from "@storm/primitives/FactLog.ts"
 import type { FactLogUnavailable } from "@storm/primitives/FactLog.ts"
 import { Context, DateTime, Effect, HashMap, Layer, Option, Ref, Result, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
-import type { Definition } from "./Definition.ts"
+import type { Definition, Node } from "./Definition.ts"
 import { Edit, apply } from "./Edit.ts"
 import type { EditRefused } from "./Edit.ts"
-import { Flow } from "./Flow.ts"
+import { Flow, flowKind, isFlow } from "./Flow.ts"
 import { GraphNode } from "./Mailbox.ts"
 import { NoOutlet, NotParked, Undelivered } from "./NodeKind.ts"
 import type { Message, NodeContext, Outlet } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
 import type { Hop } from "./Route.ts"
-
-export const flowKind = FactKind.make("graph.flow")
+import * as Queue from "./Queue.ts"
+import type { QueueItem } from "./Queue.ts"
 
 export const editKind = FactKind.make("graph.edited")
 
@@ -37,7 +37,9 @@ const replay = (base: Definition, edits: ReadonlyArray<Edit>): Definition =>
 
 const isEdit = (fact: StoredFact): boolean => fact.kind === editKind
 
-export const isFlow = (fact: StoredFact): boolean => fact.kind === flowKind
+const isTakeable = (hop: Hop, node: Node): boolean => hop.along === "takes" && node._tag === "Queue"
+
+const isUndelivered = (error: { readonly _tag: string }): error is Undelivered => error._tag === "Undelivered"
 
 type Parking = Extract<Flow, { readonly _tag: "MessageDeadLettered" | "MessageResent" }>
 
@@ -57,6 +59,8 @@ export class Network extends Context.Service<
     readonly attempt: (message: Message) => Effect.Effect<number>
     readonly settle: (message: Message) => Effect.Effect<void>
     readonly park: (message: Message, attempts: number) => Effect.Effect<void>
+    readonly enqueue: (queue: NodeName, message: Message) => Effect.Effect<void, FactLogUnavailable>
+    readonly takeNext: (queue: NodeName, by: NodeName) => Effect.Effect<Option.Option<QueueItem>, FactLogUnavailable>
     readonly resend: (id: MessageId) => Effect.Effect<Message, NotParked | NoOutlet | Undelivered | FactLogUnavailable>
   }
 >()("@storm/graph/Network") {
@@ -92,6 +96,29 @@ export class Network extends Context.Service<
           yield* log
             .append([entry])
             .pipe(Effect.catch((error) => Effect.logError("flow not recorded in the fact log", error)))
+        })
+
+        const commit = Effect.fnUntraced(function* (flow: Flow, id: Option.Option<FactId>) {
+          const data = yield* encodeFlow(flow).pipe(Effect.orDie)
+          const entry = yield* fact(flowKind, data)
+          yield* log.append([{ ...entry, id: Option.getOrElse(id, () => entry.id) }])
+        })
+
+        const enqueue = Effect.fn("Network.enqueue")(function* (queue: NodeName, message: Message) {
+          const id = yield* Schema.decodeEffect(FactId)(message.id).pipe(Effect.orDie)
+          const { at, text: item } = message
+          yield* commit({ _tag: "ItemEnqueued", at, queue, item, id: message.id }, Option.some(id))
+        })
+
+        const takeNext = Effect.fn("Network.takeNext")(function* (queue: NodeName, by: NodeName) {
+          const state = yield* log.state(Queue.queues)
+          const item = Queue.next(state, queue)
+          if (Option.isNone(item)) return item
+          const at = yield* DateTime.now
+          const { id, text } = item.value
+          yield* commit({ _tag: "ItemTaken", at, queue, by, item: text, id }, Option.none())
+
+          return item
         })
 
         const wake = Effect.fn("Network.wake")(function* (name: NodeName) {
@@ -133,13 +160,29 @@ export class Network extends Context.Service<
           return message
         })
 
+        const takeAlong = Effect.fn("Network.take")(function* (from: NodeName, hop: Hop) {
+          const current = yield* SubscriptionRef.get(definition)
+          if (!hops(current, from).some(sameHop(hop))) {
+            return yield* new NoOutlet({ from, to: hop.to, along: hop.along })
+          }
+
+          return yield* clientFor(hop.to)
+            .Take({ by: from })
+            .pipe(
+              Effect.mapError((error) =>
+                isUndelivered(error) ? error : new Undelivered({ to: hop.to, reason: error._tag })
+              )
+            )
+        })
+
         const outletsOf = (current: Definition, from: NodeName): ReadonlyArray<Outlet> =>
           hops(current, from).flatMap((hop) =>
             Option.toArray(
               Option.map(Option.fromNullishOr(current.nodes[hop.to]), (node) => ({
                 ...hop,
                 kind: node._tag,
-                send: (text: string) => sendAlong(from, hop, text)
+                send: (text: string) => sendAlong(from, hop, text),
+                ...(isTakeable(hop, node) ? { take: () => takeAlong(from, hop) } : {})
               }))
             )
           )
@@ -200,7 +243,19 @@ export class Network extends Context.Service<
           return message
         })
 
-        return Network.of({ definition, apply: applyEdit, record, wake, contextFor, attempt, settle, park, resend })
+        return Network.of({
+          definition,
+          apply: applyEdit,
+          record,
+          wake,
+          contextFor,
+          attempt,
+          settle,
+          park,
+          resend,
+          enqueue,
+          takeNext
+        })
       })
     )
 }

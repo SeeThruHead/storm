@@ -5,10 +5,10 @@ import { slicesOf } from "./Definition.ts"
 import type { Definition, Mapping, Processes } from "./Definition.ts"
 import { EditRefused } from "./Edit.ts"
 import type { Edit } from "./Edit.ts"
-import { Flow } from "./Flow.ts"
+import { Flow, isFlow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
 import * as NodeEntity from "./NodeEntity.ts"
-import { Network, isFlow, nodeName } from "./Network.ts"
+import { Network, nodeName } from "./Network.ts"
 import { expand } from "./Preset.ts"
 
 export type Options = {

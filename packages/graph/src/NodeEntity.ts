@@ -1,9 +1,17 @@
+import type { NodeName } from "@storm/kernel/Ids.ts"
 import { DateTime, Duration, Effect, Option } from "effect"
 import { Entity } from "effect/cluster"
+import type { Node } from "./Definition.ts"
 import { GraphNode } from "./Mailbox.ts"
 import { Network, maxAttempts, nodeName } from "./Network.ts"
-import { NodeKinds, quiet } from "./NodeKind.ts"
-import type { Message } from "./NodeKind.ts"
+import { NodeKinds, Undelivered, quiet } from "./NodeKind.ts"
+import type { Behaviour, Message } from "./NodeKind.ts"
+
+const isQueue = (node: Option.Option<Node>): boolean => Option.exists(node, (found) => found._tag === "Queue")
+
+const queueing = (network: typeof Network.Service, queue: NodeName): Behaviour => ({
+  receive: (_, message) => network.enqueue(queue, message).pipe(Effect.orDie)
+})
 
 export const layer = GraphNode.toLayer(
   Effect.gen(function* () {
@@ -13,7 +21,10 @@ export const layer = GraphNode.toLayer(
     const name = yield* nodeName(address.entityId)
     const context = network.contextFor(name)
     const node = yield* context.node
-    const behaviour = Option.match(node, { onNone: () => quiet, onSome: (found) => kinds.of(found._tag) })
+    const queue = isQueue(node)
+    const behaviour = queue
+      ? queueing(network, name)
+      : Option.match(node, { onNone: () => quiet, onSome: (found) => kinds.of(found._tag) })
 
     const deliver = Effect.fn("GraphNode.deliver")(function* (message: Message) {
       const attempts = yield* network.attempt(message)
@@ -21,6 +32,11 @@ export const layer = GraphNode.toLayer(
       yield* behaviour.receive(context, message)
       yield* network.settle(message)
     })
+
+    const take = (by: NodeName) =>
+      queue
+        ? network.takeNext(name, by).pipe(Effect.mapError((error) => new Undelivered({ to: name, reason: error._tag })))
+        : Effect.succeedNone
 
     yield* behaviour.up?.(context) ?? Effect.void
     const upAt = yield* DateTime.now
@@ -31,7 +47,8 @@ export const layer = GraphNode.toLayer(
 
     return GraphNode.of({
       Deliver: ({ payload }) => deliver(payload),
-      Wake: () => Effect.void
+      Wake: () => Effect.void,
+      Take: ({ payload }) => take(payload.by)
     })
   }),
   { maxIdleTime: Duration.infinity }

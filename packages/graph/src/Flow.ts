@@ -1,4 +1,6 @@
 import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
+import { FactKind } from "@storm/primitives/Fact.ts"
+import type { StoredFact } from "@storm/primitives/Fact.ts"
 import { Schema } from "effect"
 import { EdgeKind } from "./Definition.ts"
 
@@ -16,14 +18,16 @@ export const MessageSent = Schema.TaggedStruct("MessageSent", {
 export const ItemEnqueued = Schema.TaggedStruct("ItemEnqueued", {
   ...at,
   queue: NodeName,
-  item: Schema.NonEmptyString
+  item: Schema.NonEmptyString,
+  id: Schema.optionalKey(MessageId)
 })
 
 export const ItemTaken = Schema.TaggedStruct("ItemTaken", {
   ...at,
   queue: NodeName,
   by: NodeName,
-  item: Schema.NonEmptyString
+  item: Schema.NonEmptyString,
+  id: Schema.optionalKey(MessageId)
 })
 
 export const MachineChanged = Schema.TaggedStruct("MachineChanged", {
@@ -65,3 +69,7 @@ export const Flow = Schema.Union([
   MessageResent
 ])
 export type Flow = typeof Flow.Type
+
+export const flowKind = FactKind.make("graph.flow")
+
+export const isFlow = (fact: StoredFact): boolean => fact.kind === flowKind

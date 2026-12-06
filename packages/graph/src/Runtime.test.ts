@@ -12,9 +12,10 @@ import { Digest, SecureRandom } from "effect/crypto"
 import { Definition, EdgeKind, Node, Processes } from "./Definition.ts"
 import type { Edge, Mapping, NodeKind } from "./Definition.ts"
 import type { Edit } from "./Edit.ts"
+import { isFlow } from "./Flow.ts"
 import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
-import { Network, isFlow, maxAttempts } from "./Network.ts"
+import { Network, maxAttempts } from "./Network.ts"
 import { NodeKinds, room } from "./NodeKind.ts"
 import type { Behaviour, Message } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
@@ -106,18 +107,20 @@ const storm = <E>(
     Layer.provide(SecureRandom.layerWebCrypto)
   )
 
-const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) =>
+const until = <A, R>(read: Effect.Effect<A, never, R>, done: (value: A) => boolean) =>
   read.pipe(
     Effect.repeat({ until: done, schedule: Schedule.spaced(Duration.millis(10)) }),
     Effect.timeout(Duration.seconds(5))
   )
 
-const sentCount = Effect.gen(function* () {
+const flowCount = Effect.fnUntraced(function* (tag: Flow["_tag"]) {
   const log = yield* FactLog
   const facts = yield* log.after(start, Number.MAX_SAFE_INTEGER).pipe(Effect.orDie)
 
-  return facts.filter(isFlow).filter((fact) => Schema.is(Schema.TaggedStruct("MessageSent", {}))(fact.data)).length
+  return facts.filter(isFlow).filter((fact) => Schema.is(Schema.TaggedStruct(tag, {}))(fact.data)).length
 })
+
+const sentCount = flowCount("MessageSent")
 
 const outletOf = Effect.fnUntraced(function* (from: string, to: string) {
   const network = yield* Network
@@ -266,6 +269,71 @@ describe("Graph runtime", () => {
         )
       }).pipe(Effect.provide(storm(ring, TestRunner.layer, ":memory:", everyKind(seen))))
     })
+  )
+
+  it.live("a queue hands each item the lead fed it to exactly one of many concurrent takers", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      yield* Effect.gen(function* () {
+        const feed = yield* outletOf("storm-lead", "storm-queue")
+        const pull = yield* outletOf("storm-workers", "storm-queue")
+        const take = yield* Effect.fromNullishOr(pull.take)
+        const fed = yield* Effect.forEach(["one", "two", "three"], (text) => feed.send(text))
+        yield* until(flowCount("ItemEnqueued"), (count) => count >= fed.length)
+        const claims = yield* Effect.all(
+          Array.from({ length: 6 }, () => take()),
+          { concurrency: "unbounded" }
+        )
+        const claimed = claims.flatMap(Option.toArray).map((item) => item.id)
+
+        assert.isUndefined(feed.take)
+        assert.sameMembers(
+          claimed,
+          fed.map((message) => message.id)
+        )
+        assert.strictEqual(new Set(claimed).size, claimed.length)
+      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+    })
+  )
+
+  it.live("keeps queued items across a restart, and an item taken before it does not come back", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const directory = yield* fs.makeTempDirectoryScoped()
+      const facts = `${directory}/facts.db`
+      const cluster = `${directory}/cluster.db`
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+
+      const first = yield* Effect.gen(function* () {
+        const feed = yield* outletOf("storm-lead", "storm-queue")
+        const pull = yield* outletOf("storm-workers", "storm-queue")
+        const take = yield* Effect.fromNullishOr(pull.take)
+        const fed = yield* Effect.forEach(["first", "second"], (text) => feed.send(text))
+        yield* until(flowCount("ItemEnqueued"), (count) => count >= fed.length)
+        const claim = yield* take()
+
+        return { fed, claim }
+      }).pipe(Effect.provide(storm(preset, singleRunner(cluster), facts, everyKind(seen))))
+
+      const after = yield* Effect.gen(function* () {
+        const pull = yield* outletOf("storm-workers", "storm-queue")
+        const take = yield* Effect.fromNullishOr(pull.take)
+        const claim = yield* take()
+        const empty = yield* take()
+
+        return { claim, empty }
+      }).pipe(Effect.provide(storm(preset, singleRunner(cluster), facts, everyKind(seen))))
+
+      assert.deepStrictEqual(
+        Option.map(first.claim, (item) => item.text),
+        Option.some("first")
+      )
+      assert.deepStrictEqual(
+        Option.map(after.claim, (item) => item.text),
+        Option.some("second")
+      )
+      assert.isTrue(Option.isNone(after.empty))
+    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer))
   )
 
   it.live("keeps edits and holds an unhandled mailbox message across a restart", () =>
@@ -428,7 +496,11 @@ describe("Graph runtime law", () => {
         yield* Effect.forEach(ops, (op) => (op._tag === "Send" ? send(op.index, op.stale) : edit(op)))
 
         const sentTotal = yield* sentCount
-        const received = yield* until(Ref.get(seen), (messages) => messages.length >= sentTotal)
+        const handled = Effect.all({ recorded: Ref.get(seen), enqueued: flowCount("ItemEnqueued") })
+        const { recorded: received } = yield* until(
+          handled,
+          ({ recorded, enqueued }) => recorded.length + enqueued >= sentTotal
+        )
         const history = yield* Ref.get(definitions)
         const sentDirectly = yield* Ref.get(direct)
 
