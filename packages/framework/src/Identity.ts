@@ -1,5 +1,5 @@
 import { Actor } from "@storm/kernel/Actor.ts"
-import { Context, Effect, Layer, Option, Redacted, Schema } from "effect"
+import { Array as Arr, Context, Effect, Layer, Option, Redacted, Schema } from "effect"
 import { Cookies, Headers } from "effect/http"
 import { RpcMiddleware } from "effect/rpc"
 
@@ -70,11 +70,17 @@ export const identifiedLayer = Layer.effect(
 
 export type Holder = { readonly token: Redacted.Redacted; readonly actor: Actor }
 
+const sameToken = (left: string, right: string): boolean =>
+  Array.from(left).reduce(
+    (difference, character, index) => difference | (character.charCodeAt(0) ^ right.charCodeAt(index)),
+    left.length ^ right.length
+  ) === 0
+
 export const principalsOf = (anonymous: Actor, holders: ReadonlyArray<Holder>): Principals["Service"] => ({
   identify: (token) =>
     Effect.succeed(
       Option.map(
-        Option.fromNullishOr(holders.find((holder) => Redacted.value(holder.token) === Redacted.value(token))),
+        Arr.last(holders.filter((holder) => sameToken(Redacted.value(holder.token), Redacted.value(token)))),
         (holder) => holder.actor
       )
     ),

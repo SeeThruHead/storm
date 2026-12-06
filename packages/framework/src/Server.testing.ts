@@ -9,10 +9,10 @@ import * as Server from "./Server.ts"
 
 const tester = SystemActor.make({ name: "tester" })
 
-export const serve = <Rpcs extends Rpc.Any, E, R>(
+export const serve = <Rpcs extends Rpc.Any, E, R, PE = never, PR = never>(
   actions: RpcGroup.RpcGroup<Rpcs>,
   handlers: Layer.Layer<Rpc.ToHandler<Rpcs>, E, R>,
-  principals: Layer.Layer<Principals> = knownBy(tester, [])
+  principals: Layer.Layer<Principals, PE, PR> = knownBy(tester, [])
 ) =>
   HttpRouter.serve(Server.layer(actions).pipe(Layer.provide([handlers, principals])), {
     disableLogger: true,
