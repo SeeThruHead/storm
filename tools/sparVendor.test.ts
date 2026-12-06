@@ -59,10 +59,8 @@ describe("rewriteManifest", () => {
 })
 
 describe("moonProject", () => {
-  it("names the project so it cannot collide with Storm's own, and reruns ui when spar changes", () => {
+  it("names the project so it cannot collide with Storm's own, and reruns it when the shared config changes", () => {
     expect(moonProject("spar")).toContain("id: spar-spar")
-    expect(moonProject("ui")).toContain("id: spar-ui")
-    expect(moonProject("ui")).toContain("- /vendor/spar/packages/spar/src/**/*")
-    expect(moonProject("spar")).not.toContain("/vendor/spar/packages/spar/src")
+    expect(moonProject("spar")).toContain("- /vendor/spar/tsconfig.base.json")
   })
 })

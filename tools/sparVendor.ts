@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 
-export const vendoredPackages = ["spar", "ui"] as const
+export const vendoredPackages = ["spar"] as const
 
 export type VendoredPackage = (typeof vendoredPackages)[number]
 
@@ -85,11 +85,6 @@ export const rewriteManifest = Effect.fn("sparVendor.rewriteManifest")(function*
   return `${JSON.stringify(vendorManifest(manifest), null, 2)}\n`
 })
 
-const upstreamOf: Readonly<Record<VendoredPackage, ReadonlyArray<string>>> = {
-  spar: [],
-  ui: ["/vendor/spar/packages/spar/package.json", "/vendor/spar/packages/spar/src/**/*"]
-}
-
 export const moonProject = (name: VendoredPackage): string =>
   [
     "$schema: https://moonrepo.dev/schemas/project.json",
@@ -98,7 +93,6 @@ export const moonProject = (name: VendoredPackage): string =>
     "  upstream:",
     "    - /package.json",
     "    - /vendor/spar/tsconfig.base.json",
-    ...upstreamOf[name].map((path) => `    - ${path}`),
     "tasks:",
     "  typecheck:",
     "    command: bun run typecheck",

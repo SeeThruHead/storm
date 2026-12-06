@@ -20,7 +20,7 @@ Shane's own agentic development environment. The product is in `docs/brief.md`; 
 - Tests are vitest through `@effect/vitest` (`it.effect`, `it.prop` with Schema arbitraries). Each `vitest.config.ts` builds from `packageSuite` in `@storm/testing`: coverage is measured when moon runs `test` (`VITEST_COVERAGE=on`), a file under 100% prints a warning (and a CI annotation) rather than failing, a package with no tests yet passes, and CI retries a failing test twice.
 - Hooks: pre-commit runs oxfmt and plain oxlint on staged files, then `moon run :typecheck`; commit-msg rejects AI attribution (`tools/attribution.ts`, backed by a test that scans tracked files and history); pre-push runs `moon run :typecheck :lint :format :test`. Never `--no-verify`.
 - CI: `.gitea/workflows/check.yml` on the `sthdev` runner, `bun install --frozen-lockfile`, Playwright's Chromium, then `heavy bun run check` and `heavy bun run e2e`. `main` is protected: a pull request merges only when that check passes. Markdown and ticket-only commits skip it. No deploy job until the first app ships.
-- Spar is vendored as workspaces under `vendor/spar/packages/*` (moon projects `spar-spar`, `spar-ui`, typecheck and test only), pinned to Effect 4.2.0. Change it only through a patch in `vendor/spar/patches`, recorded in `vendor/spar/CHANGES.md`. `vendor/` is outside oxfmt and the staged lint.
+- Spar is vendored as workspaces under `vendor/spar/packages/*` (moon project `spar-spar`, typecheck and test only; `@spar/ui` is not vendored, Storm's design system is written on Spar itself), pinned to Effect 4.2.0. Change it only through a patch in `vendor/spar/patches`, recorded in `vendor/spar/CHANGES.md`. `vendor/` is outside oxfmt and the staged lint.
 
 ## Layout
 
@@ -44,7 +44,7 @@ Shane's own agentic development environment. The product is in `docs/brief.md`; 
 | `packages/terminal`      | the terminal service interface (xterm.js today, Ghostty later)                                                                    |
 | `apps/storm`             | the node: server entry (`src/main.ts`), the Spar client (`src/client`), its end-to-end journeys (`e2e`)                           |
 | `tools`                  | repo scripts (the attribution hook, the Spar refresh)                                                                             |
-| `vendor/spar`            | Spar and `@spar/ui`, copied from `~/code/spar` and pinned to Effect 4.2.0                                                         |
+| `vendor/spar`            | Spar, copied from `~/code/spar` and pinned to Effect 4.2.0                                                                        |
 
 `kernel`, `primitives`, `framework`, `lint`, `testing`, `design-system` and `terminal` are shared foundations; every other package is a bounded context. Only `apps/storm` composes contexts.
 
