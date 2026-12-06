@@ -18,6 +18,7 @@ export default defineConfig({
   reporter: "list",
   use: { baseURL: `http://127.0.0.1:${port}`, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  globalTeardown: "./e2e/sharedTimings.ts",
   webServer: {
     command: `rm -rf ${data} && bun src/main.ts`,
     url: `http://127.0.0.1:${port}/`,

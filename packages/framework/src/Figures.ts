@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Chunk, Schema } from "effect"
 
 export const MeasureKind = Schema.Literals(["rpc", "hop", "turn", "frame"])
 export type MeasureKind = typeof MeasureKind.Type
@@ -54,10 +54,41 @@ const figureOf = (series: Series): ReadonlyArray<Figure> => {
   ]
 }
 
-export const figures = (window: Window): ReadonlyArray<Figure> =>
-  Object.values(window)
-    .flatMap(figureOf)
-    .toSorted((left, right) => left.kind.localeCompare(right.kind) || left.name.localeCompare(right.name))
+const ordered = (unordered: ReadonlyArray<Figure>): ReadonlyArray<Figure> =>
+  unordered.toSorted((left, right) => left.kind.localeCompare(right.kind) || left.name.localeCompare(right.name))
+
+export const figures = (window: Window): ReadonlyArray<Figure> => ordered(Object.values(window).flatMap(figureOf))
+
+const seriesOf = (group: ReadonlyArray<Sample> = []): ReadonlyArray<Series> =>
+  group
+    .slice(0, 1)
+    .map((first) => ({ kind: first.kind, name: first.name, recent: group.map((sample) => sample.millis) }))
+
+export const pooled = (samples: ReadonlyArray<Sample>): ReadonlyArray<Figure> =>
+  ordered(Object.values(Object.groupBy(samples, keyOf)).flatMap(seriesOf).flatMap(figureOf))
+
+export const keptSamples = 10_000
+
+export type Log = { readonly next: number; readonly held: Chunk.Chunk<Sample> }
+
+export const emptyLog: Log = { next: 0, held: Chunk.empty() }
+
+export const logged = (log: Log, sample: Sample): Log => {
+  const held = Chunk.append(log.held, sample)
+  return { next: log.next + 1, held: Chunk.size(held) > keptSamples ? Chunk.drop(held, 1) : held }
+}
+
+const Point = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+
+export const SamplesFrom = Schema.Struct({ from: Point })
+
+export const SamplesPage = Schema.Struct({ samples: Schema.Array(Sample), next: Point })
+export type SamplesPage = typeof SamplesPage.Type
+
+export const samplesFrom = (log: Log, from: number): SamplesPage => {
+  const first = log.next - Chunk.size(log.held)
+  return { samples: Chunk.toReadonlyArray(Chunk.drop(log.held, Math.max(0, from - first))), next: log.next }
+}
 
 export const budgets: Readonly<Record<MeasureKind, number>> = {
   rpc: 250,
@@ -67,3 +98,18 @@ export const budgets: Readonly<Record<MeasureKind, number>> = {
 }
 
 export const isOver = (figure: Figure): boolean => figure.p95 > budgets[figure.kind]
+
+export const fewestToJudge = 20
+
+export type Verdict = "within" | "over" | "too few to judge"
+
+export const verdictOf = (figure: Figure): Verdict => {
+  if (figure.count < fewestToJudge) return "too few to judge"
+  return isOver(figure) ? "over" : "within"
+}
+
+export const overBudget = (measured: ReadonlyArray<Figure>): ReadonlyArray<Figure> =>
+  measured.filter((figure) => verdictOf(figure) === "over")
+
+export const reportLine = (figure: Figure): string =>
+  `${figure.kind} ${figure.name}: p95 ${figure.p95} ms of ${budgets[figure.kind]} ms over ${figure.count} samples, ${verdictOf(figure)}`

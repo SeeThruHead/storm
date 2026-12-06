@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import * as Action from "./Action.ts"
-import { Figure } from "./Figures.ts"
+import { Figure, SamplesFrom, SamplesPage } from "./Figures.ts"
 
 export const WatchPerformance = Action.stream("WatchPerformance", {
   description:
@@ -10,4 +10,12 @@ export const WatchPerformance = Action.stream("WatchPerformance", {
   error: Schema.Never
 })
 
-export const PerformanceActions = Action.group(WatchPerformance)
+export const PerformanceSamples = Action.query("PerformanceSamples", {
+  description:
+    "Every sample the server measured from a point in its count on (0 for all it still holds), and the point to ask from next, so a caller can pool raw timings across runs.",
+  payload: SamplesFrom,
+  success: SamplesPage,
+  error: Schema.Never
+})
+
+export const PerformanceActions = Action.group(WatchPerformance, PerformanceSamples)

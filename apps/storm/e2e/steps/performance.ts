@@ -20,3 +20,7 @@ Then("the performance numbers include {string}", async ({ page }, name: string) 
 Then("{string} is marked over budget", async ({ page }, name: string) => {
   await expect(row(page, name).getByRole("cell", { name: "over budget" })).toBeVisible({ timeout: 10_000 })
 })
+
+Then("{string} is within its budget", async ({ page }, name: string) => {
+  await expect(row(page, name).getByRole("cell", { name: "within budget" })).toBeVisible({ timeout: 10_000 })
+})

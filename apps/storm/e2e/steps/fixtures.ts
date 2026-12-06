@@ -2,9 +2,10 @@ import { once } from "node:events"
 import { readFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { join } from "node:path"
-import type { BrowserContext, WebSocketRoute } from "@playwright/test"
+import type { APIRequestContext, BrowserContext, TestInfo, WebSocketRoute } from "@playwright/test"
 import { Option, Schema } from "effect"
 import { test as base } from "playwright-bdd"
+import { notJudgedTag, timingsIn, timingsSaved } from "../budgets.ts"
 import { type FreshStorm, type OwnStorm, freshStorm, ownStorm, sharedDataFor } from "../ownStorm.ts"
 
 type Line = { readonly cut: () => Promise<void> }
@@ -27,6 +28,22 @@ const freePort = async (): Promise<number> => {
   await once(server, "close")
   if (address === null || typeof address === "string") throw new Error("the OS gave no port")
   return address.port
+}
+
+type Stoppable = { readonly url: string; readonly data: string; readonly stop: () => Promise<void> }
+
+const stoppedWithSamples = async (
+  storm: Stoppable,
+  request: APIRequestContext,
+  judged: boolean,
+  testInfo: TestInfo
+): Promise<void> => {
+  const name = `the Storm of "${testInfo.title}"`
+  const out = join(timingsIn(testInfo.project.outputDir), `${testInfo.testId}.json`)
+  const saved = !judged || timingsSaved(name, storm.url, storm.data, out)
+  await storm.stop()
+  await request.dispose()
+  if (!saved) throw new Error(`the timings of ${name} could not be read`)
 }
 
 type Heard = { readonly output: () => Buffer }
@@ -53,24 +70,32 @@ const outputInFrame = (payload: string | Buffer): ReadonlyArray<Buffer> =>
     .filter((line) => line.trim() !== "")
     .flatMap(outputIn)
 
-export const test = base.extend<{ devPort: number; fresh: FreshStorm; heard: Heard; line: Line; own: OwnStorm }>({
+export const test = base.extend<{
+  devPort: number
+  fresh: FreshStorm
+  heard: Heard
+  judged: boolean
+  line: Line
+  own: OwnStorm
+}>({
+  judged: async ({ $tags }, use) => {
+    await use(!$tags.includes(notJudgedTag))
+  },
   context: async ({ context, baseURL }, use) => {
     await loggedIn(context, sharedData(baseURL), baseURL ?? "")
     await use(context)
   },
-  fresh: async ({ request, context }, use) => {
+  fresh: async ({ request, context, judged }, use, testInfo) => {
     const storm = await freshStorm(request, await freePort())
     await loggedIn(context, storm.data, storm.url)
     await use(storm)
-    await storm.stop()
-    await request.dispose()
+    await stoppedWithSamples(storm, request, judged, testInfo)
   },
-  own: async ({ request, context }, use) => {
+  own: async ({ request, context, judged }, use, testInfo) => {
     const storm = await ownStorm(request, await freePort(), "held")
     await loggedIn(context, storm.data, storm.url)
     await use(storm)
-    await storm.stop()
-    await request.dispose()
+    await stoppedWithSamples(storm, request, judged, testInfo)
   },
   devPort: async ({ request }, use) => {
     await use(await freePort())

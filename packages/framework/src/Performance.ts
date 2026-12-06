@@ -4,14 +4,26 @@ import type { Rpc } from "effect/rpc"
 import * as Action from "./Action.ts"
 import * as Figures from "./Figures.ts"
 import { PerformanceActions } from "./PerformanceActions.ts"
-import type { Figure, MeasureKind, Sample } from "./Figures.ts"
+import type { Figure, MeasureKind, Sample, SamplesPage } from "./Figures.ts"
 
 export type Recorder = {
   readonly record: (sample: Sample) => Effect.Effect<void>
   readonly figures: Effect.Effect<ReadonlyArray<Figure>>
+  readonly samplesFrom: (from: number) => Effect.Effect<SamplesPage>
 }
 
-const unrecorded: Recorder = { record: () => Effect.void, figures: Effect.succeed([]) }
+const unrecorded: Recorder = {
+  record: () => Effect.void,
+  figures: Effect.succeed([]),
+  samplesFrom: () => Effect.succeed(Figures.samplesFrom(Figures.emptyLog, 0))
+}
+
+type Measured = { readonly window: Figures.Window; readonly log: Figures.Log }
+
+const measuredWith = (now: Measured, sample: Sample): Measured => ({
+  window: Figures.step(now.window, sample),
+  log: Figures.logged(now.log, sample)
+})
 
 export const Performance = Context.Reference<Recorder>("@storm/framework/Performance", {
   defaultValue: () => unrecorded
@@ -20,11 +32,12 @@ export const Performance = Context.Reference<Recorder>("@storm/framework/Perform
 export const layer = Layer.effect(
   Performance,
   Effect.gen(function* () {
-    const window = yield* Ref.make(Figures.empty)
+    const measured = yield* Ref.make<Measured>({ window: Figures.empty, log: Figures.emptyLog })
 
     return {
-      record: (sample: Sample) => Ref.update(window, (now) => Figures.step(now, sample)),
-      figures: Effect.map(Ref.get(window), Figures.figures)
+      record: (sample: Sample) => Ref.update(measured, (now) => measuredWith(now, sample)),
+      figures: Effect.map(Ref.get(measured), (now) => Figures.figures(now.window)),
+      samplesFrom: (from: number) => Effect.map(Ref.get(measured), (now) => Figures.samplesFrom(now.log, from))
     }
   })
 )
@@ -64,7 +77,9 @@ export const handlers = PerformanceActions.toLayer(
         Stream.fromEffectSchedule(
           Effect.flatMap(Effect.service(Performance), (recorder) => recorder.figures),
           Schedule.spaced(refresh)
-        )
+        ),
+      PerformanceSamples: ({ from }) =>
+        Effect.flatMap(Effect.service(Performance), (recorder) => recorder.samplesFrom(from))
     })
   )
 )
