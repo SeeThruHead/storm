@@ -1,4 +1,5 @@
 import { Definition, Mapping, Processes, empty } from "@storm/graph/Definition.ts"
+import { MessageSent } from "@storm/graph/Flow.ts"
 import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Status } from "@storm/sessions/Session.ts"
 import { Terminal } from "@storm/sessions/Terminal.ts"
@@ -6,6 +7,8 @@ import { Schema } from "effect"
 import { Store } from "spar"
 import { Screen, ScreenName } from "./Layout.ts"
 import { standard, screens } from "./Screens.ts"
+import { Outgoing, messageKey } from "./Thread.ts"
+import type { MessageSent as Sent } from "./Thread.ts"
 
 export const Page = Schema.Literals(["inbox", "timeline", "graph", "settings", "search"])
 export type Page = typeof Page.Type
@@ -32,6 +35,9 @@ export const LiveState = Schema.Struct({
   statuses: Schema.Record(NodeName, Status),
   screens: Schema.Array(Screen),
   terminals: Schema.Array(Terminal),
+  messages: Schema.Record(Schema.String, MessageSent),
+  outbox: Schema.Array(Outgoing),
+  sent: Schema.Int,
   viewer: Viewer
 })
 export type LiveState = typeof LiveState.Type
@@ -47,6 +53,9 @@ export const initialState: LiveState = {
   statuses: {},
   screens,
   terminals: [],
+  messages: {},
+  outbox: [],
+  sent: 0,
   viewer: {
     slice: null,
     agent: null,
@@ -58,6 +67,17 @@ export const initialState: LiveState = {
     shownTerminals: []
   }
 }
+
+export const Settled = Schema.Struct({ key: Schema.String, messages: Schema.Array(MessageSent) })
+export type Settled = typeof Settled.Type
+
+export const Failed = Schema.Struct({ key: Schema.String, reason: Schema.String })
+export type Failed = typeof Failed.Type
+
+const isWindow = (state: LiveState, node: NodeName): boolean => state.graph.nodes[node]?._tag === "Window"
+
+const isWindowMessage = (state: LiveState, message: Sent): boolean =>
+  isWindow(state, message.from) || isWindow(state, message.to)
 
 const viewing = (state: LiveState, viewer: Partial<Viewer>): LiveState => ({
   ...state,
@@ -77,6 +97,28 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     statusChanged: Store.action(Status, (state: LiveState, status: Status): LiveState => ({
       ...state,
       statuses: { ...state.statuses, [status.agent]: status }
+    })),
+    messageSeen: Store.action(MessageSent, (state: LiveState, message: Sent): LiveState =>
+      isWindowMessage(state, message)
+        ? { ...state, messages: { ...state.messages, [messageKey(message)]: message } }
+        : state
+    ),
+    sendQueued: Store.action(Outgoing, (state: LiveState, outgoing: Outgoing): LiveState => ({
+      ...state,
+      outbox: [...state.outbox.filter((queued) => queued.key !== outgoing.key), outgoing],
+      sent: state.sent + 1
+    })),
+    sendSettled: Store.action(Settled, (state: LiveState, settled: Settled): LiveState => ({
+      ...state,
+      outbox: state.outbox.filter((queued) => queued.key !== settled.key),
+      messages: settled.messages.reduce(
+        (seen, message) => ({ ...seen, [messageKey(message)]: message }),
+        state.messages
+      )
+    })),
+    sendFailed: Store.action(Failed, (state: LiveState, failed: Failed): LiveState => ({
+      ...state,
+      outbox: state.outbox.map((queued) => (queued.key === failed.key ? { ...queued, failed: failed.reason } : queued))
     })),
     screensLoaded: Store.action(Schema.Array(Screen), (state: LiveState, loaded: ReadonlyArray<Screen>): LiveState => ({
       ...state,
