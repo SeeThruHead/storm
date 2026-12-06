@@ -7,7 +7,9 @@ Shane's own agentic development environment. The product is in `docs/brief.md`; 
 - `bun install` installs everything and, through `prepare`, the Lefthook hooks.
 - `bun run check` runs every project's `check` through moon (format, lint, typecheck, test, in parallel and cached). `bun run check:affected` runs only what the change touched.
 - Inside a package: `bun run check`, or one step (`typecheck`, `lint`, `format`, `format:fix`, `test`, `test:related <files>`). From the root: `bun run moon run <project>:<task>`.
-- Never invoke a tool binary directly; use the package scripts or moon. Heavy runs on STHDEV go through `heavy` (`heavy bun run check`).
+- `bun run e2e` runs the end-to-end journeys (`moon run storm:e2e`): builds the client, starts the real server and plays the Gherkin features in `apps/storm/e2e` in Chromium (`bun run --cwd apps/storm e2e:browsers` installs it). `bun run --cwd apps/storm dev` is the Vite dev server with Spar's devtools.
+- `bun run spar:refresh` replaces the vendored Spar with `~/code/spar`'s `HEAD`; see `vendor/spar/CHANGES.md`.
+- Never invoke a tool binary directly; use the package scripts or moon. Heavy runs on STHDEV go through `heavy` (`heavy bun run check`, `heavy bun run e2e`).
 
 ## Tooling
 
@@ -17,7 +19,8 @@ Shane's own agentic development environment. The product is in `docs/brief.md`; 
 - Typecheck is `effect-tsgo tsrs -p tsconfig.json`; lint is `effect-tsgo --tsrs-lint oxlint ...`, which loads the `effecttsgo` rules and runs type-aware rules on tsrs. Plain `oxlint` has no `effecttsgo` rules, so the lint fixture test fails with `NoReport` when the wrapper is bypassed. Every `tsconfig.json` extends the strict `tsconfig.base.json`.
 - Tests are vitest through `@effect/vitest` (`it.effect`, `it.prop` with Schema arbitraries). Each `vitest.config.ts` builds from `packageSuite` in `@storm/testing`: coverage is measured when moon runs `test` (`VITEST_COVERAGE=on`), a file under 100% prints a warning (and a CI annotation) rather than failing, a package with no tests yet passes, and CI retries a failing test twice.
 - Hooks: pre-commit runs oxfmt and plain oxlint on staged files, then `moon run :typecheck`; commit-msg rejects AI attribution (`tools/attribution.ts`, backed by a test that scans tracked files and history); pre-push runs `moon run :typecheck :lint :format :test`. Never `--no-verify`.
-- CI: `.gitea/workflows/check.yml` on the `sthdev` runner, `bun install --frozen-lockfile` then `heavy bun run check`. Markdown and ticket-only commits skip it. No deploy job until the first app ships.
+- CI: `.gitea/workflows/check.yml` on the `sthdev` runner, `bun install --frozen-lockfile`, Playwright's Chromium, then `heavy bun run check` and `heavy bun run e2e`. `main` is protected: a pull request merges only when that check passes. Markdown and ticket-only commits skip it. No deploy job until the first app ships.
+- Spar is vendored as workspaces under `vendor/spar/packages/*` (moon projects `spar-spar`, `spar-ui`, typecheck and test only), pinned to Effect 4.2.0. Change it only through a patch in `vendor/spar/patches`, recorded in `vendor/spar/CHANGES.md`. `vendor/` is outside oxfmt and the staged lint.
 
 ## Layout
 
@@ -39,8 +42,9 @@ Shane's own agentic development environment. The product is in `docs/brief.md`; 
 | `packages/identity`      | principals (humans, agents), secret requests, the secrets vault                                                                   |
 | `packages/design-system` | Storm's own tokens and components on Spar                                                                                         |
 | `packages/terminal`      | the terminal service interface (xterm.js today, Ghostty later)                                                                    |
-| `apps/storm`             | the node: server entry (`src/main.ts`) plus web app                                                                               |
-| `tools`                  | repo scripts (the attribution hook)                                                                                               |
+| `apps/storm`             | the node: server entry (`src/main.ts`), the Spar client (`src/client`), its end-to-end journeys (`e2e`)                           |
+| `tools`                  | repo scripts (the attribution hook, the Spar refresh)                                                                             |
+| `vendor/spar`            | Spar and `@spar/ui`, copied from `~/code/spar` and pinned to Effect 4.2.0                                                         |
 
 `kernel`, `primitives`, `framework`, `lint`, `testing`, `design-system` and `terminal` are shared foundations; every other package is a bounded context. Only `apps/storm` composes contexts.
 
@@ -52,7 +56,7 @@ Shane's own agentic development environment. The product is in `docs/brief.md`; 
 | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `house/boundaries`                                          | a package importing another context (`@storm/<context>` or a relative path into it); `effect/sql` outside `*Repo.ts`, `migrations.ts`, the framework and tests |
 | `house/transports-from-contracts`                           | `Rpc.make`, `RpcGroup.make`, `Tool.make`, `Toolkit.make` and any `HttpApi*` outside `packages/framework/src/Action.ts`                                         |
-| `house/run-at-entry-only`                                   | `Effect.run*` or `runMain` anywhere but `apps/*/src/main.ts` and `tools/` scripts                                                                              |
+| `house/run-at-entry-only`                                   | `Effect.run*` or `runMain` anywhere but `apps/*/src/main.ts`, `apps/*/src/client/main.ts` and `tools/` scripts                                                 |
 | `house/deterministic`                                       | `Date`, `Date.now`, `Math.random`, `crypto.randomUUID`                                                                                                         |
 | `house/no-casts`                                            | `as` and `<T>` casts (`as const` is fine)                                                                                                                      |
 | `house/no-gen-wrapper`                                      | a function with parameters that only returns `Effect.gen` (use `Effect.fn`)                                                                                    |

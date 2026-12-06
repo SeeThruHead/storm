@@ -8,6 +8,12 @@ fileGroups:
     - /packages/lint/oxlintrc.json
     - /packages/testing/package.json
     - /packages/testing/src/**/*
+    - /vendor/spar/packages/spar/package.json
+    - /vendor/spar/packages/spar/src/**/*
+  client:
+    - src/client/**/*
+    - index.html
+    - vite.config.ts
 tasks:
   typecheck:
     command: bun run typecheck
@@ -23,5 +29,13 @@ tasks:
   format:
     command: bun run format
     inputs: ["**/*", /.oxfmtrc.json]
+  build:
+    command: bun run build
+    inputs: ["@group(client)", "package.json", "@group(upstream)"]
+    outputs: ["dist"]
+  e2e:
+    command: bun run e2e
+    deps: [build]
+    inputs: ["src/**/*", "e2e/features/**/*", "e2e/steps/**/*", "playwright.config.ts", "@group(upstream)"]
   check:
     deps: [typecheck, lint, format, test]

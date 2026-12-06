@@ -1,0 +1,64 @@
+:root {
+  color-scheme: light dark;
+  --surface: #f6f6f4;
+  --sidebar: #ebebe7;
+  --text: #1d1d1b;
+  --muted: #5a5a55;
+  font-family: system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #161615;
+    --sidebar: #20201e;
+    --text: #ececea;
+    --muted: #a3a39d;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 14rem 1fr;
+  min-height: 100vh;
+}
+
+.slices {
+  background: var(--sidebar);
+  padding: 1rem;
+}
+
+.slices h2 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0 0.5rem;
+}
+
+.slices ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.slices a {
+  display: block;
+  padding: 0.4rem 0.5rem;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+.slices a:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+main {
+  padding: 1rem 1.5rem;
+}

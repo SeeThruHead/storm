@@ -35,8 +35,9 @@ describe("packageOf and sourcePath", () => {
 })
 
 describe("isEntryPoint", () => {
-  it("is true only for an app's main.ts and the repo's tool scripts", () => {
+  it("is true only for an app's server and client main.ts and the repo's tool scripts", () => {
     expect(isEntryPoint(`${repo}/apps/storm/src/main.ts`)).toBe(true)
+    expect(isEntryPoint(`${repo}/apps/storm/src/client/main.ts`)).toBe(true)
     expect(isEntryPoint(`${repo}/tools/attribution-hook.ts`)).toBe(true)
     expect(isEntryPoint(`${repo}/apps/storm/src/Routes.ts`)).toBe(false)
     expect(isEntryPoint(`${repo}/packages/framework/src/main.ts`)).toBe(false)

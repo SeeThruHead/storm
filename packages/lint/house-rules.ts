@@ -243,7 +243,11 @@ const rules: Readonly<Record<string, Rule>> = {
       if (parts.property === undefined || !parts.property.startsWith("run")) return
       if (isEntryPoint(context.filename)) return
 
-      context.report({ node, message: "Effect.run* and runMain belong only in apps/*/src/main.ts and tools/ scripts" })
+      context.report({
+        node,
+        message:
+          "Effect.run* and runMain belong only in apps/*/src/main.ts, apps/*/src/client/main.ts and tools/ scripts"
+      })
     }
   })),
 

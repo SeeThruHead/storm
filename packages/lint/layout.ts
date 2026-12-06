@@ -23,7 +23,7 @@ export const sourcePath = (file: string): string | undefined => {
   return found === null ? undefined : `${found[1]}/${found[2]}`
 }
 
-const appEntry = /\/apps\/[^/]+\/src\/main\.ts$/
+const appEntry = /\/apps\/[^/]+\/src\/(client\/)?main\.ts$/
 
 const toolScript = /\/tools\/[^/]+\.ts$/
 

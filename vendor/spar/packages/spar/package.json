@@ -1,0 +1,52 @@
+{
+  "name": "spar",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "./src/devtools/entry.ts"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./jsx-runtime": "./src/jsx-runtime.ts",
+    "./jsx-dev-runtime": "./src/jsx-runtime.ts",
+    "./diagnostics": "./src/Diagnostics.ts",
+    "./transform/check": "./src/transform/check.ts",
+    "./transform/app": "./src/transform/app.ts",
+    "./transform/bun": "./src/transform/bun.ts",
+    "./transform/vite": "./src/transform/vite.ts",
+    "./devtools": "./src/Devtools.ts",
+    "./devtools/client": "./src/devtools/client.ts",
+    "./devtools/entry": "./src/devtools/entry.ts",
+    "./devtools/vite": "./src/devtools/vite.ts",
+    "./devtools/spans": "./src/devtools/spans.ts",
+    "./devtools/span-routes": "./src/devtools/spanRoutes.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "effect": "4.2.0",
+    "oxc-parser": "0.99.0"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.76.0",
+    "@effect/vitest": "4.2.0",
+    "@testing-library/dom": "10.4.1",
+    "@types/bun": "1.4.5",
+    "@vitest/coverage-istanbul": "5.1.2",
+    "happy-dom": "20.0.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "@testing-library/dom": "10.4.1"
+  },
+  "peerDependenciesMeta": {
+    "@testing-library/dom": {
+      "optional": true
+    }
+  }
+}

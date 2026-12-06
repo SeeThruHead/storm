@@ -4,7 +4,8 @@
   "workspaces": [
     "apps/*",
     "packages/*",
-    "tools"
+    "tools",
+    "vendor/spar/packages/*"
   ],
   "type": "module",
   "scripts": {
@@ -15,7 +16,9 @@
     "check:affected": "moon run :check --affected",
     "format:staged": "oxfmt --no-error-on-unmatched-pattern",
     "lint:staged": "effect-tsgo oxlint -c packages/lint/oxlintrc.staged.json",
-    "hook:push": "lefthook run pre-push"
+    "hook:push": "lefthook run pre-push",
+    "e2e": "moon run storm:e2e",
+    "spar:refresh": "bun tools/spar-refresh.ts"
   },
   "devDependencies": {
     "@effect/tsgo": "0.76.0",
