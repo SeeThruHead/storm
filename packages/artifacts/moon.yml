@@ -8,6 +8,10 @@ fileGroups:
     - /packages/lint/oxlintrc.json
     - /packages/testing/package.json
     - /packages/testing/src/**/*
+    - /packages/kernel/package.json
+    - /packages/kernel/src/**/*
+    - /packages/framework/package.json
+    - /packages/framework/src/**/*
 tasks:
   typecheck:
     command: bun run typecheck
