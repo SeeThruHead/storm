@@ -295,9 +295,11 @@ const BASE_GRAPH = {
     homelab: { kind: "group", level: "slice", name: "Homelab" },
     "homelab-keeper": { kind: "agent", in: "homelab", role: "lead" },
     "homelab-worker": { kind: "agent", in: "homelab", role: "worker" },
+    "homelab-queue": { kind: "queue", in: "homelab", name: "stack tasks" },
     media: { kind: "group", level: "slice", name: "Media" },
     "media-lead": { kind: "agent", in: "media", role: "lead" },
     "media-encoder": { kind: "agent", in: "media", role: "worker" },
+    "encode-queue": { kind: "queue", in: "media", name: "encode queue" },
     trm: { kind: "group", level: "slice", name: "TRM", boundary: "work" },
     "trm-pm": { kind: "agent", in: "trm", role: "PM", boundary: "work" },
   },
@@ -317,7 +319,7 @@ const BASE_GRAPH = {
 };
 
 const GROWTH = [
-  { at: 16, nodes: { research: { kind: "group", level: "slice", name: "Research" }, "research-lead": { kind: "agent", in: "research", role: "lead" }, "research-scout": { kind: "agent", in: "research", role: "worker" } },
+  { at: 16, nodes: { research: { kind: "group", level: "slice", name: "Research" }, "research-lead": { kind: "agent", in: "research", role: "lead" }, "research-scout": { kind: "agent", in: "research", role: "worker" }, "research-questions": { kind: "queue", in: "research", name: "open questions" } },
     edges: [{ kind: "talks", from: "shane", to: "research-lead" }, { kind: "spawns", from: "research-lead", to: "research-scout" }] },
 ];
 const graphAt = (clock) => GROWTH.filter((g) => g.at <= clock).reduce((acc, g) => ({ nodes: { ...acc.nodes, ...g.nodes }, edges: [...acc.edges, ...g.edges] }), BASE_GRAPH);
@@ -420,7 +422,12 @@ const TICKETS = {
   "ST-131": "Event log as a plain SQL table", "ST-134": "no-casts lint fixture", "ST-140": "Slice sidebar in apps/storm",
   "ST-136": "Gitea CI workflow", "ST-137": "Work queue dead letter", "ST-138": "Topic fan-out for channels",
 };
-const UP_NEXT = ["ST-136", "ST-137", "ST-138"];
+const QUEUES = {
+  tickets: { title: "Up next", items: [["ST-136", "Gitea CI workflow"], ["ST-137", "Work queue dead letter"], ["ST-138", "Topic fan-out for channels"]] },
+  "homelab-queue": { title: "Stack tasks", items: [["HL-41", "Restart the Gitea runner with the new token"], ["HL-42", "Pin image digests for the arr stack"], ["HL-43", "Prune old Unraid snapshots"]] },
+  "encode-queue": { title: "Encode queue", items: [["61%", "Akira (1988), AV1"], ["next", "Nothing waiting in the watch folder"]] },
+  "research-questions": { title: "Open questions", items: [["Q1", "Where does Zellij keep session state?"], ["Q2", "Does tmux survive a server upgrade?"], ["Q3", "How does reach find an agent after a restart?"]] },
+};
 const WORK = {
   "storm-worker-1": { ticket: "ST-131", branch: "sk/st-131-event-log", tree: "storm/.wt/st-131" },
   "storm-worker-2": { ticket: "ST-134", branch: "sk/st-134-no-casts", tree: "storm/.wt/st-134" },
@@ -614,11 +621,11 @@ const toggleWidget = (name) => (s) => ({ ...s, widgets: { ...s.widgets, [name]: 
 const WIDGET_WORDS = [
   ["team", ["team", "cards", "team cards", "agents"]],
   ["board", ["board", "status board", "who has what"]],
-  ["tickets", ["tickets", "up next", "queue", "ticket queue"]],
+  ["tickets", ["tickets", "up next", "queue", "ticket queue", "stack tasks", "tasks", "encode queue", "questions", "open questions"]],
   ["prs", ["pr", "prs", "pull requests", "pr lifecycle", "pull request"]],
   ["nightly", ["nightly", "nightly check", "schedule"]],
 ];
-const WIDGET_LABEL = { team: "team cards", board: "board", tickets: "tickets", prs: "PR lifecycle", nightly: "nightly chip" };
+const WIDGET_LABEL = { team: "team cards", board: "board", tickets: "queue", prs: "PR lifecycle", nightly: "nightly chip" };
 const ART_WORDS = { screenshot: "screen", screen: "screen", sketch: "sketch", chart: "chart" };
 const widgetOf = (word) => WIDGET_WORDS.find(([, ws]) => ws.includes(word))?.[0] ?? null;
 const cleanCommand = (t) => t.toLowerCase().replace(/[.!?,]+/g, " ").replace(/\b(the|please|my|a)\b/g, " ").replace(/\b(chip|widget)s?\b/g, " ").replace(/\s+/g, " ").trim();
@@ -673,7 +680,7 @@ const KEYS = [
   ["Widgets", [
     ["t", "Team cards on or off", toggleWidget("team")],
     ["b", "Board on or off", toggleWidget("board")],
-    ["u", "Tickets (up next) on or off", toggleWidget("tickets")],
+    ["u", "The slice's queue (tickets, tasks, encodes) on or off", toggleWidget("tickets")],
     ["r", "PR lifecycle on or off", toggleWidget("prs")],
     ["y", "Nightly chip on or off", toggleWidget("nightly")],
     ["d", "Light or dark", (s) => ({ ...s, theme: s.theme === "dark" ? "light" : "dark" })],
@@ -913,7 +920,7 @@ const board = (ctx) => {
   ${has("machine") && ctx.s.widgets.prs ? `<h3>PR lifecycle</h3><div class="pr-sum">${PR_STAGES.map((k) => `<span><b>${prs.filter((p) => p.stage === k).length}</b> ${k}</span>`).join("")}</div>` : ""}
   <h3>Who has what</h3>
   ${team.map((i) => boardRow(ctx, i)).join("")}
-  ${has("queue") && ctx.s.widgets.tickets ? `<h3 style="margin-top:10px">Up next</h3>${UP_NEXT.map((t) => `<div class="next"><span class="mono">${t}</span><span>${esc(TICKETS[t])}</span></div>`).join("")}` : ""}
+  ${ctx.s.widgets.tickets ? (ctx.view.board[ctx.s.slice] ?? []).filter((id) => QUEUES[id]).map((id) => `<h3 style="margin-top:10px">${esc(QUEUES[id].title)}</h3>${QUEUES[id].items.map(([k, t]) => `<div class="next"><span class="mono">${esc(k)}</span><span>${esc(t)}</span></div>`).join("")}`).join("") : ""}
 </aside>`;
 };
 const sliceWidget = (ctx, kind) => Option.of((ctx.view.board[ctx.s.slice] ?? []).find((id) => ctx.g.nodes[id].kind === kind)).map((id) => ctx.g.nodes[id])[0] ?? null;
@@ -922,7 +929,7 @@ const COMMAND_EXAMPLES = [
   ["open storm-lead", "Open that agent's chat; also \"open lead\", \"open worker 2\""],
   ["go to homelab", "Switch slice"],
   ["show the PR", "PR lifecycle on, with the board"],
-  ["hide the nightly chip", "Any widget: team cards, board, tickets, PR lifecycle, nightly"],
+  ["hide the nightly chip", "Any widget: team cards, board, queue, PR lifecycle, nightly"],
   ["open the screenshot", "Full size; also \"open the sketch\", \"open the chart\""],
   ["split", "A terminal beside the chat; \"close terminal\" closes it"],
 ];
