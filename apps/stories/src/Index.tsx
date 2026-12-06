@@ -1,11 +1,11 @@
 import { Schema } from "effect"
-import { For, Reactive, View } from "spar"
+import { For, Reactive, View, compose, withProps } from "spar"
 import { stories } from "../catalog.ts"
 import { StoryFrame } from "./StoryFrame.tsx"
 
 const listed = Reactive.succeed(stories)
 
-export const Index = View.make("Index", {}, () => (
+export const Index = compose(withProps({}))(() => (
   <StoryFrame title="Storm design system" theme="dark">
     <ul class="story-index">
       <For each={listed} by={(story) => story.path}>
