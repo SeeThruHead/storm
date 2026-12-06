@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Option, Schema } from "effect"
-import { History, Sha, deployed, kept, previous, prunable, rolledBack } from "./releases.ts"
+import { History, Sha, deployed, drifted, kept, previous, prunable, rolledBack, strayHolders } from "./releases.ts"
 
 const sha = (text: string) => Sha.make(text)
 
@@ -54,4 +54,44 @@ describe("releases", () => {
       present.forEach((name) => assert.strictEqual(removed.has(name), !keep.has(name)))
     }
   )
+
+  it.prop(
+    "every enabled instance of the holder but the new one is disabled, and nothing else",
+    { instances: Schema.Array(Sha), others: Schema.Array(Sha), keep: Sha },
+    ({ instances, others, keep }) => {
+      const enabled = [
+        ...instances.map((instance) => `storm-holder@${instance}.service`),
+        `storm-holder@${keep}.service`,
+        ...others.map((instance) => `storm-trial-holder@${instance}.service`),
+        "storm-holder.service",
+        "storm.service"
+      ]
+
+      assert.deepStrictEqual(
+        strayHolders(enabled, "storm-holder", keep),
+        instances.filter((instance) => instance !== keep)
+      )
+    }
+  )
+
+  it("finds the holder left from before the first release history, which only the previous release used to cover", () => {
+    const enabled = ["storm-holder@1debd21.service", "storm-holder@0b56870.service", "storm.service"]
+
+    assert.deepStrictEqual(strayHolders(enabled, "storm-holder", sha("0b56870")), ["1debd21"])
+  })
+
+  it("a unit file is stale when it differs from the release's, is missing on either side, and fine when the same", () => {
+    const same = { name: "storm.service", installed: Option.some("[Unit]"), release: Option.some("[Unit]") }
+
+    assert.deepStrictEqual(
+      drifted([
+        same,
+        { name: "changed.service", installed: Option.some("[Unit]"), release: Option.some("[Unit]\nX=1") },
+        { name: "uninstalled.service", installed: Option.none(), release: Option.some("[Unit]") },
+        { name: "not-in-release.service", installed: Option.some("[Unit]"), release: Option.none() },
+        { name: "nowhere.service", installed: Option.none(), release: Option.none() }
+      ]),
+      ["changed.service", "uninstalled.service", "not-in-release.service", "nowhere.service"]
+    )
+  })
 })

@@ -3,7 +3,7 @@ import { Argument, Command, Flag } from "effect/cli"
 import { FetchHttpClient, HttpClient } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Config, Console, Duration, Effect, FileSystem, Option, Schedule, Schema } from "effect"
-import { History, Sha, deployed, previous, prunable, rolledBack } from "./releases.ts"
+import { History, Sha, deployed, drifted, previous, prunable, rolledBack, strayHolders } from "./releases.ts"
 
 class DeployFailed extends Schema.TaggedError<DeployFailed, { readonly brand: unique symbol }>()("DeployFailed", {
   step: Schema.String,
@@ -33,7 +33,8 @@ const placesFor = Effect.fn("deploy.places")(function* (choices: Choices) {
     service: choices.service,
     holder: choices.holder,
     port: choices.port,
-    live: `http://127.0.0.1:${choices.port}/`
+    live: `http://127.0.0.1:${choices.port}/`,
+    units: `${home}/.config/systemd/user`
   }
 })
 
@@ -143,6 +144,36 @@ const resolved = Effect.fn("deploy.resolved")(function* (places: Places, commit:
   return yield* decodeSha(sha).pipe(Effect.mapError(failed("find the commit")))
 })
 
+const unitFiles = Effect.fn("deploy.unitFiles")(function* (places: Places, sha: Sha, name: string) {
+  const fs = yield* FileSystem.FileSystem
+  const installed = yield* fs.readFileString(`${places.units}/${name}`).pipe(Effect.option)
+  const release = yield* read(`read ${name} from ${sha}`, "git", [
+    "-C",
+    places.source,
+    "show",
+    `${sha}:apps/storm/deploy/${name}`
+  ]).pipe(Effect.option)
+  return { name, installed: Option.map(installed, (text) => text.trim()), release }
+})
+
+const unitsChecked = Effect.fn("deploy.unitsChecked")(function* (places: Places, sha: Sha) {
+  const units = yield* Effect.forEach([`${places.service}.service`, `${places.holder}@.service`], (name) =>
+    unitFiles(places, sha, name)
+  )
+  const stale = drifted(units)
+  if (stale.length === 0) return
+  return yield* new DeployFailed({
+    step: "check the unit files",
+    why: `the unit files in ${places.units} do not match ${sha}'s (${stale.join(", ")}). Copy them from apps/storm/deploy in that commit, run systemctl --user daemon-reload, and deploy again`
+  })
+})
+
+const enabledHolders = Effect.fn("deploy.enabledHolders")(function* (places: Places, sha: Sha) {
+  const fs = yield* FileSystem.FileSystem
+  const wanted = yield* fs.readDirectory(`${places.units}/default.target.wants`).pipe(Effect.orElseSucceed(() => []))
+  return strayHolders(wanted, places.holder, sha)
+})
+
 const built = Effect.fn("deploy.built")(function* (places: Places, sha: Sha) {
   const fs = yield* FileSystem.FileSystem
   const release = `${places.releases}/${sha}`
@@ -230,12 +261,10 @@ const pruned = Effect.fn("deploy.pruned")(function* (places: Places, history: Hi
 const switched = Effect.fn("deploy.switched")(function* (
   places: Places,
   history: History,
-  current: Option.Option<Sha>,
+  strays: ReadonlyArray<string>,
   sha: Sha
 ) {
-  yield* Effect.forEach(Option.toArray(current), (old) =>
-    user("disable the previous holder", "disable", `${places.holder}@${old}`)
-  )
+  yield* Effect.forEach(strays, (old) => user("disable an older holder", "disable", `${places.holder}@${old}`))
   yield* pointed(places, sha)
   yield* historyKept(places, deployed(history, sha))
   yield* shown("restart Storm", user("restart Storm", "restart", places.service))
@@ -246,14 +275,14 @@ const restored = Effect.fn("deploy.restored")(function* (
   places: Places,
   history: History,
   current: Option.Option<Sha>,
+  strays: ReadonlyArray<string>,
   sha: Sha,
   error: DeployFailed
 ) {
   yield* Console.error(`deploy: could not ${error.step}: ${error.why}. Going back to the release that was running.`)
   yield* user("stop the new holder", "disable", "--now", `${places.holder}@${sha}`)
-  yield* Effect.forEach(Option.toArray(current), (old) =>
-    user("enable the previous holder", "enable", `${places.holder}@${old}`).pipe(Effect.andThen(pointed(places, old)))
-  )
+  yield* Effect.forEach(strays, (old) => user("enable an older holder again", "enable", `${places.holder}@${old}`))
+  yield* Effect.forEach(Option.toArray(current), (old) => pointed(places, old))
   yield* historyKept(places, history)
   yield* user("restart Storm", "restart", places.service)
   yield* answering(places.live)
@@ -265,14 +294,16 @@ const deploy = Effect.fn("deploy.deploy")(function* (places: Places, commit: str
   const current = yield* currentIn(places)
   const history = yield* historyIn(places)
   if (Option.contains(current, sha)) return yield* Console.log(`deploy: ${sha} is already running`)
+  yield* unitsChecked(places, sha)
   yield* built(places, sha)
   yield* Effect.scoped(smoked(places, sha))
+  const strays = yield* enabledHolders(places, sha)
   yield* shown(
     `start the terminal holder for ${sha}`,
     user("start the new holder", "enable", "--now", `${places.holder}@${sha}`)
   )
-  yield* switched(places, history, current, sha).pipe(
-    Effect.catchTag("DeployFailed", (error) => restored(places, history, current, sha, error))
+  yield* switched(places, history, strays, sha).pipe(
+    Effect.catchTag("DeployFailed", (error) => restored(places, history, current, strays, sha, error))
   )
   yield* pruned(places, deployed(history, sha), Option.some(sha))
   yield* Console.log(`deploy: ${sha} is live on port ${places.port}`)
