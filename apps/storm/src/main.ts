@@ -1,10 +1,11 @@
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
-import { Config, Effect, Layer } from "effect"
+import { Config, Effect, Layer, Option } from "effect"
 import { HttpRouter } from "effect/http"
 import * as Api from "./server/Api.ts"
 import * as Client from "./server/Client.ts"
 import * as Fakes from "./server/Fakes.ts"
 import * as Real from "./server/Real.ts"
+import * as AgentSdk from "@storm/sessions/agent/AgentSdk.ts"
 
 const here = (relative: string) => new URL(relative, import.meta.url).pathname
 
@@ -26,13 +27,21 @@ const settings = Config.all({
   })
 })
 
+const agents = Effect.flatMap(Config.option(Config.NonEmptyString("STORM_CLAUDE_AUTH")), (auth) =>
+  Option.isSome(auth) ? Effect.asSome(AgentSdk.settings) : Effect.succeedNone
+)
+
 const server = Layer.unwrap(
-  Effect.map(settings, ({ port, hostname, dist, backend, real }) =>
-    HttpRouter.serve(Layer.mergeAll(Api.routes, Client.routes(dist))).pipe(
-      Layer.provide(backend === "real" ? Real.layer(real) : Fakes.layer),
+  Effect.gen(function* () {
+    const { port, hostname, dist, backend, real } = yield* settings
+    const claude = yield* agents
+    const backing = backend === "real" ? Real.layer({ ...real, agents: claude }) : Fakes.layer
+
+    return HttpRouter.serve(Layer.mergeAll(Api.routes, Client.routes(dist))).pipe(
+      Layer.provide(backing),
       Layer.provide(BunHttpServer.layer({ port, hostname }))
     )
-  )
+  })
 )
 
 BunRuntime.runMain(Layer.launch(server))

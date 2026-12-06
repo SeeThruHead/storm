@@ -2,7 +2,7 @@ import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { client, serve } from "@storm/framework/Server.testing.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
-import { Effect, FileSystem, Layer } from "effect"
+import { Effect, FileSystem, Layer, Option } from "effect"
 import { actions } from "../contract.ts"
 import * as Api from "./Api.ts"
 import * as Real from "./Real.ts"
@@ -28,7 +28,8 @@ const realStorm = (directory: string) =>
           graph: `${directory}/graph.json`,
           home: directory,
           shell: "/bin/bash",
-          path: "/usr/bin:/bin"
+          path: "/usr/bin:/bin",
+          agents: Option.none()
         })
       )
     )
