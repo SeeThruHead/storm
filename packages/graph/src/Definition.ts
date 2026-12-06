@@ -40,7 +40,9 @@ export const Pool = Schema.TaggedStruct("Pool", {
   size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
 })
 
-export const Lease = Schema.DurationFromString.check(Schema.makeFilter(Duration.isPositive)).pipe(Schema.brand("Lease"))
+const isLeaseLength = (length: Duration.Duration): boolean => Duration.isFinite(length) && Duration.isPositive(length)
+
+export const Lease = Schema.DurationFromString.check(Schema.makeFilter(isLeaseLength)).pipe(Schema.brand("Lease"))
 export type Lease = typeof Lease.Type
 
 export const Queue = Schema.TaggedStruct("Queue", {

@@ -73,6 +73,10 @@ describe("a queue's lease", () => {
     assert.isTrue(Option.isSome(decoded(queueWith("30 minutes"))))
   })
 
+  it("refuses a lease that never runs out, which would mean no lease at all", () => {
+    assert.isTrue(Option.isNone(decoded(queueWith("Infinity"))))
+  })
+
   it("refuses a lease of no time at all, which would take every item back at once", () => {
     assert.isTrue(Option.isNone(decoded(queueWith("0 millis"))))
   })

@@ -94,6 +94,8 @@ const placedIn = (fields: Fields): Readonly<Record<string, string>> =>
 
 const decodeNode = Schema.decodeUnknownResult(Node)
 
+const encodeNode = Schema.encodeResult(Node)
+
 const failure = (what: string) => (): string => `That ${what} is not valid: check every field.`
 
 const nodeFor = (kind: string, fields: Fields): Result.Result<Node, string> => {
@@ -157,9 +159,9 @@ export const fieldsOf = (node: Node): ReadonlyArray<Field> => {
   return [field("display", "Name", node.display)]
 }
 
-const changedFrom = (node: Node, fields: Fields): unknown => {
+const changedFrom = (node: Node, encoded: object, fields: Fields): unknown => {
   const keys = fieldsOf(node).map((one) => one.key)
-  const kept = Object.fromEntries(Object.entries(node).filter(([key]) => !keys.includes(key)))
+  const kept = Object.fromEntries(Object.entries(encoded).filter(([key]) => !keys.includes(key)))
   const filled = Object.fromEntries(
     keys.flatMap((key) => (given(fields, key) === "" ? [] : [[key, given(fields, key)]]))
   )
@@ -169,7 +171,10 @@ const changedFrom = (node: Node, fields: Fields): unknown => {
 
 export const change = (name: NodeName, node: Node, fields: Fields): Result.Result<Edit, string> =>
   Result.map(
-    Result.mapError(decodeNode(changedFrom(node, fields)), () => `Those values do not fit a ${kindWords[node._tag]}.`),
+    Result.mapError(
+      Result.flatMap(encodeNode(node), (encoded) => decodeNode(changedFrom(node, encoded, fields))),
+      () => `Those values do not fit a ${kindWords[node._tag]}.`
+    ),
     (changed) => ChangeNode.make({ name, node: changed })
   )
 

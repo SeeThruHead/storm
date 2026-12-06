@@ -60,6 +60,17 @@ describe("GraphEditing", () => {
     }
   )
 
+  it("renaming a queue keeps its lease", () => {
+    const queue = Schema.decodeSync(Node)({ _tag: "Queue", display: "Tickets", lease: "30 minutes" })
+    const renamed = Schema.decodeSync(Node)({ _tag: "Queue", display: "Work", lease: "30 minutes" })
+
+    assert.deepStrictEqual(Result.getOrThrow(change(NodeName.make("tickets"), queue, { display: "Work" })), {
+      _tag: "ChangeNode",
+      name: NodeName.make("tickets"),
+      node: renamed
+    })
+  })
+
   it("refuses an agent without a role or a name that is not a node name, and builds a valid one", () => {
     assert.isTrue(Result.isFailure(addition({ kind: "Agent", name: "helper", role: "" })))
     assert.isTrue(Result.isFailure(addition({ kind: "Agent", name: "Not A Name", role: "worker" })))
