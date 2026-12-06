@@ -8,14 +8,14 @@ Feature: Terminal panes
     When I press Ctrl+A
     And I press "%"
     Then a terminal pane is open
-    When I start a dev server on port 4391 in the pane
-    Then the pane shows "serving on 4391"
-    And port 4391 answers "storm dev server"
+    When I start a dev server in the pane
+    Then the pane shows the dev server serving
+    And the dev server answers "storm dev server"
     When I reload the browser
     Then a terminal pane is open
-    And the pane shows "serving on 4391"
-    And port 4391 answers "storm dev server"
+    And the pane shows the dev server serving
+    And the dev server answers "storm dev server"
     When I press Ctrl+A
     And I press "x"
     Then there is no terminal pane
-    And port 4391 no longer answers
+    And the dev server no longer answers
