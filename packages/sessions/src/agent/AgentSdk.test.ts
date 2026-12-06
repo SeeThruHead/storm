@@ -22,6 +22,14 @@ const opening = {
 }
 
 describe("AgentSdk.options", () => {
+  it("runs in the agent's own workdir when its node has one, and the deploy's default otherwise", () => {
+    const own = AgentSdk.options(base, { ...opening, workdir: "/home/sth/worktrees/storm-pm" })
+    const fallback = AgentSdk.options(base, opening)
+
+    assert.strictEqual(own.cwd, "/home/sth/worktrees/storm-pm")
+    assert.strictEqual(fallback.cwd, "/home/sth/code/storm")
+  })
+
   it("with Shane's claude login, runs his own binary and never hands it an API key", () => {
     const chosen = AgentSdk.options(base, opening)
 

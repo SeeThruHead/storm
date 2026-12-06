@@ -33,6 +33,7 @@ export type Letter = {
 export type AgentSpec = {
   readonly name: NodeName
   readonly brief: string
+  readonly workdir?: string
   readonly outlets: Effect.Effect<ReadonlyArray<Outlet>>
   readonly outletChanges: Stream.Stream<ReadonlyArray<Outlet>>
 }
@@ -127,6 +128,8 @@ const prompt = (letter: Letter, again: boolean) => {
 const endedBecause = (exit: Exit.Exit<void, unknown>) =>
   Exit.isSuccess(exit) ? "The Claude session ended." : Cause.pretty(exit.cause)
 
+const workdirOf = (spec: AgentSpec) => (spec.workdir === undefined ? {} : { workdir: spec.workdir })
+
 export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec) {
   const claude = yield* ClaudeCode
   const ledger = yield* SessionLedger
@@ -181,7 +184,7 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
     Stream.provideService(SecureRandom.SecureRandom, random)
   )
 
-  yield* claude.open({ resume, brief: spec.brief, tools: server, prompts }).pipe(
+  yield* claude.open({ resume, brief: spec.brief, tools: server, prompts, ...workdirOf(spec) }).pipe(
     Stream.runForEach(record),
     Effect.exit,
     Effect.flatMap((exit) => Deferred.fail(ended, new TurnFailed({ agent: spec.name, message: endedBecause(exit) }))),

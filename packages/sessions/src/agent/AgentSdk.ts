@@ -39,7 +39,7 @@ const resumed = (opening: Opening) =>
   })
 
 export const options = (chosen: Settings, opening: Opening): Options => ({
-  cwd: chosen.cwd,
+  cwd: opening.workdir ?? chosen.cwd,
   model: chosen.model,
   env: environment(chosen),
   systemPrompt: opening.brief,

@@ -22,6 +22,7 @@ export class HarnessFailed extends Schema.TaggedError<HarnessFailed, { readonly 
 export type Opening = {
   readonly resume: Option.Option<ClaudeSessionId>
   readonly brief: string
+  readonly workdir?: string
   readonly tools: McpSdkServerConfigWithInstance
   readonly prompts: Stream.Stream<string>
 }

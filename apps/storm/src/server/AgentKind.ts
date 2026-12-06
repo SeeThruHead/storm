@@ -63,6 +63,15 @@ const briefOf = (name: NodeName, node: Option.Option<Node>) =>
     Option.getOrElse(() => `You are ${name}, an agent in Storm.`)
   )
 
+const workdirOf = (node: Option.Option<Node>) =>
+  Option.match(
+    Option.flatMap(
+      Option.filter(node, (found) => found._tag === "Agent"),
+      (agent) => Option.fromNullishOr(agent.workdir)
+    ),
+    { onNone: () => ({}), onSome: (workdir) => ({ workdir }) }
+  )
+
 const letterOf = (message: Message): AgentSession.Letter => ({
   id: AgentSession.LetterId.make(message.id),
   from: message.from,
@@ -79,6 +88,7 @@ export const make = Effect.gen(function* () {
     const agent = yield* AgentSession.start({
       name: context.name,
       brief: briefOf(context.name, node),
+      ...workdirOf(node),
       outlets: context.outlets.pipe(Effect.map((outlets) => outlets.map(agentOutlet))),
       outletChanges: context.outletChanges.pipe(Stream.map((outlets) => outlets.map(agentOutlet)))
     })
