@@ -5,6 +5,7 @@ import { HandleTypeId, withNode } from "./internal/handle.ts"
 import type { Handle } from "./internal/handle.ts"
 import { sizes, unmeasured } from "./internal/sized.ts"
 import type { Size } from "./internal/sized.ts"
+import { trapped } from "./internal/trapped.ts"
 import { ViewScope } from "./internal/viewScope.ts"
 import { fromStream } from "./Reactive.ts"
 import type { Reactive } from "./Reactive.ts"
@@ -31,3 +32,8 @@ export const measure = (self: Handle): Effect.Effect<Option.Option<Dom.Box>> =>
 
 export const size = (self: Handle): Effect.Effect<Reactive<Size>, never, Scope.Scope> =>
   fromStream(unmeasured, sizes(self))
+
+export const trapFocus = (
+  self: Handle,
+  active: Reactive<boolean>,
+): Effect.Effect<void, never, Scope.Scope> => trapped(self, active)

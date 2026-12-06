@@ -9,6 +9,7 @@ import { events, listen } from "./internal/listen.ts"
 import type { Source } from "./internal/listen.ts"
 import { fromStream, map } from "./internal/reactive.ts"
 import type { Reactive } from "./internal/reactive.ts"
+import { holdingIn, wrapping } from "./internal/trapped.ts"
 import { ViewScope } from "./internal/viewScope.ts"
 import * as Props from "./internal/props.ts"
 
@@ -88,14 +89,9 @@ export const modal = Effect.fnUntraced(function* (options: {
     (restore) => Effect.sync(restore),
   )
   yield* onEscape(frame.overlays, layer.element, options.onDismiss)
-  yield* listen(layer.element.ownerDocument, "keydown", (event: Event): Action => {
-    Dom.keepTabInside(layer.element, event)
-
-    return []
-  })
   yield* Option.match(Option.fromNullishOr(options.initialFocus), {
-    onNone: () => Effect.forkScoped(Effect.sync(() => takeFocus(layer.element, layer.element))),
-    onSome: initialFocus,
+    onNone: () => Effect.forkScoped(holdingIn(layer.element)),
+    onSome: (handle) => Effect.andThen(wrapping(layer.element), initialFocus(handle)),
   })
 })
 

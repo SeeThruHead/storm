@@ -23,7 +23,7 @@ const built = Effect.fnUntraced(function* (minify: boolean) {
   return yield* Effect.tryPromise((): Promise<typeof Siblings> => import(path))
 })
 
-const buildsWithin = 30_000
+const building = 30_000
 
 const statuses = () => screen.getAllByRole("status").map((node) => node.textContent)
 
@@ -39,37 +39,41 @@ const pressed = (name: string, nth: number) =>
   })
 
 describe("a production build, minified", () => {
-  it.live("keeps every component's own name, and the places an unminified server gives", () =>
-    Effect.gen(function* () {
-      const plain = yield* built(false)
-      const minified = yield* built(true)
-      const inBrowser = yield* minified.rendered
+  it.live(
+    "keeps every component's own name, and the places an unminified server gives",
+    () =>
+      Effect.gen(function* () {
+        const plain = yield* built(false)
+        const minified = yield* built(true)
+        const inBrowser = yield* minified.rendered
 
-      expect(inBrowser.ui).toEqual([
-        "Page / Apples: open",
-        "Page / Pears: open",
-        "Page / Plums: open",
-        "Page / Plums#2: open",
-      ])
-      expect(new Set(inBrowser.stores).size).toBe(2)
-      expect(inBrowser).toEqual(yield* plain.rendered)
-    }),
-    buildsWithin,
+        expect(inBrowser.ui).toEqual([
+          "Page / Apples: open",
+          "Page / Pears: open",
+          "Page / Plums: open",
+          "Page / Plums#2: open",
+        ])
+        expect(new Set(inBrowser.stores).size).toBe(2)
+        expect(inBrowser).toEqual(yield* plain.rendered)
+      }),
+    building,
   )
 
-  it.live("shares neither UI state nor a scoped store between siblings", () =>
-    Effect.gen(function* () {
-      const { mounted } = yield* built(true)
+  it.live(
+    "shares neither UI state nor a scoped store between siblings",
+    () =>
+      Effect.gen(function* () {
+        const { mounted } = yield* built(true)
 
-      yield* Effect.forkScoped(mounted(document.body), { startImmediately: true })
-      yield* shows(["false", "0", "false", "0", "false", "false"])
-      yield* pressed("Open apples", 0)
-      yield* shows(["true", "0", "false", "0", "false", "false"])
-      yield* pressed("Add pears", 0)
-      yield* shows(["true", "0", "false", "1", "false", "false"])
-      yield* pressed("Open plums", 1)
-      yield* shows(["true", "0", "false", "1", "false", "true"])
-    }).pipe(Effect.scoped),
-    buildsWithin,
+        yield* Effect.forkScoped(mounted(document.body), { startImmediately: true })
+        yield* shows(["false", "0", "false", "0", "false", "false"])
+        yield* pressed("Open apples", 0)
+        yield* shows(["true", "0", "false", "0", "false", "false"])
+        yield* pressed("Add pears", 0)
+        yield* shows(["true", "0", "false", "1", "false", "false"])
+        yield* pressed("Open plums", 1)
+        yield* shows(["true", "0", "false", "1", "false", "true"])
+      }).pipe(Effect.scoped),
+    building,
   )
 })

@@ -2,7 +2,7 @@ import { App, Handle, Overlay, Reactive, UiState, View } from "spar"
 import type { Action } from "spar"
 import { describe, expect, it } from "@effect/vitest"
 import { vi } from "vitest"
-import { fireEvent, screen } from "@testing-library/dom"
+import { fireEvent, screen, within } from "@testing-library/dom"
 import { Effect, Layer, pipe, Schema } from "effect"
 import * as Testing from "spar/testing"
 import { ConfirmView, DialogView, MenuView, PageView } from "./overlays.tsx"
@@ -172,7 +172,9 @@ describe("overlays", () => {
       const confirm = yield* Testing.find("alertdialog", "Are you sure?")
       const lower = screen.getByLabelText("Settings").parentElement
 
-      yield* Testing.eventually(() => expect(document.activeElement).toBe(confirm.parentElement))
+      yield* Testing.eventually(() =>
+        expect(document.activeElement).toBe(within(confirm).getByRole("button", { name: "Yes" })),
+      )
 
       expect(lower?.hasAttribute("inert")).toBe(true)
 

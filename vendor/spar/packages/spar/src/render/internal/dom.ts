@@ -358,7 +358,29 @@ export const openModal = (
 const focusable =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export const keepTabInside = (layer: HTMLElement, event: Event): void => {
+const reachable =
+  "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]"
+
+const firstFocus = (root: Host): Host =>
+  root.querySelector<HTMLElement>("[data-autofocus]") ??
+  root.querySelector<HTMLElement>(focusable) ??
+  root.querySelector<HTMLElement>(reachable) ??
+  root
+
+export const focusFirst = (root: Host): void => {
+  if (holds(root, focusedIn(root))) return
+
+  const target = firstFocus(root)
+
+  ;[target]
+    .filter((node) => node === root && !node.hasAttribute("tabindex"))
+    .forEach((node) => {
+      node.tabIndex = -1
+    })
+  target.focus()
+}
+
+export const keepTabInside = (layer: Host, event: Event): void => {
   if (!isKey(layer, event, "Tab")) return
 
   const stops = [...layer.querySelectorAll<HTMLElement>(focusable)]

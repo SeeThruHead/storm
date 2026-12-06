@@ -29,7 +29,10 @@ not as a themed Spar UI kit.
 
 ## Patches
 
-- **`0001-minified-build-tests-time-budget.patch`**: `test/minified.test.ts` runs one or two cold production `Bun.build`s inside a test. Alone they take about 1.3 s, but in Storm's CI, with every project's tests running at once, one took 5060 ms and failed vitest's default 5 s budget. The two tests now give themselves 30 s (`buildsWithin`). Upstream can take it as it is.
+None. The refresh to upstream main 76110c8 dropped
+**`0001-minified-build-tests-time-budget.patch`**, which gave the two production-build tests in
+`test/minified.test.ts` 30 s instead of vitest's default 5 s after one ran 5060 ms in Storm's CI: upstream's
+PR 170 gives them the same 30 s.
 
 The refresh to upstream main 6e54310 dropped all eight earlier patches:
 

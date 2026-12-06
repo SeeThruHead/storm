@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Schema, Scope } from "effect"
 import * as Cell from "./internal/cell.ts"
 import type { TypeId } from "./internal/component.ts"
+import { count as counted } from "./internal/count.ts"
 import { report } from "./internal/crash.ts"
 import * as Dom from "./internal/dom.ts"
 import { fragment, keyed, portal as portalTo } from "./internal/element.ts"
@@ -57,6 +58,8 @@ export function of(draw: View<never>, built?: true): View<never> {
 export const live = <A>(_value: A): Reactive<A> => {
   throw refused("SPAR_VIEW_NOT_BUILT")
 }
+
+export const count: (children: Element) => Reactive<number> = counted
 
 export function mount<Props, E = never, R = never>(
   self: Mountable<Props, E, R>,
