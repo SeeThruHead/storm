@@ -4,11 +4,13 @@ import { MessageSent } from "@storm/graph/Flow.ts"
 import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Status } from "@storm/sessions/Session.ts"
 import { Terminal } from "@storm/sessions/Terminal.ts"
-import { Fact } from "@storm/timeline/Fact.ts"
+import { Fact, FactFilter } from "@storm/timeline/Fact.ts"
+import { Page as FactsPage } from "@storm/timeline/Actions.ts"
+import { MarkId } from "@storm/kernel/Ids.ts"
 import { Motion, Preferences } from "@storm/identity/Preference.ts"
 import { InboxItemId } from "@storm/kernel/Ids.ts"
 import { Item, Tab } from "@storm/inbox/Item.ts"
-import { DateTime, Schema } from "effect"
+import { DateTime, Option, Schema } from "effect"
 import { Store } from "spar"
 import { Screen, ScreenName } from "./Layout.ts"
 import { standard, screens } from "./Screens.ts"
@@ -18,7 +20,8 @@ import { Pending } from "./Outbox.ts"
 import type { Outbox } from "./Outbox.ts"
 import { Transcript, messageKey, noTranscript } from "./Thread.ts"
 import type { MessageSent as Sent } from "./Thread.ts"
-import { Category, Level, Reading, Since, decisions, everything, kept, toggled } from "./TimelineRows.ts"
+import { Category, Level, Reading, Since, decisions, everything, toggled } from "./TimelineRows.ts"
+import { Feed, arrived, caughtUp, fromFor, loadingOlder, opened, paged, stopped } from "./TimelineFeed.ts"
 import { Arrival, Press } from "./Presses.ts"
 
 export const Page = Schema.Literals(["inbox", "timeline", "graph", "settings", "search"])
@@ -55,7 +58,8 @@ export const LiveState = Schema.Struct({
   messages: Schema.Record(Schema.String, MessageSent),
   outbox: Schema.Array(Pending),
   me: Schema.NullOr(Actor),
-  facts: Schema.Array(Fact),
+  feed: Feed,
+  landedMarks: Schema.Array(MarkId),
   inbox: Schema.Array(Item),
   now: Schema.DateTimeUtc,
   transcript: Transcript,
@@ -81,7 +85,8 @@ export const initialState: LiveState = {
   messages: {},
   outbox: [],
   me: null,
-  facts: [],
+  feed: opened({}),
+  landedMarks: [],
   inbox: [],
   now: DateTime.makeUnsafe(0),
   transcript: noTranscript,
@@ -131,6 +136,14 @@ export type Taken = typeof Taken.Type
 
 const inboxReading = (state: LiveState, changed: Partial<InboxReading>): LiveState =>
   viewing(state, { inbox: { ...state.viewer.inbox, ...changed } })
+
+export const Paged = Schema.Struct({ filter: FactFilter, page: FactsPage })
+export type Paged = typeof Paged.Type
+
+const landedKept = 50
+
+const landed = (marks: ReadonlyArray<MarkId>, fact: Fact): ReadonlyArray<MarkId> =>
+  fact.marked?.id === undefined ? marks : [...marks, fact.marked.id].slice(-landedKept)
 
 export class Live extends Store.Tag<Live>()("storm/client/Live", {
   state: LiveState,
@@ -212,7 +225,8 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     })),
     factArrived: Store.action(Fact, (state: LiveState, fact: Fact): LiveState => ({
       ...state,
-      facts: kept(state.facts, fact)
+      feed: arrived(state.feed, fact, state.viewer.timeline.seen !== null),
+      landedMarks: landed(state.landedMarks, fact)
     })),
     inboxLoaded: Store.action(Schema.Array(Item), (state: LiveState, inbox: ReadonlyArray<Item>): LiveState => ({
       ...state,
@@ -247,9 +261,11 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
       })
     ),
     editorSet: Store.action(Editor, (state: LiveState, editor: Editor): LiveState => viewing(state, { editor })),
-    timelineSinceSet: Store.action(Since, (state: LiveState, since: Since): LiveState => reading(state, { since })),
+    timelineSinceSet: Store.action(Since, (state: LiveState, since: Since): LiveState =>
+      reading(state, { since, from: Option.getOrNull(fromFor(since, state.now)) })
+    ),
     timelinePaused: Store.action(Schema.Boolean, (state: LiveState, paused: boolean): LiveState =>
-      reading(state, { seen: paused ? state.facts.length : null })
+      paused ? reading(state, { seen: 0 }) : reading({ ...state, feed: caughtUp(state.feed) }, { seen: null })
     ),
     timelineDecisionsShown: Store.action(Schema.Boolean, (state: LiveState, shown: boolean): LiveState =>
       reading(state, shown ? { kinds: decisions.kinds, marks: decisions.marks } : { kinds: [], marks: null })
@@ -260,9 +276,26 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     timelineMarkToggled: Store.action(Schema.String, (state: LiveState, mark: string): LiveState =>
       reading(state, { marks: toggled(state.viewer.timeline.marks ?? [], mark) })
     ),
-    timelineCaughtUp: Store.action(Schema.Struct({}), (state: LiveState): LiveState =>
-      reading(state, { seen: state.viewer.timeline.seen === null ? null : state.facts.length })
-    ),
+    timelineCaughtUp: Store.action(Schema.Struct({}), (state: LiveState): LiveState => ({
+      ...state,
+      feed: caughtUp(state.feed)
+    })),
+    feedOpened: Store.action(FactFilter, (state: LiveState, filter: FactFilter): LiveState => ({
+      ...state,
+      feed: opened(filter)
+    })),
+    feedPaged: Store.action(Paged, (state: LiveState, { filter, page }: Paged): LiveState => ({
+      ...state,
+      feed: paged(state.feed, filter, page)
+    })),
+    feedOlderStopped: Store.action(Schema.Struct({}), (state: LiveState): LiveState => ({
+      ...state,
+      feed: stopped(state.feed)
+    })),
+    feedLoadingOlder: Store.action(Schema.Struct({}), (state: LiveState): LiveState => ({
+      ...state,
+      feed: loadingOlder(state.feed)
+    })),
     pressQueued: Store.action(PressAt, (state: LiveState, press: PressAt): LiveState => ({
       ...state,
       presses: [...state.presses, { seq: state.pressed, key: press.key, at: press.at }],

@@ -61,7 +61,7 @@ const markLanded = Effect.fn("OutboxSender.markLanded")(function* (id: MarkId) {
   const live = yield* Live
   const now = yield* live.state.get
   yield* Stream.concat(Stream.make(now), live.state.changes).pipe(
-    Stream.filter((state) => state.facts.some((fact) => fact.marked?.id === id)),
+    Stream.filter((state) => state.landedMarks.includes(id)),
     Stream.runHead,
     Effect.timeoutOption(markFactWithin)
   )

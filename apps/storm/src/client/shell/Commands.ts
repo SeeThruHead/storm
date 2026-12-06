@@ -4,7 +4,7 @@ import { ActionKey, EventId, FactId, MarkId, NodeName, TerminalId, generateId } 
 import { Mark } from "@storm/kernel/Mark.ts"
 import { Fact } from "@storm/timeline/Fact.ts"
 import { SecureRandom } from "effect/crypto"
-import { Effect, Option, Schema } from "effect"
+import { DateTime, Effect, Option, Schema } from "effect"
 import {
   chatAgent,
   closing,
@@ -21,6 +21,7 @@ import { Live, Page } from "./Live.ts"
 import type { LiveState } from "./Live.ts"
 import { Category, Level, Since } from "./TimelineRows.ts"
 import { StormApi } from "./StormApi.ts"
+import { followFeed, olderRows } from "./TimelineFollow.ts"
 import type { UserAction } from "./Outbox.ts"
 import { OutboxSender } from "./OutboxSender.ts"
 import { refreshTerminals } from "./TerminalList.ts"
@@ -257,7 +258,7 @@ export const openFact = define(
   Effect.fn("Commands.openFact")(function* ({ fact }: { readonly fact: FactId }) {
     const live = yield* Live
     const state = yield* live.state.get
-    const found = state.facts.find((known) => known.id === fact)
+    const found = [...state.feed.waiting, ...state.feed.rows].find((known) => known.id === fact)
     if (found === undefined) return
     yield* follow(found)
   })
@@ -273,8 +274,15 @@ export const setTimelineAgent = define(
   ({ agent }) => Effect.flatMap(Effect.service(Live), (live) => live.commands.timelineAgentSet(agent))
 )
 
-export const setTimelineSince = define("timeline.since", Schema.Struct({ since: Since }), ({ since }) =>
-  Effect.flatMap(Effect.service(Live), (live) => live.commands.timelineSinceSet(since))
+export const setTimelineSince = define(
+  "timeline.since",
+  Schema.Struct({ since: Since }),
+  Effect.fn("Commands.setTimelineSince")(function* ({ since }: { readonly since: Since }) {
+    const live = yield* Live
+    const now = yield* DateTime.now
+    yield* live.commands.clockTicked(now)
+    yield* live.commands.timelineSinceSet(since)
+  })
 )
 
 export const pauseTimeline = define("timeline.pause", Schema.Struct({ paused: Schema.Boolean }), ({ paused }) =>
@@ -284,6 +292,10 @@ export const pauseTimeline = define("timeline.pause", Schema.Struct({ paused: Sc
 export const catchUpTimeline = define("timeline.catch-up", Schema.Struct({}), () =>
   Effect.flatMap(Effect.service(Live), (live) => live.commands.timelineCaughtUp({}))
 )
+
+export const followTimeline = define("timeline.follow", Schema.Struct({}), () => followFeed())
+
+export const loadOlderTimeline = define("timeline.older", Schema.Struct({}), () => olderRows())
 
 export const recordFact = define("timeline.record", Schema.Struct({ fact: Fact }), ({ fact }) =>
   Effect.flatMap(Effect.service(Live), (live) => live.commands.factArrived(fact))

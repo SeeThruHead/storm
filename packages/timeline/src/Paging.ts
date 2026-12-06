@@ -1,3 +1,4 @@
+import { Mark } from "@storm/kernel/Mark.ts"
 import { Option } from "effect"
 import { TimelineCursor } from "./Actions.ts"
 import type { Page } from "./Actions.ts"
@@ -18,6 +19,11 @@ export const latestMarks = (oldestFirst: ReadonlyArray<Fact>): ReadonlyMap<strin
 
 const markOf = (marks: ReadonlyMap<string, string>, fact: Fact): Option.Option<string> =>
   fact.event === undefined ? Option.none() : Option.some(marks.get(fact.event.id) ?? unmarked)
+
+export const withMark =
+  (marks: ReadonlyMap<string, string>) =>
+  (fact: Fact): Fact =>
+    Option.match(markOf(marks, fact), { onNone: () => fact, onSome: (mark) => ({ ...fact, mark: Mark.make(mark) }) })
 
 export const markedAs =
   (filter: FactFilter, marks: ReadonlyMap<string, string>) =>

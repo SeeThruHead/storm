@@ -32,6 +32,9 @@ export const MarkDetail = Schema.Struct({
 })
 export type MarkDetail = typeof MarkDetail.Type
 
+export const FactSeq = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("FactSeq"))
+export type FactSeq = typeof FactSeq.Type
+
 export const Fact = Schema.Struct({
   id: FactId,
   at: Schema.DateTimeUtc,
@@ -41,7 +44,9 @@ export const Fact = Schema.Struct({
   text: Schema.NonEmptyString,
   ref: Ref,
   event: Schema.optionalKey(EventDetail),
-  marked: Schema.optionalKey(MarkDetail)
+  marked: Schema.optionalKey(MarkDetail),
+  seq: Schema.optionalKey(FactSeq),
+  mark: Schema.optionalKey(Mark)
 })
 export type Fact = typeof Fact.Type
 
@@ -51,6 +56,7 @@ export const FactFilter = Schema.Struct({
   actor: Schema.optionalKey(NodeName),
   since: Schema.optionalKey(Schema.DateTimeUtc),
   countedKinds: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+  hiddenKinds: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
   marks: Schema.optionalKey(Schema.Array(Schema.NonEmptyString))
 })
 export type FactFilter = typeof FactFilter.Type
@@ -78,7 +84,8 @@ const checks = (filter: FactFilter): ReadonlyArray<(fact: Fact) => boolean> => [
   (fact) => filter.slice === undefined || fact.slice === filter.slice,
   (fact) => filter.actor === undefined || actedBy(fact, filter.actor),
   (fact) => filter.since === undefined || DateTime.isGreaterThanOrEqualTo(fact.at, filter.since),
-  (fact) => filter.countedKinds === undefined || filter.countedKinds.includes(countedKind(fact))
+  (fact) => filter.countedKinds === undefined || filter.countedKinds.includes(countedKind(fact)),
+  (fact) => filter.hiddenKinds === undefined || !filter.hiddenKinds.includes(countedKind(fact))
 ]
 
 export const matches =

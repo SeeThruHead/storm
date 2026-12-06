@@ -3,8 +3,8 @@ import { EventKind, IconName } from "@storm/graph/Events.ts"
 import { taxonomyOf } from "@storm/graph/Taxonomy.ts"
 import { EventId, FactId } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
-import { WatchFacts } from "@storm/timeline/Actions.ts"
-import { Effect, Option, Schema, Stream } from "effect"
+
+import { Effect, Option, Schema } from "effect"
 import { Props, View } from "spar"
 import {
   catchUpTimeline,
@@ -13,7 +13,8 @@ import {
   openFact,
   pickTimelineLevel,
   pauseTimeline,
-  recordFact,
+  followTimeline,
+  loadOlderTimeline,
   setTimelineAgent,
   setTimelineSince,
   showDecisions,
@@ -23,22 +24,28 @@ import {
 import { define, noEvents } from "../shell/Component.ts"
 import { currentSlice, entries } from "../shell/Derive.ts"
 import type { LiveState } from "../shell/Live.ts"
-import { reconnecting } from "../shell/Reconnect.ts"
+
 import { Sdk } from "../shell/Sdk.ts"
-import { Category, Since, actors, counts, lines, markChoices, pendingMarksIn, waiting } from "../shell/TimelineRows.ts"
+import { atStart } from "../shell/TimelineFeed.ts"
+import {
+  Category,
+  Since,
+  actors,
+  counts,
+  lines,
+  markChoices,
+  pendingMarksIn,
+  shownName,
+  waiting
+} from "../shell/TimelineRows.ts"
 import type { Level, Line } from "../shell/TimelineRows.ts"
 
 const NoOptions = Schema.Struct({})
 
-const watching = Effect.gen(function* () {
-  const sdk = yield* Sdk
-  yield* sdk.actions.call(WatchFacts, { filter: {} }).pipe(
-    Stream.runForEach((fact) => sdk.commands.run(recordFact, { fact })),
-    Effect.tapCause((cause) => Effect.logWarning("The timeline lost its feed, trying again", cause)),
-    Effect.retry(reconnecting),
-    Effect.ignore
-  )
-})
+const nearEnd = 400
+
+const nearBottom = (element: HTMLElement): boolean =>
+  element.scrollTop + element.clientHeight >= element.scrollHeight - nearEnd
 
 const everyone = ""
 
@@ -106,7 +113,7 @@ const Row = (props: { readonly line: Line }) => (
 
 const whoChoices = (state: LiveState) => [
   { value: everyone, label: "Everyone" },
-  ...actors(state.facts, state.graph).map((actor) => ({ value: actor, label: actor }))
+  ...actors(state.feed, state.graph).map((actor) => ({ value: actor, label: shownName(state.graph, actor) }))
 ]
 
 const levelPicked = (level: Level): LevelPick => {
@@ -132,7 +139,7 @@ const levelChoices = (state: LiveState) => [
 ]
 
 const waitingLabel = (state: LiveState): string => {
-  const count = waiting(state.viewer.timeline, state.facts, taxonomyOf(state.graph))
+  const count = waiting(state.feed)
   return count === 1 ? "1 new" : `${count} new`
 }
 
@@ -143,12 +150,10 @@ export const Timeline = define({
   view: Effect.fn("Timeline")(
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
-      yield* Effect.forkScoped(watching)
+      yield* Effect.forkScoped(sdk.commands.run(followTimeline, {}))
       return {
-        lines: sdk.live.select((state) =>
-          lines(state.viewer.timeline, state.facts, taxonomyOf(state.graph), pendingMarksIn(state.outbox))
-        ),
-        counts: sdk.live.select((state) => counts(state.viewer.timeline, state.facts, taxonomyOf(state.graph))),
+        lines: sdk.live.select((state) => lines(state.feed, taxonomyOf(state.graph), pendingMarksIn(state.outbox))),
+        counts: sdk.live.select((state) => counts(state.viewer.timeline, state.feed, taxonomyOf(state.graph))),
         kinds: sdk.live.select((state) => state.viewer.timeline.kinds),
         deciding: sdk.live.select((state) => state.viewer.timeline.marks !== null),
         markChoices: sdk.live.select((state) => markChoices(state.viewer.timeline, taxonomyOf(state.graph))),
@@ -169,7 +174,11 @@ export const Timeline = define({
         agent: sdk.live.select((state) => state.viewer.timeline.agent ?? everyone),
         since: sdk.live.select((state) => state.viewer.timeline.since),
         following: sdk.live.select((state) => state.viewer.timeline.seen === null),
-        held: sdk.live.select((state) => waiting(state.viewer.timeline, state.facts, taxonomyOf(state.graph)) > 0),
+        held: sdk.live.select((state) => waiting(state.feed) > 0),
+        loadingOlder: sdk.live.select((state) => state.feed.loading && state.feed.older._tag === "More"),
+        atStart: sdk.live.select((state) => atStart(state.feed)),
+        onScroll: (event: Event & { readonly currentTarget: HTMLElement }) =>
+          nearBottom(event.currentTarget) ? sdk.commands.run(loadOlderTimeline, {}) : Effect.void,
         notice: sdk.live.select((state) => state.viewer.timeline.notice ?? ""),
         waitingLabel: sdk.live.select(waitingLabel),
         onKind: (kind: Category) => sdk.commands.run(toggleTimelineKind, { kind }),
@@ -183,7 +192,7 @@ export const Timeline = define({
     },
     Effect.map(
       View.of((props) => (
-        <section class="stage-area timeline" aria-label="Timeline">
+        <section class="stage-area timeline" aria-label="Timeline" onScroll={props.onScroll}>
           <h2>Timeline</h2>
           <div class="tl-filters">
             <FilterChips label="Level" choices={props.levelChoices} current={props.level} onPick={props.onLevel} />
@@ -289,6 +298,12 @@ export const Timeline = define({
               </li>
             ))}
           </ol>
+          {props.loadingOlder ? (
+            <p class="tl-older" role="status">
+              Loading older events
+            </p>
+          ) : null}
+          {props.atStart ? <p class="tl-start muted">Start of the Timeline</p> : null}
         </section>
       ))
     )

@@ -6,6 +6,7 @@ import { EditMade, MappingSet, editKind, editMadeKind, mappingSetKind } from "@s
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import type { MessageId, TerminalId } from "@storm/kernel/Ids.ts"
+import { Mark } from "@storm/kernel/Mark.ts"
 import type { Ref } from "@storm/kernel/Ref.ts"
 import { FactKind, Seq, start } from "@storm/primitives/Fact.ts"
 import type { NewFact, StoredFact } from "@storm/primitives/Fact.ts"
@@ -15,7 +16,7 @@ import { LetterBegun, SessionStarted, letterBegun, sessionStarted } from "@storm
 import { TimelineCursor } from "@storm/timeline/Actions.ts"
 import type { Page } from "@storm/timeline/Actions.ts"
 import * as Counts from "@storm/timeline/Counts.ts"
-import { EventKindName, Fact, matches } from "@storm/timeline/Fact.ts"
+import { EventKindName, Fact, FactSeq, matches } from "@storm/timeline/Fact.ts"
 import type { EventDetail, FactFilter, MarkDetail, ShownKind } from "@storm/timeline/Fact.ts"
 import { countOf, unmarked } from "@storm/timeline/Paging.ts"
 import { Timeline } from "@storm/timeline/Timeline.ts"
@@ -299,12 +300,18 @@ const countOfEntry =
       }
     })
 
+const Counted = Schema.Struct({ counts: Counts.Counts, upTo: Seq })
+type Counted = typeof Counted.Type
+
 export const countsProjection = (home: NodeName) =>
   Projection.make({
-    name: Projection.ProjectionName.make("timeline-counts"),
-    state: Schema.toCodecJson(Counts.Counts),
-    initial: Counts.empty,
-    step: (counts: Counts.Counts, entry: StoredFact) => Counts.combine(counts, countOfEntry(home)(entry))
+    name: Projection.ProjectionName.make("timeline-counts-to"),
+    state: Schema.toCodecJson(Counted),
+    initial: { counts: Counts.empty, upTo: start },
+    step: (counted: Counted, entry: StoredFact): Counted => ({
+      counts: Counts.combine(counted.counts, countOfEntry(home)(entry)),
+      upTo: entry.seq
+    })
   })
 
 const Marked = Schema.Struct({ seq: Seq, mark: Schema.String })
@@ -346,6 +353,18 @@ const olderThan = (entries: ReadonlyArray<{ readonly seq: Seq }>, full: boolean)
 const withOlder = (facts: ReadonlyArray<Fact>, older: Option.Option<TimelineCursor>): Page =>
   Option.match(older, { onNone: () => ({ facts }), onSome: (cursor) => ({ facts, older: cursor }) })
 
+const withMarkFrom =
+  (index: MarkIndex) =>
+  (fact: Fact): Fact =>
+    fact.event === undefined
+      ? fact
+      : {
+          ...fact,
+          mark: Mark.make(
+            Option.match(HashMap.get(index, fact.event.id), { onNone: () => unmarked, onSome: (marked) => marked.mark })
+          )
+        }
+
 const chosenIn = (index: MarkIndex, marks: ReadonlyArray<string>, before: Seq): ReadonlyArray<Marked> =>
   Array.from(HashMap.values(index))
     .filter((entry) => entry.seq < before && marks.includes(entry.mark))
@@ -372,19 +391,21 @@ export const layer = (home: NodeName) =>
         Effect.forkScoped({ startImmediately: true })
       )
 
-      const shown = Effect.fnUntraced(function* (entries: ReadonlyArray<NewFact>, filter: FactFilter) {
+      const shown = Effect.fnUntraced(function* (entries: ReadonlyArray<StoredFact>, filter: FactFilter) {
         const definition = yield* graph.definition
 
-        return entries.map((entry) => factOf(definition, home, entry)).filter(matches(filter))
+        return entries
+          .map((entry): Fact => ({ ...factOf(definition, home, entry), seq: FactSeq.make(entry.seq) }))
+          .filter(matches(filter))
       })
 
-      const shownLive = (entries: Stream.Stream<NewFact>, filter: FactFilter) =>
+      const shownLive = (entries: Stream.Stream<StoredFact>, filter: FactFilter) =>
         entries.pipe(
           Stream.mapEffect((entry) => shown([entry], filter)),
           Stream.flattenIterable
         )
 
-      const shownPages = (pages: Stream.Stream<ReadonlyArray<NewFact>>, filter: FactFilter) =>
+      const shownPages = (pages: Stream.Stream<ReadonlyArray<StoredFact>>, filter: FactFilter) =>
         pages.pipe(
           Stream.mapEffect((page) => shown(page, filter)),
           Stream.flattenIterable
@@ -398,12 +419,15 @@ export const layer = (home: NodeName) =>
         return newestFirst(Array.from(all))
       })
 
-      const factsLive = (filter: FactFilter) =>
+      const factsFrom = (filter: FactFilter, from: Seq) =>
         Stream.unwrap(
           Effect.gen(function* () {
             const subscription = yield* PubSub.subscribe(arrivals)
-            const reached = yield* Cell.make(start)
-            const past = everything.pipe(Stream.tap((page) => Cell.update(reached, (seq) => page.at(-1)?.seq ?? seq)))
+            const reached = yield* Cell.make(from)
+            const past = log.pages(from, pageSize).pipe(
+              Stream.orDie,
+              Stream.tap((page) => Cell.update(reached, (seq) => page.at(-1)?.seq ?? seq))
+            )
             const fresh = Stream.fromSubscription(subscription).pipe(
               Stream.filterEffect((entry) => Effect.map(Cell.get(reached), (seq) => entry.seq > seq))
             )
@@ -416,46 +440,55 @@ export const layer = (home: NodeName) =>
         const entries = yield* log.before(seqOf(before), pageSize).pipe(Effect.orDie)
         const found = yield* shown(entries, filter)
 
-        return withOlder(found, olderThan(entries, entries.length === pageSize))
+        return { found, older: olderThan(entries, entries.length === pageSize) }
       })
 
       const markedPage = Effect.fnUntraced(function* (
+        index: MarkIndex,
         filter: FactFilter,
         marks: ReadonlyArray<string>,
         before: Option.Option<TimelineCursor>
       ) {
-        const index = yield* log.state(marksProjection).pipe(Effect.orDie)
         const chosen = chosenIn(index, marks, seqOf(before))
         const taken = chosen.slice(0, pageSize)
         const entries = yield* log.at(taken.map((entry) => entry.seq)).pipe(Effect.orDie)
         const found = yield* shown(entries, filter)
 
-        return withOlder(found, olderThan(taken, chosen.length > pageSize))
+        return { found, older: olderThan(taken, chosen.length > pageSize) }
       })
 
       const countsNow = Effect.fnUntraced(function* () {
-        const counts = yield* log.state(countsProjection(home)).pipe(Effect.orDie)
+        const { counts, upTo } = yield* log.state(countsProjection(home)).pipe(Effect.orDie)
         const definition = yield* graph.definition
-
-        return Counts.rekeyed(counts, (key) => {
+        const bySlice = Counts.rekeyed(counts, (key) => {
           const { kind, actor, place } = Counts.partsOf(key)
           return Counts.countKey(kind, actor, sliceOf(definition, NodeName.make(place)))
         })
+
+        return { counts: bySlice, countedTo: FactSeq.make(upTo) }
+      })
+
+      const pageFrom = Effect.fnUntraced(function* (filter: FactFilter, before: Option.Option<TimelineCursor>) {
+        const index = yield* log.state(marksProjection).pipe(Effect.orDie)
+        const { found, older } = yield* filter.marks === undefined
+          ? logPage(filter, before)
+          : markedPage(index, filter, filter.marks, before)
+
+        return withOlder(found.map(withMarkFrom(index)), older)
       })
 
       const page = Effect.fn("LogTimeline.page")(function* (filter: FactFilter, before: Option.Option<TimelineCursor>) {
-        const found = yield* filter.marks === undefined
-          ? logPage(filter, before)
-          : markedPage(filter, filter.marks, before)
-        if (Option.isSome(before)) return found
-        const counts = yield* countsNow()
+        if (Option.isSome(before)) return yield* pageFrom(filter, before)
+        const counted = yield* countsNow()
+        const first = yield* pageFrom(filter, Option.some(cursorOf(Seq.make(counted.countedTo + 1))))
 
-        return { ...found, counts }
+        return { ...first, ...counted }
       })
 
       return Timeline.of({
         facts,
-        factsLive,
+        factsLive: (filter) => factsFrom(filter, start),
+        factsAfter: (filter, after) => factsFrom(filter, Seq.make(after)),
         factsFromNow: (filter) => shownLive(Stream.fromPubSub(arrivals), filter),
         page
       })

@@ -2,10 +2,10 @@ import * as Fake from "@storm/framework/Fake.ts"
 import { FactId, generateId } from "@storm/kernel/Ids.ts"
 import { DateTime, Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { Fact, matches, newestFirst } from "./Fact.ts"
+import { Fact, FactSeq, matches, newestFirst } from "./Fact.ts"
 import type { FactFilter, FactKind } from "./Fact.ts"
 import type { TimelineCursor } from "./Actions.ts"
-import { countsOf, latestMarks, markedAs, pageOf } from "./Paging.ts"
+import { countsOf, latestMarks, markedAs, pageOf, withMark } from "./Paging.ts"
 import { Timeline } from "./Timeline.ts"
 
 const pageSize = 500
@@ -62,16 +62,20 @@ const factOf = Effect.fnUntraced(function* ([ago, slice, actor, kind, text, ref]
   }).pipe(Effect.orDie)
 })
 
+const numbered =
+  (index: number) =>
+  (fact: Fact): Fact => ({ ...fact, seq: FactSeq.make(index + 1) })
+
 export const layer = Layer.effect(
   Timeline,
   Effect.gen(function* () {
-    const first = yield* Effect.forEach(lines, factOf)
+    const first = yield* Effect.forEach(lines, (line, index) => Effect.map(factOf(line), numbered(index)))
     const facts = yield* SubscriptionRef.make<ReadonlyArray<Fact>>(first)
     const random = yield* SecureRandom.SecureRandom
 
     const record = (line: Line) =>
       Effect.flatMap(Effect.provideService(factOf(line), SecureRandom.SecureRandom, random), (fact) =>
-        SubscriptionRef.update(facts, (all) => [...all, fact])
+        SubscriptionRef.update(facts, (all) => [...all, numbered(all.length)(fact)])
       )
 
     yield* Fake.play(scripted.map(([at, line]) => Fake.step(at, record(line))))
@@ -85,10 +89,10 @@ export const layer = Layer.effect(
       page: Effect.fn("Timeline.page")(function* (filter: FactFilter, before: Option.Option<TimelineCursor>) {
         const all = yield* SubscriptionRef.get(facts)
         const marks = latestMarks(newestFirst(all).toReversed())
-        const shown = newestFirst(all.filter(matches(filter)).filter(markedAs(filter, marks)))
+        const shown = newestFirst(all.filter(matches(filter)).filter(markedAs(filter, marks))).map(withMark(marks))
         const page = pageOf(shown, before, pageSize)
 
-        return Option.isNone(before) ? { ...page, counts: countsOf(all) } : page
+        return Option.isNone(before) ? { ...page, counts: countsOf(all), countedTo: FactSeq.make(all.length) } : page
       }),
       factsFromNow: (filter) =>
         Stream.unwrap(
@@ -100,6 +104,13 @@ export const layer = Layer.effect(
         SubscriptionRef.changes(facts).pipe(
           Stream.map((all) => newestFirst(all).toReversed()),
           Fake.appended,
+          Stream.filter(matches(filter))
+        ),
+      factsAfter: (filter, after) =>
+        SubscriptionRef.changes(facts).pipe(
+          Stream.map((all) => newestFirst(all).toReversed()),
+          Fake.appended,
+          Stream.filter((fact) => (fact.seq ?? 0) > after),
           Stream.filter(matches(filter))
         )
     })

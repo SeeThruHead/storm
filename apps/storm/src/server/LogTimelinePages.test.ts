@@ -12,6 +12,7 @@ import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import { sessionStarted } from "@storm/sessions/agent/FactLedger.ts"
 import type { Page, TimelineCursor } from "@storm/timeline/Actions.ts"
 import * as Counts from "@storm/timeline/Counts.ts"
+import { FactSeq } from "@storm/timeline/Fact.ts"
 import type { Fact } from "@storm/timeline/Fact.ts"
 import { countsOf } from "@storm/timeline/Paging.ts"
 import { Timeline } from "@storm/timeline/Timeline.ts"
@@ -68,6 +69,27 @@ const rowsRead = (read: Ref.Ref<number>) =>
 const storm = (read: Ref.Ref<number>) =>
   LogTimeline.layer(home).pipe(
     Layer.provideMerge(FactLog.layer([]).pipe(Layer.provide(rowsRead(read)))),
+    Layer.provideMerge(GraphFake.layer),
+    Layer.provideMerge(SecureRandom.layerWebCrypto)
+  )
+
+const slipsIn = (fact: NewFact, slipped: Ref.Ref<boolean>) =>
+  Layer.effect(
+    FactLogRepo,
+    Effect.map(FactLogRepo.use(Effect.succeed), (repo) =>
+      FactLogRepo.of({
+        ...repo,
+        before: (seq, limit) =>
+          Effect.flatMap(Ref.getAndSet(slipped, true), (done) =>
+            done ? repo.before(seq, limit) : Effect.andThen(repo.insert([fact]), repo.before(seq, limit))
+          )
+      })
+    )
+  ).pipe(Layer.provide(FactLogRepo.sqlite(":memory:")))
+
+const stormWhere = (repo: Layer.Layer<FactLogRepo>) =>
+  LogTimeline.layer(home).pipe(
+    Layer.provideMerge(FactLog.layer([]).pipe(Layer.provide(repo))),
     Layer.provideMerge(GraphFake.layer),
     Layer.provideMerge(SecureRandom.layerWebCrypto)
   )
@@ -147,6 +169,35 @@ describe("the timeline in pages", () => {
 
       assert.deepStrictEqual(tallyShape(counts.total), tallyShape(countsOf(result.whole).total))
     })
+  )
+
+  it.live(
+    "a fact written between reading the counts and reading the rows is in neither, and watching after the counts gives it",
+    () =>
+      Effect.gen(function* () {
+        const slipped = yield* Ref.make(false)
+        const late = yield* started(9).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+        const result = yield* Effect.gen(function* () {
+          const log = yield* FactLog
+          const facts = yield* Effect.forEach([0, 1, 2], started)
+          yield* log.append(facts).pipe(Effect.orDie)
+          const first = yield* Timeline.use((timeline) => timeline.page({}, Option.none()))
+          const after = yield* Timeline.use((timeline) =>
+            timeline.factsAfter({}, first.countedTo ?? FactSeq.make(0)).pipe(Stream.take(1), Stream.runCollect)
+          )
+
+          return { first, after: Array.from(after) }
+        }).pipe(Effect.scoped, Effect.provide(stormWhere(slipsIn(late, slipped))))
+        const counts = result.first.counts ?? Counts.empty
+        const total = Array.from(counts.total).reduce((sum, [, n]) => sum + n, 0)
+        const didSlip = yield* Ref.get(slipped)
+
+        assert.isTrue(didSlip)
+        assert.strictEqual(result.first.facts.length, 3)
+        assert.strictEqual(total, 3)
+        assert.notInclude(ids(result.first.facts), late.id)
+        assert.deepStrictEqual(ids(result.after), [late.id])
+      })
   )
 
   it.effect("a marks filter pages over the decisions whose latest mark is chosen", () =>
