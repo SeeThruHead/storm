@@ -1,6 +1,6 @@
 ---
 id: sto-l7vv
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T09:44:27Z
