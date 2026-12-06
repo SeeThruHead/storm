@@ -15,6 +15,7 @@ import { Option, Schema } from "effect"
 import { test as base } from "playwright-bdd"
 import { notJudgedTag, timingsIn, timingsSaved } from "../budgets.ts"
 import { type FreshStorm, type OwnStorm, freshStorm, ownStorm, sharedDataFor } from "../ownStorm.ts"
+import { realBackend } from "../realBackend.ts"
 
 type Line = {
   readonly cut: () => Promise<void>
@@ -131,6 +132,7 @@ export const test = base.extend<{
   judged: boolean
   line: Line
   own: OwnStorm
+  real: OwnStorm
 }>({
   judged: async ({ $tags }, use) => {
     await use(!$tags.includes(notJudgedTag))
@@ -149,6 +151,12 @@ export const test = base.extend<{
     await loggedIn(context, storm.data, storm.url)
     await use(storm)
     await pagesClosed(context)
+    await stoppedWithSamples(storm, request, judged, testInfo)
+  },
+  real: async ({ request, context, judged }, use, testInfo) => {
+    const storm = await ownStorm(request, "held", realBackend())
+    await loggedIn(context, storm.data, storm.url)
+    await use(storm)
     await stoppedWithSamples(storm, request, judged, testInfo)
   },
   own: async ({ request, context, judged }, use, testInfo) => {

@@ -1,0 +1,33 @@
+@real
+Feature: Journeys on the real backend, with a Claude stand-in at the edge
+
+  Background:
+    Given a Storm on the real backend is running
+    When I open the Storm on the real backend
+
+  Scenario: A message to the PM is answered through its tool, in the chat and on the Timeline
+    When I send "Ask storm-pm to answer through the real backend"
+    Then "storm-pm" replies "Heard you through the real backend"
+    When I open the Timeline
+    Then the rows about "Heard you through the real backend" are, newest first:
+      | actor    | kind    | text                                                |
+      | storm-pm | Message | to storm-window: Heard you through the real backend |
+
+  Scenario: An event the agent records shows on the Timeline under the kind the graph declares
+    When I send "Ask storm-pm to raise a real risk"
+    And I open the Timeline
+    Then the "Risk" kind counts 1
+    And the rows about "The real backend could drop this risk" are, newest first:
+      | actor    | kind | text                                  |
+      | storm-pm | Risk | The real backend could drop this risk |
+
+  Scenario: The chat and a shell both come back after the server restarts
+    When I send "Ask storm-pm to answer through the real backend"
+    Then "storm-pm" replies "Heard you through the real backend"
+    When I open 1 terminal pane
+    And I type "echo before-the-restart" in the last pane
+    Then the last pane shows "before-the-restart"
+    When the real Storm's server restarts
+    And I reload the browser
+    Then "storm-pm" replies "Heard you through the real backend"
+    And the last pane shows "before-the-restart"

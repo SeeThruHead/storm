@@ -147,9 +147,13 @@ const anyPort = [0]
 
 const samePortFirst = (data: string): ReadonlyArray<number> => [portIn(data) ?? 0, 0]
 
-export const ownStorm = async (request: APIRequestContext, terminals: "held" | "in-process"): Promise<OwnStorm> => {
+export const ownStorm = async (
+  request: APIRequestContext,
+  terminals: "held" | "in-process",
+  backend: Readonly<Record<string, string>> = {}
+): Promise<OwnStorm> => {
   const data = mkdtempSync(join(tmpdir(), "storm-own-"))
-  const env = { STORM_DATA_DIR: data, STORM_TERMINALS: terminals }
+  const env = { ...backend, STORM_DATA_DIR: data, STORM_TERMINALS: terminals }
   const output: Output = new Set()
   const first = started("holder", env, output)
   const holders = new Set<ChildProcess>([first])

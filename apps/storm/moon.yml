@@ -68,8 +68,14 @@ tasks:
         "src/**/*",
         "e2e/features/**/*",
         "e2e/steps/**/*",
+        "e2e/*.ts",
         "playwright.config.ts",
         "/tools/with-free-port.ts",
+        "/tools/claude-stand-in",
+        "/tools/claude-stand-in.ts",
+        "/tools/claudeStandIn.ts",
+        "/tools/fixtures/claude-wire.json",
+        "/tools/package.json",
         "@group(upstream)",
         "@group(contexts)"
       ]

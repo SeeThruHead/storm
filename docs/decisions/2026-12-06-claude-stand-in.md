@@ -1,0 +1,8 @@
+# The real backend's journeys run against a Claude stand-in checked against a recorded real session
+
+- Date: 2026-12-06
+- Who: storm-worker-contracts
+- Decision: The `@real` journeys (`apps/storm/e2e/features/real-backend.feature`) run Storm with `STORM_BACKEND=real`, held terminals and `STORM_CLAUDE_PATH` pointing at `tools/claude-stand-in`, a process that speaks the claude binary's stdio protocol to the Agent SDK and plays scripted turns. Its messages and session lines are built from a scrubbed recording of a real session (`tools/fixtures/claude-wire.json`, made with `bun run --cwd tools claude:record`); a contract test fails when what it sends or writes has a shape the recording lacks; it checks each scripted tool call against the schema Storm sends and ends the session when one does not fit.
+- Why: The fake backend replaces the adapter, the fact log and the runtime, so no journey could fail when one of them broke. Calling real Claude in CI would need a login on the runner and give answers that change between runs. A stand-in only helps if it cannot drift from Claude, so its truth is a recording, and the recording is scrubbed to protocol keys because the repo is public and a raw recording holds the account's connectors, skills, memory paths and requests.
+- Alternatives: An in-process fake behind the `ClaudeCode` service (like `Recorded.ts`), which skips the adapter and the SDK, the part most likely to break on an SDK upgrade. Replaying the recording verbatim, which ties every journey to one prompt and cannot answer Storm's own tools. Re-recording in CI, which needs Shane's login on the runner.
+- Re-record when the SDK or the claude binary is upgraded; the contract test then shows what the stand-in has to change.
