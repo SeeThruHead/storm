@@ -317,8 +317,8 @@ export const layer = Layer.effect(
       const onward = hops(definition, message.to).filter((hop) => isOnward(definition, message, hop))
       yield* Effect.sleep(answerDelay)
       const forwarded = yield* Effect.forEach(onward, (hop) => letter(message.to, hop, message.text))
-      yield* Effect.sleep(answerDelay)
       yield* Effect.forEach(forwarded, openedIfAwake)
+      yield* Effect.sleep(answerDelay)
       yield* Effect.forEach(forwarded, (sent) => enqueueFrom(definition, sent))
     })
 

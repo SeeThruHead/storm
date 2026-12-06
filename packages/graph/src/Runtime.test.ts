@@ -1,5 +1,6 @@
 import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
+import type { Sample } from "@storm/framework/Figures.ts"
 import * as Performance from "@storm/framework/Performance.ts"
 import { NodeActor } from "@storm/kernel/Actor.ts"
 import { owner } from "@storm/kernel/Actor.testing.ts"
@@ -344,6 +345,29 @@ describe("Graph runtime", () => {
           assert.deepStrictEqual(opened, [sent.id])
         }).pipe(Effect.provide(stormWithOutage(preset, everyKind(seen))))
       })
+  )
+
+  it.live("a hop is in flight until its letter is opened on the record, and arrives the moment it is", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      const hopName = "storm-window to storm-pm"
+      const hopsIn = (samples: ReadonlyArray<Sample>) => samples.filter((sample) => sample.name === hopName).length
+      yield* Effect.gen(function* () {
+        const recorder = yield* Effect.service(Performance.Performance)
+        yield* Outage.use((down) => down.failNext(forever, opensALetter))
+        yield* sendVia("storm-window", "storm-pm", "opened later")
+        yield* Effect.sleep(Duration.millis(300))
+        const unopened = yield* recorder.samplesFrom(0)
+        const openedDuringOutage = yield* openedLetters
+        yield* Outage.use((down) => down.recover)
+        yield* until(Ref.get(seen), (messages) => messages.length > 0)
+        const opened = yield* recorder.samplesFrom(0)
+
+        assert.deepStrictEqual(openedDuringOutage, [])
+        assert.deepStrictEqual([hopsIn(unopened.inFlight ?? []), hopsIn(unopened.samples)], [1, 0])
+        assert.deepStrictEqual([hopsIn(opened.inFlight ?? []), hopsIn(opened.samples)], [0, 1])
+      }).pipe(Effect.provide(stormWithOutage(preset, everyKind(seen)).pipe(Layer.provideMerge(Performance.layer))))
+    })
   )
 
   it.live("a message whose sending the fact log never records is refused and reaches no one", () =>
