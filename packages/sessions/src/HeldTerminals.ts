@@ -197,7 +197,15 @@ export const layer = (folder: string): Layer.Layer<Terminals, HolderMissing, Fil
           ),
         write: (terminal, bytes) =>
           Effect.flatMap(ownerOf(terminal), (holder) =>
-            holder.client.WriteTerminal({ id: terminal, bytes }).pipe(Effect.catchTag("RpcClientError", Effect.die))
+            holder.client
+              .WriteTerminal({ id: terminal, bytes })
+              .pipe(Effect.catchTags({ RpcClientError: Effect.die, InputOutOfOrder: Effect.die }))
+          ),
+        writeInOrder: (terminal, bytes, order) =>
+          Effect.flatMap(ownerOf(terminal), (holder) =>
+            holder.client
+              .WriteTerminal({ id: terminal, bytes, order })
+              .pipe(Effect.catchTag("RpcClientError", Effect.die))
           ),
         resize: (terminal, size) =>
           Effect.flatMap(ownerOf(terminal), (holder) =>

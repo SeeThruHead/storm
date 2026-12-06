@@ -12,7 +12,8 @@ export const handlers = TerminalActions.toLayer(
       StartTerminal: (request) => terminals.start(request),
       ListTerminals: ({ owner }) => terminals.list(Option.fromNullishOr(owner)),
       AttachTerminal: ({ id }) => terminals.attach(id),
-      WriteTerminal: ({ id, bytes }) => terminals.write(id, bytes),
+      WriteTerminal: ({ id, bytes, order }) =>
+        order === undefined ? terminals.write(id, bytes) : terminals.writeInOrder(id, bytes, order),
       ResizeTerminal: ({ id, size }) => terminals.resize(id, size),
       StopTerminal: ({ id }) => terminals.stop(id),
       ReadTerminal: ({ id, maxBytes }) => terminals.read(id, maxBytes ?? defaultReadBytes)

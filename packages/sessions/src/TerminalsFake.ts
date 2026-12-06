@@ -1,10 +1,11 @@
 import * as Fake from "@storm/framework/Fake.ts"
 import { NodeName, TerminalId, generateId } from "@storm/kernel/Ids.ts"
 import type { NodeName as NodeNameType, TerminalId as TerminalIdType } from "@storm/kernel/Ids.ts"
-import { Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
+import { Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef, SynchronizedRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Terminal, TerminalExited, TerminalNotFound, TerminalStartFailed, lastBytes, stripAnsi } from "./Terminal.ts"
-import type { TerminalChunk, TerminalSize } from "./Terminal.ts"
+import type { InputOrder as TerminalInputOrder, TerminalChunk, TerminalSize } from "./Terminal.ts"
+import * as InputOrder from "./InputOrder.ts"
 import { Terminals } from "./Terminals.ts"
 import type { StartRequest } from "./Terminals.ts"
 
@@ -87,6 +88,7 @@ export const layer = Layer.effect(
         output: [text.encode(fixture.prompt)]
       }))
     )
+    const inputs = yield* SynchronizedRef.make(InputOrder.nobodyYet)
     const kept = yield* SubscriptionRef.make<Readonly<Record<string, Kept>>>(
       Object.fromEntries(first.map((entry) => [entry.terminal.id, entry]))
     )
@@ -145,16 +147,28 @@ export const layer = Layer.effect(
       return terminal
     })
 
-    const write = Effect.fn("Terminals.write")(function* (id: TerminalIdType, bytes: Uint8Array) {
+    const running = Effect.fnUntraced(function* (id: TerminalIdType) {
       const entry = yield* find(id)
-      if (entry.terminal.state._tag === "Exited") {
-        return yield* new TerminalExited({
-          terminal: id,
-          code: entry.terminal.state.code,
-          message: `Terminal ${id} has exited.`
-        })
-      }
+      if (entry.terminal.state._tag !== "Exited") return
+      return yield* new TerminalExited({
+        terminal: id,
+        code: entry.terminal.state.code,
+        message: `Terminal ${id} has exited.`
+      })
+    })
+
+    const write = Effect.fn("Terminals.write")(function* (id: TerminalIdType, bytes: Uint8Array) {
+      yield* running(id)
       yield* change(id, append(bytes))
+    })
+
+    const writeInOrder = Effect.fn("Terminals.writeInOrder")(function* (
+      id: TerminalIdType,
+      bytes: Uint8Array,
+      order: TerminalInputOrder
+    ) {
+      yield* running(id)
+      yield* InputOrder.appliedInOrder(inputs, id, order, change(id, append(bytes)))
     })
 
     const resize = Effect.fn("Terminals.resize")(function* (id: TerminalIdType, size: TerminalSize) {
@@ -199,6 +213,6 @@ export const layer = Layer.effect(
       })
     })
 
-    return Terminals.of({ start, list, attach, write, resize, stop, read })
+    return Terminals.of({ start, list, attach, write, writeInOrder, resize, stop, read })
   })
 )

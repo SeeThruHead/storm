@@ -1,8 +1,10 @@
-import { TerminalId } from "@storm/kernel/Ids.ts"
+import { InputWriter, TerminalId, generateId } from "@storm/kernel/Ids.ts"
 import { AttachTerminal, ResizeTerminal, WriteTerminal } from "@storm/sessions/TerminalActions.ts"
 import type { TerminalChunk } from "@storm/sessions/Terminal.ts"
+import * as Typing from "@storm/sessions/Typing.ts"
 import type { Screen } from "@storm/terminal/Screen.ts"
 import { Effect, Schema, Stream } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { Part, View } from "spar"
 import { pickPane, refreshTerminalList } from "../shell/Commands.ts"
 import { define, noEvents } from "../shell/Component.ts"
@@ -49,10 +51,13 @@ const wired = Effect.fnUntraced(function* (sdk: typeof Sdk.Service, id: Terminal
     warned(`Lost terminal ${id}`),
     Effect.forkScoped
   )
-  yield* screen.typed.pipe(
-    Stream.runForEach((bytes) => warned(`Could not type into ${id}`)(call(WriteTerminal, { id, bytes }))),
-    Effect.forkScoped
-  )
+  const writer = yield* generateId(InputWriter).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+  yield* Typing.sentInOrder({
+    writer,
+    typed: screen.typed,
+    write: (bytes, order) => call(WriteTerminal, { id, bytes, order }),
+    retrying: reconnecting
+  }).pipe(warned(`Could not type into ${id}`), Effect.forkScoped)
   yield* screen.sizes.pipe(
     Stream.changesWith((before, after) => before.cols === after.cols && before.rows === after.rows),
     Stream.runForEach((size) => warned(`Could not resize ${id}`)(call(ResizeTerminal, { id, size }))),

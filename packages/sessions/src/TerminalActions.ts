@@ -4,6 +4,8 @@ import { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 import { Schema } from "effect"
 import {
   Bytes,
+  InputOrder,
+  InputOutOfOrder,
   Recent,
   Terminal,
   TerminalChunk,
@@ -46,10 +48,11 @@ export const AttachTerminal = Action.stream("AttachTerminal", {
 })
 
 export const WriteTerminal = Action.command("WriteTerminal", {
-  description: "Type into a terminal.",
-  payload: Schema.Struct({ id: TerminalId, bytes: Bytes }),
+  description:
+    "Type into a terminal. A browser numbers its chunks with order: a chunk already applied is answered as done, and one past the next expected is refused with the number expected.",
+  payload: Schema.Struct({ id: TerminalId, bytes: Bytes, order: Schema.optionalKey(InputOrder) }),
   success: Schema.Void,
-  error: Schema.Union([TerminalNotFound, TerminalExited])
+  error: Schema.Union([TerminalNotFound, TerminalExited, InputOutOfOrder])
 })
 
 export const ResizeTerminal = Action.command("ResizeTerminal", {

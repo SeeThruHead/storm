@@ -42,6 +42,9 @@ export type SessionId = typeof SessionId.Type
 export const TerminalId = Uuid7.pipe(Schema.brand("TerminalId"))
 export type TerminalId = typeof TerminalId.Type
 
+export const InputWriter = Uuid7.pipe(Schema.brand("InputWriter"))
+export type InputWriter = typeof InputWriter.Type
+
 export const HolderGeneration = Uuid7.pipe(Schema.brand("HolderGeneration"))
 export type HolderGeneration = typeof HolderGeneration.Type
 

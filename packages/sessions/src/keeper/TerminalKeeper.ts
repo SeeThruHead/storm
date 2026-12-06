@@ -18,10 +18,12 @@ import {
   Schema,
   Scope,
   Semaphore,
+  SynchronizedRef,
   Stream
 } from "effect"
 import type { SecureRandom } from "effect/crypto"
 import {
+  type InputOrder as TerminalInputOrder,
   type Recent,
   Terminal,
   type TerminalChunk,
@@ -33,6 +35,7 @@ import {
   stripAnsi
 } from "../Terminal.ts"
 import { type Restoring, type StartRequest, Terminals } from "../Terminals.ts"
+import * as InputOrder from "../InputOrder.ts"
 import * as Pty from "./Pty.ts"
 import * as Records from "./Records.ts"
 import * as Restore from "./Restore.ts"
@@ -63,6 +66,7 @@ type Kept = {
   readonly lock: Semaphore.Semaphore
   readonly finished: Deferred.Deferred<number>
   readonly recorded: Ref.Ref<Recorded>
+  readonly inputs: SynchronizedRef.SynchronizedRef<InputOrder.Expected>
 }
 
 type Recorded = {
@@ -282,6 +286,7 @@ export const layer = (
           live,
           lock: yield* Semaphore.make(1),
           finished: yield* Deferred.make<number>(),
+          inputs: yield* SynchronizedRef.make(InputOrder.nobodyYet),
           recorded: yield* Ref.make<Recorded>({
             state: { _tag: "Running" },
             lastActive: now,
@@ -343,12 +348,28 @@ export const layer = (
           })
         ).pipe(Stream.withSpan("TerminalKeeper.attach"))
 
-      const write = Effect.fn("TerminalKeeper.write")(function* (id: TerminalId, bytes: Uint8Array) {
+      const running = Effect.fnUntraced(function* (id: TerminalId) {
         const kept = yield* find(id)
         const { state } = yield* Ref.get(kept.snapshot)
         if (state._tag === "Exited") return yield* exited(id, state.code)
 
+        return kept
+      })
+
+      const write = Effect.fn("TerminalKeeper.write")(function* (id: TerminalId, bytes: Uint8Array) {
+        const kept = yield* running(id)
+
         yield* kept.pty.write(bytes)
+      })
+
+      const writeInOrder = Effect.fn("TerminalKeeper.writeInOrder")(function* (
+        id: TerminalId,
+        bytes: Uint8Array,
+        order: TerminalInputOrder
+      ) {
+        const kept = yield* running(id)
+
+        yield* InputOrder.appliedInOrder(kept.inputs, id, order, kept.pty.write(bytes))
       })
 
       const resize = Effect.fn("TerminalKeeper.resize")(function* (id: TerminalId, size: TerminalSize) {
@@ -377,7 +398,7 @@ export const layer = (
         yield* Ref.update(terminals, HashMap.remove(id))
       })
 
-      return Terminals.of({ start, list, attach, write, resize, read, stop })
+      return Terminals.of({ start, list, attach, write, writeInOrder, resize, read, stop })
     })
   )
 

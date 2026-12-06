@@ -1,11 +1,26 @@
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
-import { Bytes, Config, Effect, FileSystem, Layer, Option, Path, PlatformError, Schedule, Schema, Stream } from "effect"
+import { InputWriter, NodeName, TerminalId, generateId } from "@storm/kernel/Ids.ts"
+import {
+  Bytes,
+  Config,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  PlatformError,
+  Ref,
+  Schedule,
+  Schema,
+  Stream
+} from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, HttpClient } from "effect/http"
-import type { TerminalChunk } from "../Terminal.ts"
+import { InputSeq } from "../Terminal.ts"
+import type { InputOrder, InputOutOfOrder, TerminalChunk, TerminalExited, TerminalNotFound } from "../Terminal.ts"
 import { Terminals } from "../Terminals.ts"
+import * as Typing from "../Typing.ts"
 import * as Restore from "./Restore.ts"
 import * as TerminalKeeper from "./TerminalKeeper.ts"
 
@@ -549,6 +564,131 @@ describe("TerminalKeeper", () => {
       ),
       Effect.scoped,
       Effect.provide(BunServices.layer)
+    )
+  )
+})
+
+class Dropped extends Schema.TaggedError<Dropped, { readonly brand: unique symbol }>()("Dropped", {}) {}
+
+const droppedBefore = () => Effect.fail(new Dropped())
+
+const echoesOneLine = ["sh", "-c", String.raw`IFS= read -r line; printf '<%s>\n' "$line"`]
+
+const lineEchoed = (seen: Uint8Array) => /<([^>\n]*)>\r?\n/.exec(decoder.decode(seen))?.[1]
+
+const typedSlowly = (parts: ReadonlyArray<string>) =>
+  Stream.fromIterable(parts).pipe(
+    Stream.map((part) => encoder.encode(part)),
+    Stream.tap(() => Effect.sleep("80 millis"))
+  )
+
+const typedInOrder = Effect.fnUntraced(function* (
+  typed: Stream.Stream<Uint8Array>,
+  write: (
+    bytes: Uint8Array,
+    order: InputOrder
+  ) => Effect.Effect<void, Dropped | TerminalNotFound | TerminalExited | InputOutOfOrder>
+) {
+  const writer = yield* generateId(InputWriter).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+  yield* Typing.sentInOrder({ writer, typed, write, retrying: Schedule.spaced("10 millis") }).pipe(Effect.forkScoped)
+})
+
+const passed = (terminals: typeof Terminals.Service, terminal: TerminalId) => (bytes: Uint8Array, order: InputOrder) =>
+  terminals.writeInOrder(terminal, bytes, order)
+
+const landedThenDropped =
+  (terminals: typeof Terminals.Service, terminal: TerminalId) => (bytes: Uint8Array, order: InputOrder) =>
+    Effect.andThen(terminals.writeInOrder(terminal, bytes, order), Effect.fail(new Dropped()))
+
+const failingTheMiddle = Effect.fnUntraced(function* (terminal: TerminalId) {
+  const terminals = yield* Terminals
+  const tries = yield* Ref.make(0)
+  const faults = [landedThenDropped(terminals, terminal), droppedBefore]
+  const write = (bytes: Uint8Array, order: InputOrder) =>
+    order.seq === 1
+      ? Effect.flatMap(
+          Ref.getAndUpdate(tries, (n) => n + 1),
+          (n) => (faults[n] ?? passed(terminals, terminal))(bytes, order)
+        )
+      : passed(terminals, terminal)(bytes, order)
+
+  return { tries, write }
+})
+
+const countingWrites = Effect.fnUntraced(function* (terminal: TerminalId) {
+  const terminals = yield* Terminals
+  const writes = yield* Ref.make(0)
+  const inFlight = yield* Ref.make(0)
+  const most = yield* Ref.make(0)
+  const write = Effect.fnUntraced(function* (bytes: Uint8Array, order: InputOrder) {
+    const now = yield* Ref.updateAndGet(inFlight, (n) => n + 1)
+    yield* Ref.update(most, (seen) => Math.max(seen, now))
+    yield* Ref.update(writes, (n) => n + 1)
+    yield* Effect.sleep("30 millis")
+    yield* terminals.writeInOrder(terminal, bytes, order)
+    yield* Ref.update(inFlight, (n) => n - 1)
+  })
+
+  return { writes, most, write }
+})
+
+describe("typing into a terminal in order", () => {
+  it.live(
+    "a chunk that fails in the middle of a line, once after it landed and once before, reaches the shell once",
+    () =>
+      withKeeper(() =>
+        Effect.gen(function* () {
+          const terminal = yield* run(echoesOneLine)
+          const { tries, write } = yield* failingTheMiddle(terminal.id)
+          yield* typedInOrder(typedSlowly(["hello ", "middle ", "world\n"]), write)
+          const seen = yield* attachUntil(terminal.id, ">")
+          const triesOfTheMiddle = yield* Ref.get(tries)
+
+          assert.strictEqual(lineEchoed(seen), "hello middle world")
+          assert.isAtLeast(triesOfTheMiddle, 3)
+        }).pipe(Effect.scoped)
+      )
+  )
+
+  it.live("a long line typed quickly arrives intact in a few writes, one in flight at a time", () =>
+    withKeeper(() =>
+      Effect.gen(function* () {
+        const terminal = yield* run(echoesOneLine)
+        const line = Array.from({ length: 300 }, (_, index) => String.fromCharCode(97 + (index % 26))).join("")
+        const { writes, most, write } = yield* countingWrites(terminal.id)
+        const keys = Stream.fromIterable([...line.split(""), "\n"]).pipe(Stream.map((key) => encoder.encode(key)))
+        yield* typedInOrder(keys, write)
+        const seen = yield* attachUntil(terminal.id, ">")
+        const writeCount = yield* Ref.get(writes)
+        const mostInFlight = yield* Ref.get(most)
+
+        assert.strictEqual(lineEchoed(seen), line)
+        assert.isAtMost(writeCount, 10)
+        assert.strictEqual(mostInFlight, 1)
+      }).pipe(Effect.scoped)
+    )
+  )
+
+  it.live("the keeper answers a repeated chunk as done without typing it, and refuses one past the next", () =>
+    withKeeper(() =>
+      Effect.gen(function* () {
+        const terminals = yield* Terminals
+        const terminal = yield* run(echoesOneLine)
+        const writer = yield* generateId(InputWriter).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+        const chunk = (text: string, seq: number) =>
+          terminals.writeInOrder(terminal.id, encoder.encode(text), { writer, seq: InputSeq.make(seq) })
+        yield* chunk("ab", 0)
+        yield* chunk("ab", 0)
+        const gap = yield* Effect.flip(chunk("zz", 2))
+        yield* chunk("c\n", 1)
+        const seen = yield* attachUntil(terminal.id, ">")
+
+        assert.deepStrictEqual(
+          gap._tag === "InputOutOfOrder" ? Option.some(gap.expected) : Option.none(),
+          Option.some(1)
+        )
+        assert.strictEqual(lineEchoed(seen), "abc")
+      })
     )
   )
 })

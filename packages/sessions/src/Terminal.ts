@@ -1,4 +1,4 @@
-import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
+import { InputWriter, NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
 
 export const TerminalSize = Schema.Struct({
@@ -46,6 +46,17 @@ export class TerminalNotFound extends Schema.TaggedError<TerminalNotFound, { rea
 export class TerminalExited extends Schema.TaggedError<TerminalExited, { readonly brand: unique symbol }>()(
   "TerminalExited",
   { terminal: TerminalId, code: ExitCode, message: Schema.String }
+) {}
+
+export const InputSeq = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("InputSeq"))
+export type InputSeq = typeof InputSeq.Type
+
+export const InputOrder = Schema.Struct({ writer: InputWriter, seq: InputSeq })
+export type InputOrder = typeof InputOrder.Type
+
+export class InputOutOfOrder extends Schema.TaggedError<InputOutOfOrder, { readonly brand: unique symbol }>()(
+  "InputOutOfOrder",
+  { terminal: TerminalId, expected: InputSeq, message: Schema.String }
 ) {}
 
 export class TerminalStartFailed extends Schema.TaggedError<TerminalStartFailed, { readonly brand: unique symbol }>()(

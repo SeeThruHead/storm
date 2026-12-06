@@ -3,6 +3,8 @@ import type { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 import { Context } from "effect"
 import type { Effect, Option, Stream } from "effect"
 import type {
+  InputOrder,
+  InputOutOfOrder,
   Recent,
   Terminal,
   TerminalChunk,
@@ -35,6 +37,11 @@ export class Terminals extends Context.Service<
     readonly list: (owner: Option.Option<NodeName>) => Effect.Effect<ReadonlyArray<Terminal>>
     readonly attach: (terminal: TerminalId) => Stream.Stream<TerminalChunk, TerminalNotFound>
     readonly write: (terminal: TerminalId, bytes: Uint8Array) => Effect.Effect<void, TerminalNotFound | TerminalExited>
+    readonly writeInOrder: (
+      terminal: TerminalId,
+      bytes: Uint8Array,
+      order: InputOrder
+    ) => Effect.Effect<void, TerminalNotFound | TerminalExited | InputOutOfOrder>
     readonly resize: (terminal: TerminalId, size: TerminalSize) => Effect.Effect<void, TerminalNotFound>
     readonly stop: (terminal: TerminalId) => Effect.Effect<void, TerminalNotFound | FactUnrecorded>
     readonly read: (terminal: TerminalId, maxBytes: number) => Effect.Effect<Recent, TerminalNotFound>
