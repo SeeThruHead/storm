@@ -61,3 +61,12 @@
   min-width: 0;
   max-width: 100%;
 }
+
+.story-rail {
+  display: flex;
+  width: 100%;
+  justify-content: flex-end;
+  min-height: 260px;
+  align-items: center;
+  padding-right: 8px;
+}

@@ -22,18 +22,21 @@ Mockup-4 values that were moved to pass AA:
 
 Each component is made of small pieces that take children. A caller adds a piece or leaves it out; no piece has a "maybe empty" prop.
 
-| Component     | Pieces                                                                                                |
-| ------------- | ----------------------------------------------------------------------------------------------------- |
-| Avatar        | `Avatar` with a `Face`: a slice character sprite, initials, Shane, or a person                        |
-| Sidebar entry | `SliceEntry`, `SliceTop`, `SliceNew`, `SliceHeads`, `SliceHead`, `SliceRoll`, `SliceNow`              |
-| Team card     | `TeamCard` (fixed 70px), `CardTop`, `CardDoing`, `CardWork`, `Machine`, `Stage`, `Server`, `CardText` |
-| Chips         | `Chip` (plain, accent, done, blocked tones), `FilterChips`                                            |
-| Status        | `StatusDot`, which says its state in hidden text                                                      |
-| Panel         | `Panel`, `PanelHead`, `PanelSub`, `PanelTools`, `PanelBody`                                           |
-| Dialog        | `Dialog` (a portal with `Overlay.modal`), `DialogFoot`                                                |
-| Key popup     | `KeyPopup`, the Ctrl+A next keys                                                                      |
+| Component      | Pieces                                                                                                                            |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Avatar         | `Avatar` with a `Face`: a slice character sprite, initials, Shane, or a person                                                    |
+| Sidebar entry  | `SliceEntry`, `SliceTop`, `SliceNew`, `SliceHeads`, `SliceHead`, `SliceRoll`, `SliceNow`                                          |
+| Team card      | `TeamCard` (fixed 70px), `CardTop`, `CardDoing`, `CardWork`, `Machine`, `Stage`, `Server`, `CardText`                             |
+| Chips          | `Chip` (plain, accent, done, blocked tones), `FilterChips`                                                                        |
+| Status         | `StatusDot`, which says its state in hidden text                                                                                  |
+| Panel          | `Panel`, `PanelHead`, `PanelSub`, `PanelTools`, `PanelBody`                                                                       |
+| Dialog         | `Dialog` (a portal with `Overlay.modal`), `DialogFoot`                                                                            |
+| Key popup      | `KeyPopup`, the Ctrl+A next keys                                                                                                  |
+| Message        | `Message` (avatar, name, time, body)                                                                                              |
+| Message blocks | `Block`, `BlockHead`, `Pill`, `ToolCard` with `TermLines`, `DiffBlock`, `PlanBlock`, `QuestionBlock`, `SecretBlock`, `ImageBlock` |
+| Message rail   | `MessageRail`, at most 20 ticks (`rail/ticks.ts` keeps the first, the latest and the current), a card on hover or focus           |
 
-Pieces that hold a list (`FilterChips`, `KeyPopup`) are composed components, because Spar draws `For` only inside one. Everything else is a pure `View.make`.
+Pieces that hold a list (`FilterChips`, `KeyPopup`, `TermLines`, `DiffBlock`, `PlanBlock`, `QuestionBlock`, `MessageRail`) are composed components, because Spar draws `For` only inside one. Everything else is a pure `View.make`.
 
 The character sets in `avatars/` are the per-slice pixel art from mockup-4. They are private to this package's use in Storm.
 
@@ -51,3 +54,5 @@ Nothing. The dialog uses Spar core's `Overlay.modal` and `View.portal`.
 - Nothing blinks.
 - Everything is reachable by keyboard, with a visible focus ring.
 - AA contrast in both themes, checked by the token law and again in the browser.
+
+Diff and plan counts are worked out from their lines and items, never passed in. A secret prompt hands the typed value to its callback on submit and never keeps it in state; once stored it shows only where it went. Rail ticks are 24px tall, wider apart than mockup-4's 11px, so each one meets the 24px touch-target rule the story audit checks.

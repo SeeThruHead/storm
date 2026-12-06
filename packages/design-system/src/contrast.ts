@@ -81,6 +81,9 @@ export const textPairings: ReadonlyArray<Pairing> = [
   { text: "code-call", on: ["canvas"] },
   { text: "term-fg", on: ["term-bg"] },
   { text: "term-dim", on: ["term-bg"] },
+  { text: "term-ok", on: ["term-bg"] },
+  { text: "term-bad", on: ["term-bg"] },
+  { text: "term-warn", on: ["term-bg"] },
   { text: "person", on: ["person-soft", "surface"] }
 ]
 

@@ -6,7 +6,9 @@ export const stories = [
   { path: "/panel", title: "Panel" },
   { path: "/dialog", title: "Dialog" },
   { path: "/scrollbar", title: "Scrollbar" },
-  { path: "/key-popup", title: "Key popup" }
+  { path: "/key-popup", title: "Key popup" },
+  { path: "/message-blocks", title: "Message blocks" },
+  { path: "/message-rail", title: "Message rail" }
 ] as const
 
 export type StoryPath = (typeof stories)[number]["path"]
