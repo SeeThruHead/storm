@@ -1,5 +1,5 @@
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
-import { Config, Effect, Layer, Option, Schema } from "effect"
+import { Config, Effect, Layer, Option, References, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter } from "effect/http"
 import { Command, Flag } from "effect/cli"
@@ -26,6 +26,7 @@ const ListenPort = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6553
 
 const settings = Config.all({
   role: Config.Literals(["server", "holder"], "STORM_ROLE").pipe(Config.withDefault("server")),
+  logLevel: Config.Literals(["Error", "Warn", "Info", "Debug"], "STORM_LOG_LEVEL").pipe(Config.withDefault("Info")),
   port: Config.schema(ListenPort, "STORM_PORT").pipe(Config.withDefault(4310)),
   hostname: Config.String("STORM_HOST").pipe(Config.withDefault("127.0.0.1")),
   dist: Config.String("STORM_CLIENT_DIR").pipe(Config.withDefault(here("../dist"))),
@@ -63,12 +64,16 @@ const web = Effect.gen(function* () {
   )
 })
 
-const launched = Effect.gen(function* () {
+const roleRun = Effect.gen(function* () {
   const { role, real } = yield* settings
   if (role === "holder") return yield* holder(real)
 
   return yield* Layer.launch(Layer.unwrap(web))
 })
+
+const launched = Effect.flatMap(settings, ({ logLevel }) =>
+  roleRun.pipe(Effect.provideService(References.MinimumLogLevel, logLevel))
+)
 
 const login = Command.make(
   "login",

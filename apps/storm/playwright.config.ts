@@ -22,7 +22,7 @@ export default defineConfig({
   webServer: {
     command: `rm -rf ${data} && bun src/main.ts`,
     url: `http://127.0.0.1:${port}/`,
-    env: { STORM_PORT: String(port), STORM_DATA_DIR: data, SHELL: "/bin/bash" },
+    env: { STORM_PORT: String(port), STORM_DATA_DIR: data, STORM_LOG_LEVEL: "Debug", SHELL: "/bin/bash" },
     reuseExistingServer: false,
     timeout: 20_000
   }

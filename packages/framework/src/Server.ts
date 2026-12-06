@@ -3,6 +3,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { Rpc, RpcClient, RpcGroup, RpcSerialization, RpcServer } from "effect/rpc"
 import { Identified, identifiedLayer } from "./Identity.ts"
 import { Timed, timedLayer } from "./Performance.ts"
+import { websocketProtocol } from "./SocketLog.ts"
 
 import { path, socketPath } from "./RpcPaths.ts"
 
@@ -14,7 +15,7 @@ export const guarded = <Rpcs extends Rpc.Any>(actions: RpcGroup.RpcGroup<Rpcs>) 
 export const layer = <Rpcs extends Rpc.Any>(actions: RpcGroup.RpcGroup<Rpcs>) =>
   Layer.mergeAll(
     RpcServer.layerHttp({ group: guarded(actions), path, protocol: "http" }),
-    RpcServer.layerHttp({ group: guarded(actions), path: socketPath, protocol: "websocket" })
+    RpcServer.layer(guarded(actions)).pipe(Layer.provide(websocketProtocol(socketPath)))
   ).pipe(Layer.provide([RpcSerialization.layerNdjson, timedLayer, identifiedLayer]))
 
 const signedWith =

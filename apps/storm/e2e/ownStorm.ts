@@ -29,18 +29,28 @@ type Output = Set<{ readonly text: string }>
 
 const textOf = (output: Output): string => [...output].map((chunk) => chunk.text).join("")
 
-const relayed = (role: Role, output: Output, onward: NodeJS.WriteStream) => (chunk: Buffer) => {
-  onward.write(chunk)
-  output.add({ text: `[${role}] ${chunk.toString("utf8")}` })
+const sourceOf = (role: Role, data: string): string => `[${role} :${portIn(data) ?? "starting"}]`
+
+const prefixed = (source: string, text: string): string =>
+  text
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => `${source} ${line}\n`)
+    .join("")
+
+const relayed = (role: Role, data: string, output: Output, onward: NodeJS.WriteStream) => (chunk: Buffer) => {
+  const text = prefixed(sourceOf(role, data), chunk.toString("utf8"))
+  onward.write(text)
+  output.add({ text })
 }
 
 const started = (role: Role, env: Readonly<Record<string, string>>, output: Output): ChildProcess => {
   const child = spawn("bun", ["src/main.ts"], {
-    env: { ...process.env, ...env, STORM_ROLE: role, SHELL: "/bin/bash" },
+    env: { ...process.env, ...env, STORM_ROLE: role, STORM_LOG_LEVEL: "Debug", SHELL: "/bin/bash" },
     stdio: ["ignore", "pipe", "pipe"]
   })
-  child.stdout?.on("data", relayed(role, output, process.stdout))
-  child.stderr?.on("data", relayed(role, output, process.stderr))
+  child.stdout?.on("data", relayed(role, env["STORM_DATA_DIR"] ?? "", output, process.stdout))
+  child.stderr?.on("data", relayed(role, env["STORM_DATA_DIR"] ?? "", output, process.stderr))
   return child
 }
 

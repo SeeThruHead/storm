@@ -45,8 +45,17 @@ jobs:
         if: always() && steps.evidence.outputs.found == 'yes'
         uses: actions/upload-artifact@v3
         with:
-          name: e2e-evidence-${{ github.run_number }}
+          name: e2e-evidence-${{ github.run_number }}-${{ github.run_attempt || 1 }}
           path: apps/storm/test-results
           retention-days: 14
+      - name: Copy the e2e evidence to STHDEV, where agents can read it
+        if: always() && steps.evidence.outputs.found == 'yes'
+        env:
+          EVIDENCE: /var/lib/ci-evidence/storm/${{ github.run_number }}-${{ github.run_attempt || 1 }}
+        run: |
+          mkdir -p "$EVIDENCE"
+          cp -r apps/storm/test-results/. "$EVIDENCE"
+          chmod -R a+rX "$EVIDENCE"
+          find /var/lib/ci-evidence/storm -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
       - name: Every design-system story in a real browser with an accessibility audit
         run: heavy bun run stories

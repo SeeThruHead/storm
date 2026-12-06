@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test"
 import type { Page } from "@playwright/test"
+import { Schema } from "effect"
 import { createBdd } from "playwright-bdd"
 import { test } from "./fixtures.ts"
 
@@ -42,32 +43,31 @@ Then(
   }
 )
 
-const tracedSends = (page: Page) =>
+const SpanRecord = Schema.Struct({ name: Schema.String, traceId: Schema.String })
+const SpanRecords = Schema.fromJsonString(Schema.Array(SpanRecord))
+
+const traceOfServerSpan = async (page: Page, url: string, name: string): Promise<string> => {
+  const traceId = async () => {
+    const spans = Schema.decodeSync(SpanRecords)(await page.request.get(url).then((answer) => answer.text()))
+    return spans.find((span) => span.name === name)?.traceId ?? ""
+  }
+  await expect.poll(traceId).not.toBe("")
+  return traceId()
+}
+
+const rowOfTrace = (page: Page, traceId: string) =>
   devtools(page)
     .getByRole("region", { name: "Everything that happened" })
     .locator("ol li")
-    .filter({ hasText: "socket /rpc/ws sent" })
-    .filter({ has: page.getByRole("button", { name: /^Trace / }) })
+    .filter({ has: page.locator("small[data-trace-id]", { hasText: traceId }) })
+    .first()
 
-const shows = (page: Page, span: string) =>
-  expect
-    .poll(() => bars(page), { timeout: 1000 })
-    .toContain(span)
-    .then(() => true)
-    .catch(() => false)
-
-const traceHolds = async (page: Page, span: string, at: number): Promise<boolean> => {
-  if (at < 0) return false
-  await tracedSends(page)
-    .nth(at)
+Then("the devtools' history holds the {string} call", async ({ page, fresh }, name: string) => {
+  const traceId = await traceOfServerSpan(page, new URL(spansPath, fresh.url).href, name)
+  await rowOfTrace(page, traceId)
     .getByRole("button", { name: /^Trace / })
     .click()
-  if (await shows(page, span)) return true
-  return traceHolds(page, span, at - 1)
-}
-
-Then("the devtools' history holds the {string} call", async ({ page }, name: string) => {
-  expect(await traceHolds(page, `page ${name}`, (await tracedSends(page).count()) - 1)).toBe(true)
+  await expect.poll(() => bars(page)).toContain(`page ${name}`)
 })
 
 Then("{string} is nowhere in the devtools", async ({ page }, value: string) => {
