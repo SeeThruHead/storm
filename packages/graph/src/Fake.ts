@@ -23,7 +23,7 @@ import type { Edit, EditRefused } from "./Edit.ts"
 import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
-import { NotAWindow, Unconnected, signedBy } from "./NodeKind.ts"
+import { NotAWindow, Unconnected, hopName, signedBy } from "./NodeKind.ts"
 import { markedEvent, recordedEvent, taxonomyOf } from "./Taxonomy.ts"
 import { EventKind, decisionKind } from "./Events.ts"
 import * as Preset from "./Preset.ts"
@@ -281,8 +281,9 @@ export const layer = Layer.effect(
     })
 
     const passOn = Effect.fnUntraced(function* (definition: Definition, message: Message) {
+      yield* Performance.departed("hop", hopName(message), message.id, message.at)
       yield* decideOn(definition, message)
-      yield* Performance.since("hop", `${message.from} to ${message.to}`, message.at)
+      yield* Performance.arrived("hop", hopName(message), message.id, message.at)
       const at = yield* DateTime.now
       yield* PubSub.publish(moving, { _tag: "LetterOpened", at, id: message.id, node: message.to })
       yield* Effect.sleep(answerDelay).pipe(

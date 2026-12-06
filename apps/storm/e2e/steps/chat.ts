@@ -211,3 +211,25 @@ Then("I see my message {string} in the chat {int} times", async ({ page }, text:
 Then("{string} says {string} {int} times", async ({ page }, who: string, text: string, times: number) => {
   await expect(messageFrom(page, who, text)).toHaveCount(times, { timeout: 10_000 })
 })
+
+const numbered = (count: number): ReadonlyArray<string> =>
+  Array.from({ length: count }, (_, index) => `Load ${index + 1}`)
+
+const sentQuickly = async (page: Page, text: string): Promise<void> => {
+  const box = page.getByRole("textbox", { name: "Message" })
+  await box.pressSequentially(text)
+  await box.press("Enter")
+  await expect(box).toHaveValue("")
+}
+
+When("I send {int} numbered messages one after another", async ({ page }, count: number) => {
+  await numbered(count).reduce((before, text) => before.then(() => sentQuickly(page, text)), Promise.resolve())
+})
+
+Then("{string} has replied to all {int}", async ({ page }, who: string, count: number) => {
+  await expect(
+    thread(page)
+      .getByRole("article", { name: `Message from ${who}` })
+      .filter({ hasText: /Got it: Load \d+$/ })
+  ).toHaveCount(count, { timeout: 30_000 })
+})

@@ -5,7 +5,7 @@ import * as Performance from "@storm/framework/Performance.ts"
 import type { Node } from "./Definition.ts"
 import { GraphNode } from "./Mailbox.ts"
 import { Network, maxAttempts, nodeName } from "./Network.ts"
-import { NodeKinds, Undelivered, quiet } from "./NodeKind.ts"
+import { NodeKinds, Undelivered, hopName, quiet } from "./NodeKind.ts"
 import type { Behaviour, Message } from "./NodeKind.ts"
 
 const isQueue = (node: Option.Option<Node>): boolean => Option.exists(node, (found) => found._tag === "Queue")
@@ -32,11 +32,14 @@ export const layer = GraphNode.toLayer(
       yield* network.record({ _tag: "LetterOpened", at, id: message.id, node: name })
     })
 
+    const parked = (message: Message, tries: number) =>
+      Effect.andThen(Performance.abandoned(message.id), network.park(message, tries))
+
     const deliver = Effect.fn("GraphNode.deliver")(function* (message: Message) {
       const attempts = yield* network.attempt(message)
-      if (attempts > maxAttempts) return yield* network.park(message, attempts - 1)
+      if (attempts > maxAttempts) return yield* parked(message, attempts - 1)
       if (attempts === 1) yield* opened(message)
-      yield* Performance.since("hop", `${message.from} to ${message.to}`, message.at)
+      yield* Performance.arrived("hop", hopName(message), message.id, message.at)
       yield* behaviour.receive(context, message)
       yield* network.settle(message)
     })

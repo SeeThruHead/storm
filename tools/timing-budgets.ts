@@ -10,7 +10,13 @@ class OverBudget extends Schema.TaggedError<OverBudget, { readonly brand: unique
   over: Schema.Int
 }) {}
 
-const Saved = Schema.fromJsonString(Schema.Struct({ storm: Schema.String, samples: Schema.Array(Figures.Sample) }))
+const Saved = Schema.fromJsonString(
+  Schema.Struct({
+    storm: Schema.String,
+    samples: Schema.Array(Figures.Sample),
+    inFlight: Schema.optionalKey(Schema.Array(Figures.Sample))
+  })
+)
 type Saved = typeof Saved.Type
 
 const encodeSaved = Schema.encodeEffect(Saved)
@@ -25,7 +31,7 @@ const saved = Effect.fn("TimingBudgets.saved")(function* (storm: string, url: st
   const page = yield* client.PerformanceSamples({ from: 0 })
 
   yield* fs.makeDirectory(path.dirname(out), { recursive: true })
-  const contents = yield* encodeSaved({ storm, samples: page.samples })
+  const contents = yield* encodeSaved({ storm, samples: page.samples, inFlight: page.inFlight ?? [] })
   yield* fs.writeFileString(out, contents)
 })
 
@@ -37,16 +43,24 @@ const savedIn = Effect.fn("TimingBudgets.savedIn")(function* (folder: string) {
   return yield* Effect.forEach(names, (name) => Effect.flatMap(fs.readFileString(path.join(folder, name)), decodeSaved))
 })
 
-const storms = (runs: ReadonlyArray<Saved>): string =>
-  runs.map((run) => `${run.storm} (${run.samples.length})`).join(", ")
+const everySample = (run: Saved): ReadonlyArray<Figures.Sample> => [...run.samples, ...(run.inFlight ?? [])]
+
+const stormLine = (run: Saved): string =>
+  `  ${run.storm}: ${run.samples.length} samples, ${run.inFlight?.length ?? 0} still in flight when it stopped`
+
+const unjudgedLine = (unjudged: ReadonlyArray<Figures.Figure>): string =>
+  `${unjudged.length} timings below ${Figures.fewestToJudge} samples, not judged: ${unjudged.map((figure) => `${figure.kind} ${figure.name} (${figure.count})`).join(", ")}`
 
 const judged = Effect.fn("TimingBudgets.judged")(function* (folder: string) {
   const runs = yield* savedIn(folder)
-  const figures = Figures.pooled(runs.flatMap((run) => run.samples))
+  const figures = Figures.pooled(runs.flatMap(everySample))
   const over = Figures.overBudget(figures)
+  const unjudged = figures.filter((figure) => Figures.verdictOf(figure) === "too few to judge")
 
-  yield* Console.log(`timings pooled from ${runs.length} Storms: ${storms(runs)}`)
+  yield* Console.log(`timings pooled from ${runs.length} Storms`)
+  yield* Effect.forEach(runs, (run) => Console.log(stormLine(run)), { discard: true })
   yield* Effect.forEach(figures, (figure) => Console.log(`  ${Figures.reportLine(figure)}`), { discard: true })
+  yield* Console.log(unjudgedLine(unjudged))
   yield* Console.log(`${figures.length} timings measured, ${over.length} over budget`)
   if (over.length > 0) return yield* new OverBudget({ over: over.length })
 })

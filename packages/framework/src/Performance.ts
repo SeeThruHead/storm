@@ -4,23 +4,28 @@ import type { Rpc } from "effect/rpc"
 import * as Action from "./Action.ts"
 import * as Figures from "./Figures.ts"
 import { PerformanceActions } from "./PerformanceActions.ts"
-import type { Figure, MeasureKind, Sample, SamplesPage } from "./Figures.ts"
+import type { Departure, Figure, MeasureKind, Sample, SamplesPage } from "./Figures.ts"
 
 export type Recorder = {
   readonly record: (sample: Sample) => Effect.Effect<void>
+  readonly depart: (key: string, departure: Departure) => Effect.Effect<void>
+  readonly settle: (key: string) => Effect.Effect<void>
   readonly figures: Effect.Effect<ReadonlyArray<Figure>>
   readonly samplesFrom: (from: number) => Effect.Effect<SamplesPage>
 }
 
 const unrecorded: Recorder = {
   record: () => Effect.void,
+  depart: () => Effect.void,
+  settle: () => Effect.void,
   figures: Effect.succeed([]),
   samplesFrom: () => Effect.succeed(Figures.samplesFrom(Figures.emptyLog, 0))
 }
 
-type Measured = { readonly window: Figures.Window; readonly log: Figures.Log }
+type Measured = { readonly window: Figures.Window; readonly log: Figures.Log; readonly pending: Figures.InFlight }
 
 const measuredWith = (now: Measured, sample: Sample): Measured => ({
+  ...now,
   window: Figures.step(now.window, sample),
   log: Figures.logged(now.log, sample)
 })
@@ -32,12 +37,24 @@ export const Performance = Context.Reference<Recorder>("@storm/framework/Perform
 export const layer = Layer.effect(
   Performance,
   Effect.gen(function* () {
-    const measured = yield* Ref.make<Measured>({ window: Figures.empty, log: Figures.emptyLog })
+    const measured = yield* Ref.make<Measured>({
+      window: Figures.empty,
+      log: Figures.emptyLog,
+      pending: Figures.noneInFlight
+    })
 
     return {
       record: (sample: Sample) => Ref.update(measured, (now) => measuredWith(now, sample)),
+      depart: (key: string, departure: Departure) =>
+        Ref.update(measured, (now) => ({ ...now, pending: Figures.departed(now.pending, key, departure) })),
+      settle: (key: string) => Ref.update(measured, (now) => ({ ...now, pending: Figures.arrived(now.pending, key) })),
       figures: Effect.map(Ref.get(measured), (now) => Figures.figures(now.window)),
-      samplesFrom: (from: number) => Effect.map(Ref.get(measured), (now) => Figures.samplesFrom(now.log, from))
+      samplesFrom: (from: number) =>
+        Effect.flatMap(Clock.currentTimeMillis, (at) =>
+          Effect.map(Ref.get(measured), (now) =>
+            Figures.samplesFrom(now.log, from, Figures.inFlightAt(now.pending, at))
+          )
+        )
     }
   })
 )
@@ -49,6 +66,18 @@ export const since = (kind: MeasureKind, name: string, at: DateTime.Utc) =>
   Effect.flatMap(DateTime.now, (now) =>
     record({ kind, name, millis: Math.max(0, Duration.toMillis(DateTime.distance(at, now))) })
   )
+
+export const departed = (kind: MeasureKind, name: string, key: string, at: DateTime.Utc) =>
+  Effect.flatMap(Effect.service(Performance), (recorder) =>
+    recorder.depart(key, { kind, name, at: DateTime.toEpochMillis(at) })
+  )
+
+const cleared = (key: string) => Effect.flatMap(Effect.service(Performance), (recorder) => recorder.settle(key))
+
+export const arrived = (kind: MeasureKind, name: string, key: string, at: DateTime.Utc) =>
+  Effect.andThen(since(kind, name, at), cleared(key))
+
+export const abandoned = cleared
 
 export const timed =
   (kind: MeasureKind, name: string) =>

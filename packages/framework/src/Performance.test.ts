@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Duration, Effect, Layer, Schema, Stream } from "effect"
+import { DateTime, Duration, Effect, Layer, Schema, Stream } from "effect"
+import { TestClock } from "effect/testing"
 import * as Action from "./Action.ts"
 import * as Performance from "./Performance.ts"
 import { PerformanceActions } from "./PerformanceActions.ts"
@@ -83,5 +84,37 @@ describe("PerformanceSamples", () => {
 
       assert.isTrue(page.samples.some((sample) => sample.name === "Slow" && sample.millis >= Duration.toMillis(delay)))
     })
+  )
+})
+
+describe("hops in flight", () => {
+  it.effect("a hop that hasn't arrived counts at its time so far, so slowness adds evidence instead of hiding it", () =>
+    Effect.gen(function* () {
+      const recorder = yield* Effect.service(Performance.Performance)
+      const sentAt = yield* DateTime.now
+      yield* Performance.departed("hop", "storm-window to storm-pm", "slow", sentAt)
+      yield* Performance.departed("hop", "storm-window to storm-pm", "quick", sentAt)
+      yield* TestClock.adjust(Duration.millis(2000))
+      yield* Performance.arrived("hop", "storm-window to storm-pm", "quick", sentAt)
+      yield* TestClock.adjust(Duration.millis(500))
+
+      const page = yield* recorder.samplesFrom(0)
+
+      assert.deepStrictEqual(page.samples, [{ kind: "hop", name: "storm-window to storm-pm", millis: 2000 }])
+      assert.deepStrictEqual(page.inFlight, [{ kind: "hop", name: "storm-window to storm-pm", millis: 2500 }])
+    }).pipe(Effect.provide(Performance.layer))
+  )
+
+  it.effect("a hop given up on is not in flight", () =>
+    Effect.gen(function* () {
+      const recorder = yield* Effect.service(Performance.Performance)
+      const sentAt = yield* DateTime.now
+      yield* Performance.departed("hop", "storm-window to storm-pm", "parked", sentAt)
+      yield* Performance.abandoned("parked")
+
+      const page = yield* recorder.samplesFrom(0)
+
+      assert.deepStrictEqual(page.inFlight, [])
+    }).pipe(Effect.provide(Performance.layer))
   )
 })

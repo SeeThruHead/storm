@@ -1,3 +1,4 @@
+import * as Performance from "@storm/framework/Performance.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { FactId, MessageId, NodeName, generateId } from "@storm/kernel/Ids.ts"
 import type { StoredFact } from "@storm/primitives/Fact.ts"
@@ -16,7 +17,7 @@ import type { EditRefused } from "./Edit.ts"
 import { Flow, flowKind, isFlow } from "./Flow.ts"
 import { editMadeKind, editOf, encodeEditMade } from "./GraphFacts.ts"
 import { GraphNode } from "./Mailbox.ts"
-import { NoOutlet, NotHolder, NotParked, Undelivered, signedBy } from "./NodeKind.ts"
+import { NoOutlet, NotHolder, NotParked, Undelivered, hopName, signedBy } from "./NodeKind.ts"
 import type { Message, NodeContext, Outlet } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
 import type { Hop } from "./Route.ts"
@@ -182,9 +183,13 @@ export class Network extends Context.Service<
           const at = yield* DateTime.now
           const signed = signedBy(sender)
           const message: Message = { id, from, to: hop.to, along: hop.along, at, text, ...signed }
+          yield* Performance.departed("hop", hopName(message), message.id, at)
           yield* clientFor(hop.to)
             .Deliver(message, { discard: true })
-            .pipe(Effect.mapError((error) => new Undelivered({ to: hop.to, reason: error._tag })))
+            .pipe(
+              Effect.tapError(() => Performance.abandoned(message.id)),
+              Effect.mapError((error) => new Undelivered({ to: hop.to, reason: error._tag }))
+            )
           yield* record({ _tag: "MessageSent", at, from, to: hop.to, along: hop.along, text, id, ...signed })
 
           return message

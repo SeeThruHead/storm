@@ -19,6 +19,8 @@ export const Message = Schema.Struct({
 })
 export type Message = typeof Message.Type
 
+export const hopName = (message: Message): string => `${message.from} to ${message.to}`
+
 export const signedBy = (sender: Actor | undefined): { readonly sender?: Actor } =>
   sender === undefined ? {} : { sender }
 

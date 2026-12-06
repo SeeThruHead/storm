@@ -1,4 +1,4 @@
-import { Chunk, Schema } from "effect"
+import { Chunk, HashMap, Schema } from "effect"
 
 export const MeasureKind = Schema.Literals(["rpc", "hop", "turn", "frame"])
 export type MeasureKind = typeof MeasureKind.Type
@@ -82,12 +82,38 @@ const Point = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
 export const SamplesFrom = Schema.Struct({ from: Point })
 
-export const SamplesPage = Schema.Struct({ samples: Schema.Array(Sample), next: Point })
+export const SamplesPage = Schema.Struct({
+  samples: Schema.Array(Sample),
+  next: Point,
+  inFlight: Schema.optionalKey(Schema.Array(Sample))
+})
 export type SamplesPage = typeof SamplesPage.Type
 
-export const samplesFrom = (log: Log, from: number): SamplesPage => {
+export type Departure = { readonly kind: MeasureKind; readonly name: string; readonly at: number }
+
+export type InFlight = HashMap.HashMap<string, Departure>
+
+export const noneInFlight: InFlight = HashMap.empty()
+
+export const departed = (pending: InFlight, key: string, departure: Departure): InFlight =>
+  HashMap.set(pending, key, departure)
+
+export const arrived = (pending: InFlight, key: string): InFlight => HashMap.remove(pending, key)
+
+export const inFlightAt = (pending: InFlight, now: number): ReadonlyArray<Sample> =>
+  Array.from(HashMap.values(pending), (departure) => ({
+    kind: departure.kind,
+    name: departure.name,
+    millis: Math.max(0, now - departure.at)
+  }))
+
+export const samplesFrom = (log: Log, from: number, inFlight: ReadonlyArray<Sample> = []): SamplesPage => {
   const first = log.next - Chunk.size(log.held)
-  return { samples: Chunk.toReadonlyArray(Chunk.drop(log.held, Math.max(0, from - first))), next: log.next }
+  return {
+    samples: Chunk.toReadonlyArray(Chunk.drop(log.held, Math.max(0, from - first))),
+    next: log.next,
+    inFlight
+  }
 }
 
 export const budgets: Readonly<Record<MeasureKind, number>> = {

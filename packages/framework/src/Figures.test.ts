@@ -117,7 +117,7 @@ describe("the sample log", () => {
       const middle = before.reduce(Figures.logged, Figures.emptyLog)
       const end = after.reduce(Figures.logged, middle)
 
-      assert.deepStrictEqual(Figures.samplesFrom(end, middle.next), { samples: after, next: end.next })
+      assert.deepStrictEqual(Figures.samplesFrom(end, middle.next), { samples: after, next: end.next, inFlight: [] })
       assert.deepStrictEqual(Figures.samplesFrom(end, 0).samples, [...before, ...after])
     }
   )
