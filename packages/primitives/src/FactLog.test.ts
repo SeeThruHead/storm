@@ -1,7 +1,7 @@
 import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { FactId } from "@storm/kernel/Ids.ts"
-import { DateTime, Effect, FileSystem, Layer, Ref, Schema, Stream, Fiber } from "effect"
+import { DateTime, Deferred, Effect, FileSystem, Layer, Option, Ref, Schema, Stream, Fiber } from "effect"
 import { FactKind, ReaderName, Seq } from "./Fact.ts"
 import type { NewFact, StoredFact } from "./Fact.ts"
 import { FactLog, pageSize, register } from "./FactLog.ts"
@@ -244,6 +244,61 @@ describe("FactLog catch-up in pages", () => {
       assert.strictEqual(savedBeforeTheCut, 2)
       assert.strictEqual(resumedReads.saves, 1)
       assert.deepStrictEqual(resumed, Projection.replay(seenSeqs, whole))
+    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer))
+  )
+})
+
+const stalledRepo = (
+  filename: string,
+  reading: Deferred.Deferred<void>,
+  latch: Deferred.Deferred<void>,
+  positions: Ref.Ref<ReadonlyArray<number>>
+) =>
+  Layer.effect(
+    FactLogRepo,
+    Effect.map(FactLogRepo.use(Effect.succeed), (repo) =>
+      FactLogRepo.of({
+        ...repo,
+        after: (seq, limit) => Deferred.succeed(reading, undefined).pipe(Effect.andThen(repo.after(seq, limit))),
+        save: (name, saved) =>
+          Deferred.await(latch).pipe(
+            Effect.andThen(repo.save(name, saved)),
+            Effect.andThen(repo.saved(name)),
+            Effect.flatMap((stored) =>
+              Ref.update(positions, (was) => [...was, ...Option.toArray(Option.map(stored, ({ seq }) => seq))])
+            )
+          )
+      })
+    )
+  ).pipe(Layer.provide(FactLogRepo.sqlite(filename)))
+
+describe("FactLog saved positions", () => {
+  it.effect("a slow catch-up racing a fast one never moves the saved position back", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const directory = yield* fs.makeTempDirectoryScoped()
+      const filename = `${directory}/facts.db`
+      const reads = yield* Ref.make(nothingRead)
+      const reading = yield* Deferred.make<void>()
+      const latch = yield* Deferred.make<void>()
+      const positions = yield* Ref.make<ReadonlyArray<number>>([])
+      yield* FactLog.use((log) => log.append(manyFacts(pageSize * 2 + pageSize / 2))).pipe(
+        Effect.provide(behindLog(filename, reads))
+      )
+      const slow = yield* FactLog.use((log) => log.state(seenSeqs)).pipe(
+        Effect.provide(FactLog.layer([]).pipe(Layer.provide(stalledRepo(filename, reading, latch, positions)))),
+        Effect.forkChild
+      )
+      yield* Deferred.await(reading)
+      const fast = yield* FactLog.use((log) => log.state(seenSeqs)).pipe(Effect.provide(behindLog(filename, reads)))
+      const lastSeq = fast.at(-1) ?? 0
+      yield* Deferred.succeed(latch, undefined)
+      const slowState = yield* Fiber.join(slow)
+      const stored = yield* Ref.get(positions)
+
+      assert.deepStrictEqual(slowState, fast)
+      assert.isTrue(stored.length > 0)
+      assert.isTrue(stored.every((seq) => seq === lastSeq))
     }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer))
   )
 })

@@ -116,7 +116,7 @@ export class FactLogRepo extends Context.Service<
           function* (name: ProjectionName, state: Saved) {
             const row = yield* encodeSaved(state)
             yield* sql`insert into projections (name, seq, state) values (${name}, ${row.seq}, ${row.state})
-            on conflict (name) do update set seq = excluded.seq, state = excluded.state`
+            on conflict (name) do update set seq = excluded.seq, state = excluded.state where excluded.seq > projections.seq`
           },
           Effect.mapError(failed("save"))
         ),
