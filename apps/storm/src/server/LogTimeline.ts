@@ -86,6 +86,8 @@ const saidOfFlow = (flow: Flow): Said => {
       )
     case "MessageResent":
       return byNode(flow.to, "message", "a parked message was sent again")
+    case "LetterOpened":
+      return byNode(flow.node, "message", "opened a letter")
   }
 }
 
@@ -126,10 +128,17 @@ const reading = <A, I>(schema: Schema.Codec<A, I>, said: (value: A) => Said) => 
   return (data: unknown): Option.Option<Said> => Option.map(decode(data), said)
 }
 
+const decodeFlowOption = Schema.decodeUnknownOption(Schema.toCodecJson(Flow))
+
+const readingFlow = (data: unknown): Option.Option<Said> =>
+  Option.flatMap(decodeFlowOption(data), (flow) =>
+    flow._tag === "LetterOpened" ? Option.none() : Option.some(saidOfFlow(flow))
+  )
+
 const terminalRef = (terminal: TerminalId): Ref => ({ _tag: "TerminalRef", terminal })
 
 const readers: ReadonlyMap<string, (data: unknown) => Option.Option<Said>> = new Map([
-  [flowKind, reading(Flow, saidOfFlow)],
+  [flowKind, readingFlow],
   [editKind, reading(Edit, (edit) => saidOfEdit(edit))],
   [editMadeKind, reading(EditMade, ({ edit, by }) => saidOfEdit(edit, by))],
   [mappingSetKind, reading(MappingSet, saidOfMapping)],

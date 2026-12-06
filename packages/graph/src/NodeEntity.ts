@@ -27,9 +27,15 @@ export const layer = GraphNode.toLayer(
       ? queueing(network, name)
       : Option.match(node, { onNone: () => quiet, onSome: (found) => kinds.of(found._tag) })
 
+    const opened = Effect.fnUntraced(function* (message: Message) {
+      const at = yield* DateTime.now
+      yield* network.record({ _tag: "LetterOpened", at, id: message.id, node: name })
+    })
+
     const deliver = Effect.fn("GraphNode.deliver")(function* (message: Message) {
       const attempts = yield* network.attempt(message)
       if (attempts > maxAttempts) return yield* network.park(message, attempts - 1)
+      if (attempts === 1) yield* opened(message)
       yield* Performance.since("hop", `${message.from} to ${message.to}`, message.at)
       yield* behaviour.receive(context, message)
       yield* network.settle(message)

@@ -5,6 +5,7 @@ import { Definition, Mapping, MappingUnsaved, Processes, Slice } from "./Definit
 import { Edit, EditRefused } from "./Edit.ts"
 import { Flow } from "./Flow.ts"
 import { Message, WindowRefused } from "./NodeKind.ts"
+import { WaitingAt } from "./Waiting.ts"
 
 export const GetGraph = Action.query("GetGraph", {
   description: "The graph as it is instantiated now: its nodes, their groups and the edges messages travel along.",
@@ -71,6 +72,14 @@ export const WatchMapping = Action.stream("WatchMapping", {
   error: Schema.Never
 })
 
+export const GetWaiting = Action.query("GetWaiting", {
+  description:
+    "What is waiting at a node: letters sent to it that it has not opened yet, and the items in it when it is a queue.",
+  payload: Schema.Struct({ node: NodeName }),
+  success: WaitingAt,
+  error: Schema.Never
+})
+
 export const WatchFlow = Action.stream("WatchFlow", {
   description:
     "What moves through the graph as it happens: messages along edges, items enqueued and taken, machine states, nodes up, asleep and down.",
@@ -97,6 +106,7 @@ export const GraphActions = Action.group(
   ApplyEdits,
   SetMapping,
   WatchMapping,
+  GetWaiting,
   WatchFlow,
   SendFromWindow
 )

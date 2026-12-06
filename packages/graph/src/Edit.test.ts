@@ -3,7 +3,7 @@ import { NodeName } from "@storm/kernel/Ids.ts"
 import { Result, Schema } from "effect"
 import { Definition, EdgeKind, Node } from "./Definition.ts"
 import type { Edge } from "./Definition.ts"
-import { Edit, apply, applyAll, inverse, isWired } from "./Edit.ts"
+import { Edit, apply, applyAll, inverse, inverseAll, isWired } from "./Edit.ts"
 
 const Wired = Definition.check(Schema.makeFilter(isWired))
 
@@ -129,6 +129,23 @@ describe("Edit.inverse", () => {
       const undone = Result.flatMap(apply(wired, removal), (removed) => applyAll(removed, inverse(wired, removal)))
 
       assert.deepStrictEqual(sorted(Result.getOrThrow(undone)), sorted(wired))
+    }
+  )
+
+  it.prop(
+    "undoing a batch that wires a node in and then removes it brings both back to the start",
+    { start: Wired, kind: EdgeKind },
+    ({ start, kind }) => {
+      const edge = freshEdge(start, kind)
+      if (edge === undefined) return
+      const batch: ReadonlyArray<Edit> = [
+        { _tag: "Connect", edge },
+        { _tag: "RemoveNode", name: edge.to }
+      ]
+
+      const undone = Result.flatMap(applyAll(start, batch), (after) => applyAll(after, inverseAll(start, batch)))
+
+      assert.deepStrictEqual(sorted(Result.getOrThrow(undone)), sorted(start))
     }
   )
 })

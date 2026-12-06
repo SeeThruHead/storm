@@ -12,6 +12,8 @@ const NoOptions = Schema.Struct({})
 
 const liveGraph = Reactive.succeed({ component: ComponentName.make("storm/live-graph") })
 
+const graphEditor = Reactive.succeed({ component: ComponentName.make("storm/graph-editor") })
+
 const pageTitles: Readonly<Record<Page, string>> = {
   inbox: "Inbox",
   timeline: "Timeline",
@@ -79,7 +81,10 @@ export const Main = define({
         <Mount placement={Reactive.succeed(timelinePlacement)} />
       </Show>
       <Show when={props.onGraph}>
-        <Mount placement={liveGraph} />
+        <div class="graph-page">
+          <Mount placement={liveGraph} />
+          <Mount placement={graphEditor} />
+        </div>
       </Show>
       <Show when={props.onChat}>
         <Mount placement={props.chat} />

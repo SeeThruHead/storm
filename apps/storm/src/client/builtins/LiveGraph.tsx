@@ -4,6 +4,8 @@ import { Effect, Schedule, Schema, Stream } from "effect"
 import { For, Reactive, compose, withEffectProps, withProps } from "spar"
 import { define, noEvents } from "../shell/Component.ts"
 import { Sdk } from "../shell/Sdk.ts"
+import { selectGraphNode } from "../shell/GraphCommands.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
 import { draw, nodeHeight, nodeWidth, travels } from "./graphLayout.ts"
 import type { Column, Drawn, Line, Placed, Travel } from "./graphLayout.ts"
 
@@ -34,7 +36,9 @@ export const LiveGraph = define({
 
         return {
           drawing,
-          moving: Reactive.map(moving, ([now, beat]) => travels(now, beat))
+          moving: Reactive.map(moving, ([now, beat]) => travels(now, beat)),
+          selected: sdk.live.select((state) => state.viewer.editor.selected ?? ""),
+          onPick: (name: string) => sdk.commands.run(selectGraphNode, { node: NodeName.make(name) })
         }
       })
     )
@@ -75,10 +79,12 @@ export const LiveGraph = define({
           )}
         </For>
         <For each={Reactive.map(props.drawing, (now) => now.nodes)} by={(node: Placed) => node.name}>
-          {(node) => (
+          {(node, name) => (
             <g
               class={Reactive.map(node, (now) => `graph-node kind-${now.kind} is-${now.liveness}`)}
               data-node={Reactive.map(node, (now) => now.name)}
+              data-selected={Reactive.map(props.selected, (picked) => String(picked === name))}
+              onClick={props.onPick(name)}
             >
               <rect
                 x={Reactive.map(node, (now) => now.at.x - nodeWidth / 2)}

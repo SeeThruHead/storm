@@ -16,6 +16,9 @@ import * as NodeEntity from "./NodeEntity.ts"
 import { Network, nodeName } from "./Network.ts"
 import { NotAWindow, Unconnected } from "./NodeKind.ts"
 import { expand } from "./Preset.ts"
+import * as Waiting from "./Waiting.ts"
+
+const decodeFlowOption = Schema.decodeUnknownOption(Schema.toCodecJson(Flow))
 
 export type Options = {
   readonly graph: Definition
@@ -56,6 +59,13 @@ const live = (options: Options) =>
         yield* SubscriptionRef.set(mapping, next)
 
         return next
+      })
+
+      const waitingAt = Effect.fn("Graph.waitingAt")(function* (node: NodeName) {
+        const facts = yield* log.after(start, Number.MAX_SAFE_INTEGER).pipe(Effect.orDie)
+        const flows = facts.filter(isFlow).flatMap((fact) => Option.toArray(decodeFlowOption(fact.data)))
+
+        return Waiting.at(flows.reduce(Waiting.step, Waiting.none), node)
       })
 
       const applyAll = (edits: Arr.NonEmptyReadonlyArray<Edit>) =>
@@ -109,6 +119,7 @@ const live = (options: Options) =>
           Stream.filter(isFlow),
           Stream.mapEffect((fact) => decodeFlow(fact.data).pipe(Effect.orDie))
         ),
+        waitingAt,
         sendFromWindow,
         sendFromWindowTo
       })

@@ -2,6 +2,7 @@ import type { Registry } from "../shell/Component.ts"
 import { AgentPanel } from "./AgentPanel.tsx"
 import { Chat } from "./Chat.tsx"
 import { ColumnsLayout } from "./Columns.tsx"
+import { GraphEditor } from "./GraphEditor.tsx"
 import { Header } from "./Header.tsx"
 import { Inbox } from "./Inbox.tsx"
 import { LiveGraph } from "./LiveGraph.tsx"
@@ -26,5 +27,6 @@ export const builtins: Registry = [
   Timeline,
   Inbox,
   LiveGraph,
+  GraphEditor,
   PerformancePanel
 ].map((component) => component.registered)

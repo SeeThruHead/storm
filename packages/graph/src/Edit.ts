@@ -114,3 +114,16 @@ export const inverse = (before: Definition, edit: Edit): ReadonlyArray<Edit> => 
 
 export const isWired = (definition: Definition): boolean =>
   definition.edges.every((edge) => has(definition, edge.from) && has(definition, edge.to))
+
+type Undoing = { readonly definition: Definition; readonly undo: ReadonlyArray<ReadonlyArray<Edit>> }
+
+export const inverseAll = (before: Definition, edits: ReadonlyArray<Edit>): ReadonlyArray<Edit> =>
+  edits
+    .reduce<Undoing>(
+      (so, edit) => ({
+        definition: Result.getOrElse(apply(so.definition, edit), () => so.definition),
+        undo: [inverse(so.definition, edit), ...so.undo]
+      }),
+      { definition: before, undo: [] }
+    )
+    .undo.flat()

@@ -8,6 +8,7 @@ import {
   Effect,
   Layer,
   PubSub,
+  Ref,
   Result,
   Schema,
   Stream,
@@ -23,6 +24,7 @@ import { Graph } from "./Graph.ts"
 import { NotAWindow, Unconnected } from "./NodeKind.ts"
 import type { Message } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
+import * as Waiting from "./Waiting.ts"
 import type { Hop } from "./Route.ts"
 import { mapping, processes } from "./Defaults.ts"
 
@@ -187,6 +189,11 @@ export const layer = Layer.effect(
     const placement = mapping
     const current = yield* SubscriptionRef.make(first)
     const moving = yield* PubSub.unbounded<Flow>()
+    const waiting = yield* Ref.make(Waiting.none)
+    yield* Stream.fromPubSub(moving).pipe(
+      Stream.runForEach((flow) => Ref.update(waiting, (now) => Waiting.step(now, flow))),
+      Effect.forkScoped({ startImmediately: true })
+    )
 
     const emit = (moments: ReadonlyArray<Moment>) =>
       Effect.flatMap(DateTime.now, (at) =>
@@ -227,6 +234,8 @@ export const layer = Layer.effect(
 
     const passOn = Effect.fnUntraced(function* (definition: Definition, message: Message) {
       yield* Performance.since("hop", `${message.from} to ${message.to}`, message.at)
+      const at = yield* DateTime.now
+      yield* PubSub.publish(moving, { _tag: "LetterOpened", at, id: message.id, node: message.to })
       yield* Effect.sleep(answerDelay).pipe(
         Effect.andThen(letter(message.to, { to: message.from, along: message.along }, `Got it: ${message.text}`)),
         Performance.timed("turn", message.to)
@@ -304,6 +313,7 @@ export const layer = Layer.effect(
       apply: (edit: Edit) => rewireAll([edit]),
       applyAll: rewireAll,
       flow: Stream.fromPubSub(moving),
+      waitingAt: (name: NodeName) => Effect.map(Ref.get(waiting), (now) => Waiting.at(now, name)),
       sendFromWindow,
       sendFromWindowTo
     })

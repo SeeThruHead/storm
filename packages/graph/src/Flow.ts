@@ -57,6 +57,8 @@ export const MessageDeadLettered = Schema.TaggedStruct("MessageDeadLettered", {
 
 export const MessageResent = Schema.TaggedStruct("MessageResent", { ...at, id: MessageId, to: NodeName })
 
+export const LetterOpened = Schema.TaggedStruct("LetterOpened", { ...at, id: MessageId, node: NodeName })
+
 export const Flow = Schema.Union([
   MessageSent,
   ItemEnqueued,
@@ -66,7 +68,8 @@ export const Flow = Schema.Union([
   NodeAsleep,
   NodeDown,
   MessageDeadLettered,
-  MessageResent
+  MessageResent,
+  LetterOpened
 ])
 export type Flow = typeof Flow.Type
 

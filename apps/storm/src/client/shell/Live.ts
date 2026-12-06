@@ -10,6 +10,7 @@ import { DateTime, Schema } from "effect"
 import { Store } from "spar"
 import { Screen, ScreenName } from "./Layout.ts"
 import { standard, screens } from "./Screens.ts"
+import { Editor, idle } from "./GraphEditing.ts"
 import { InboxReading, openTab } from "./InboxRows.ts"
 import { Outgoing, Transcript, messageKey, noTranscript } from "./Thread.ts"
 import type { MessageSent as Sent } from "./Thread.ts"
@@ -33,7 +34,8 @@ export const Viewer = Schema.Struct({
   prompt: Schema.NullOr(Schema.String),
   timeline: Reading,
   inbox: InboxReading,
-  performance: Schema.Boolean
+  performance: Schema.Boolean,
+  editor: Editor
 })
 export type Viewer = typeof Viewer.Type
 
@@ -85,7 +87,8 @@ export const initialState: LiveState = {
     prompt: null,
     timeline: everything,
     inbox: openTab,
-    performance: false
+    performance: false,
+    editor: idle
   }
 }
 
@@ -220,6 +223,7 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
       reading(state, { agent })
     ),
     timelineLevelSet: Store.action(Level, (state: LiveState, level: Level): LiveState => reading(state, { level })),
+    editorSet: Store.action(Editor, (state: LiveState, editor: Editor): LiveState => viewing(state, { editor })),
     timelineSinceSet: Store.action(Since, (state: LiveState, since: Since): LiveState => reading(state, { since })),
     timelinePaused: Store.action(Schema.Boolean, (state: LiveState, paused: boolean): LiveState =>
       reading(state, { seen: paused ? state.facts.length : null })

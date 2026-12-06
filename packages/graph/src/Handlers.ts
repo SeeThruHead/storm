@@ -16,6 +16,7 @@ export const handlers = GraphActions.toLayer(
       ApplyEdits: ({ edits }) => graph.applyAll(edits),
       SetMapping: ({ mapping }) => graph.setMapping(mapping),
       WatchMapping: () => graph.mappingChanges,
+      GetWaiting: ({ node }) => graph.waitingAt(node),
       WatchFlow: () => graph.flow,
       SendFromWindow: ({ window, text }) => graph.sendFromWindow(window, text)
     })

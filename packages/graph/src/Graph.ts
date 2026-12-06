@@ -5,6 +5,7 @@ import type { Definition, Mapping, MappingUnsaved, Processes, Slice } from "./De
 import type { Edit, EditRefused } from "./Edit.ts"
 import type { Flow } from "./Flow.ts"
 import type { Message, WindowRefused } from "./NodeKind.ts"
+import type { WaitingAt } from "./Waiting.ts"
 
 export class Graph extends Context.Service<
   Graph,
@@ -19,6 +20,7 @@ export class Graph extends Context.Service<
     readonly apply: (edit: Edit) => Effect.Effect<Definition, EditRefused>
     readonly applyAll: (edits: Array.NonEmptyReadonlyArray<Edit>) => Effect.Effect<Definition, EditRefused>
     readonly flow: Stream.Stream<Flow>
+    readonly waitingAt: (node: NodeName) => Effect.Effect<WaitingAt>
     readonly sendFromWindow: (window: NodeName, text: string) => Effect.Effect<ReadonlyArray<Message>, WindowRefused>
     readonly sendFromWindowTo: (window: NodeName, to: NodeName, text: string) => Effect.Effect<Message, WindowRefused>
   }
