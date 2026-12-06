@@ -1,6 +1,6 @@
 ---
 id: sto-sfgc
-status: open
+status: closed
 deps: [sto-fl5r, sto-qnth]
 links: []
 created: 2026-12-06T04:44:28Z

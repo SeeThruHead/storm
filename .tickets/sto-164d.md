@@ -1,6 +1,6 @@
 ---
 id: sto-164d
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T08:46:40Z

@@ -17,3 +17,17 @@ From keeper's audit of the open tickets against their acceptance criteria (2026-
 
 The Timeline Agent filter lists only agents; a StatusDot story passes the play suite and axe audit in both themes; a side-by-side of the design system against mockup-4 is recorded in the design-system README with what differs and why; the typo is gone.
 
+
+## Notes
+
+**2026-12-06T11:53:49Z**
+
+(5) Timeline: 'Jump to now' does not exist yet. (6) Timeline: live arrivals shift what you're reading; nothing anchors the scroll or holds new rows back. Both found by contracts on 2026-12-06 (sto-t6jo); each lands with its journey.
+
+**2026-12-06T11:54:28Z**
+
+Correction: (5) and (6) are wrong. Keeper's #73 shows the Timeline already has both: Pause holds new rows behind an 'N new' pill, and pressing it jumps to now. Both are covered by a journey there. Drop them.
+
+**2026-12-06T11:54:59Z**
+
+(5, refined) Timeline: while following live and scrolled down into older rows, newest-first rows insert at the top and move what you are reading. Anchor the scroll to the row in view (or hold arrivals behind the 'N new' pill once scrolled away from the top). Lands with a journey that scrolls down, receives a message and finds the same row in the same place. Pause and 'N new' already work (#73).

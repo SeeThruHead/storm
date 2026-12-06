@@ -1,6 +1,6 @@
 ---
 id: sto-pou6
-status: open
+status: closed
 deps: [sto-fl5r]
 links: []
 created: 2026-12-06T04:44:28Z
