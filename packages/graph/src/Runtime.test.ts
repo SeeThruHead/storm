@@ -6,7 +6,7 @@ import { owner } from "@storm/kernel/Actor.testing.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
-import { EditMade, editMadeKind } from "./GraphFacts.ts"
+import { EditMade, MappingSet, editMadeKind, mappingSetKind } from "./GraphFacts.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import { Deferred, Duration, Effect, FileSystem, Layer, Option, Ref, Schedule, Schema, Stream, Fiber } from "effect"
 import { TestRunner } from "effect/cluster"
@@ -93,6 +93,7 @@ const everyKind = (seen: Ref.Ref<ReadonlyArray<Message>>, overrides: Partial<Rec
   })
 
 const editMadeOf = Schema.decodeUnknownOption(Schema.toCodecJson(EditMade))
+const mappingSetOf = Schema.decodeUnknownOption(Schema.toCodecJson(MappingSet))
 
 const factsIn = (filename: string) => FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(filename)))
 
@@ -190,7 +191,7 @@ describe("Graph runtime", () => {
     })
   )
 
-  it.live("signs each edit in the fact log with the actor who made it", () =>
+  it.live("signs each edit and each new mapping in the fact log with the actor who made it", () =>
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])
       const editor = NodeActor.make({ node: node("storm-editor") })
@@ -201,15 +202,23 @@ describe("Graph runtime", () => {
           { _tag: "Cut", edge: { kind: "talks", from: node("storm-window"), to: node("storm-pm") } },
           editor
         )
+        const placed = yield* graph.mapping
+        yield* graph.setMapping(placed, editor)
         const facts = yield* log.after(start, Number.MAX_SAFE_INTEGER).pipe(Effect.orDie)
 
         return facts
           .filter((fact) => fact.kind === editMadeKind)
           .flatMap((fact) => Option.toArray(editMadeOf(fact.data)))
           .map((made) => made.by)
+          .concat(
+            facts
+              .filter((fact) => fact.kind === mappingSetKind)
+              .flatMap((fact) => Option.toArray(mappingSetOf(fact.data)))
+              .map((set) => set.by)
+          )
       }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
 
-      assert.deepStrictEqual(signers, [editor])
+      assert.deepStrictEqual(signers, [editor, editor])
     })
   )
 

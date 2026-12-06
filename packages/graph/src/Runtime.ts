@@ -1,4 +1,3 @@
-import { nodeActor } from "@storm/kernel/Actor.ts"
 import { FactId, generateId } from "@storm/kernel/Ids.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
@@ -42,12 +41,11 @@ const live = (options: Options) =>
       const log = yield* FactLog
       const decodeFlow = Schema.decodeUnknownEffect(Schema.toCodecJson(Flow))
       const random = yield* SecureRandom.SecureRandom
-      const by = nodeActor(options.owner)
       const past = yield* log.after(start, Number.MAX_SAFE_INTEGER)
       const lastMapping = Arr.findLast(past.map(mappingOf), Option.isSome).pipe(Option.flatten)
       const mapping = yield* SubscriptionRef.make(Option.getOrElse(lastMapping, () => options.mapping))
 
-      const setMapping = Effect.fn("Graph.setMapping")(function* (next: Mapping) {
+      const setMapping = Effect.fn("Graph.setMapping")(function* (next: Mapping, by: Actor) {
         const id = yield* generateId(FactId).pipe(Effect.provideService(SecureRandom.SecureRandom, random))
         const at = yield* DateTime.now
         const data = yield* encodeMappingSet({ mapping: next, by }).pipe(Effect.orDie)

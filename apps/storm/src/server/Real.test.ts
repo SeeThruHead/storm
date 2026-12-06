@@ -88,7 +88,7 @@ describe("the real composition", () => {
   )
 
   it.live(
-    "keeps a changed node, an undone edit and a new mapping across a restart, each edit on the timeline by the caller who made it",
+    "keeps a changed node, an undone edit and a new mapping across a restart, each change on the timeline by the caller who made it",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -127,7 +127,7 @@ describe("the real composition", () => {
           "tester: changed storm-lead",
           "tester: added guest",
           "tester: removed guest",
-          "shane: changed the screen mapping to edited"
+          "tester: changed the screen mapping to edited"
         ])
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     { timeout: 30_000 }

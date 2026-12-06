@@ -19,7 +19,7 @@ export class Graph extends Context.Service<
     readonly slices: Effect.Effect<ReadonlyArray<Slice>>
     readonly mapping: Effect.Effect<Mapping>
     readonly mappingChanges: Stream.Stream<Mapping>
-    readonly setMapping: (mapping: Mapping) => Effect.Effect<Mapping, MappingUnsaved>
+    readonly setMapping: (mapping: Mapping, by: Actor) => Effect.Effect<Mapping, MappingUnsaved>
     readonly processes: Effect.Effect<Processes>
     readonly apply: (edit: Edit, by: Actor) => Effect.Effect<Definition, EditRefused>
     readonly applyAll: (edits: Array.NonEmptyReadonlyArray<Edit>, by: Actor) => Effect.Effect<Definition, EditRefused>

@@ -15,7 +15,7 @@ export const handlers = GraphActions.toLayer(
       ListProcesses: () => graph.processes,
       ApplyEdit: ({ edit }) => Effect.flatMap(Effect.service(CurrentActor), (by) => graph.apply(edit, by)),
       ApplyEdits: ({ edits }) => Effect.flatMap(Effect.service(CurrentActor), (by) => graph.applyAll(edits, by)),
-      SetMapping: ({ mapping }) => graph.setMapping(mapping),
+      SetMapping: ({ mapping }) => Effect.flatMap(Effect.service(CurrentActor), (by) => graph.setMapping(mapping, by)),
       WatchMapping: () => graph.mappingChanges,
       GetWaiting: ({ node }) => graph.waitingAt(node),
       WatchFlow: () => graph.flow,
