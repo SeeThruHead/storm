@@ -429,31 +429,20 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 }),</code></pre>
 <p>Because the graph runs durable and headless, a Storm node in the cloud with nobody attached can run a software factory end to end. That is how Storm could later replace Tether; it is not in this first stretch.</p>
 
-<h3>The 20-graph gallery (next design worker, when a slot frees)</h3>
-<p>About 20 very different graphs written in the graph language, each shown twice: in the naive UI that <code>View.derive</code> gives with no layout, and in a tailored layout. If the naive one is ever incoherent, the derive rules are wrong, not the graph. A first list:</p>
+<h3>The 20-graph gallery: done, and what it changed</h3>
+<p><code>docs/gallery.html</code> has 20 very different graphs written in the graph language (your preset, a lead with no PM, just chats, a chat per worktree, Gas Town from its real docs, Tether's factory, Herdr as it runs today, a 55-agent graph across 3 machines, Swarm hand-offs, MetaGPT roles and more), each shown in the naive UI a first <code>deriveView</code> gives and in a tailored layout, with the law checked live. 38 of 40 views pass. Both failures, and ten more findings, are gaps in the graph language, not bugs. The decisions they lead to:</p>
 <ul>
-<li>Your preset (PM, lead, worker pool, room, queue, nightly, PR machine)</li>
-<li>A lead with no PM, worker chatter hidden</li>
-<li>Just chats: a human and a few agents, no hierarchy</li>
-<li>A chat per worktree</li>
-<li>Gas Town: the mayor, the polecats, the refinery, the witness, the deacon and the dogs</li>
-<li>Tether's software factory: issue, triage, change, review, merge, with no human in the loop</li>
-<li>The Herdr example apps (the worker lists them from herdr-core)</li>
-<li>A headless session miner advising every agent</li>
-<li>A nightly maintenance bot and nothing else</li>
-<li>A review board: several reviewers who must agree</li>
-<li>A research team that writes a report</li>
-<li>CI triage on call: a failing build wakes an agent</li>
-<li>A Slack mirror: an outside channel bridged into a room</li>
-<li>Work Mac and home in one view, with work items shown only as counts at home</li>
-<li>A LangGraph-style supervisor routing to tools</li>
-<li>Hand-offs between specialists (the Swarm pattern)</li>
-<li>MetaGPT-style roles (product, architect, engineer, QA)</li>
-<li>Pair programming: one human, one agent, terminal first</li>
-<li>A support queue worked by a pool, escalating to a human</li>
-<li>A team of teams: three PM teams under one human</li>
+<li><strong>Every relationship is an edge.</strong> Your preset fails the law as I first wrote it: the PR machine had no edge, and the room appeared only inside a <code>via</code>. New edge kinds: <code>uses</code> (an agent or workflow works a machine, workflow or worktree) and <code>member</code> (in a room); <code>via</code> goes.</li>
+<li><strong>Two kinds of visibility, kept apart.</strong> An edge's <code>shown</code> says whether its traffic shows; whether a node shows comes from what reaches it. <code>shown</code> gains a fourth value, <code>count</code>, for "work agents as a number at home".</li>
+<li><strong>Hiding belongs to the graph, not the layout.</strong> A layout renames, reorders, pins and groups; it never hides what the graph shows. "Hide worktrees" is <code>shown: never</code> on the <code>uses</code> edge in your preset.</li>
+<li><strong>Shared nodes say where they live.</strong> A merge queue or a miner that serves many teams got placed by guesswork (Gas Town's merge queues landed on the Deacon). Nodes get an optional placement: a team, or "background".</li>
+<li><strong>A graph with no human still has a UI.</strong> Derive starts from the graph's roots when no viewer is attached, so a headless factory is still watchable.</li>
+<li><strong>Hand-offs are live.</strong> A <code>handsOff</code> edge whose current holder comes from the session, not the graph (the Swarm pattern).</li>
+<li><strong>Two new node kinds:</strong> <code>tool</code> and <code>artifact</code>. Memory waits for the walk.</li>
+<li><strong>Derive takes two inputs:</strong> the graph and the sessions' live state (status, pool instances, queue items, machine states), which are never graph nodes.</li>
+<li><strong>Teams compose cleanly:</strong> a team node merges into its parent with names prefixed, which confirms the monoid merge; the 55-agent graph derives into three sidebar entries of 16 cards each.</li>
 </ul>
-<p>Drawn at real load: about 55 agents across 3 machines, the figure Hangar was designed for. Output: one gallery page, each graph as its JSON, its naive view and its tailored view, using a first JavaScript version of <code>View.derive</code> that later becomes the real one.</p>
+<p>Herdr's 37 mods turned out to be UI chrome, not graphs, so they became one graph of Herdr as it runs today. The graph-language sketch in section 6 is revised to these rules when the Topology package is built.</p>
 </section>
 
 <section id="observability">
@@ -555,7 +544,7 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <h2>12. Order</h2>
 <ol>
 <li>Scaffold (done, on main): Bun, moon, Effect 4.2.0, oxlint house rules with a lint rule that stops one context importing another, Gitea Actions on STHDEV, one empty package per context above.</li>
-<li>The 20-graph gallery with a first <code>View.derive</code> (design worker, in progress), alongside the mockup directions.</li>
+<li>The 20-graph gallery with a first <code>View.derive</code> (done: <code>docs/gallery.html</code>; its findings revise the graph language).</li>
 <li>Primitives: the fact table on <code>effect/sql</code>, work queue, inbox, state machine and ask slot over Effect, each durable type with its idempotency key, with property tests for their laws.</li>
 <li>Topology: the graph schema, <code>Graph.define</code>, authorisation and permits, with the property tests. Your current team as the first graph.</li>
 <li>Sessions and Conversation: the herdr-core client and its WebSocket bridge, the Claude Agent SDK harness layer, transcripts into chat blocks, a terminal pane in xterm.js (your setup with Source Code Pro).</li>
