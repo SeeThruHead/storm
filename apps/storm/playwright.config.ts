@@ -3,8 +3,11 @@ import { defineBddConfig } from "playwright-bdd"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { env, pid, ppid } from "node:process"
 
-const port = 4320
+const runner = env["TEST_WORKER_INDEX"] === undefined ? pid : ppid
+
+const port = 20_000 + (runner % 20_000)
 
 const data = mkdtempSync(join(tmpdir(), "storm-e2e-"))
 
