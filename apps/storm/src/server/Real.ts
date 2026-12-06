@@ -16,6 +16,7 @@ import * as Work from "@storm/work/Fake.ts"
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as AgentKind from "./AgentKind.ts"
+import * as AgentStates from "./AgentStates.ts"
 import * as AgentSessions from "./AgentSessions.ts"
 import * as Keeper from "./Keeper.ts"
 import * as LogTimeline from "./LogTimeline.ts"
@@ -61,7 +62,8 @@ const live = Effect.fn("Real.live")(function* (settings: Settings) {
     Layer.provide(agentKinds(settings.agents)),
     Layer.provide(cluster),
     Layer.provideMerge(facts),
-    Layer.provideMerge(keeper)
+    Layer.provideMerge(keeper),
+    Layer.provideMerge(AgentStates.layer)
   )
 
   const machine = yield* Schema.decodeEffect(MachineName)(settings.machine)

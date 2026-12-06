@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Fiber, FileSystem, Schema, Stream } from "effect"
+import { Effect, Fiber, FileSystem, Ref, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { ClaudeSessionId } from "./ClaudeCode.ts"
 import * as ClaudeTranscript from "./ClaudeTranscript.ts"
@@ -8,6 +8,8 @@ import * as ClaudeTranscript from "./ClaudeTranscript.ts"
 const fixture = new URL("./fixtures/storm-pm-session.jsonl", import.meta.url).pathname
 
 const session = ClaudeSessionId.make("f450afcc-a863-4183-9fd9-bd5acbcb8a6f")
+
+const nextSession = ClaudeSessionId.make("982ff6a1-99c2-4718-86f4-5e493dfc5a1d")
 
 const fixtureLines = FileSystem.FileSystem.use((fs) => fs.readFileString(fixture)).pipe(
   Effect.map(ClaudeTranscript.completeLines)
@@ -51,28 +53,31 @@ describe("ClaudeTranscript", () => {
   )
 
   it.live(
-    "follows the session's own file: the history first, then each new line as Claude writes it",
+    "follows the agent's own files: the history first, then each new line, including a turn Claude starts in a new file",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
         const home = yield* fs.makeTempDirectoryScoped()
         const folder = `${home}/.claude/projects/-home-sth-storm-pm`
-        const file = `${folder}/${session}.jsonl`
         const lines = yield* fixtureLines
         yield* fs.makeDirectory(folder, { recursive: true })
-        yield* fs.writeFileString(file, `${lines.slice(0, 2).join("\n")}\n`)
+        yield* fs.writeFileString(`${folder}/${session}.jsonl`, `${lines.slice(0, 2).join("\n")}\n`)
+        const sessions = yield* Ref.make<ReadonlyArray<ClaudeSessionId>>([session])
 
-        const followed = yield* ClaudeTranscript.follow(home, session).pipe(
-          Stream.take(3),
+        const followed = yield* ClaudeTranscript.follow(home, Ref.get(sessions)).pipe(
+          Stream.take(6),
           Stream.runCollect,
           Effect.forkScoped
         )
         yield* Effect.sleep(ClaudeTranscript.pollEvery)
-        yield* fs.writeFileString(file, `${lines.join("\n")}\n`)
+        yield* fs.writeFileString(`${folder}/${session}.jsonl`, `${lines.join("\n")}\n`)
+        yield* Effect.sleep(ClaudeTranscript.pollEvery)
+        yield* fs.writeFileString(`${folder}/${nextSession}.jsonl`, `${lines.join("\n")}\n`)
+        yield* Ref.set(sessions, [session, nextSession])
         const entries = yield* Fiber.join(followed)
 
-        assert.deepStrictEqual(Array.from(entries).map(shown), expected)
-        assert.strictEqual(new Set(Array.from(entries).map((entry) => entry.id)).size, 3)
+        assert.deepStrictEqual(Array.from(entries).map(shown), [...expected, ...expected])
+        assert.strictEqual(new Set(Array.from(entries).map((entry) => entry.id)).size, 6)
       }).pipe(Effect.scoped, Effect.provide([BunServices.layer, SecureRandom.layerWebCrypto])),
     { timeout: 10_000 }
   )

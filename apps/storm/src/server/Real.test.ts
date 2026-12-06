@@ -1,19 +1,23 @@
 import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { client, serve } from "@storm/framework/Server.testing.ts"
+import { Definition } from "@storm/graph/Definition.ts"
 import { NodeKinds } from "@storm/graph/NodeKind.ts"
 import type { Message, NodeContext } from "@storm/graph/NodeKind.ts"
 import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
+import type { TranscriptEntry } from "@storm/sessions/Session.ts"
+import { Sessions } from "@storm/sessions/Sessions.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
 import { SessionLedger } from "@storm/sessions/agent/AgentSession.ts"
 import { ClaudeSessionId } from "@storm/sessions/agent/ClaudeCode.ts"
 import * as FactLedger from "@storm/sessions/agent/FactLedger.ts"
-import { DateTime, Duration, Effect, FileSystem, Layer, Option, Stream } from "effect"
+import { DateTime, Duration, Effect, Fiber, FileSystem, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { actions } from "../contract.ts"
 import * as Api from "./Api.ts"
+import * as AgentStates from "./AgentStates.ts"
 import * as Real from "./Real.ts"
 
 const graph = {
@@ -97,7 +101,8 @@ const letter: Message = {
 
 const agentNeeds = Layer.mergeAll(
   FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(":memory:"))),
-  TerminalsFake.layer
+  TerminalsFake.layer,
+  AgentStates.layer
 ).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto))
 
 const fixture = new URL(import.meta.resolve("@storm/sessions/agent/fixtures/storm-pm-session.jsonl")).pathname
@@ -157,6 +162,93 @@ describe("agent sessions in the real composition", () => {
         assert.deepStrictEqual(after, before)
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     { timeout: 30_000 }
+  )
+})
+
+const nextSession = ClaudeSessionId.make("982ff6a1-99c2-4718-86f4-5e493dfc5a1d")
+
+const withStormPm = {
+  nodes: { ...graph.nodes, "storm-pm": { _tag: "Agent", in: "storm", role: "PM" } },
+  edges: []
+}
+
+const realLayer = (directory: string) =>
+  Real.layer({
+    data: `${directory}/data`,
+    graph: `${directory}/graph.json`,
+    home: directory,
+    shell: "/bin/bash",
+    path: "/usr/bin:/bin",
+    machine: "sthdev",
+    agents: Option.none()
+  })
+
+const shownEntry = (entry: TranscriptEntry) => (entry._tag === "ToolCall" ? entry.tool : `${entry._tag}: ${entry.text}`)
+
+const oneTurn = [
+  "UserTurn: storm-window: Hi storm-pm, this is a test from the deploy. Reply with one short sentence saying you can hear me.",
+  "tell_storm_window",
+  "AgentTurn: I sent Shane a one-line reply through storm-window saying I can hear him clearly."
+]
+
+describe("an agent's chat in the real composition", () => {
+  it.live(
+    "is open before the agent's first turn, and every turn arrives live, even one Claude writes to a new session file",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const directory = yield* fs.makeTempDirectoryScoped()
+        const projects = `${directory}/.claude/projects/-storm-pm`
+        yield* fs.writeFileString(`${directory}/graph.json`, JSON.stringify(withStormPm))
+        yield* fs.makeDirectory(`${directory}/data`, { recursive: true })
+        yield* fs.makeDirectory(projects, { recursive: true })
+
+        const chat = Effect.gen(function* () {
+          const sessions = yield* Sessions
+          const ledger = yield* SessionLedger
+          const [conversation] = yield* sessions.sessions(stormPm)
+          const opened = yield* Effect.fromNullishOr(conversation)
+          const live = yield* sessions.transcript(opened.id).pipe(Stream.take(6), Stream.runCollect, Effect.forkScoped)
+
+          yield* fs.copyFile(fixture, `${projects}/${claudeSession}.jsonl`)
+          yield* ledger.recordSession(stormPm, claudeSession)
+          yield* Effect.sleep(Duration.seconds(1))
+          yield* fs.copyFile(fixture, `${projects}/${nextSession}.jsonl`)
+          yield* ledger.recordSession(stormPm, nextSession)
+          const entries = yield* Fiber.join(live)
+          const [again] = yield* sessions.sessions(stormPm)
+          const statuses = yield* sessions.agents
+
+          return { opened, entries: Array.from(entries).map(shownEntry), again, statuses }
+        }).pipe(Effect.provide(FactLedger.layer.pipe(Layer.provideMerge(realLayer(directory)))))
+
+        const seen = yield* chat
+
+        assert.strictEqual(seen.opened.turns, 0)
+        assert.deepStrictEqual(seen.entries, [...oneTurn, ...oneTurn])
+        assert.strictEqual(seen.again?.id, seen.opened.id)
+        assert.strictEqual(seen.again?.turns, 2)
+        assert.deepStrictEqual(
+          seen.statuses.map((status) => [status.agent, status.session]),
+          [[stormPm, seen.opened.id]]
+        )
+      }).pipe(Effect.scoped, Effect.provide([BunFileSystem.layer, SecureRandom.layerWebCrypto])),
+    { timeout: 30_000 }
+  )
+
+  it.effect("ships with only slices that hold someone, so no empty group shows in the sidebar", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const text = yield* fs.readFileString(new URL("../../graph.json", import.meta.url).pathname)
+      const shipped = yield* Schema.decodeEffect(Schema.fromJsonString(Definition))(text)
+      const homes = new Set(Object.values(shipped.nodes).flatMap((node) => ("in" in node && node.in ? [node.in] : [])))
+      const empty = Object.entries(shipped.nodes)
+        .filter(([, node]) => node._tag === "Group" && node.level === "slice")
+        .map(([name]) => name)
+        .filter((name) => !homes.has(NodeName.make(name)))
+
+      assert.deepStrictEqual(empty, [])
+    }).pipe(Effect.provide(BunFileSystem.layer))
   )
 })
 

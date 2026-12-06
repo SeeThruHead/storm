@@ -5,6 +5,7 @@ import * as AgentSession from "@storm/sessions/agent/AgentSession.ts"
 import { OutletName, OutletRefused } from "@storm/sessions/agent/AgentTools.ts"
 import type { Outlet as AgentOutlet } from "@storm/sessions/agent/AgentTools.ts"
 import { Effect, Option, Ref, type Scope, Stream } from "effect"
+import { AgentStates, reading, waiting } from "./AgentStates.ts"
 
 type Agent = Effect.Success<ReturnType<typeof AgentSession.start>>
 
@@ -80,6 +81,7 @@ const letterOf = (message: Message): AgentSession.Letter => ({
 
 export const make = Effect.gen(function* () {
   const open = yield* Ref.make<ReadonlyMap<NodeName, Agent>>(new Map())
+  const states = yield* AgentStates
 
   const forget = (name: NodeName) => Ref.update(open, (all) => new Map([...all].filter(([held]) => held !== name)))
 
@@ -94,6 +96,7 @@ export const make = Effect.gen(function* () {
     })
 
     yield* Ref.update(open, (all) => new Map([...all, [context.name, agent]]))
+    yield* states.set(context.name, "asleep", waiting)
     yield* Effect.addFinalizer(() => forget(context.name))
   })
 
@@ -101,7 +104,10 @@ export const make = Effect.gen(function* () {
     const all = yield* Ref.get(open)
     const agent = yield* Effect.fromNullishOr(all.get(context.name)).pipe(Effect.orDie)
 
-    yield* agent.take(letterOf(message)).pipe(Effect.orDie)
+    yield* states.set(context.name, "working", reading(message.from))
+    yield* agent
+      .take(letterOf(message))
+      .pipe(Effect.orDie, Effect.ensuring(states.set(context.name, "asleep", waiting)))
   })
 
   const behaviour: Behaviour<Needs> = { up, receive }

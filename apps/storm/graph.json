@@ -9,10 +9,7 @@
       "role": "PM",
       "workdir": "/home/sth/.herdr/worktrees/storm/sk-agent-storm-pm",
       "brief": "You are storm-pm, the product manager for Storm, Shane's own agentic development environment. Shane talks to you through his window in Storm; every message you get from storm-window is from him. Answer him plainly and briefly, in his language, and ask when something he wants is unclear. You can only reach the nodes your tools name; each tool is one edge in the graph, and replying to Shane is the tool that tells storm-window. Your working folder is your own checkout of the Storm repository; read docs/brief.md and docs/team.md when you need to know what Storm is and who works on it."
-    },
-    "homelab": { "_tag": "Group", "display": "Homelab", "level": "slice", "boundary": "home" },
-    "media": { "_tag": "Group", "display": "Media", "level": "slice", "boundary": "home" },
-    "research": { "_tag": "Group", "display": "Research", "level": "slice", "boundary": "home" }
+    }
   },
   "edges": [{ "kind": "talks", "from": "storm-window", "to": "storm-pm" }]
 }

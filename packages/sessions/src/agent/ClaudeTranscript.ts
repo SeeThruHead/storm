@@ -109,8 +109,14 @@ export const linesSoFar = Effect.fn("ClaudeTranscript.linesSoFar")(function* (ho
   })
 })
 
-export const history = (home: string, session: ClaudeSessionId) =>
-  Effect.map(linesSoFar(home, session), (lines) => lines.flatMap(draftsOf))
+export const linesOf = (home: string, sessions: ReadonlyArray<ClaudeSessionId>) =>
+  Effect.map(
+    Effect.forEach(sessions, (session) => linesSoFar(home, session)),
+    (files) => files.flat()
+  )
+
+export const history = (home: string, sessions: ReadonlyArray<ClaudeSessionId>) =>
+  Effect.map(linesOf(home, sessions), (lines) => lines.flatMap(draftsOf))
 
 const entryOf = (draft: Draft) => Effect.map(generateId(EntryId), (id): TranscriptEntry => ({ ...draft, id }))
 
@@ -119,8 +125,11 @@ const newSince = (seen: number, lines: ReadonlyArray<string>): readonly [number,
   lines.slice(seen)
 ]
 
-export const follow = (home: string, session: ClaudeSessionId) =>
-  Stream.fromEffectSchedule(linesSoFar(home, session), Schedule.spaced(pollEvery)).pipe(
+export const follow = <R>(home: string, sessions: Effect.Effect<ReadonlyArray<ClaudeSessionId>, never, R>) =>
+  Stream.fromEffectSchedule(
+    Effect.flatMap(sessions, (now) => linesOf(home, now)),
+    Schedule.spaced(pollEvery)
+  ).pipe(
     Stream.mapAccum(() => 0, newSince),
     Stream.flatMap((line) => Stream.fromIterable(draftsOf(line))),
     Stream.mapEffect(entryOf)

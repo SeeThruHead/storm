@@ -111,3 +111,52 @@ export const startedSessions = Projection.make({
   step: (sessions: StartedSessions, fact: StoredFact) =>
     fact.kind === sessionStarted ? withStarted(sessions, fact) : sessions
 })
+
+const conversationOpened = FactKind.make("agent.conversation-opened")
+
+const ConversationOpened = Schema.Struct({ agent: NodeName, conversation: SessionId })
+
+export const Conversation = Schema.Struct({ agent: NodeName, id: SessionId, at: Schema.DateTimeUtc })
+export type Conversation = typeof Conversation.Type
+
+const Conversations = Schema.Record(NodeName, Conversation)
+type Conversations = typeof Conversations.Type
+
+const decodeConversation = Schema.decodeUnknownOption(Schema.toCodecJson(ConversationOpened))
+const encodeConversation = Schema.encodeEffect(Schema.toCodecJson(ConversationOpened))
+
+const withConversation = (all: Conversations, fact: StoredFact): Conversations =>
+  Option.match(decodeConversation(fact.data), {
+    onNone: () => all,
+    onSome: ({ agent, conversation }) =>
+      all[agent] === undefined ? { ...all, [agent]: { agent, id: conversation, at: fact.at } } : all
+  })
+
+export const conversations = Projection.make({
+  name: ProjectionName.make("agent-conversations"),
+  state: Schema.toCodecJson(Conversations),
+  initial: {},
+  step: (all: Conversations, fact: StoredFact) => (fact.kind === conversationOpened ? withConversation(all, fact) : all)
+})
+
+export const openConversation = Effect.fn("FactLedger.openConversation")(function* (agent: NodeName) {
+  const log = yield* FactLog
+  const known = yield* log.state(conversations).pipe(Effect.orDie)
+  const existing = known[agent]
+  if (existing !== undefined) return existing
+
+  const conversation = yield* generateId(SessionId)
+  const id = yield* generateId(FactId)
+  const at = yield* DateTime.now
+  const data = yield* encodeConversation({ agent, conversation }).pipe(Effect.orDie)
+  yield* log.append([{ id, at, kind: conversationOpened, data }]).pipe(Effect.orDie)
+  const opened = yield* log.state(conversations).pipe(Effect.orDie)
+
+  return opened[agent] ?? { agent, id: conversation, at }
+})
+
+export const claudeSessionsOf = (started: Readonly<Record<SessionId, Started>>, agent: NodeName) =>
+  Object.values(started)
+    .filter((session) => session.agent === agent)
+    .toSorted((left, right) => DateTime.Order(left.at, right.at))
+    .map((session) => session.claude)

@@ -16,11 +16,12 @@ import * as AgentSession from "@storm/sessions/agent/AgentSession.ts"
 import type { ClaudeCode } from "@storm/sessions/agent/ClaudeCode.ts"
 import * as Recorded from "@storm/sessions/agent/Recorded.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
-import { Duration, Effect, FileSystem, Layer, Ref, Schedule, Schema } from "effect"
+import { Duration, Effect, FileSystem, Layer, Option, Ref, Schedule, Schema, Stream } from "effect"
 import { TestRunner } from "effect/cluster"
 import type { MessageStorage, Runners, Sharding } from "effect/cluster"
 import { SecureRandom } from "effect/crypto"
 import * as AgentKind from "./AgentKind.ts"
+import * as AgentStates from "./AgentStates.ts"
 
 const node = (name: string) => NodeName.make(name)
 
@@ -58,7 +59,7 @@ const recording = (seen: Ref.Ref<ReadonlyArray<Message>>): Behaviour => ({
   receive: (_, message) => Ref.update(seen, (messages) => [...messages, message])
 })
 
-const needs = (claude: Layer.Layer<ClaudeCode>) =>
+const bareNeeds = (claude: Layer.Layer<ClaudeCode>) =>
   Layer.mergeAll(
     claude,
     AgentSession.memoryLedger,
@@ -66,16 +67,23 @@ const needs = (claude: Layer.Layer<ClaudeCode>) =>
     SecureRandom.layerWebCrypto
   )
 
+const needs = (claude: Layer.Layer<ClaudeCode>) => Layer.mergeAll(bareNeeds(claude), AgentStates.layer)
+
 const kinds = (seen: Ref.Ref<ReadonlyArray<Message>>, claude: Layer.Layer<ClaudeCode>) =>
   Layer.unwrap(Effect.map(AgentKind.make, (agent) => NodeKinds.layer({ Agent: agent, Human: recording(seen) }))).pipe(
     Layer.provide(needs(claude))
   )
 
+const watchedKinds = (seen: Ref.Ref<ReadonlyArray<Message>>, claude: Layer.Layer<ClaudeCode>) =>
+  Layer.unwrap(Effect.map(AgentKind.make, (agent) => NodeKinds.layer({ Agent: agent, Human: recording(seen) }))).pipe(
+    Layer.provide(bareNeeds(claude))
+  )
+
 const heldKinds = (seen: Ref.Ref<ReadonlyArray<Message>>) =>
   NodeKinds.layer({ Agent: AgentKind.held, Human: recording(seen) })
 
-const storm = <E>(
-  behaviours: Layer.Layer<NodeKinds>,
+const storm = <E, R = never>(
+  behaviours: Layer.Layer<NodeKinds, never, R>,
   cluster: Layer.Layer<Sharding.Sharding | Runners.Runners | MessageStorage.MessageStorage, E>,
   facts: string
 ) =>
@@ -86,7 +94,8 @@ const storm = <E>(
     Layer.provide(SecureRandom.layerWebCrypto)
   )
 
-const inMemory = (behaviours: Layer.Layer<NodeKinds>) => storm(behaviours, TestRunner.layer, ":memory:")
+const inMemory = <R = never>(behaviours: Layer.Layer<NodeKinds, never, R>) =>
+  storm(behaviours, TestRunner.layer, ":memory:")
 
 const until = <A, R>(read: Effect.Effect<A, never, R>, done: (value: A) => boolean) =>
   read.pipe(
@@ -161,6 +170,44 @@ describe("the agent node kind", () => {
         answers.map((answer) => [answer.from, answer.to, answer.along, answer.text]),
         [["worker", "lead", "talks", "sto-lknt step 2 is pushed and the tests pass."]]
       )
+    })
+  )
+
+  it.live("while the agent answers a letter its status reads working, and asleep again once it has answered", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      const claude = yield* recorded
+
+      const lived = yield* Effect.gen(function* () {
+        const states = yield* AgentStates.AgentStates
+        const history = yield* Ref.make<ReadonlyArray<string>>([])
+        yield* states.changes.pipe(
+          Stream.runForEach((board) =>
+            Option.match(Option.fromNullishOr(board[node("worker")]), {
+              onNone: () => Effect.void,
+              onSome: (now) => Ref.update(history, (all) => [...all, `${now.state}: ${now.note}`])
+            })
+          ),
+          Effect.forkScoped
+        )
+
+        yield* sendToWorker("Is step 2 done?")
+        yield* until(Ref.get(seen), (messages) => messages.length > 0)
+        return yield* until(
+          Ref.get(history),
+          (all) =>
+            all.includes("working: Reading a message from lead") && all.at(-1) === "asleep: Waiting for a message"
+        )
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(inMemory(watchedKinds(seen, claude.layer)).pipe(Layer.provideMerge(AgentStates.layer)))
+      )
+
+      assert.deepStrictEqual(lived.filter((entry, index) => entry !== lived[index - 1]).slice(-3), [
+        "asleep: Waiting for a message",
+        "working: Reading a message from lead",
+        "asleep: Waiting for a message"
+      ])
     })
   )
 
