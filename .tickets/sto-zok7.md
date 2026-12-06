@@ -1,6 +1,6 @@
 ---
 id: sto-zok7
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T16:50:46Z
