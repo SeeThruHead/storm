@@ -1,0 +1,18 @@
+import { Context } from "effect"
+import type { Effect, Stream } from "effect"
+import type { Definition, Mapping, Processes, Slice } from "./Definition.ts"
+import type { Edit, EditRefused } from "./Edit.ts"
+import type { Flow } from "./Flow.ts"
+
+export class Graph extends Context.Service<
+  Graph,
+  {
+    readonly definition: Effect.Effect<Definition>
+    readonly definitionChanges: Stream.Stream<Definition>
+    readonly slices: Effect.Effect<ReadonlyArray<Slice>>
+    readonly mapping: Effect.Effect<Mapping>
+    readonly processes: Effect.Effect<Processes>
+    readonly apply: (edit: Edit) => Effect.Effect<Definition, EditRefused>
+    readonly flow: Stream.Stream<Flow>
+  }
+>()("@storm/graph/Graph") {}

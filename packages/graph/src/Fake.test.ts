@@ -1,0 +1,148 @@
+import { assert, describe, it } from "@effect/vitest"
+import { NodeName } from "@storm/kernel/Ids.ts"
+import { Duration, Effect, Fiber, Stream } from "effect"
+import { TestClock } from "effect/testing"
+import * as Fake from "./Fake.ts"
+import { Role } from "./Definition.ts"
+import type { Flow } from "./Flow.ts"
+import { Graph } from "./Graph.ts"
+
+const slicesShown = Effect.map(
+  Graph.use((graph) => graph.slices),
+  (slices) => slices.map((slice) => `${slice.display}: ${slice.process.name} (${slice.boundary})`)
+)
+
+const describeFlow = (flow: Flow): string => {
+  switch (flow._tag) {
+    case "MessageSent":
+      return `${flow.from} -${flow.along}-> ${flow.to}`
+    case "ItemEnqueued":
+      return `${flow.item} into ${flow.queue}`
+    case "ItemTaken":
+      return `${flow.by} takes ${flow.item}`
+    case "MachineChanged":
+      return `${flow.machine} ${flow.from} to ${flow.to}`
+    case "NodeUp":
+      return `${flow.node} up`
+    case "NodeAsleep":
+      return `${flow.node} asleep`
+    case "NodeDown":
+      return `${flow.node} down`
+  }
+}
+
+const watchFlow = Effect.fnUntraced(function* (count: number) {
+  const graph = yield* Graph
+
+  return yield* graph.flow.pipe(
+    Stream.take(count),
+    Stream.runCollect,
+    Effect.map((seen): ReadonlyArray<Flow> => Array.from(seen)),
+    Effect.forkChild,
+    Effect.tap(() => Effect.yieldNow)
+  )
+})
+
+describe("the Graph fake", () => {
+  it.effect("starts with mockup-4's slices, each running its own process or the shared preset", () =>
+    Effect.gen(function* () {
+      const slices = yield* slicesShown
+
+      assert.deepStrictEqual(slices, [
+        "Storm: pm-preset (home)",
+        "Homelab: lead-workers (home)",
+        "Media: pm-preset (home)",
+        "Atlas: chat-per-worktree (work)",
+        "Beacon: pm-preset (work)"
+      ])
+    }).pipe(Effect.provide(Fake.layer))
+  )
+
+  it.effect("grows the Research slice when the clock reaches it, and tells watchers", () =>
+    Effect.gen(function* () {
+      const graph = yield* Graph
+      const watching = yield* graph.definitionChanges.pipe(Stream.take(2), Stream.runCollect, Effect.forkChild)
+
+      yield* TestClock.adjust(Duration.subtract(Fake.researchArrives, Duration.seconds(1)))
+      const before = yield* slicesShown
+      yield* TestClock.adjust(Duration.seconds(1))
+      const after = yield* slicesShown
+      const seen = yield* Fiber.join(watching)
+
+      assert.notInclude(before, "Research: pm-preset (home)")
+      assert.include(after, "Research: pm-preset (home)")
+      assert.deepStrictEqual(
+        Array.from(seen, (definition) => "research-scout" in definition.nodes),
+        [false, true]
+      )
+    }).pipe(Effect.provide(Fake.layer))
+  )
+
+  it.effect("serves the slices-only mapping and the processes slices fall back to", () =>
+    Effect.gen(function* () {
+      const graph = yield* Graph
+      const mapping = yield* graph.mapping
+      const processes = yield* graph.processes
+
+      assert.strictEqual(mapping.name, "Slices only")
+      assert.deepStrictEqual(mapping.rules[0]?.place.sidebar, { as: "entry", rollup: "running" })
+      assert.strictEqual(processes.fallback, "pm-preset")
+    }).pipe(Effect.provide(Fake.layer))
+  )
+
+  it.effect("flows along the edges in the same order every cycle, research coming up on the way", () =>
+    Effect.gen(function* () {
+      const watching = yield* watchFlow(8 + 4 + 8)
+
+      yield* TestClock.adjust(Duration.times(Fake.flowPeriod, 2))
+      const seen = yield* Fiber.join(watching)
+      const cycle = [
+        "shane -talks-> storm-pm",
+        "storm-pm -talks-> storm-lead",
+        "ST-140 into tickets",
+        "storm-workers takes ST-140",
+        "pr open to review",
+        "nightly -wakes-> storm-lead"
+      ]
+
+      assert.deepStrictEqual(seen.map(describeFlow), [
+        ...cycle,
+        "research up",
+        "research-pm up",
+        "research-scout up",
+        "research-questions up",
+        "homelab-worker asleep",
+        "pr review to merged",
+        ...cycle,
+        "homelab-worker asleep",
+        "pr review to merged"
+      ])
+    }).pipe(Effect.provide(Fake.layer))
+  )
+
+  it.effect("rewires through apply, shows nodes coming up and going down, and refuses a dangling edge", () =>
+    Effect.gen(function* () {
+      const graph = yield* Graph
+      const watching = yield* watchFlow(2)
+      const reviewer = NodeName.make("storm-reviewer")
+      const edge = { kind: "talks", from: NodeName.make("storm-lead"), to: reviewer } as const
+
+      yield* graph.apply({
+        _tag: "AddNode",
+        name: reviewer,
+        node: { _tag: "Agent", in: NodeName.make("storm"), role: Role.make("reviewer") }
+      })
+      const wired = yield* graph.apply({ _tag: "Connect", edge })
+      const removed = yield* graph.apply({ _tag: "RemoveNode", name: reviewer })
+      const refused = yield* Effect.flip(graph.apply({ _tag: "Connect", edge }))
+      const seen = yield* Fiber.join(watching)
+      const now = yield* graph.definition
+
+      assert.isTrue(wired.edges.some((candidate) => candidate.to === reviewer))
+      assert.isFalse(removed.edges.some((candidate) => candidate.to === reviewer))
+      assert.strictEqual(refused._tag, "EditRefused")
+      assert.deepStrictEqual(seen.map(describeFlow), ["storm-reviewer up", "storm-reviewer down"])
+      assert.deepStrictEqual(now, removed)
+    }).pipe(Effect.provide(Fake.layer))
+  )
+})

@@ -56,11 +56,11 @@ export type EdgeKind = typeof EdgeKind.Type
 export const Edge = Schema.Struct({ kind: EdgeKind, from: NodeName, to: NodeName })
 export type Edge = typeof Edge.Type
 
-export const Graph = Schema.Struct({
+export const Definition = Schema.Struct({
   nodes: Schema.Record(NodeName, Node),
   edges: Schema.Array(Edge)
 })
-export type Graph = typeof Graph.Type
+export type Definition = typeof Definition.Type
 
 export const Panel = Schema.Literals(["prs", "who", "queue"])
 export type Panel = typeof Panel.Type
@@ -126,14 +126,14 @@ const sliceOf = (processes: Processes, node: NodeName, group: Group): Option.Opt
 
 const isSlice = (node: Node): node is Group => node._tag === "Group" && node.level === "slice"
 
-export const slicesOf = (graph: Graph, processes: Processes): ReadonlyArray<Slice> =>
-  Object.entries(graph.nodes).flatMap(([name, node]) =>
+export const slicesOf = (definition: Definition, processes: Processes): ReadonlyArray<Slice> =>
+  Object.entries(definition.nodes).flatMap(([name, node]) =>
     isSlice(node) ? Option.toArray(sliceOf(processes, NodeName.make(name), node)) : []
   )
 
-export const empty: Graph = { nodes: {}, edges: [] }
+export const empty: Definition = { nodes: {}, edges: [] }
 
-export const merge = (left: Graph, right: Graph): Graph => ({
+export const merge = (left: Definition, right: Definition): Definition => ({
   nodes: { ...left.nodes, ...right.nodes },
   edges: [...left.edges, ...right.edges]
 })

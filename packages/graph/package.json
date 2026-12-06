@@ -1,5 +1,5 @@
 {
-  "name": "@storm/topology",
+  "name": "@storm/graph",
   "private": true,
   "type": "module",
   "exports": {

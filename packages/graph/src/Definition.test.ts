@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
-import { Graph, Processes, empty, merge, slicesOf } from "./Graph.ts"
+import { Definition, Processes, empty, merge, slicesOf } from "./Definition.ts"
 
 const processes = Schema.decodeSync(Processes)({
   fallback: "shared",
@@ -11,25 +11,25 @@ const processes = Schema.decodeSync(Processes)({
   }
 })
 
-describe("Graph.merge", () => {
+describe("Definition.merge", () => {
   it.prop(
     "is associative, so the order teams are added in cannot change the graph",
-    { a: Graph, b: Graph, c: Graph },
+    { a: Definition, b: Definition, c: Definition },
     ({ a, b, c }) => {
       assert.deepStrictEqual(merge(merge(a, b), c), merge(a, merge(b, c)))
     }
   )
 
-  it.prop("has the empty graph as its identity", { graph: Graph }, ({ graph }) => {
+  it.prop("has the empty graph as its identity", { graph: Definition }, ({ graph }) => {
     assert.deepStrictEqual(merge(empty, graph), graph)
     assert.deepStrictEqual(merge(graph, empty), graph)
   })
 })
 
-describe("Graph.slicesOf", () => {
+describe("Definition.slicesOf", () => {
   it.prop(
     "gives exactly the slice groups whose process is known, each with that process",
-    { graph: Graph },
+    { graph: Definition },
     ({ graph }) => {
       const slices = slicesOf(graph, processes)
       const expected = Object.entries(graph.nodes).filter(
@@ -45,7 +45,7 @@ describe("Graph.slicesOf", () => {
   )
 
   it("falls back to the shared process when a slice names none", () => {
-    const graph = Schema.decodeSync(Graph)({
+    const graph = Schema.decodeSync(Definition)({
       nodes: {
         storm: { _tag: "Group", display: "Storm", level: "slice", boundary: "home" },
         atlas: { _tag: "Group", display: "Atlas", level: "slice", boundary: "work", process: "own" },

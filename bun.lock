@@ -170,6 +170,26 @@
         "vitest": "5.1.2",
       },
     },
+    "packages/graph": {
+      "name": "@storm/graph",
+      "dependencies": {
+        "@storm/framework": "workspace:*",
+        "@storm/kernel": "workspace:*",
+        "effect": "4.2.0",
+      },
+      "devDependencies": {
+        "@effect/tsgo": "0.76.0",
+        "@effect/vitest": "4.2.0",
+        "@storm/lint": "workspace:*",
+        "@storm/testing": "workspace:*",
+        "@types/bun": "1.4.5",
+        "@vitest/coverage-istanbul": "5.1.2",
+        "oxfmt": "0.81.0",
+        "oxlint": "1.96.0",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2",
+      },
+    },
     "packages/identity": {
       "name": "@storm/identity",
       "dependencies": {
@@ -317,26 +337,6 @@
     },
     "packages/timeline": {
       "name": "@storm/timeline",
-      "dependencies": {
-        "@storm/framework": "workspace:*",
-        "@storm/kernel": "workspace:*",
-        "effect": "4.2.0",
-      },
-      "devDependencies": {
-        "@effect/tsgo": "0.76.0",
-        "@effect/vitest": "4.2.0",
-        "@storm/lint": "workspace:*",
-        "@storm/testing": "workspace:*",
-        "@types/bun": "1.4.5",
-        "@vitest/coverage-istanbul": "5.1.2",
-        "oxfmt": "0.81.0",
-        "oxlint": "1.96.0",
-        "typescript": "7.0.2",
-        "vitest": "5.1.2",
-      },
-    },
-    "packages/topology": {
-      "name": "@storm/topology",
       "dependencies": {
         "@storm/framework": "workspace:*",
         "@storm/kernel": "workspace:*",
@@ -673,6 +673,8 @@
 
     "@storm/framework": ["@storm/framework@workspace:packages/framework"],
 
+    "@storm/graph": ["@storm/graph@workspace:packages/graph"],
+
     "@storm/identity": ["@storm/identity@workspace:packages/identity"],
 
     "@storm/inbox": ["@storm/inbox@workspace:packages/inbox"],
@@ -694,8 +696,6 @@
     "@storm/timeline": ["@storm/timeline@workspace:packages/timeline"],
 
     "@storm/tools": ["@storm/tools@workspace:tools"],
-
-    "@storm/topology": ["@storm/topology@workspace:packages/topology"],
 
     "@storm/work": ["@storm/work@workspace:packages/work"],
 

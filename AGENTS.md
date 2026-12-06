@@ -31,13 +31,15 @@ Shane's own agentic development environment. The product is in `docs/brief.md`; 
 | `packages/framework`     | actions (one definition giving RPC, CLI and MCP), the config module, observability                                                |
 | `packages/lint`          | house rules plugin, its fixtures, the base oxlint config                                                                          |
 | `packages/testing`       | the shared vitest suites and the coverage bar                                                                                     |
-| `packages/topology`      | the agent graph: nodes, capabilities, edges, visibility, the DSL, authorisation                                                   |
+| `packages/graph`         | the agent graph, instantiated like Compose: nodes, edges (the wiring is the permission), mapping, processes, live flow            |
 | `packages/sessions`      | running agents and shells owned by a node: start, status, transcript, terminal stream                                             |
 | `packages/conversation`  | the transcript-to-chat engine: harness transcripts into chat blocks (pure)                                                        |
 | `packages/comms`         | messages, channels, threads, mentions, wake rules, visibility                                                                     |
 | `packages/work`          | project management: tickets, comments, states, links; adapters later                                                              |
 | `packages/automations`   | triggers (cron, events), targets, runs                                                                                            |
 | `packages/artifacts`     | files and pages agents produce, and their viewer data                                                                             |
+| `packages/timeline`      | the fact log projection, filtered by kind, slice, agent and time                                                                  |
+| `packages/inbox`         | one list per person: assignments, mentions, replies, agent results; read, done, snooze                                            |
 | `packages/cluster`       | nodes, membership, addresses, ownership, the work/home boundary                                                                   |
 | `packages/identity`      | principals (humans, agents), secret requests, the secrets vault                                                                   |
 | `packages/design-system` | Storm's own tokens and components on Spar                                                                                         |

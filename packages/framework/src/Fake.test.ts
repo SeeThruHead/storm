@@ -28,3 +28,28 @@ describe("Fake.play", () => {
     })
   )
 })
+
+describe("Fake.cycle", () => {
+  it.effect("plays its steps again every period, at the same offsets", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<string>>([])
+      const note = (word: string) => Ref.update(seen, (all) => [...all, word])
+
+      yield* Fake.cycle(Duration.seconds(10), [
+        Fake.step(Duration.seconds(7), note("b")),
+        Fake.step(Duration.seconds(2), note("a"))
+      ])
+
+      yield* TestClock.adjust(Duration.seconds(10))
+      const once = yield* Ref.get(seen)
+      yield* TestClock.adjust(Duration.seconds(2))
+      const again = yield* Ref.get(seen)
+      yield* TestClock.adjust(Duration.seconds(8))
+      const twice = yield* Ref.get(seen)
+
+      assert.deepStrictEqual(once, ["a", "b"])
+      assert.deepStrictEqual(again, ["a", "b", "a"])
+      assert.deepStrictEqual(twice, ["a", "b", "a", "b"])
+    })
+  )
+})

@@ -1,7 +1,11 @@
 import * as Fake from "@storm/framework/Fake.ts"
-import { Duration, Effect, Layer, Schema, SubscriptionRef } from "effect"
-import { Graph, Mapping, Processes, merge, slicesOf } from "./Graph.ts"
-import { Topology } from "./Topology.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
+import { DateTime, Duration, Effect, Layer, PubSub, Result, Schema, Stream, SubscriptionRef } from "effect"
+import { Definition, Mapping, Processes, merge, slicesOf } from "./Definition.ts"
+import { apply } from "./Edit.ts"
+import type { Edit, EditRefused } from "./Edit.ts"
+import type { Flow } from "./Flow.ts"
+import { Graph } from "./Graph.ts"
 
 const slice = (display: string, extra: object = {}) => ({
   _tag: "Group",
@@ -121,27 +125,115 @@ const mapping = {
 
 export const researchArrives = Duration.seconds(16)
 
+export const flowPeriod = Duration.seconds(20)
+
+type Moment = (at: DateTime.Utc) => Flow
+
+const node = (name: string) => NodeName.make(name)
+
+const talks =
+  (from: string, to: string, text: string): Moment =>
+  (at) => ({
+    _tag: "MessageSent",
+    at,
+    from: node(from),
+    to: node(to),
+    along: "talks",
+    text
+  })
+
+export const flowCycle: ReadonlyArray<readonly [seconds: number, moment: Moment]> = [
+  [1, talks("shane", "storm-pm", "Can the sidebar ship today?")],
+  [3, talks("storm-pm", "storm-lead", "Shane wants the sidebar today")],
+  [5, (at) => ({ _tag: "ItemEnqueued", at, queue: node("tickets"), item: "ST-140" })],
+  [7, (at) => ({ _tag: "ItemTaken", at, queue: node("tickets"), by: node("storm-workers"), item: "ST-140" })],
+  [11, (at) => ({ _tag: "MachineChanged", at, machine: node("pr"), from: "open", to: "review", subject: "PR 214" })],
+  [
+    14,
+    (at) => ({
+      _tag: "MessageSent",
+      at,
+      from: node("nightly"),
+      to: node("storm-lead"),
+      along: "wakes",
+      text: "nightly check"
+    })
+  ],
+  [17, (at) => ({ _tag: "NodeAsleep", at, node: node("homelab-worker") })],
+  [19, (at) => ({ _tag: "MachineChanged", at, machine: node("pr"), from: "review", to: "merged", subject: "PR 214" })]
+]
+
+const nodesOf = (definition: Definition): ReadonlyArray<NodeName> => Object.keys(definition.nodes).map(node)
+
+const changeOf = (edit: Edit): ReadonlyArray<Moment> => {
+  switch (edit._tag) {
+    case "AddNode":
+      return [(at) => ({ _tag: "NodeUp", at, node: edit.name })]
+    case "RemoveNode":
+      return [(at) => ({ _tag: "NodeDown", at, node: edit.name })]
+    case "Connect":
+    case "Cut":
+      return []
+  }
+}
+
 export const layer = Layer.effect(
-  Topology,
+  Graph,
   Effect.gen(function* () {
-    const first = yield* Schema.decodeUnknownEffect(Graph)(start).pipe(Effect.orDie)
-    const grown = yield* Schema.decodeUnknownEffect(Graph)(research).pipe(Effect.orDie)
+    const first = yield* Schema.decodeUnknownEffect(Definition)(start).pipe(Effect.orDie)
+    const grown = yield* Schema.decodeUnknownEffect(Definition)(research).pipe(Effect.orDie)
     const known = yield* Schema.decodeUnknownEffect(Processes)(processes).pipe(Effect.orDie)
     const placement = yield* Schema.decodeUnknownEffect(Mapping)(mapping).pipe(Effect.orDie)
     const current = yield* SubscriptionRef.make(first)
+    const moving = yield* PubSub.unbounded<Flow>()
+
+    const emit = (moments: ReadonlyArray<Moment>) =>
+      Effect.flatMap(DateTime.now, (at) =>
+        PubSub.publishAll(
+          moving,
+          moments.map((moment) => moment(at))
+        )
+      )
+
+    const upMoments = nodesOf(grown).map((name): Moment => (at) => ({ _tag: "NodeUp", at, node: name }))
 
     yield* Fake.play([
       Fake.step(
         researchArrives,
-        SubscriptionRef.update(current, (graph) => merge(graph, grown))
+        Effect.andThen(
+          SubscriptionRef.update(current, (definition) => merge(definition, grown)),
+          emit(upMoments)
+        )
       )
     ])
+    yield* Fake.cycle(
+      flowPeriod,
+      flowCycle.map(([seconds, moment]) => Fake.step(Duration.seconds(seconds), emit([moment])))
+    )
 
-    return Topology.of({
-      graph: SubscriptionRef.get(current),
-      graphChanges: SubscriptionRef.changes(current),
-      slices: Effect.map(SubscriptionRef.get(current), (graph) => slicesOf(graph, known)),
-      mapping: Effect.succeed(placement)
+    const rewire = Effect.fn("Graph.apply")(function* (edit: Edit) {
+      const applied = yield* SubscriptionRef.modify(
+        current,
+        (definition): readonly [Result.Result<Definition, EditRefused>, Definition] =>
+          Result.match(apply(definition, edit), {
+            onFailure: (refused) => [Result.fail(refused), definition] as const,
+            onSuccess: (next) => [Result.succeed(next), next] as const
+          })
+      )
+      const next = yield* Effect.fromResult(applied)
+      yield* emit(changeOf(edit))
+
+      return next
+    })
+
+    return Graph.of({
+      definition: SubscriptionRef.get(current),
+      definitionChanges: SubscriptionRef.changes(current),
+      slices: Effect.map(SubscriptionRef.get(current), (definition) => slicesOf(definition, known)),
+      mapping: Effect.succeed(placement),
+      processes: Effect.succeed(known),
+      apply: rewire,
+      flow: Stream.fromPubSub(moving)
     })
   })
 )
