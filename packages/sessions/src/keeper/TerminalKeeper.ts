@@ -1,5 +1,7 @@
 import { NodeName, TerminalId, generateId } from "@storm/kernel/Ids.ts"
 import {
+  Bytes,
+  Clock,
   Deferred,
   Effect,
   Exit,
@@ -28,8 +30,10 @@ import {
   type TerminalState,
   stripAnsi
 } from "../Terminal.ts"
-import { type StartRequest, Terminals } from "../Terminals.ts"
+import { type Restoring, type StartRequest, Terminals } from "../Terminals.ts"
 import * as Pty from "./Pty.ts"
+import * as Records from "./Records.ts"
+import * as Restore from "./Restore.ts"
 import * as Scrollback from "./Scrollback.ts"
 import * as ScrollbackFile from "./ScrollbackFile.ts"
 
@@ -55,6 +59,13 @@ type Kept = {
   readonly live: PubSub.PubSub<TerminalChunk>
   readonly lock: Semaphore.Semaphore
   readonly finished: Deferred.Deferred<number>
+  readonly recorded: Ref.Ref<Recorded>
+}
+
+type Recorded = {
+  readonly state: Restore.RecordState
+  readonly lastActive: number
+  readonly writtenAt: number
 }
 
 type Plan = {
@@ -63,6 +74,12 @@ type Plan = {
 }
 
 const drainGrace = "1 second"
+
+const activeEvery = 5_000
+
+const encoder = new TextEncoder()
+
+const noteLine = (note: string) => encoder.encode(`\r\n${note}\r\n`)
 
 const decoder = new TextDecoder()
 
@@ -101,10 +118,10 @@ const planned = Effect.fnUntraced(function* (options: KeeperOptions, request: St
   const runnable = yield* Schema.decodeUnknownEffect(Pty.Command)(command).pipe(
     Effect.mapError(() => refusedStart(request.owner, "There is no command to run."))
   )
-  const id = yield* generateId(TerminalId)
+  const id = request.restoring?.id ?? (yield* generateId(TerminalId))
   const terminal = yield* Schema.decodeEffect(Terminal)({
     id,
-    node: `${request.owner}-terminal-${ordinal}`,
+    node: request.restoring?.node ?? `${request.owner}-terminal-${ordinal}`,
     owner: request.owner,
     title: request.title ?? runnable.join(" "),
     cwd: request.cwd ?? options.home,
@@ -138,6 +155,27 @@ export const layer = (
         return found.value
       })
 
+      const written = (kept: Kept, recorded: Recorded) =>
+        Records.write(options.directory, {
+          terminal: kept.terminal,
+          state: recorded.state,
+          lastActive: recorded.lastActive
+        }).pipe(Effect.provide(services))
+
+      const recordAs = Effect.fn("TerminalKeeper.recordAs")(function* (kept: Kept, state: Restore.RecordState) {
+        const now = yield* Clock.currentTimeMillis
+        const recorded = yield* Ref.updateAndGet(kept.recorded, (before) => ({ ...before, state, writtenAt: now }))
+        yield* written(kept, recorded)
+      })
+
+      const noteActive = Effect.fn("TerminalKeeper.noteActive")(function* (kept: Kept) {
+        const now = yield* Clock.currentTimeMillis
+        const before = yield* Ref.get(kept.recorded)
+        if (now - before.writtenAt < activeEvery) return
+        const recorded = yield* Ref.updateAndGet(kept.recorded, (was) => ({ ...was, lastActive: now, writtenAt: now }))
+        yield* written(kept, recorded)
+      })
+
       const record = (kept: Kept, file: ScrollbackFile.ScrollbackFile) => (bytes: Uint8Array) =>
         Ref.updateAndGet(kept.snapshot, (snapshot) => ({
           ...snapshot,
@@ -145,13 +183,24 @@ export const layer = (
         })).pipe(
           Effect.flatMap((snapshot) => file.append(bytes, snapshot.scrollback)),
           Effect.andThen(PubSub.publish(kept.live, { _tag: "Output", bytes })),
-          kept.lock.withPermit
+          kept.lock.withPermit,
+          Effect.andThen(noteActive(kept))
         )
 
+      const exitRecorded = Effect.fn("TerminalKeeper.exitRecorded")(function* (kept: Kept, code: number) {
+        const { state } = yield* Ref.get(kept.recorded)
+        if (state._tag === "Stopped") return
+        yield* recordAs(kept, { _tag: "Exited", code })
+      })
+
       const finish = (kept: Kept, code: number) =>
-        Ref.update(kept.snapshot, (snapshot) => ({ ...snapshot, state: { _tag: "Exited" as const, code } })).pipe(
-          Effect.andThen(PubSub.publish(kept.live, { _tag: "Exited", code })),
-          kept.lock.withPermit,
+        exitRecorded(kept, code).pipe(
+          Effect.andThen(
+            Ref.update(kept.snapshot, (snapshot) => ({ ...snapshot, state: { _tag: "Exited" as const, code } })).pipe(
+              Effect.andThen(PubSub.publish(kept.live, { _tag: "Exited", code })),
+              kept.lock.withPermit
+            )
+          ),
           Effect.andThen(Deferred.succeed(kept.finished, code))
         )
 
@@ -163,8 +212,17 @@ export const layer = (
         yield* finish(kept, code)
       })
 
-      const launch = Effect.fn("TerminalKeeper.launch")(function* (plan: Plan, scope: Scope.Closeable) {
+      const launch = Effect.fn("TerminalKeeper.launch")(function* (
+        plan: Plan,
+        scope: Scope.Closeable,
+        restoring: Restoring | undefined
+      ) {
         const { terminal } = plan
+        const earlier =
+          restoring === undefined ? new Uint8Array() : yield* Records.earlierOutput(options.directory, terminal.id)
+        const replayed = restoring === undefined ? earlier : Bytes.concat([earlier, noteLine(restoring.note)])
+        const scrollback = Scrollback.append(Scrollback.empty(options.scrollbackLimit), replayed)
+        const now = yield* Clock.currentTimeMillis
         const pty = yield* Pty.spawn({
           command: plan.command,
           cwd: terminal.cwd,
@@ -172,6 +230,7 @@ export const layer = (
           env: options.env
         }).pipe(Effect.mapError((failed) => refusedStart(terminal.owner, failed.message)))
         const file = yield* ScrollbackFile.open(path.join(options.directory, `${terminal.id}.log`))
+        yield* file.append(replayed, scrollback)
         const live = yield* Effect.acquireRelease(PubSub.unbounded<TerminalChunk>(), PubSub.shutdown)
         const kept: Kept = {
           terminal,
@@ -180,13 +239,15 @@ export const layer = (
           live,
           lock: yield* Semaphore.make(1),
           finished: yield* Deferred.make<number>(),
+          recorded: yield* Ref.make<Recorded>({ state: { _tag: "Running" }, lastActive: now, writtenAt: now }),
           snapshot: yield* Ref.make<Snapshot>({
-            scrollback: Scrollback.empty(options.scrollbackLimit),
+            scrollback,
             size: terminal.size,
             state: terminal.state
           })
         }
 
+        yield* recordAs(kept, { _tag: "Running" })
         yield* watch(kept, file).pipe(Effect.forkScoped)
 
         return kept
@@ -196,7 +257,7 @@ export const layer = (
         const ordinal = yield* Ref.updateAndGet(started, (count) => count + 1)
         const plan = yield* planned(options, request, ordinal)
         const scope = yield* Scope.fork(keeperScope)
-        const kept = yield* launch(plan, scope).pipe(
+        const kept = yield* launch(plan, scope, request.restoring).pipe(
           Scope.provide(scope),
           Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause)))
         )
@@ -257,6 +318,7 @@ export const layer = (
       const stop = Effect.fn("TerminalKeeper.stop")(function* (id: TerminalId) {
         const kept = yield* find(id)
 
+        yield* recordAs(kept, { _tag: "Stopped" })
         yield* kept.pty.hangUp
         yield* Deferred.await(kept.finished)
         yield* Scope.close(kept.scope, Exit.void)
@@ -266,3 +328,30 @@ export const layer = (
       return Terminals.of({ start, list, attach, write, resize, read, stop })
     })
   )
+
+export const restore = Effect.fn("TerminalKeeper.restore")(function* (directory: string) {
+  const terminals = yield* Terminals
+  const records = yield* Records.readAll(directory)
+  const restores = Restore.plan(records)
+  yield* Effect.forEach(
+    restores,
+    ({ record, command, note }) =>
+      terminals
+        .start({
+          owner: record.terminal.owner,
+          command,
+          cwd: record.terminal.cwd,
+          size: record.terminal.size,
+          title: record.terminal.title,
+          restoring: { id: record.terminal.id, node: record.terminal.node, note }
+        })
+        .pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("a terminal could not be restored", { "terminal.id": record.terminal.id, cause })
+          )
+        ),
+    { discard: true }
+  )
+
+  return restores.length
+})

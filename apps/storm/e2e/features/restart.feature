@@ -32,3 +32,18 @@ Feature: Terminals outlive the server
     Then the last pane shows "the-new-pane-answers"
     When I close every terminal pane
     Then there is no terminal pane
+
+  Scenario: After a reboot a shell comes back under its pane with its earlier screen
+    Given Storm runs with a terminal holder
+    When I open that Storm
+    And I open 1 terminal pane
+    And I type "echo before-the-reboot" in the last pane
+    Then the last pane shows "before-the-reboot"
+    When the machine reboots
+    And I reload the browser
+    Then the last pane shows "restored after a restart"
+    And the last pane shows "before-the-reboot"
+    When I type "echo after-$((40 + 2))" in the last pane
+    Then the last pane shows "after-42"
+    When I close every terminal pane
+    Then there is no terminal pane

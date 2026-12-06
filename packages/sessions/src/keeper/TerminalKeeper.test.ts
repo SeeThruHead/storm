@@ -6,6 +6,7 @@ import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, HttpClient } from "effect/http"
 import type { TerminalChunk } from "../Terminal.ts"
 import { Terminals } from "../Terminals.ts"
+import * as Restore from "./Restore.ts"
 import * as TerminalKeeper from "./TerminalKeeper.ts"
 
 const encoder = new TextEncoder()
@@ -44,6 +45,25 @@ const withKeeper = <A, E>(body: (directory: string) => Effect.Effect<A, E, Termi
     Effect.provide(BunServices.layer)
   )
 
+const startIn = (cwd: string, command: ReadonlyArray<string> | undefined) =>
+  Terminals.use((terminals) => terminals.start({ owner: worker, cwd, size, ...(command ? { command } : {}) }))
+
+type KeeperRun = <A, E>(
+  body: Effect.Effect<A, E, Terminals | BunServices.BunServices>
+) => Effect.Effect<A, E | Effect.Error<ReturnType<typeof keeperIn>>, BunServices.BunServices>
+
+const withRestarts = <A, E>(
+  body: (directory: string, keeper: KeeperRun) => Effect.Effect<A, E, BunServices.BunServices>
+) =>
+  scrollbackDirectory.pipe(
+    Effect.flatMap((directory) =>
+      body(directory, (run) =>
+        keeperIn(directory).pipe(Effect.flatMap((keeper) => Effect.scoped(Effect.provide(run, keeper))))
+      )
+    ),
+    Effect.scoped,
+    Effect.provide(BunServices.layer)
+  )
 const contains = (haystack: Uint8Array, needle: Uint8Array) => Buffer.from(haystack).includes(Buffer.from(needle))
 
 const bytesOf = (chunk: TerminalChunk) => (chunk._tag === "Exited" ? new Uint8Array(0) : chunk.bytes)
@@ -344,6 +364,82 @@ describe("TerminalKeeper", () => {
 
         assert.deepStrictEqual([stopped._tag, attached._tag], ["TerminalNotFound", "TerminalNotFound"])
         assert.include(stopped.message, id)
+      })
+    )
+  )
+
+  it.live(
+    "a terminal still running when its keeper closes comes back in its folder under the same id, earlier screen first",
+    () =>
+      withRestarts(
+        Effect.fnUntraced(function* (directory, keeper) {
+          const before = yield* keeper(
+            Effect.gen(function* () {
+              const terminal = yield* startIn(directory, undefined)
+              yield* type(terminal.id, "echo before-$((1 + 1))")
+              yield* attachUntil(terminal.id, "before-2")
+
+              return terminal
+            })
+          )
+          const after = yield* keeper(
+            Effect.gen(function* () {
+              const restored = yield* TerminalKeeper.restore(directory)
+              const listed = yield* Terminals.use((terminals) => terminals.list(Option.none()))
+              const replayed = yield* attachUntil(before.id, Restore.restoredNote)
+              yield* type(before.id, "pwd; echo after-$((2 + 1))")
+              const live = yield* attachUntil(before.id, "after-3")
+
+              return { restored, listed, replayed: decoder.decode(replayed), live: decoder.decode(live) }
+            })
+          )
+
+          assert.strictEqual(after.restored, 1)
+          assert.deepStrictEqual(
+            after.listed.map((terminal) => [terminal.id, terminal.node, terminal.cwd]),
+            [[before.id, before.node, directory]]
+          )
+          assert.include(after.replayed, "before-2")
+          assert.include(after.live, `${directory}\r\n`)
+        })
+      )
+  )
+
+  it.live("a terminal that exited or was stopped stays down after a restart", () =>
+    withRestarts(
+      Effect.fnUntraced(function* (directory, keeper) {
+        yield* keeper(
+          Effect.gen(function* () {
+            const finished = yield* startIn(directory, ["true"])
+            yield* Terminals.use((terminals) => collect(terminals.attach(finished.id)))
+            const stopped = yield* startIn(directory, undefined)
+            yield* Terminals.use((terminals) => terminals.stop(stopped.id))
+          })
+        )
+        const restored = yield* keeper(TerminalKeeper.restore(directory))
+
+        assert.strictEqual(restored, 0)
+      })
+    )
+  )
+
+  it.live("a restored program that exits at once shows its exit and is never retried", () =>
+    withRestarts(
+      Effect.fnUntraced(function* (directory, keeper) {
+        const fs = yield* FileSystem.FileSystem
+        const marker = `${directory}/marker`
+        yield* fs.writeFileString(marker, "")
+        const program = yield* keeper(startIn(directory, ["sh", "-c", "test -e marker && exec sleep 600"]))
+        yield* fs.remove(marker)
+        const shown = yield* keeper(
+          TerminalKeeper.restore(directory).pipe(
+            Effect.andThen(Terminals.use((terminals) => collect(terminals.attach(program.id))))
+          )
+        )
+        const retried = yield* keeper(TerminalKeeper.restore(directory))
+
+        assert.deepStrictEqual(shown.at(-1), { _tag: "Exited", code: 1 })
+        assert.strictEqual(retried, 0)
       })
     )
   )

@@ -71,11 +71,11 @@ const refusingWhile = (draining: Ref.Ref<boolean>) =>
     )
   )
 
-const served = (settings: Settings, socket: string, draining: Ref.Ref<boolean>) =>
+const served = (keeper: Context.Context<Terminals>, socket: string, draining: Ref.Ref<boolean>) =>
   Local.layer(TerminalActions, socket).pipe(
     Layer.provide(TerminalHandlers.handlers),
     Layer.provideMerge(refusingWhile(draining)),
-    Layer.provide(inProcess(settings))
+    Layer.provide(Layer.succeedContext(keeper))
   )
 
 const answering = (socket: string) =>
@@ -97,6 +97,31 @@ const newerAnswers = Effect.fn("Keeper.newerAnswers")(function* (folder: string,
 const noneRunning = (terminals: Terminals["Service"]) =>
   Effect.map(terminals.list(Option.none()), (all) => all.every((terminal) => terminal.state._tag === "Exited"))
 
+const anotherAnswers = Effect.fn("Keeper.anotherAnswers")(function* (folder: string, own: string) {
+  const sockets = yield* HeldTerminals.socketsIn(folder)
+  const answered = yield* Effect.forEach(
+    sockets.filter((socket) => socket !== own),
+    answering,
+    { concurrency: "unbounded" }
+  )
+
+  return answered.some((yes) => yes)
+})
+
+const restoredUnlessAnother = Effect.fn("Keeper.restoredUnlessAnother")(function* (
+  settings: Settings,
+  socket: string,
+  terminals: Terminals["Service"]
+) {
+  const path = yield* Path.Path
+  const another = yield* anotherAnswers(folderOf(settings.data), socket)
+  if (another) return
+  const restored = yield* TerminalKeeper.restore(path.join(settings.data, "terminals")).pipe(
+    Effect.provideService(Terminals, terminals)
+  )
+  yield* Effect.logInfo("terminals restored after a restart", { "terminals.restored": restored })
+})
+
 export const holder = Effect.fn("Keeper.holder")(function* (settings: Settings) {
   const fs = yield* FileSystem.FileSystem
   const folder = folderOf(settings.data)
@@ -106,7 +131,9 @@ export const holder = Effect.fn("Keeper.holder")(function* (settings: Settings) 
   const socket = HeldTerminals.socketFor(folder, generation)
   const draining = yield* Ref.make(false)
   yield* Effect.addFinalizer(() => fs.remove(socket, { force: true }).pipe(Effect.ignore))
-  const built = yield* Layer.build(served(settings, socket, draining))
+  const keeper = yield* Layer.build(inProcess(settings))
+  yield* restoredUnlessAnother(settings, socket, Context.get(keeper, Terminals))
+  const built = yield* Layer.build(served(keeper, socket, draining))
   const terminals = Context.get(built, Terminals)
   yield* Effect.logInfo("terminal holder listening", { "holder.generation": generation, socket })
 

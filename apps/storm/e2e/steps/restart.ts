@@ -24,3 +24,7 @@ When("a newer holder starts", async ({ own }) => {
 Then("the first holder exits", async ({ own }) => {
   await own.firstHolderExits()
 })
+
+When("the machine reboots", async ({ own }) => {
+  await own.reboot()
+})

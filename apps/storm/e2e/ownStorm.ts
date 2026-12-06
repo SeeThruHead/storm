@@ -10,6 +10,7 @@ export type OwnStorm = {
   readonly restartServer: () => Promise<void>
   readonly startNewerHolder: () => Promise<void>
   readonly firstHolderExits: () => Promise<void>
+  readonly reboot: () => Promise<void>
   readonly stop: () => Promise<void>
 }
 
@@ -30,6 +31,13 @@ const stopped = async (child: ChildProcess): Promise<void> => {
   if (child.exitCode !== null || child.signalCode !== null) return
   const exit = once(child, "exit")
   child.kill("SIGTERM")
+  await exit
+}
+
+const killed = async (child: ChildProcess): Promise<void> => {
+  if (child.exitCode !== null || child.signalCode !== null) return
+  const exit = once(child, "exit")
+  child.kill("SIGKILL")
   await exit
 }
 
@@ -74,6 +82,15 @@ export const ownStorm = async (
     },
     firstHolderExits: async () => {
       await expect.poll(() => first.exitCode, { timeout: readyWithin }).toBe(0)
+    },
+    reboot: async () => {
+      const everything = [...servers, ...holders]
+      await Promise.all(everything.map(killed))
+      servers.clear()
+      holders.clear()
+      holders.add(started("holder", env))
+      servers.add(started("server", env))
+      await answering(request, url)
     },
     stop: async () => {
       await Promise.all([...servers].map(stopped))

@@ -11,12 +11,19 @@ import type {
   TerminalStartFailed
 } from "./Terminal.ts"
 
+export type Restoring = {
+  readonly id: TerminalId
+  readonly node: NodeName
+  readonly note: string
+}
+
 export type StartRequest = {
   readonly owner: NodeName
   readonly command?: ReadonlyArray<string>
   readonly cwd?: string
   readonly size: TerminalSize
   readonly title?: string
+  readonly restoring?: Restoring
 }
 
 export class Terminals extends Context.Service<
