@@ -27,6 +27,7 @@ Given(
   "the live graph is open in another window on a device that asks for less motion",
   async ({ browser, page: chat }) => {
     const other = await browser.newContext({ reducedMotion: "reduce" })
+    await other.addCookies(await chat.context().cookies())
     const page = await other.newPage()
     await page.goto(new URL("/", chat.url()).href)
     await page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: /Graph/ }).click()

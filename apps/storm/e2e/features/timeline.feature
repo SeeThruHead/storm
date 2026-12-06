@@ -19,7 +19,13 @@ Feature: Timeline
       | actor       | kind | text                       |
       | storm-queue | Plan | enqueued Ship the timeline |
     When I show every kind again
-    And I show only what "Shane" did
+    And I show only what "storm-pm" did
+    Then the rows about "Ship the timeline" are, newest first:
+      | actor    | kind     | text                                                        |
+      | storm-pm | Message  | to storm-lead: Ship the timeline                            |
+      | storm-pm | Message  | to storm-window: Got it: Ship the timeline                  |
+      | storm-pm | Decision | Answer "Ship the timeline" in the chat before passing it on |
+    When I show only what "Shane" did
     Then the rows about "Ship the timeline" are, newest first:
       | actor        | kind    | text                           |
       | Shane | Message | through storm-window to storm-pm: Ship the timeline |
@@ -52,3 +58,13 @@ Feature: Timeline
     When I leave the Decisions
     And I show only the "Risk" kind
     Then the risk about "Plan the risk review" offers the marks "watching, handled"
+
+  Scenario: A message reaches a Timeline open elsewhere within the hop budget, and a paused Timeline holds new rows until I jump to now
+    Given the Timeline is open in another window
+    When I send "Watch it arrive"
+    Then within the hop budget the other window's Timeline shows "through storm-window to storm-pm: Watch it arrive"
+    When I pause the other window's Timeline
+    And I send "Hold it back"
+    Then the other window's Timeline offers new rows and shows no row about "Hold it back"
+    When I jump to now in the other window's Timeline
+    Then the other window's Timeline shows "through storm-window to storm-pm: Hold it back"
