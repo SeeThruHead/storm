@@ -10,7 +10,7 @@ import { Edit, apply } from "./Edit.ts"
 import type { EditRefused } from "./Edit.ts"
 import { Flow } from "./Flow.ts"
 import { GraphNode } from "./Mailbox.ts"
-import { NoOutlet, Undelivered } from "./NodeKind.ts"
+import { NoOutlet, NotParked, Undelivered } from "./NodeKind.ts"
 import type { Message, NodeContext, Outlet } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
 import type { Hop } from "./Route.ts"
@@ -39,6 +39,13 @@ const isEdit = (fact: StoredFact): boolean => fact.kind === editKind
 
 export const isFlow = (fact: StoredFact): boolean => fact.kind === flowKind
 
+type Parking = Extract<Flow, { readonly _tag: "MessageDeadLettered" | "MessageResent" }>
+
+const isParkingOf =
+  (id: MessageId) =>
+  (flow: Flow): flow is Parking =>
+    (flow._tag === "MessageDeadLettered" || flow._tag === "MessageResent") && flow.id === id
+
 export class Network extends Context.Service<
   Network,
   {
@@ -49,6 +56,8 @@ export class Network extends Context.Service<
     readonly contextFor: (name: NodeName) => NodeContext
     readonly attempt: (message: Message) => Effect.Effect<number>
     readonly settle: (message: Message) => Effect.Effect<void>
+    readonly park: (message: Message, attempts: number) => Effect.Effect<void>
+    readonly resend: (id: MessageId) => Effect.Effect<Message, NotParked | NoOutlet | Undelivered | FactLogUnavailable>
   }
 >()("@storm/graph/Network") {
   static readonly layer = (base: Definition) =>
@@ -154,7 +163,44 @@ export class Network extends Context.Service<
 
         const settle = (message: Message) => Ref.update(attempts, HashMap.remove(message.id))
 
-        return Network.of({ definition, apply: applyEdit, record, wake, contextFor, attempt, settle })
+        const decodeFlow = Schema.decodeUnknownEffect(Schema.toCodecJson(Flow))
+
+        const park = Effect.fn("Network.park")(function* (message: Message, tries: number) {
+          const at = yield* DateTime.now
+          const { id, at: sentAt, from, to, along, text } = message
+          const flow: Flow = { _tag: "MessageDeadLettered", at, id, sentAt, from, to, along, text, attempts: tries }
+          const data = yield* encodeFlow(flow).pipe(Effect.orDie)
+          const entry = yield* fact(flowKind, data)
+          yield* log.append([entry]).pipe(Effect.orDie)
+          yield* settle(message)
+        })
+
+        const lastParking = Effect.fnUntraced(function* (id: MessageId) {
+          const facts = yield* log.after(start, Number.MAX_SAFE_INTEGER)
+          const flows = yield* Effect.forEach(facts.filter(isFlow), (entry) =>
+            decodeFlow(entry.data).pipe(Effect.orDie)
+          )
+
+          return flows.filter(isParkingOf(id)).at(-1)
+        })
+
+        const resend = Effect.fn("Network.resend")(function* (id: MessageId) {
+          const last = yield* lastParking(id)
+          if (last?._tag !== "MessageDeadLettered") return yield* new NotParked({ id })
+          const { sentAt, from, to, along, text } = last
+          const current = yield* SubscriptionRef.get(definition)
+          if (!hops(current, from).some(sameHop({ to, along }))) return yield* new NoOutlet({ from, to, along })
+          const message: Message = { id, from, to, along, at: sentAt, text }
+          yield* clientFor(to)
+            .Deliver(message, { discard: true })
+            .pipe(Effect.mapError((error) => new Undelivered({ to, reason: error._tag })))
+          const at = yield* DateTime.now
+          yield* record({ _tag: "MessageResent", at, id, to })
+
+          return message
+        })
+
+        return Network.of({ definition, apply: applyEdit, record, wake, contextFor, attempt, settle, park, resend })
       })
     )
 }

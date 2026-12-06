@@ -208,6 +208,34 @@ describe("Graph runtime", () => {
     })
   )
 
+  it.live("keeps a given-up message parked with its id, resends it once, and refuses to resend it twice", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      const tries = yield* Ref.make(0)
+      const flaky: Behaviour = {
+        receive: (context, message) =>
+          Effect.flatMap(
+            Ref.updateAndGet(tries, (count) => count + 1),
+            (count) =>
+              count <= maxAttempts ? Effect.die("the session broke") : recording(seen).receive(context, message)
+          )
+      }
+      yield* Effect.gen(function* () {
+        const network = yield* Network
+        const deadLetters = yield* firstFlow("MessageDeadLettered")
+        const sent = yield* sendVia("storm-window", "storm-pm", "try me again later")
+        yield* Fiber.join(deadLetters).pipe(Effect.timeout(Duration.seconds(10)))
+        const resent = yield* network.resend(sent.id)
+        const received = yield* until(Ref.get(seen), (messages) => messages.length > 0)
+        const again = yield* Effect.flip(network.resend(sent.id))
+
+        assert.deepStrictEqual(resent, sent)
+        assert.deepStrictEqual(received, [sent])
+        assert.strictEqual(again._tag, "NotParked")
+      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen, { Agent: flaky }))))
+    })
+  )
+
   it.live("a room passes a post to every member except the one who posted", () =>
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])

@@ -30,6 +30,8 @@ const describeFlow = (flow: Flow): string => {
       return `${flow.node} down`
     case "MessageDeadLettered":
       return `${flow.to} gave up on a message from ${flow.from}`
+    case "MessageResent":
+      return `a parked message resent to ${flow.to}`
   }
 }
 

@@ -95,3 +95,7 @@ export class NodeKinds extends Context.Service<NodeKinds, { readonly of: (kind: 
       })
     )
 }
+
+export class NotParked extends Schema.TaggedError<NotParked, { readonly brand: unique symbol }>()("NotParked", {
+  id: MessageId
+}) {}

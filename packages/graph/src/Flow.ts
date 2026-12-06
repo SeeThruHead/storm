@@ -1,4 +1,4 @@
-import { NodeName } from "@storm/kernel/Ids.ts"
+import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
 import { EdgeKind } from "./Definition.ts"
 
@@ -41,12 +41,16 @@ export const NodeDown = Schema.TaggedStruct("NodeDown", { ...at, node: NodeName 
 
 export const MessageDeadLettered = Schema.TaggedStruct("MessageDeadLettered", {
   ...at,
+  id: MessageId,
+  sentAt: Schema.DateTimeUtc,
   from: NodeName,
   to: NodeName,
   along: EdgeKind,
   text: Schema.NonEmptyString,
   attempts: Schema.Int
 })
+
+export const MessageResent = Schema.TaggedStruct("MessageResent", { ...at, id: MessageId, to: NodeName })
 
 export const Flow = Schema.Union([
   MessageSent,
@@ -56,6 +60,7 @@ export const Flow = Schema.Union([
   NodeUp,
   NodeAsleep,
   NodeDown,
-  MessageDeadLettered
+  MessageDeadLettered,
+  MessageResent
 ])
 export type Flow = typeof Flow.Type
