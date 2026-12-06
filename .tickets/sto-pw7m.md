@@ -1,6 +1,6 @@
 ---
 id: sto-pw7m
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T05:06:09Z
@@ -18,3 +18,9 @@ packages/primitives: the fact table on effect/sql (SQLite on STHDEV), appended i
 
 Property tests: appending then replaying gives the same projection; a repeated fact id is ignored; a reader resumes from its cursor after restart. Survives a server restart with no facts lost.
 
+
+## Notes
+
+**2026-12-06T05:42:14Z**
+
+Part 1 (fact log, projections, cursors) is PR #9. Part 2 dropped per storm-lead: each graph node is an Effect Cluster entity, so its persisted mailbox is the inbox, and the queue node is an entity whose items come from the fact log (enqueued and taken as facts, the queue a projection), with claim-once from the entity handling one message at a time. Extract a generic work queue if a second user appears. Later: page catchUp once logs grow.
