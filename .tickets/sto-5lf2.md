@@ -1,6 +1,6 @@
 ---
 id: sto-5lf2
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T12:28:32Z
