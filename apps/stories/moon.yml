@@ -1,0 +1,32 @@
+$schema: https://moonrepo.dev/schemas/project.json
+fileGroups:
+  upstream:
+    - /package.json
+    - /tsconfig.base.json
+    - /packages/lint/package.json
+    - /packages/lint/*.ts
+    - /packages/lint/oxlintrc.json
+    - /packages/design-system/package.json
+    - /packages/design-system/src/**/*
+    - /vendor/spar/packages/spar/package.json
+    - /vendor/spar/packages/spar/src/**/*
+tasks:
+  typecheck:
+    command: bun run typecheck
+    inputs: ["**/*", "@group(upstream)"]
+  lint:
+    command: bun run lint
+    inputs: ["**/*", "@group(upstream)"]
+  format:
+    command: bun run format
+    inputs: ["**/*", /.oxfmtrc.json]
+  build:
+    command: bun run build
+    inputs: ["src/**/*", "catalog.ts", "index.html", "vite.config.ts", "package.json", "@group(upstream)"]
+    outputs: ["dist"]
+  play:
+    command: bun run play
+    deps: [build]
+    inputs: ["src/**/*", "play/**/*", "catalog.ts", "playwright.config.ts", "@group(upstream)"]
+  check:
+    deps: [typecheck, lint, format]

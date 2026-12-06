@@ -26,9 +26,11 @@ jobs:
         run: git fetch --no-tags origin "+refs/heads/${{ github.base_ref }}:refs/heads/${{ github.base_ref }}"
       - name: Install
         run: bun install --frozen-lockfile
-      - name: Install Chromium for the end-to-end tests
+      - name: Install Chromium for the browser tests
         run: bun run --cwd apps/storm e2e:browsers
       - name: Check every project
         run: heavy bun run check
       - name: End-to-end journeys against the built server
         run: heavy bun run e2e
+      - name: Every design-system story in a real browser with an accessibility audit
+        run: heavy bun run stories

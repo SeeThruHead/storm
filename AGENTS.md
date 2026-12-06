@@ -4,10 +4,11 @@ Shane's own agentic development environment. The product is in `docs/brief.md`; 
 
 ## Commands
 
-- `bun install` installs everything and, through `prepare`, the Lefthook hooks.
+- `bun install` installs everything and, through `prepare`, the Lefthook hooks. Run it again after pulling a change to `bun.lock`, or the pre-commit typecheck fails on missing packages.
 - `bun run check` runs every project's `check` through moon (format, lint, typecheck, test, in parallel and cached). `bun run check:affected` runs only what the change touched.
 - Inside a package: `bun run check`, or one step (`typecheck`, `lint`, `format`, `format:fix`, `test`, `test:related <files>`). From the root: `bun run moon run <project>:<task>`.
 - `bun run e2e` runs the end-to-end journeys (`moon run storm:e2e`): builds the client, starts the real server and plays the Gherkin features in `apps/storm/e2e` in Chromium (`bun run --cwd apps/storm e2e:browsers` installs it). `bun run --cwd apps/storm dev` is the Vite dev server with Spar's devtools.
+- `bun run stories` plays every design-system story (`moon run stories:play`) in Chromium at phone and 1440 widths, in dark and light, with an axe accessibility audit. `bun run --cwd apps/stories dev` serves the stories; `?theme=light` switches a story's theme.
 - `bun run spar:refresh` replaces the vendored Spar with `~/code/spar`'s `HEAD`; see `vendor/spar/CHANGES.md`.
 - Never invoke a tool binary directly; use the package scripts or moon. Heavy runs on STHDEV go through `heavy` (`heavy bun run check`, `heavy bun run e2e`).
 
@@ -19,7 +20,7 @@ Shane's own agentic development environment. The product is in `docs/brief.md`; 
 - Typecheck is `effect-tsgo tsrs -p tsconfig.json`; lint is `effect-tsgo --tsrs-lint oxlint ...`, which loads the `effecttsgo` rules and runs type-aware rules on tsrs. Plain `oxlint` has no `effecttsgo` rules, so the lint fixture test fails with `NoReport` when the wrapper is bypassed. Every `tsconfig.json` extends the strict `tsconfig.base.json`.
 - Tests are vitest through `@effect/vitest` (`it.effect`, `it.prop` with Schema arbitraries). Each `vitest.config.ts` builds from `packageSuite` in `@storm/testing`: coverage is measured when moon runs `test` (`VITEST_COVERAGE=on`), a file under 100% prints a warning (and a CI annotation) rather than failing, a package with no tests yet passes, and CI retries a failing test twice.
 - Hooks: pre-commit runs oxfmt and plain oxlint on staged files, then `moon run :typecheck`; commit-msg rejects AI attribution (`tools/attribution.ts`, backed by a test that scans tracked files and history); pre-push runs `moon run :typecheck :lint :format :test`. Never `--no-verify`.
-- CI: `.gitea/workflows/check.yml` on the `sthdev` runner, `bun install --frozen-lockfile`, Playwright's Chromium, then `heavy bun run check` and `heavy bun run e2e`. `main` is protected: a pull request merges only when that check passes. Markdown and ticket-only commits skip it. No deploy job until the first app ships.
+- CI: `.gitea/workflows/check.yml` on the `sthdev` runner, `bun install --frozen-lockfile`, Playwright's Chromium, then `heavy bun run check`, `heavy bun run e2e` and `heavy bun run stories`. `main` is protected: a pull request merges only when that check passes. Markdown and ticket-only commits skip it. No deploy job until the first app ships.
 - Spar is vendored as workspaces under `vendor/spar/packages/*` (moon project `spar-spar`, typecheck and test only; `@spar/ui` is not vendored, Storm's design system is written on Spar itself), pinned to Effect 4.2.0. Change it only through a patch in `vendor/spar/patches`, recorded in `vendor/spar/CHANGES.md`. `vendor/` is outside oxfmt and the staged lint.
 
 ## Layout
@@ -45,6 +46,7 @@ Shane's own agentic development environment. The product is in `docs/brief.md`; 
 | `packages/design-system` | Storm's own tokens and components on Spar                                                                                         |
 | `packages/terminal`      | the terminal service interface (xterm.js today, Ghostty later)                                                                    |
 | `apps/storm`             | the node: server entry (`src/main.ts`), the Spar client (`src/client`), its end-to-end journeys (`e2e`)                           |
+| `apps/stories`           | a story for every design-system component and state, and the browser play suite with the accessibility audit                      |
 | `tools`                  | repo scripts (the attribution hook, the Spar refresh)                                                                             |
 | `vendor/spar`            | Spar, copied from `~/code/spar` and pinned to Effect 4.2.0                                                                        |
 

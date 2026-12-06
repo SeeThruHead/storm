@@ -1,0 +1,32 @@
+{
+  "name": "@storm/stories",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json",
+    "lint": "effect-tsgo --tsrs-lint oxlint -c ../../packages/lint/oxlintrc.json .",
+    "format": "oxfmt --check",
+    "format:fix": "oxfmt",
+    "dev": "vite",
+    "build": "vite build",
+    "play": "playwright test",
+    "browsers": "playwright install chromium",
+    "check": "bun run format && bun run lint && bun run typecheck"
+  },
+  "dependencies": {
+    "@storm/design-system": "workspace:*",
+    "effect": "4.2.0",
+    "spar": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.76.0",
+    "@playwright/test": "1.65.1",
+    "@storm/lint": "workspace:*",
+    "@types/bun": "1.4.5",
+    "axe-core": "4.14.0",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.8"
+  }
+}
