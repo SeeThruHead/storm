@@ -14,7 +14,12 @@ export const shownAttributes: ReadonlySet<string> = new Set([
   "rpc.method",
   "http.request.method",
   "http.response.status_code",
-  "http.route"
+  "http.route",
+  "storm.node",
+  "storm.message",
+  "storm.flow",
+  "storm.fact",
+  "storm.kind"
 ])
 
 export const backendPath = "/@spar/backend/0"
@@ -35,13 +40,29 @@ export const shown = (span: Tracer.Span): Recorded => {
   }
 }
 
-const added = (kept: MutableRef.MutableRef<ReadonlyArray<Recorded>>, span: Tracer.Span) =>
-  MutableRef.update(kept, (all) => [...all, shown(span)].slice(-keep))
+type Kept = {
+  readonly finished: MutableRef.MutableRef<ReadonlyArray<Recorded>>
+  readonly open: MutableRef.MutableRef<ReadonlyMap<string, Tracer.Span>>
+}
 
-const recording = (inner: Tracer.Tracer, kept: MutableRef.MutableRef<ReadonlyArray<Recorded>>): Tracer.Tracer =>
+const opened = (kept: Kept, span: Tracer.Span) =>
+  MutableRef.update(kept.open, (all) => new Map([...all, [span.spanId, span]]))
+
+const ended = (kept: Kept, span: Tracer.Span) => {
+  MutableRef.update(kept.open, (all) => new Map([...all].filter(([id]) => id !== span.spanId)))
+  MutableRef.update(kept.finished, (all) => [...all, shown(span)].slice(-keep))
+}
+
+const everyKept = (kept: Kept): ReadonlyArray<Recorded> => [
+  ...MutableRef.get(kept.finished),
+  ...[...MutableRef.get(kept.open).values()].map(shown)
+]
+
+const recording = (inner: Tracer.Tracer, kept: Kept): Tracer.Tracer =>
   Tracer.make({
     span: (options) => {
       const span = inner.span(options)
+      opened(kept, span)
 
       return {
         _tag: "Span",
@@ -63,7 +84,7 @@ const recording = (inner: Tracer.Tracer, kept: MutableRef.MutableRef<ReadonlyArr
         kind: span.kind,
         end: (endTime, exit) => {
           span.end(endTime, exit)
-          added(kept, span)
+          ended(kept, span)
         },
         attribute: (key, value) => span.attribute(key, value),
         event: (name, startTime, attributes) => span.event(name, startTime, attributes),
@@ -75,11 +96,11 @@ const recording = (inner: Tracer.Tracer, kept: MutableRef.MutableRef<ReadonlyArr
 
 export const layer: Layer.Layer<SpanBuffer> = Layer.effectContext(
   Effect.map(Effect.tracer, (inner) => {
-    const kept = MutableRef.make<ReadonlyArray<Recorded>>([])
+    const kept: Kept = { finished: MutableRef.make<ReadonlyArray<Recorded>>([]), open: MutableRef.make(new Map()) }
 
     return Context.make(SpanBuffer, {
-      ofTrace: (traceId) => MutableRef.get(kept).filter((span) => span.traceId === traceId),
-      recent: () => MutableRef.get(kept)
+      ofTrace: (traceId) => everyKept(kept).filter((span) => span.traceId === traceId),
+      recent: () => everyKept(kept)
     }).pipe(Context.add(Tracer.Tracer, recording(inner, kept)))
   })
 )

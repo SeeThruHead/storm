@@ -102,7 +102,8 @@ const recorderFor =
           .record({ ...made, kind })
           .pipe(Effect.mapError((refused) => new NotRecorded({ message: refused.message })))
       ),
-      Effect.asVoid
+      Effect.asVoid,
+      Effect.withSpan("AgentKind.record", { attributes: { "storm.node": context.name, "storm.kind": made.kind } })
     )
 
 const letterOf = (message: Message): AgentSession.Letter => ({
@@ -149,6 +150,7 @@ export const make = Effect.gen(function* () {
       .take(letterOf(message))
       .pipe(
         Performance.timed("turn", context.name),
+        Effect.withSpan("AgentKind.turn", { attributes: { "storm.node": context.name, "storm.message": message.id } }),
         Effect.orDie,
         Effect.ensuring(states.set(context.name, "asleep", waiting))
       )

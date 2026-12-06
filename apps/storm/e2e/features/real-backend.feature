@@ -15,6 +15,7 @@ Feature: Journeys on the real backend, with a Claude stand-in at the edge
 
   Scenario: An event the agent records shows on the Timeline under the kind the graph declares
     When I send "Ask storm-pm to raise a real risk"
+    Then "storm-pm" has finished its turn
     And I open the Timeline
     Then the "Risk" kind counts 1
     And the rows about "The real backend could drop this risk" are, newest first:

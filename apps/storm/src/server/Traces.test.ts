@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Deferred, Effect, Fiber } from "effect"
 import { SpanBuffer, textOf } from "spar/devtools/spans"
 import { keep, layer, longest } from "./Traces.ts"
 
@@ -53,6 +53,27 @@ describe("Traces", () => {
       expect(recent[0]?.name.startsWith("5 ")).toBe(true)
       expect(recent.every((span) => span.name.length <= longest)).toBe(true)
       expect(recent.every((span) => (span.attributes["rpc.method"] ?? "").length <= longest)).toBe(true)
+    }).pipe(Effect.provide(layer))
+  )
+
+  it.effect("shows a span still running, with the node and message it is about, once and finished after it ends", () =>
+    Effect.gen(function* () {
+      const finish = yield* Deferred.make<void>()
+      const running = yield* Deferred.await(finish).pipe(
+        Effect.withSpan("AgentKind.turn", { attributes: { "storm.node": "storm-pm", "storm.message": "m-1" } }),
+        Effect.forkChild({ startImmediately: true })
+      )
+      const buffer = yield* SpanBuffer
+      const whileRunning = buffer.recent().filter((span) => span.name === "AgentKind.turn")
+      yield* Deferred.succeed(finish, undefined)
+      yield* Fiber.join(running)
+      const afterwards = buffer.recent().filter((span) => span.name === "AgentKind.turn")
+
+      expect(whileRunning.map((span) => [span.endedAt, span.attributes])).toStrictEqual([
+        [null, { "storm.node": "storm-pm", "storm.message": "m-1" }]
+      ])
+      expect(afterwards).toHaveLength(1)
+      expect(afterwards[0]?.endedAt).not.toBeNull()
     }).pipe(Effect.provide(layer))
   )
 

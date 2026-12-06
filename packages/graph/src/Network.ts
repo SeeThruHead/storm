@@ -128,6 +128,7 @@ export class Network extends Context.Service<
         const record = Effect.fn("Network.record")(function* (flow: Flow) {
           const data = yield* encodeFlow(flow).pipe(Effect.orDie)
           const entry = yield* fact(flowKind, data)
+          yield* Effect.annotateCurrentSpan({ "storm.flow": flow._tag, "storm.fact": entry.id })
           yield* appendSurely(log, [entry])
         })
 

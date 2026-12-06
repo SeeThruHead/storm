@@ -2,8 +2,11 @@ import { type Page, expect } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
 import { test } from "./fixtures.ts"
 import { openedAt } from "./shell.ts"
+import { budgets } from "@storm/framework/Figures.ts"
+import { spansOf, turnEnded } from "../spans.ts"
+import { ownerTokenIn } from "./fixtures.ts"
 
-const { Given, When } = createBdd(test)
+const { Given, When, Then } = createBdd(test)
 
 const sameOrigin = (left: string, right: string): boolean => new URL(left).origin === new URL(right).origin
 
@@ -23,4 +26,12 @@ When("I open the Storm on the real backend", async ({ page, real }) => {
 When("the real Storm's server restarts", async ({ page, real }) => {
   await real.restartServer()
   await followed(page, real.url)
+})
+
+Then("{string} has finished its turn", async ({ request, real }, node: string) => {
+  await expect
+    .poll(async () => turnEnded(await spansOf(request, real.url, ownerTokenIn(real.data)), node), {
+      timeout: budgets.turn
+    })
+    .toBe(true)
 })

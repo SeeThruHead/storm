@@ -17,6 +17,7 @@ import { notJudgedTag, timingsIn, timingsSaved } from "../budgets.ts"
 import { type StormOfItsOwn, secondStormRefused, sharedStormRefused } from "../oneStorm.ts"
 import { type FreshStorm, type OwnStorm, freshStorm, ownStorm, sharedDataFor } from "../ownStorm.ts"
 import { realBackend } from "../realBackend.ts"
+import { spansText } from "../spans.ts"
 
 type Line = {
   readonly cut: () => Promise<void>
@@ -154,6 +155,14 @@ const serverOutputKept = async (testInfo: TestInfo, storm: Stoppable): Promise<v
   await writeFile(testInfo.outputPath("server.log"), storm.output())
 }
 
+const spansKept = async (testInfo: TestInfo, storm: Stoppable, request: APIRequestContext): Promise<void> => {
+  if (!attemptFailed(testInfo)) return
+  const spans = await spansText(request, storm.url, ownerTokenIn(storm.data)).catch(
+    (error: unknown) => `the spans could not be read: ${String(error)}`
+  )
+  await writeFile(testInfo.outputPath("spans.json"), `${spans}\n`)
+}
+
 const stoppedWithSamples = async (
   storm: Stoppable,
   request: APIRequestContext,
@@ -163,6 +172,7 @@ const stoppedWithSamples = async (
   const name = `the Storm of "${testInfo.title}"`
   const out = join(timingsIn(testInfo.project.outputDir), `${testInfo.testId}.json`)
   const saved = !judged || timingsSaved(name, storm.url, storm.data, out)
+  await spansKept(testInfo, storm, request)
   await storm.stop()
   await serverOutputKept(testInfo, storm)
   await request.dispose()

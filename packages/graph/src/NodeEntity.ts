@@ -46,6 +46,7 @@ export const layer = GraphNode.toLayer(
       )
 
     const deliver = Effect.fn("GraphNode.deliver")(function* (message: Message) {
+      yield* Effect.annotateCurrentSpan({ "storm.node": name, "storm.message": message.id })
       const attempts = yield* network.attempt(message)
       if (attempts > maxAttempts) return yield* parked(message, attempts - 1)
       if (attempts === 1) yield* opened(message)
