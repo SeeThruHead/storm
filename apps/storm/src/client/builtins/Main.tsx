@@ -7,10 +7,19 @@ import { ComponentName, Placement } from "../shell/Layout.ts"
 import type { LiveState, Page } from "../shell/Live.ts"
 import { Mount } from "../shell/Mount.tsx"
 import { Sdk } from "../shell/Sdk.ts"
+import { listenForSweeps } from "./sweep.ts"
 
 const NoOptions = Schema.Struct({})
 
 const liveGraph = Reactive.succeed({ component: ComponentName.make("storm/live-graph") })
+
+listenForSweeps()
+
+const onlyView = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("view")
+
+const shows = (view: string): boolean => onlyView === null || onlyView === view
+
+const thothGraph = Reactive.succeed({ component: ComponentName.make("storm/thoth-graph") })
 
 const graphEditor = Reactive.succeed({ component: ComponentName.make("storm/graph-editor") })
 
@@ -86,7 +95,8 @@ export const Main = define({
           {props.onTimeline ? <Mount placement={timeline} /> : null}
           {props.onGraph ? (
             <div class="graph-page">
-              <Mount placement={liveGraph} />
+              {shows("svg") ? <Mount placement={liveGraph} /> : null}
+              {shows("thoth") ? <Mount placement={thothGraph} /> : null}
               <Mount placement={graphEditor} />
             </div>
           ) : null}

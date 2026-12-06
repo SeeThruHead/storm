@@ -53,6 +53,7 @@
         "@xterm/xterm": "6.0.0",
         "effect": "4.2.0",
         "spar": "workspace:*",
+        "thoth-flow": "0.3.1",
       },
       "devDependencies": {
         "@effect/sql-sqlite-bun": "4.2.0",
@@ -446,6 +447,7 @@
       "devDependencies": {
         "@effect/tsgo": "0.76.0",
         "@effect/vitest": "4.2.0",
+        "@playwright/test": "1.65.1",
         "@storm/lint": "workspace:*",
         "@storm/testing": "workspace:*",
         "@types/bun": "1.4.5",
@@ -1194,6 +1196,8 @@
     "string-width": ["string-width@4.2.3", "", { "dependencies": { "emoji-regex": "^8.0.0", "is-fullwidth-code-point": "^3.0.0", "strip-ansi": "^6.0.1" } }, "sha512-wKyQRQpjJ0sIp62ErSZdGsjMJWsap5oRNihHhu6G7JVO/9jIB6UyevL+tXuOqrng8j/cxKTWyWUwvSTriiZz/g=="],
 
     "strip-ansi": ["strip-ansi@6.0.1", "", { "dependencies": { "ansi-regex": "^5.0.1" } }, "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A=="],
+
+    "thoth-flow": ["thoth-flow@0.3.1", "", { "peerDependencies": { "react": ">=18", "react-dom": ">=18", "svelte": ">=5", "vue": ">=3.4" }, "optionalPeers": ["react", "react-dom", "svelte", "vue"] }, "sha512-bjHgmdUnt5NKyys4P5JQftfJXiYi+sWwNA7TWx6WZbetlz0tpJm1yku6Q9bhR4RTgTxPyohxaKzd/EhlqTGbCw=="],
 
     "tinybench": ["tinybench@6.2.5", "", {}, "sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA=="],
 

@@ -1036,3 +1036,13 @@ button.tl-row:hover {
   gap: 6px;
   align-items: center;
 }
+
+.thoth-host {
+  width: 100%;
+  height: 480px;
+}
+
+.graph-page .thoth-graph {
+  grid-column: 1;
+  margin-right: 0;
+}

@@ -7,6 +7,7 @@ import { Header } from "./Header.tsx"
 import { Inbox } from "./Inbox.tsx"
 import { Settings } from "./Settings.tsx"
 import { LiveGraph } from "./LiveGraph.tsx"
+import { ThothGraph } from "./ThothGraph.tsx"
 import { Main } from "./Main.tsx"
 import { PerformancePanel } from "./PerformancePanel.tsx"
 import { Pages } from "./Pages.tsx"
@@ -29,6 +30,7 @@ export const builtins: Registry = [
   Inbox,
   Settings,
   LiveGraph,
+  ThothGraph,
   GraphEditor,
   PerformancePanel
 ].map((component) => component.registered)

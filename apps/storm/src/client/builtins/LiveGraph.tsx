@@ -6,6 +6,7 @@ import { Reactive, View } from "spar"
 import { define, noEvents } from "../shell/Component.ts"
 import { selectGraphNode } from "../shell/GraphCommands.ts"
 import { Sdk } from "../shell/Sdk.ts"
+import { shownGraph } from "./benchGraph.ts"
 import { draw, nodeHeight, nodeWidth, travels } from "./graphLayout.ts"
 import type { Drawn } from "./graphLayout.ts"
 
@@ -25,7 +26,7 @@ export const LiveGraph = define({
         Pulse.empty,
         Stream.scan(flow, () => Pulse.empty, Pulse.step)
       )
-      const graph = sdk.live.select((state) => state.graph)
+      const graph = sdk.live.select((state) => shownGraph(state.graph))
       const both = yield* Reactive.zip(graph, pulse)
       const drawing = Reactive.map(both, ([now, beat]) => draw(now, beat))
       const moving = yield* Reactive.zip(drawing, pulse)
