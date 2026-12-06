@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timeline research</title>
+<style>
+:root {
+  --brand-50: rgb(232 241 248);
+  --brand-500: rgb(17 126 192);
+  --brand-700: rgb(11 77 128);
+  --gray-50: rgb(250 250 250);
+  --gray-100: rgb(245 245 245);
+  --gray-200: rgb(233 234 235);
+  --gray-500: rgb(113 118 128);
+  --gray-700: rgb(65 70 81);
+  --gray-900: rgb(24 29 39);
+  --gray-950: rgb(10 13 18);
+  --error-50: rgb(254 243 242);
+  --error-700: rgb(180 35 24);
+  --warning-50: rgb(255 250 235);
+  --warning-700: rgb(181 71 8);
+  --success-50: rgb(236 253 243);
+  --success-700: rgb(6 118 71);
+  --font-body: 'Inter', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-mono: ui-monospace, 'Roboto Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+html { font-family: var(--font-body); color: var(--gray-900); background: #fff; font-size: 15px; line-height: 1.6; }
+body { margin: 0; }
+main { max-width: 960px; margin: 0 auto; padding: 32px 24px 72px; }
+h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; color: var(--gray-950); }
+h2 { font-size: 17px; font-weight: 600; margin: 40px 0 8px; padding-top: 18px; border-top: 1px solid var(--gray-200); color: var(--gray-950); }
+h3 { font-size: 15px; font-weight: 600; margin: 22px 0 6px; color: var(--gray-950); }
+p { margin: 8px 0; }
+a { color: var(--brand-500); text-decoration: none; }
+a:hover { text-decoration: underline; }
+strong { font-weight: 600; }
+ol, ul { padding-left: 22px; margin: 8px 0; }
+li { margin: 4px 0; }
+code { font-family: var(--font-mono); font-size: 12.5px; background: var(--gray-100); border: 1px solid var(--gray-200); border-radius: 4px; padding: 1px 4px; }
+pre { background: var(--gray-950); color: rgb(215 219 227); border-radius: 6px; padding: 16px 18px; overflow-x: auto; margin: 12px 0 14px; border-left: 3px solid var(--brand-500); }
+pre code { background: none; border: 0; padding: 0; font-size: 13px; line-height: 1.6; color: inherit; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--gray-200); vertical-align: top; }
+th { font-weight: 600; color: var(--gray-950); background: var(--gray-100); }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--gray-700); font-size: 13.5px; margin: 6px 0 20px; }
+.meta b { color: var(--gray-950); font-weight: 600; }
+.status { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 4px; padding: 1px 8px; border: 1px solid var(--brand-500); color: var(--brand-700); background: var(--brand-50); }
+.status.accepted { border-color: var(--success-700); color: var(--success-700); background: var(--success-50); }
+.status.rejected, .status.superseded { border-color: var(--gray-500); color: var(--gray-700); background: var(--gray-100); }
+.summary { background: var(--brand-50); border-left: 3px solid var(--brand-500); border-radius: 4px; padding: 12px 16px; margin: 12px 0 8px; }
+.note { background: var(--warning-50); border-left: 3px solid var(--warning-700); border-radius: 4px; padding: 10px 14px; margin: 12px 0; }
+.risk { background: var(--error-50); border-left: 3px solid var(--error-700); border-radius: 4px; padding: 10px 14px; margin: 12px 0; }
+.question { border: 1px solid var(--gray-200); border-radius: 6px; padding: 8px 14px; margin: 10px 0; }
+.question h3 { margin-top: 4px; }
+.where { color: var(--gray-500); font-size: 13px; }
+nav.toc { font-size: 14px; color: var(--gray-700); margin: 0 0 8px; }
+nav.toc a { margin-right: 14px; }
+
+figure { margin: 14px 0 18px; }
+figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--gray-200); border-radius: 6px; }
+figcaption { color: var(--gray-500); font-size: 13px; margin-top: 6px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.sketch { width: 100%; height: auto; display: block; border: 1px solid var(--gray-200); border-radius: 6px; }
+.kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0; border: 1px solid var(--gray-200); border-radius: 6px; overflow: hidden; margin: 12px 0; }
+.kinds > div { padding: 10px 12px; display: grid; gap: 6px; align-content: start; }
+.kinds .dk { background: #17191d; color: #e3e3e4; }
+.kinds .lt { background: #fbfbfa; color: #1f2023; }
+.kinds h3 { margin: 0 0 2px; font-size: 13px; color: inherit; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 2px 8px 2px 6px; border-radius: 10px; color: var(--k); background: color-mix(in srgb, var(--k) 16%, transparent); width: max-content; }
+.chip svg { width: 14px; height: 14px; flex: none; }
+.chip-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.chip-row span.r { opacity: 0.8; font-variant-numeric: tabular-nums; }
+.verified { font-size: 12px; color: var(--success-700); font-weight: 600; }
+.unverified { font-size: 12px; color: var(--gray-500); font-weight: 600; }
+td.k { white-space: nowrap; }
+@media (max-width: 640px) { main { padding: 20px 16px 48px; } table { font-size: 13px; } th, td { padding: 6px 6px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>What a timeline looks like, and what Storm should take</h1>
+<p class="meta"><span><b>For</b> the Timeline in mockup 4</span><span><b>Written</b> 5 Dec 2026</span><span><b>Covers</b> GitHub, Linear, Sentry, Datadog, Slack and Discord, Orca, GitHub Actions and Buildkite, Gantt and swimlane views</span></p>
+
+<nav class="toc"><a href="#short">Short version</a><a href="#products">Products</a><a href="#axis">Time and grouping</a><a href="#density">Density</a><a href="#colour">Colour and icons</a><a href="#filter">Filtering</a><a href="#now">Now and jumping</a><a href="#live">Live updates</a><a href="#cause">Cause and effect</a><a href="#storm">For Storm</a></nav>
+
+<section id="short">
+<h2>Short version</h2>
+<p>Every product that shows a history settles on the same few moves. Time runs one way, split by day dividers. Each row says who did what to which thing, in one line, with a small icon for the kind of thing that happened. Colour is spent carefully: most products keep ordinary events grey and save colour for the few states you must notice (failed, merged, needs you). Runs of similar events fold into one row you can open. New arrivals never shove the line you are reading; they wait behind a "new" marker or a "jump to present" button.</p>
+<p>Storm's Timeline mixes far more kinds of event than any one of these products (chat, tool runs, code, CI, questions, deploys), so it needs one colour per kind, which the others mostly avoid. The way to do that safely is a small fixed set of eight kinds, each with its own icon and short label, so colour speeds up reading but is never the only signal.</p>
+<p>Notes on sources: <span class="verified">checked</span> means I read the product's own docs or a screenshot taken for this page on 5 Dec 2026. <span class="unverified">from use</span> means it comes from using the product and was not rechecked here.</p>
+</section>
+
+<section id="products">
+<h2>The products</h2>
+
+<h3>GitHub: issue and pull request timelines, the activity feed</h3>
+<p><span class="verified">checked</span> A pull request page is one long column, oldest at the top. Comments are full cards with a header. Everything else (commits, review requests, approvals, merges, branch deletion) is a single line hung off a thin vertical rule, with a small grey icon in a circle. Commits pushed together are grouped under one line, "added 6 commits", with each commit beneath it. Bot comments from CI (here, test failures from github-actions) arrive as ordinary cards, so a failing run looks like any other comment until you read it.</p>
+<figure><img src="timeline-research/github-pr-events.jpg" alt="GitHub pull request timeline: a group of six commits, a review request, an approval, each as a one-line event with a small grey icon on a vertical rule"><figcaption>GitHub PR timeline (oven-sh/bun pull 9000). One-line events on a rule, commits grouped, cards only for comments.</figcaption></figure>
+<figure><img src="timeline-research/github-pr-merged.jpg" alt="GitHub merge event with a purple icon, then a grey branch-deleted event"><figcaption>The only coloured icon in the whole history is the purple merge. Colour marks a state change, not a kind.</figcaption></figure>
+<p><span class="checked verified">checked</span> GitHub's REST API exposes the same timeline as typed events (<code>labeled</code>, <code>renamed</code>, <code>commented</code>, <code>locked</code> and many more) and lets a caller exclude event names, so the page is a projection over a typed event log, which is what Storm's fact log is too.</p>
+<p><span class="unverified">from use</span> The home activity feed is newest first, groups by repository for bursts ("pushed 4 commits to main"), and uses avatars more than icons. It has no per-kind colour.</p>
+
+<h3>Linear: issue history, Inbox, Pulse</h3>
+<p><span class="unverified">from use</span> An issue's activity is a quiet column under the description: one-line grey events (status changed, assigned, label added) with tiny icons, comments as cards. Older history folds behind a "show more" line. Status changes carry the status's own coloured glyph (the circle that fills as an issue moves), so the one coloured thing in a row is the state, the same choice GitHub makes.</p>
+<p><span class="verified">checked</span> The Inbox splits Priority from Other, is driven by keys (J and K or arrows to move, U read or unread, H snooze, Backspace delete), and opens each notification in place. Pulse is a feed of project updates with For me, Popular and Recent tabs, and can arrive as a daily or weekly summary. Both are good models for the "everything" level: a feed you work through, not just scroll.</p>
+
+<h3>Sentry: breadcrumbs and the issue timeline</h3>
+<p><span class="verified">checked</span> Breadcrumbs are the events leading up to an error, newest first by default. Each type (exception, console, UI click, fetch, navigation and so on) has its own icon and colour, and a level label beside it (error, info). The drawer filters by type and level, searches type, category, message and data, sorts newest or oldest first, and switches time between absolute timestamps and time relative to the first crumb. Sort and time display are remembered per browser.</p>
+<figure><img src="timeline-research/sentry-breadcrumbs.jpg" alt="Sentry breadcrumbs: Exception and Console rows in red with error labels, UI Click in purple, Fetch, Navigation in green, each with its own icon and timestamp"><figcaption>Sentry breadcrumbs. Icon per type, a written level ("error", "info") beside it, so red is never the only sign of a failure.</figcaption></figure>
+<p>This is the closest existing thing to what Storm needs: many kinds in one list, each with an icon and a colour, and a word next to it.</p>
+
+<h3>Datadog: events explorer and the trace waterfall</h3>
+<p><span class="verified">checked</span> The Events Explorer groups or filters events by any attribute, uses facets down the side, charts counts over time above the list, and keeps saved views. A trace can be shown as a flame graph, span list, waterfall or map. The flame graph colours spans by service by default (or base service, host, container) with a legend that shows each group's share of time, and an Errors checkbox highlights failing spans instead of giving errors a colour of their own. You can focus on one span to rescale the view around it and its children.</p>
+<figure><img src="timeline-research/datadog-flame.jpg" alt="Datadog trace flame graph with spans coloured by service and a legend listing services and percentage of execution time"><figcaption>Datadog trace view (from Datadog's docs). Colour by group, legend with counts, errors as a toggle.</figcaption></figure>
+<p>Two lessons: colour can stand for a grouping you choose, as long as there is a legend; and errors deserve a switch that makes them pop, not just a red tint.</p>
+
+<h3>Slack and Discord: history, day dividers, unread line, jump to present</h3>
+<p><span class="verified">checked</span> Slack has a key to jump to the most recent unread message in a conversation, keys to walk unread channels, Esc to mark a conversation read, and an All unreads view. <span class="unverified">from use</span> Messages sit under sticky day dividers ("Today", "Yesterday", "Monday, December 1st"). A red "New" line marks where unread starts. Consecutive messages from the same person within a few minutes drop the name and avatar, which is the chat version of collapsing runs. When you have scrolled up, new messages do not move you; a bar offers "Jump to recent messages". Discord does the same with a "You're viewing older messages, Jump to present" bar and a red "New" divider.</p>
+<svg class="sketch" viewBox="0 0 640 210" role="img" aria-label="Sketch of a chat history: a sticky Today divider, rows of messages, a red New line marking unread, and a floating pill reading 3 new, jump to present">
+  <rect width="640" height="210" fill="#fbfbfa"/>
+  <rect x="260" y="10" width="120" height="22" rx="11" fill="#e6e6e3"/><text x="320" y="25" font-size="12" text-anchor="middle" fill="#1f2023" font-family="Inter, sans-serif">Yesterday</text>
+  <circle cx="34" cy="52" r="10" fill="#d9d9d6"/><rect x="54" y="44" width="90" height="8" rx="3" fill="#1f2023"/><rect x="54" y="57" width="300" height="7" rx="3" fill="#a3a4a7"/>
+  <rect x="54" y="72" width="240" height="7" rx="3" fill="#a3a4a7"/>
+  <rect x="270" y="92" width="100" height="22" rx="11" fill="#e6e6e3"/><text x="320" y="107" font-size="12" text-anchor="middle" fill="#1f2023" font-family="Inter, sans-serif">Today</text>
+  <line x1="20" y1="128" x2="560" y2="128" stroke="#c23b2c" stroke-width="1"/><text x="572" y="132" font-size="11" fill="#972616" font-weight="700" font-family="Inter, sans-serif">New</text>
+  <circle cx="34" cy="148" r="10" fill="#d9d9d6"/><rect x="54" y="140" width="70" height="8" rx="3" fill="#1f2023"/><rect x="54" y="153" width="280" height="7" rx="3" fill="#a3a4a7"/>
+  <rect x="54" y="168" width="200" height="7" rx="3" fill="#a3a4a7"/>
+  <rect x="440" y="168" width="180" height="28" rx="14" fill="#1f4c9e"/><text x="530" y="186" font-size="12" text-anchor="middle" fill="#ffffff" font-family="Inter, sans-serif">3 new · Jump to present</text>
+</svg>
+<p>The pill floats over the list rather than being inserted into it, which is why nothing jumps under your eyes.</p>
+
+<h3>Orca</h3>
+<p><span class="verified">checked</span> (source in <code>spike-chat/src/orca</code> and the Orca screenshots) Orca has no event timeline. Its sidebar shows the latest state of each agent: a spinner while working, an amber bell when it needs you, a green tick when done, red for failed, a question icon in orange for a waiting question. Rows say "now" or a short age. Agent history is a list of past sessions grouped by folder, searchable. The colours are a state palette (working amber, done green, question orange, failed red) and the mobile theme defines separate text colours for each so they reach 4.5:1, which is the discipline Storm should copy.</p>
+<figure><img src="timeline-research/orca-sidebar.jpg" alt="Orca sidebar listing worktrees with amber bells for attention, green ticks for done, and a short status line under each"><figcaption>Orca's sidebar: state per agent, not a history. Useful for its state colours, not for timeline layout.</figcaption></figure>
+
+<h3>CI run timelines: GitHub Actions and Buildkite</h3>
+<p><span class="verified">checked</span> GitHub Actions draws each workflow run as a live graph of jobs: an icon to the left of each job gives its status, lines between jobs show dependencies, and clicking a job opens its log. Buildkite's Waterfall tab draws every job as a bar on a shared time axis: light grey while waiting for an agent, orange while dispatching, then green for passed, red for failed, orange while running, dark grey for cancelled. Wait steps are diamonds, a dashed line shows time held back by a concurrency limit, groups and parallel steps get a parent row that summarises their children and can be expanded, and a "Now" marker shows the current time on the axis.</p>
+<figure><img src="timeline-research/buildkite-waterfall.jpg" alt="Buildkite waterfall: rows of jobs with bars on a time axis, green for passed, red for failed, orange for running, grey for cancelled, with parent rows for groups"><figcaption>Buildkite Waterfall (from Buildkite's docs). Status colour on bars, an icon and a word on each row, parent rows that fold.</figcaption></figure>
+
+<h3>Gantt and swimlane views</h3>
+<p><span class="verified">checked</span> GitHub Projects' roadmap places issues and pull requests on a timeline between start and target date fields, zooms between month, quarter and year, draws vertical markers for iterations, milestones and item dates, and can group or slice by any field. <span class="unverified">from use</span> Swimlanes (Jira, Linear's timeline, the Buildkite waterfall above) give each actor or entity its own row and lay events along a shared horizontal axis, which shows overlap and waiting at a glance but needs width. On a phone they collapse to a list.</p>
+<p>For Storm, a swimlane per agent is the right picture for "what was everyone doing between 10 and 11", but it is a second view, not the default feed. It is noted under recommendations as later work.</p>
+</section>
+
+<section id="axis">
+<h2>The time axis and grouping</h2>
+<table>
+<thead><tr><th>Grouping</th><th>Who does it</th><th>What it is good for</th></tr></thead>
+<tbody>
+<tr><td>By day, with dividers</td><td>Slack, Discord, GitHub feed, Linear</td><td>The default for any feed. Gives you landmarks to jump to and a place to put "Today".</td></tr>
+<tr><td>By actor</td><td>Slack (name dropped on runs), GitHub feed, swimlanes</td><td>"What has storm-worker-2 been doing". In Storm this is the agent level.</td></tr>
+<tr><td>By entity</td><td>GitHub and Linear issue pages, Sentry per issue</td><td>Reads as a story: ticket moved, PR opened, CI failed, fix pushed, merged, deployed.</td></tr>
+<tr><td>By run</td><td>GitHub Actions, Buildkite</td><td>Steps of one job with durations and dependencies.</td></tr>
+</tbody>
+</table>
+<p>Direction follows the use. Feeds of many things are newest first (GitHub feed, Datadog events, Linear Pulse, Sentry breadcrumbs by default). The story of one thing reads oldest first (a GitHub PR, a Linear issue, a chat). Storm's day-grouped feed should be newest first; a thread (all the facts about one ticket) should read oldest first inside its group.</p>
+<p>Time labels: chat shows clock times under day dividers; GitHub and Linear show relative ages ("2 years ago") with the exact time on hover; Sentry lets you choose absolute or relative to the first event. A feed with day dividers reads best with clock times; a narrow "what changed" column reads best with short ages.</p>
+</section>
+
+<section id="density">
+<h2>Density: compact, expanded, and collapsing runs</h2>
+<ul>
+<li><b>Events are one line, conversations are cards.</b> GitHub and Linear both do this. A state change does not deserve a box.</li>
+<li><b>Runs fold.</b> GitHub groups commits pushed together; Slack drops the repeated name; Buildkite folds a group's jobs under a parent row. The folded row says how many and what kind ("added 6 commits"), and opens in place.</li>
+<li><b>Older history folds.</b> Linear and Sentry show the last few and hide the rest behind a "show more" or a drawer.</li>
+<li><b>A density switch</b> is common in data-heavy tools (Datadog lists, Sentry's drawer) and rare in chat. Storm's Timeline is closer to the data tools, so a compact mode that keeps each fact to one line earns its place.</li>
+</ul>
+</section>
+
+<section id="colour">
+<h2>Colour and icon per event type</h2>
+<p>How many colours, and how the products keep them apart:</p>
+<table>
+<thead><tr><th>Product</th><th>Colours used for event kinds</th><th>Backed by</th></tr></thead>
+<tbody>
+<tr><td>GitHub</td><td>Almost none. Grey icons for events; green, purple and red only for opened, merged and closed.</td><td>An icon on every event and the sentence itself.</td></tr>
+<tr><td>Linear</td><td>Grey events; the status glyph carries the status colour.</td><td>Glyph shape (empty, half, full circle) as well as colour.</td></tr>
+<tr><td>Sentry</td><td>One colour per breadcrumb type, plus red for error level.</td><td>An icon per type and a written level beside it.</td></tr>
+<tr><td>Datadog</td><td>Colour by the grouping you pick (service by default), from a long palette.</td><td>A legend with names and shares; errors as a toggle.</td></tr>
+<tr><td>Buildkite</td><td>About five, all status: waiting, dispatching, passed, failed, running, cancelled.</td><td>A status icon and the step name on every row.</td></tr>
+<tr><td>Orca</td><td>Four or five state colours (working, done, question, failed, idle).</td><td>A distinct icon per state; separate text colours that reach 4.5:1.</td></tr>
+</tbody>
+</table>
+<p>The pattern: no product relies on colour alone. Each colour comes with an icon and a word. Where many hues are used (Sentry, Datadog), there is a legend or a label beside every item. Red and green are the classic pair that colour-blind readers confuse (about 1 in 12 men), so the icon and the word carry the meaning and colour only speeds it up. Around seven or eight hues is the most people tell apart quickly; past that the products switch to a legend.</p>
+<p>WCAG asks for 4.5:1 for small text and 3:1 for icons and other graphics. A tinted chip (the colour at about 15% over the background, with the label in the full colour) is the pattern Sentry, Orca and GitHub labels use, and it passes only if the colour is chosen per theme: a hue that works on a dark background is usually too light on a light one.</p>
+</section>
+
+<section id="filter">
+<h2>Filtering</h2>
+<ul>
+<li><b>By kind:</b> Sentry (type and level), GitHub's API (exclude event names), Datadog (facets). Toggle chips with counts work better than a dropdown when there are under ten kinds.</li>
+<li><b>By actor:</b> every product. In Storm this is already the agent level, plus "most active" in the side panel.</li>
+<li><b>By time:</b> Datadog's time picker, Sentry's relative or absolute display, Storm's existing hour, today, 7 days.</li>
+<li><b>Saved filters:</b> Datadog saved views, Linear custom views and Inbox tabs, GitHub Projects views. Storm's board already has saved views; the Timeline can reuse that later.</li>
+<li><b>Search:</b> Sentry searches message and data; Slack and GitHub search the whole history. Storm has global search already.</li>
+</ul>
+</section>
+
+<section id="now">
+<h2>Jumping to now and to a time</h2>
+<p>Chat products put "now" at the bottom and offer a jump-to-present button once you scroll away; Slack also has a key for the newest unread. Newest-first feeds put now at the top, so "jump to now" is a scroll to the top. Buildkite and GitHub's roadmap draw a "Now" marker on the axis. Jumping to a time is done with day dividers (Slack's jump to date, scrolling the day list), with a time picker (Datadog), or with zoom (the roadmap's month, quarter, year).</p>
+<p>For Storm: a "Now" control and key, and keys to step to the previous or next day divider, with each day listed in the side panel with its count so a click lands there.</p>
+</section>
+
+<section id="live">
+<h2>Live updates arriving</h2>
+<p>The rule every chat product follows: never move what someone is reading. If you are at the live edge, new items appear in place. If you have scrolled away, they wait behind a "N new" pill that floats over the list (not inserted into it), plus a "New" line once you return. Buildkite and GitHub Actions update bars and icons in place because rows already exist; only their state changes. Storm's Timeline is newest first, so a new fact would push everything down; it should be held behind a floating "N new" pill until you ask for it.</p>
+</section>
+
+<section id="cause">
+<h2>Cause and effect</h2>
+<p>How the products show that one thing led to another:</p>
+<ul>
+<li><b>GitHub</b> threads it by entity: on the PR page, commits, checks, review, merge and deploy all hang off one timeline, and cross-references ("mentioned this in #123") link out.</li>
+<li><b>GitHub Actions</b> draws the dependency lines between jobs; <b>Buildkite</b> shows a step's incoming dependencies on hover.</li>
+<li><b>Datadog</b> nests spans under their parent and lets you focus a span to see only what it caused.</li>
+<li><b>Sentry</b> lists breadcrumbs as the trail before an error, and links suspect commits.</li>
+</ul>
+<p>The cheapest version for Storm is the GitHub one: every fact already carries a ticket, doc or room, so a "group by thread" switch turns the feed into stories (ST-131: moved, PR opened, checks passed, review, merged, deployed) read oldest first, with a thin line joining the icons.</p>
+</section>
+
+<section id="storm">
+<h2>Recommendations for Storm</h2>
+<p>Eight kinds, each with one colour per theme, an icon and a one-word label. Every pair below is shown on Storm's dark and light surfaces; the number is the label's contrast on its own tint, at the worst of surface, canvas and hover. All pass AA (4.5:1).</p>
+<div class="kinds">
+<div class="dk"><h3>Dark</h3>
+<div class="chip-row"><span class="chip" style="--k:#7fb2ff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H10l-6 4z"/></svg>Message</span><span class="r">5.1</span></div>
+<div class="chip-row"><span class="chip" style="--k:#a8aab0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7l5 5-5 5M12 17h7"/></svg>Tool</span><span class="r">4.8</span></div>
+<div class="chip-row"><span class="chip" style="--k:#ec8fd2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/></svg>Code</span><span class="r">4.9</span></div>
+<div class="chip-row"><span class="chip" style="--k:#5ec8db"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/></svg>CI</span><span class="r">5.5</span></div>
+<div class="chip-row"><span class="chip" style="--k:#f3a25b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01"/></svg>Ask</span><span class="r">5.2</span></div>
+<div class="chip-row"><span class="chip" style="--k:#f88d7e"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2zM12 10v5M12 18h.01"/></svg>Error</span><span class="r">4.9</span></div>
+<div class="chip-row"><span class="chip" style="--k:#86cf98"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6M5 20h14"/></svg>Deploy</span><span class="r">5.7</span></div>
+<div class="chip-row"><span class="chip" style="--k:#d9c260"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Plan</span><span class="r">5.9</span></div>
+</div>
+<div class="lt"><h3>Light</h3>
+<div class="chip-row"><span class="chip" style="--k:#1f4c9e"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H10l-6 4z"/></svg>Message</span><span class="r">5.1</span></div>
+<div class="chip-row"><span class="chip" style="--k:#4b4d52"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7l5 5-5 5M12 17h7"/></svg>Tool</span><span class="r">5.4</span></div>
+<div class="chip-row"><span class="chip" style="--k:#8c2670"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/></svg>Code</span><span class="r">5.0</span></div>
+<div class="chip-row"><span class="chip" style="--k:#075a6c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/></svg>CI</span><span class="r">4.9</span></div>
+<div class="chip-row"><span class="chip" style="--k:#844203"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01"/></svg>Ask</span><span class="r">4.8</span></div>
+<div class="chip-row"><span class="chip" style="--k:#972616"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2zM12 10v5M12 18h.01"/></svg>Error</span><span class="r">5.0</span></div>
+<div class="chip-row"><span class="chip" style="--k:#1a5c31"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6M5 20h14"/></svg>Deploy</span><span class="r">5.1</span></div>
+<div class="chip-row"><span class="chip" style="--k:#614e00"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Plan</span><span class="r">5.1</span></div>
+</div>
+</div>
+<table>
+<thead><tr><th>Kind</th><th>What goes in it</th><th>Why it is its own kind</th></tr></thead>
+<tbody>
+<tr><td class="k">Message</td><td>Room posts, chat replies, answers to people</td><td>The commonest thing a person reads.</td></tr>
+<tr><td class="k">Tool</td><td>An agent started, ran commands, edited files</td><td>Very frequent and low value one by one, so it is the grey kind and the one that folds most.</td></tr>
+<tr><td class="k">Code</td><td>Commits, PR opened, pushed, reviewed, merged</td><td>The work product; GitHub's whole timeline is this.</td></tr>
+<tr><td class="k">CI</td><td>Checks started and passed, the nightly check</td><td>Its own rhythm (runs), and the link between code and deploy.</td></tr>
+<tr><td class="k">Ask</td><td>Questions to Shane, approvals asked for and given</td><td>The one kind that needs a person. Orange, as in Orca.</td></tr>
+<tr><td class="k">Error</td><td>Failed checks, timeouts, crashes, posts that did not deliver</td><td>Must stand out whatever produced it; a failed CI run is an Error, not CI, so failures never hide inside a green kind.</td></tr>
+<tr><td class="k">Deploy</td><td>Deploys, releases, media added to Plex, snapshots</td><td>The outcome people care about.</td></tr>
+<tr><td class="k">Plan</td><td>Tickets created, moved and assigned; docs and PRDs edited</td><td>Project management changes; the board and docs are where they live.</td></tr>
+</tbody>
+</table>
+<p>What to take:</p>
+<ol>
+<li><b>One row per fact, one line in compact mode.</b> Time, the kind's icon in a tinted square, the actor, the kind label as a tinted chip, the text. Cards only for messages, if at all.</li>
+<li><b>Colour is never alone.</b> Every row has the icon and the written label; the "What changed" column keeps the icon and the label too. Each kind has its own colour per theme, checked at 4.5:1.</li>
+<li><b>Day dividers, newest first,</b> with clock times under them in the page and short ages in the narrow column.</li>
+<li><b>Fold runs.</b> Three or more facts in a row by the same actor and kind become one row ("storm-worker-2 ran 5 tools") that opens in place.</li>
+<li><b>A density switch</b> (comfortable, compact) and a <b>group switch</b> (by day, by thread). Thread groups read oldest first and join their icons with a thin line, which is how cause and effect shows: plan, code, CI, deploy for one ticket.</li>
+<li><b>Kind filter chips with counts,</b> keyed (k cycles, the side panel lists each kind with its icon and count).</li>
+<li><b>Jump to now</b> and step day by day by key; the side panel lists the days with counts and jumps on click.</li>
+<li><b>Live arrivals wait</b> behind a floating "N new" pill that does not move the list; pressing it (or n) shows them and goes to now.</li>
+<li><b>Later:</b> a swimlane view per agent for "who was doing what between 10 and 11", saved timeline filters like the board's saved views, and an error toggle that dims everything but errors, as Datadog does.</li>
+</ol>
+</section>
+</main>
+</body>
+</html>

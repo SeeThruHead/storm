@@ -41,6 +41,14 @@
   --code-call: #61afef;
   --person: #d3aef2;
   --person-soft: rgba(211, 174, 242, 0.16);
+  --k-msg: #7fb2ff;
+  --k-tool: #a8aab0;
+  --k-code: #ec8fd2;
+  --k-ci: #5ec8db;
+  --k-ask: #f3a25b;
+  --k-err: #f88d7e;
+  --k-deploy: #86cf98;
+  --k-plan: #d9c260;
   --scrim: rgba(0, 0, 0, 0.62);
   --sc-thumb: rgba(227, 227, 228, 0.42);
   --shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
@@ -86,6 +94,14 @@
   --code-call: #2d5ba3;
   --person: #6b3fa0;
   --person-soft: rgba(107, 63, 160, 0.12);
+  --k-msg: #1f4c9e;
+  --k-tool: #4b4d52;
+  --k-code: #8c2670;
+  --k-ci: #075a6c;
+  --k-ask: #844203;
+  --k-err: #972616;
+  --k-deploy: #1a5c31;
+  --k-plan: #614e00;
   --scrim: rgba(10, 10, 8, 0.4);
   --sc-thumb: rgba(31, 32, 35, 0.4);
   --shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
@@ -481,15 +497,88 @@ button.blk-head:hover { background: var(--hover); }
 .bt-tl h4 svg { width: 13px; height: 13px; }
 .bt-tl h4 .react { margin-left: auto; }
 @container view (max-width: 640px) { .bt-tl { display: none; } }
-.fact { display: grid; grid-template-columns: 52px auto minmax(0, 1fr); gap: 8px; align-items: start; width: 100%; padding: 6px; border-radius: var(--radius); font-size: 12.5px; }
-.bt-tl .fact { grid-template-columns: 40px auto minmax(0, 1fr); font-size: 12px; }
-.fact:hover { background: var(--hover); }
+.fact, .run { display: grid; grid-template-columns: 40px 22px minmax(0, 1fr); gap: 8px; align-items: start; width: 100%; padding: 5px 6px; border-radius: var(--radius); font-size: 12.5px; position: relative; }
+.bt-tl .fact, .bt-tl .run { grid-template-columns: 26px 20px minmax(0, 1fr); gap: 6px; font-size: 12px; padding: 4px; }
+.fact:hover, .run:hover { background: var(--hover); }
 .fact.mine { background: var(--accent-soft); }
-.fact-time { font-size: 11px; color: var(--faint); padding-top: 2px; white-space: nowrap; }
+.fact-time { font-size: 11px; color: var(--faint); padding-top: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fact-main { display: grid; gap: 1px; min-width: 0; }
-.fact-top { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.fact-kind, .in-kind { font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: var(--raised); color: var(--text); white-space: nowrap; }
-.tl-list { max-width: 860px; margin: 0 auto; padding: 10px 12px 16px; display: grid; gap: 2px; }
+.fact-top { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.fact-text { color: var(--text); min-width: 0; }
+.run .fact-text { color: var(--muted); }
+.in-kind { font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: var(--raised); color: var(--text); white-space: nowrap; }
+.kbadge { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--k); background: color-mix(in srgb, var(--k) 16%, transparent); flex: none; }
+.kbadge svg { width: 13px; height: 13px; }
+.bt-tl .kbadge { width: 20px; height: 20px; }
+.kchip { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 600; line-height: 16px; padding: 0 6px; border-radius: 8px; color: var(--k); background: color-mix(in srgb, var(--k) 16%, transparent); white-space: nowrap; flex: none; }
+.run-n { font-size: 11px; color: var(--muted); margin-left: auto; white-space: nowrap; }
+.run-kids { display: grid; gap: 1px; padding-left: 48px; }
+.bt-tl .run-kids { padding-left: 16px; }
+.tl-list { max-width: 860px; margin: 0 auto; padding: 0 12px 16px; display: grid; gap: 0; position: relative; }
+.tl-anchor { display: block; height: 0; }
+.tl-day { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 10px 6px 4px; font-size: 11.5px; font-weight: 600; color: var(--strong); background: var(--surface); }
+.tl-day .n { font-weight: 500; color: var(--muted); }
+.tl-day::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.bt-tl .tl-day { padding: 8px 4px 3px; font-size: 11px; }
+.tl-thread { display: grid; gap: 1px; padding-bottom: 6px; }
+.tl-thread h5 { margin: 0; padding: 10px 6px 4px; display: flex; gap: 8px; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--strong); position: sticky; top: 0; z-index: 2; background: var(--surface); min-width: 0; }
+.tl-thread h5 .muted { font-weight: 500; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tl-thread .fact { grid-template-columns: 70px 22px minmax(0, 1fr); }
+.tl-thread .fact + .fact::before { content: ""; position: absolute; left: 94px; top: -10px; width: 2px; height: 14px; border-radius: 1px; background: var(--border); }
+.tl-compact .fact, .tl-compact .run { padding: 2px 6px; align-items: center; }
+.tl-compact .kbadge { width: 18px; height: 18px; border-radius: 5px; }
+.tl-compact .fact-main { display: flex; gap: 8px; align-items: center; }
+.tl-compact .fact-top { flex-wrap: nowrap; flex: none; }
+.tl-compact .fact-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
+.tl-compact .fact-time { padding-top: 0; }
+.tl-compact .run-kids { padding-left: 48px; }
+.tl-new { position: sticky; top: 8px; height: 0; z-index: 4; display: flex; justify-content: center; overflow: visible; }
+.tl-new button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border-radius: 13px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 600; box-shadow: var(--float-shadow); white-space: nowrap; }
+.tl-new kbd { background: rgba(0, 0, 0, 0.18); color: inherit; font-size: 10.5px; padding: 0 4px; }
+.kseg button { display: inline-flex; align-items: center; gap: 5px; }
+.kseg button svg { width: 12px; height: 12px; color: var(--k); flex: none; }
+.kseg .c { color: var(--faint); font-variant-numeric: tabular-nums; }
+.g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; padding: 12px; align-items: start; }
+.g-slice { display: grid; gap: 4px; padding: 10px; border-radius: var(--radius-lg); background: var(--canvas); box-shadow: 0 0 0 1px var(--border); min-width: 0; }
+.g-head { display: flex; align-items: center; gap: 8px; font-size: 13.5px; min-width: 0; }
+.g-proc { font-size: 11px; padding: 0 7px; border-radius: 8px; background: var(--raised); color: var(--text); white-space: nowrap; }
+.g-chain { font-size: 11.5px; color: var(--muted); margin-bottom: 2px; }
+.g-nodes { display: grid; gap: 1px; }
+.g-node { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; width: 100%; padding: 5px 6px; border-radius: var(--radius); }
+.g-node > :first-child { grid-row: span 2; }
+.g-node:hover { background: var(--hover); }
+.g-node.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.g-name { font-size: 12.5px; color: var(--strong); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-sub { font-size: 11.5px; color: var(--muted); grid-column: 2; }
+.g-new { font-size: 10.5px; font-weight: 600; color: var(--start); grid-row: 1; grid-column: 3; margin-left: 6px; }
+.g-glyph { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: var(--raised); color: var(--muted); }
+.g-glyph svg { width: 13px; height: 13px; }
+.g-edge { display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); padding: 0 6px 2px 36px; }
+.g-edge b { color: var(--text); font-weight: 600; }
+.g-edge.draft b, .g-edge.draft span { color: var(--start); }
+.g-slice > .g-edge { padding-left: 2px; }
+.g-arrow { color: var(--faint); }
+.g-edges { display: grid; gap: 3px; }
+.g-edges .g-edge { padding: 0; }
+.g-form { display: grid; gap: 8px; }
+.g-form input { width: 100%; height: 32px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--canvas); color: var(--text); font: inherit; padding: 0 10px; }
+.g-form input:focus { outline: none; border-color: var(--accent); }
+.g-targets { display: grid; gap: 1px; max-height: 260px; overflow-y: auto; padding: 2px; }
+.set-list { max-width: 900px; margin: 0 auto; padding: 4px 16px 20px; display: grid; gap: 4px; }
+.set-sec h2 { margin: 14px 0 2px; font-size: 14px; color: var(--strong); }
+.set-sec > p { margin: 0 0 6px; font-size: 12.5px; }
+.set-rows { display: grid; }
+.set-row { display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.set-k { display: flex; align-items: center; gap: 8px; color: var(--strong); font-weight: 600; min-width: 0; }
+.set-v { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; color: var(--text); min-width: 0; }
+.set-x { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.set-ad { display: inline-flex; align-items: center; gap: 6px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; height: 24px; padding: 0 10px 0 3px; border-radius: 12px; background: var(--raised); color: var(--muted); font-size: 12px; font-weight: 600; }
+.switch .knob { width: 18px; height: 18px; border-radius: 50%; background: var(--faint); }
+.switch[aria-checked="true"] { background: var(--accent-soft); color: var(--strong); box-shadow: inset 0 0 0 1px var(--accent); }
+.switch[aria-checked="true"] .knob { background: var(--accent); }
+.pp-row .kbadge { width: 18px; height: 18px; border-radius: 5px; }
+.pp-row .kbadge svg { width: 11px; height: 11px; }
 .mention { color: var(--accent); font-weight: 600; }
 .reacts { display: inline-flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .react { font-size: 11.5px; padding: 1px 7px; border-radius: 10px; background: var(--raised); color: var(--text); white-space: nowrap; }
@@ -608,7 +697,15 @@ button.next:hover { background: var(--hover); }
   .page-strip > * { flex: none; flex-wrap: nowrap; white-space: nowrap; }
   .in-row { grid-template-columns: 8px 24px minmax(0, 1fr); }
   .in-side { grid-column: 3; justify-items: start; }
-  .fact { grid-template-columns: 44px auto minmax(0, 1fr); }
+  .fact, .run { grid-template-columns: 36px 22px minmax(0, 1fr); gap: 6px; }
+  .run-kids, .tl-compact .run-kids { padding-left: 20px; }
+  .tl-thread .fact { grid-template-columns: 66px 22px minmax(0, 1fr); }
+  .tl-thread .fact + .fact::before { left: 88px; }
+  .tl-compact .fact-main { display: grid; gap: 0; }
+  .tl-compact .fact-text { white-space: normal; }
+  .g-grid { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+  .set-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .set-x { white-space: normal; }
   .v-head .sync { overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 0; }
 }
 </style>
@@ -1150,12 +1247,12 @@ const bioOf = (id) => BIOS[id] ?? { bio: statusAt(0, id)?.on ?? "", intro: "A wo
 
 const INBOX_KIND = { assigned: "Assigned", mention: "Mention", reply: "Reply", result: "Agent result", due: "Due", failed: "Not delivered" };
 const INBOX = [
-  ["n1", "result", "storm", "storm-worker-3", 4, "The slice sidebar is running on :5173; screenshot in the PM chat.", { ticket: "ST-140" }],
-  ["n2", "mention", "storm", "storm-lead", 9, "@Shane how many retries before a work-queue item dead-letters?", { ticket: "ST-137" }],
+  ["n1", "result", "storm", "storm-pm", 4, "storm-worker-3 has the slice sidebar running on :5173; screenshot in my chat.", { ticket: "ST-140" }],
+  ["n2", "mention", "storm", "storm-pm", 9, "@Shane storm-lead asks how many retries before a work-queue item dead-letters.", { ticket: "ST-137" }],
   ["n3", "due", "storm", "Storm", 30, "ST-137 Work queue dead letter is due today.", { ticket: "ST-137" }],
   ["n4", "reply", "storm", "lena", 41, "Replied in the room: the hover colour is a touch light in dark mode.", { room: "storm" }],
   ["n5", "assigned", "homelab", "homelab-keeper", 55, "Assigned you HL-41: restart the Gitea runner with the new token.", { ticket: "HL-41" }],
-  ["n6", "result", "media", "media-encoder", 140, "Ghost in the Shell is in Plex, VMAF 95.4.", { ticket: "MED-11" }],
+  ["n6", "result", "media", "media-pm", 140, "media-encoder finished Ghost in the Shell; it is in Plex, VMAF 95.4.", { ticket: "MED-11" }],
   ["n7", "mention", "beacon", "priya", 70, "@Shane can the currency column go next to the amount?", { room: "beacon" }],
   ["n8", "result", "atlas", "wt-checkout-retry", 95, "PR 4471 is waiting on review; atlas web is up on :3000.", { ticket: "AT-311" }],
   ["n9", "failed", "atlas", "Slack bridge", 12, "Your post in #atlas-checkout did not reach Slack while it reconnects.", { room: "atlas" }],
@@ -1163,33 +1260,78 @@ const INBOX = [
 ].map(([id, kind, slice, from, age, text, ref]) => ({ id, kind, slice, from, age, text, ref }));
 const SNOOZES = [["1h", "In an hour", 60], ["eve", "This evening", 480], ["tom", "Tomorrow 09:00", 1440]];
 
-const FACT_KIND = { ticket: "Tickets", room: "Room", pr: "PRs", deploy: "Deploys", doc: "Docs" };
+const KIND_SVG = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const KINDS = {
+  msg: { label: "Message", plural: "messages", icon: KIND_SVG('<path d="M4 5h16v11H10l-6 4z"/>') },
+  tool: { label: "Tool", plural: "tool runs", icon: KIND_SVG('<path d="M5 7l5 5-5 5M12 17h7"/>') },
+  code: { label: "Code", plural: "code changes", icon: KIND_SVG('<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/>') },
+  ci: { label: "CI", plural: "check runs", icon: KIND_SVG('<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/>') },
+  ask: { label: "Ask", plural: "questions", icon: KIND_SVG('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01"/>') },
+  err: { label: "Error", plural: "errors", icon: KIND_SVG('<path d="M12 3l10 18H2zM12 10v5M12 18h.01"/>') },
+  deploy: { label: "Deploy", plural: "deploys", icon: KIND_SVG('<path d="M12 16V4M6 10l6-6 6 6M5 20h14"/>') },
+  plan: { label: "Plan", plural: "plan changes", icon: KIND_SVG('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>') },
+};
+const KIND_KEYS = Object.keys(KINDS);
+const factOf = ([age, slice, actor, kind, text, ref], id) => ({ id, age, slice, actor, kind, text, ref });
 const FACTS = [
-  [2, "storm", "storm-lead", "pr", "Reviewed PR 212: replay must sort by id", { ticket: "ST-131" }],
-  [4, "storm", "storm-worker-3", "room", "Posted: sidebar running on :5173", { room: "storm" }],
-  [6, "storm", "storm-worker-2", "pr", "Pushed a fix to PR 213; checks running again", { ticket: "ST-134" }],
-  [9, "storm", "storm-lead", "ticket", "Asked Shane on ST-137: 3 or 5 retries?", { ticket: "ST-137" }],
-  [14, "storm", "storm-pm", "ticket", "Moved ST-140 to In progress, assigned storm-worker-3", { ticket: "ST-140" }],
-  [16, "storm", "storm-pm", "doc", "Edited the primitives PRD: open question added", { doc: "prd-primitives" }],
-  [22, "storm", "storm-worker-1", "pr", "Opened PR 212 for ST-131", { ticket: "ST-131" }],
-  [25, "storm", "storm-pm", "ticket", "Created ST-141 from the work Mac's request", { ticket: "ST-141" }],
-  [31, "storm", "storm-worker-1", "ticket", "Moved ST-131 to In review", { ticket: "ST-131" }],
-  [48, "storm", "storm-lead", "ticket", "Assigned ST-134 to storm-worker-2", { ticket: "ST-134" }],
+  [2, "storm", "storm-lead", "code", "Reviewed PR 212: replay must sort by id", { ticket: "ST-131" }],
+  [4, "storm", "storm-worker-3", "msg", "Posted: sidebar running on :5173", { room: "storm" }],
+  [6, "storm", "storm-worker-2", "code", "Pushed a fix to PR 213; checks running again", { ticket: "ST-134" }],
+  [9, "storm", "storm-pm", "ask", "Asked Shane for storm-lead on ST-137: 3 or 5 retries before a dead letter?", { ticket: "ST-137" }],
+  [10, "storm", "storm-lead", "msg", "Asked storm-pm to get a retry count from Shane for ST-137", { ticket: "ST-137" }],
+  [12, "storm", "storm-worker-3", "tool", "Started the web app on :5173", { ticket: "ST-140" }],
+  [14, "storm", "storm-pm", "plan", "Moved ST-140 to In progress, assigned storm-worker-3", { ticket: "ST-140" }],
+  [16, "storm", "storm-pm", "plan", "Edited the primitives PRD: open question added", { doc: "prd-primitives" }],
+  [19, "storm", "storm-worker-1", "ci", "Checks passed on PR 212: typecheck, lint, test", { ticket: "ST-131" }],
+  [22, "storm", "storm-worker-1", "code", "Opened PR 212 for ST-131", { ticket: "ST-131" }],
+  [25, "storm", "storm-pm", "plan", "Created ST-141 from the work Mac's request", { ticket: "ST-141" }],
+  [28, "storm", "storm-worker-2", "err", "Checks failed on PR 213: WorkQueue.test.ts timed out", { ticket: "ST-134" }],
+  [31, "storm", "storm-worker-1", "plan", "Moved ST-131 to In review", { ticket: "ST-131" }],
+  [33, "storm", "storm-worker-2", "code", "Pushed 3 commits to PR 213", { ticket: "ST-134" }],
+  [35, "storm", "storm-worker-2", "tool", "Edited the retry schedule in WorkQueue.ts", { ticket: "ST-134" }],
+  [36, "storm", "storm-worker-2", "tool", "Ran the work queue tests: 2 failing", { ticket: "ST-134" }],
+  [38, "storm", "storm-worker-2", "tool", "Edited WorkQueue.ts and WorkQueue.test.ts", { ticket: "ST-134" }],
+  [40, "storm", "storm-worker-2", "tool", "Ran bun run check in packages/primitives", { ticket: "ST-134" }],
+  [48, "storm", "storm-lead", "plan", "Assigned ST-134 to storm-worker-2", { ticket: "ST-134" }],
   [70, "storm", "storm-worker-2", "deploy", "PR 207 merged; the storm node on STHDEV redeployed", { ticket: "ST-130" }],
-  [120, "storm", "storm-pm", "doc", "Created the slice sidebar PRD", { doc: "prd-sidebar" }],
-  [5, "homelab", "homelab-keeper", "ticket", "Created HL-41 and assigned it to Shane", { ticket: "HL-41" }],
-  [18, "homelab", "homelab-worker", "pr", "Opened PR 88: pin the arr stack's digests", { ticket: "HL-42" }],
+  [75, "storm", "storm-worker-2", "code", "Merged PR 207 for ST-130", { ticket: "ST-130" }],
+  [120, "storm", "storm-pm", "plan", "Created the slice sidebar PRD", { doc: "prd-sidebar" }],
+  [1110, "storm", "nightly", "ci", "Nightly check passed on main", { room: "storm" }],
+  [1380, "storm", "storm-worker-1", "tool", "Started on ST-131 in a fresh worktree", { ticket: "ST-131" }],
+  [1500, "storm", "storm-pm", "plan", "Moved ST-131 to In progress, assigned storm-worker-1", { ticket: "ST-131" }],
+  [1740, "storm", "storm-lead", "msg", "Posted the plan for the primitives", { room: "storm" }],
+  [2900, "storm", "storm-worker-1", "deploy", "PR 204 deployed: the event log on STHDEV", { ticket: "ST-129" }],
+  [5, "homelab", "homelab-keeper", "plan", "Created HL-41 and assigned it to Shane", { ticket: "HL-41" }],
+  [15, "homelab", "homelab-worker", "ci", "Checks passed on PR 88", { ticket: "HL-42" }],
+  [18, "homelab", "homelab-worker", "code", "Opened PR 88: pin the arr stack's digests", { ticket: "HL-42" }],
   [65, "homelab", "homelab-keeper", "deploy", "Nightly Gitea snapshot on Unraid", { ticket: "HL-39" }],
-  [30, "media", "media-encoder", "ticket", "Akira at 61%", { ticket: "MED-12" }],
-  [140, "media", "media-encoder", "deploy", "Ghost in the Shell added to Plex", { ticket: "MED-11" }],
-  [3, "research", "research-scout", "room", "Posted: herdr-core keeps a SQLite registry", { room: "research" }],
-  [8, "atlas", "wt-checkout-retry", "pr", "PR 4471 ready for review", { ticket: "AT-311" }],
-  [20, "atlas", "wt-flaky-e2e", "pr", "PR 4480 shard 3 timed out", { ticket: "AT-320" }],
-  [11, "beacon", "beacon-worker", "pr", "Updated PR 1042: currency next to the amount", { ticket: "BC-77" }],
-  [40, "beacon", "beacon-pm", "room", "Answered Priya on the currency column", { room: "beacon" }],
+  [1600, "homelab", "homelab-keeper", "err", "The Gitea runner lost its token; jobs are queued", { ticket: "HL-41" }],
+  [30, "media", "media-encoder", "tool", "Encoding Akira, 61%", { ticket: "MED-12" }],
+  [140, "media", "media-encoder", "deploy", "Ghost in the Shell added to Plex, VMAF 95.4", { ticket: "MED-11" }],
+  [300, "media", "media-encoder", "tool", "Started encoding Ghost in the Shell", { ticket: "MED-11" }],
+  [3, "research", "research-scout", "msg", "Posted: herdr-core keeps a SQLite registry", { room: "research" }],
+  [8, "atlas", "wt-checkout-retry", "code", "PR 4471 ready for review", { ticket: "AT-311" }],
+  [20, "atlas", "wt-flaky-e2e", "err", "PR 4480 shard 3 timed out", { ticket: "AT-320" }],
+  [95, "atlas", "wt-checkout-retry", "ask", "Asked Shane to approve the retry budget", { ticket: "AT-311" }],
+  [11, "beacon", "beacon-worker", "code", "Updated PR 1042: currency next to the amount", { ticket: "BC-77" }],
+  [40, "beacon", "beacon-pm", "msg", "Answered Priya on the currency column", { room: "beacon" }],
   [300, "beacon", "beacon-lead", "deploy", "PR 1021 deployed to production behind a flag", { ticket: "BC-74" }],
-].map(([age, slice, actor, kind, text, ref], k) => ({ id: `f${k}`, age, slice, actor, kind, text, ref }));
-const TIME_WINDOWS = [["hour", "Last hour", 60], ["today", "Today", 720], ["week", "7 days", 10080]];
+  [2000, "beacon", "beacon-pm", "ask", "Got Shane's approval for beacon-lead to ship PR 1021 behind a flag", { ticket: "BC-74" }],
+].map((row, k) => factOf(row, `f${k}`));
+const LIVE_FACTS = [
+  [8, [0, "storm", "storm-worker-2", "ci", "Checks passed on PR 213", { ticket: "ST-134" }]],
+  [16, [0, "homelab", "homelab-worker", "deploy", "PR 88 merged; the arr stack redeployed with pinned digests", { ticket: "HL-42" }]],
+  [24, [0, "storm", "storm-pm", "ask", "Asked Shane for storm-worker-3: is 272px right for the sidebar?", { ticket: "ST-140" }]],
+].map(([at, row], k) => ({ at, ...factOf(row, `live${k}`) }));
+const NOW_MIN = 14 * 60 + 30;
+const DAY_NAMES = ["Today", "Yesterday", "Thursday", "Wednesday", "Tuesday", "Monday", "Sunday", "Saturday"];
+const DAY_DATES = ["Sat 5 Dec", "Fri 4 Dec", "Thu 3 Dec", "Wed 2 Dec", "Tue 1 Dec", "Mon 30 Nov", "Sun 29 Nov", "Sat 28 Nov"];
+const dayOf = (age) => Math.max(0, Math.ceil((age - NOW_MIN) / 1440));
+const clockOf = (age) => {
+  const m = (((NOW_MIN - age) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+const TIME_WINDOWS = [["hour", "Last hour", 60], ["today", "Today", NOW_MIN], ["week", "7 days", 10080]];
 
 const DOC_SPACES = {
   storm: { target: "Storm", sync: ["local", "Storm's own store"] },
@@ -1381,8 +1523,10 @@ const FOLDED = [
   ["storm-lead", "storm-worker-3", "ST-140: the slice sidebar in apps/storm. Run the dev server so Shane can look."],
   ["storm-lead", "storm-pm", "PR 212 in review, PR 213 fixing lint, worker 3 has the sidebar up on :5173."],
 ];
+const bossOf = (g, id) => g.edges.find((e) => (e.kind === "talks" || e.kind === "spawns") && e.to === ownerOf(id))?.from ?? "shane";
+const speakerOf = (id) => bossOf(graphAt(99), id) === "shane" ? "Shane" : bossOf(graphAt(99), id);
 const turns = (id, rows) => rows.flatMap(([time, ask, reply], k) => [
-  { type: "text", id: `e${k}u`, who: "Shane", time, text: ask },
+  { type: "text", id: `e${k}u`, who: speakerOf(id), fromBoss: speakerOf(id) !== "Shane", time, text: ask },
   { type: "text", id: `e${k}r`, who: id, time, text: reply },
 ]);
 const PM_TX = [
@@ -1421,31 +1565,47 @@ const PM_TX = [
   { type: "text", id: "m5", who: "storm-pm", time: "09:49", text: "Three of six done. The machine, the ask slot and the projection come next, in that order." },
   { type: "fromWork", id: "x1", time: "09:52", text: "Change Storm's scrollbar: copy Orca's exactly, always visible." },
   { type: "toWork", id: "x2", who: "storm-pm", time: "09:53", text: "Taken: storm-lead gave it to the mockup worker as ST-141. I'll answer here when it lands." },
-  { type: "question", id: "q1", who: "storm-lead", text: "Should the work queue dead-letter after 3 or 5 retries?", options: ["3 retries", "5 retries", "Ask me each time"] },
-  { type: "secret", id: "k1", who: "storm-lead", name: "Gitea runner token", path: "shared/gitea/runner-token", text: "needs the Gitea runner token to register the CI runner for ST-136." },
+  { type: "question", id: "q1", who: "storm-pm", text: "storm-lead asks: should the work queue dead-letter after 3 or 5 retries?", options: ["3 retries", "5 retries", "Ask me each time"] },
+  { type: "secret", id: "k1", who: "storm-pm", name: "Gitea runner token", path: "shared/gitea/runner-token", text: "needs the Gitea runner token so storm-lead can register the CI runner for ST-136." },
+];
+const LEAD_TX = [
+  ...turns("storm-lead", [
+    ["08:56", "Shane wants the event log ahead of the lint fixture today.", "Moved ST-131 to the top. storm-worker-2 keeps ST-134 because it is half done."],
+    ["09:09", "He asks whether the work queue needs a dead letter before the primitives ship.", "It does. ST-137 is next, but I need a retry count from him before I hand it out."],
+    ["09:21", "Start a third worker for the sidebar once his sketch lands.", "Ready. storm-worker-3 starts in a fresh worktree as soon as you send it."],
+  ]),
+  { type: "image", id: "l1", who: "storm-pm", fromBoss: true, time: "09:32", text: "Shane's sketch for the sidebar. Slices only, the team as cards. Make it ST-140.", art: "sketch", caption: "sketch.png, from Shane via storm-pm" },
+  { type: "text", id: "l2", who: "storm-lead", time: "09:33", text: "ST-140 is storm-worker-3's, in sk/st-140-slice-sidebar. It runs the dev server so Shane can look." },
+  { type: "folded", id: "lf", between: "storm-lead and the workers", items: FOLDED.slice(0, 7) },
+  { type: "text", id: "l3", who: "storm-pm", fromBoss: true, time: "09:45", text: "Where are the two PRs?" },
+  { type: "text", id: "l4", who: "storm-lead", time: "09:46", text: "PR 212 is reviewed: replay sorts by id now. PR 213 failed on a test timeout; storm-worker-2 pushed a fix and checks are running again." },
+  { type: "text", id: "l5", who: "storm-lead", time: "09:48", text: "Please ask Shane: 3 or 5 retries before a work-queue item dead-letters? ST-137 waits on it." },
+  { type: "text", id: "l6", who: "storm-pm", fromBoss: true, time: "09:49", text: "Asked him in his chat. I'll pass the answer straight back." },
 ];
 const otherTx = (clock, id) => {
   const st = statusAt(clock, id);
   const work = WORK[id];
+  const boss = speakerOf(id);
   return [
     ...turns(id, [
       ["07:20", "Morning. Pick up where you left off.", work?.ticket ? `Picking up ${work.ticket}, ${TICKETS[work.ticket]}.` : "Picking up my queue where I left it last night."],
       ["07:34", "Read AGENTS.md before you change anything.", "Read it. Package scripts and moon only, no tool binaries, no comments, and a review before every push."],
       ["07:49", "Keep the change small, one PR.", work ? `One PR from ${work.branch}, nothing else in it.` : "One change at a time, each reported back before the next."],
     ]),
-    { type: "text", id: "a1", who: "Shane", time: "08:02", text: "What are you on?" },
+    { type: "text", id: "a1", who: boss, fromBoss: boss !== "Shane", time: "08:02", text: "What are you on?" },
     { type: "text", id: "a2", who: id, time: "08:02", text: st ? `${st.on}.${work ? ` Working in ~/code/${work.tree} on ${work.branch}.` : ""}` : "Not started yet." },
     { type: "tool", id: "a3", tool: "Read", summary: id.includes("worker") ? "packages/lint/house-rules.ts" : "AGENTS.md", output: [["t-dim", "Read 212 lines"]] },
-    { type: "text", id: "a7", who: "Shane", time: "08:05", text: "Run the affected checks." },
+    { type: "text", id: "a7", who: boss, fromBoss: boss !== "Shane", time: "08:05", text: "Run the affected checks." },
     { type: "tool", id: "a4", tool: "Bash", summary: "bun run check:affected", output: [["t-ok", "  pass  typecheck, lint, test"], ["t-dim", "  3 projects, 2 cached"]] },
     { type: "text", id: "a8", who: id, time: "08:06", text: "Typecheck, lint and tests pass; two of the three projects came from the cache." },
-    { type: "text", id: "a9", who: "Shane", time: "08:09", text: "Anything blocking you?" },
+    { type: "text", id: "a9", who: boss, fromBoss: boss !== "Shane", time: "08:09", text: "Anything blocking you?" },
     ...(id === "storm-worker-3" ? [{ type: "image", id: "a6", who: id, time: "08:09", text: "The sidebar on :5173 after the first pass:", art: "screen", caption: "localhost:5173" }] : []),
-    { type: "text", id: "a5", who: id, time: "08:10", text: "Nothing. Next is the full check, then I report up." },
+    { type: "text", id: "a5", who: id, time: "08:10", text: `Nothing. Next is the full check, then I report to ${boss}.` },
   ];
 };
 const HOME_TX = {
   "storm-pm": PM_TX,
+  "storm-lead": LEAD_TX,
   "homelab-keeper": [
     ...turns("homelab-keeper", [
       ["07:12", "Is the media stack healthy after last night's update?", "Every container is up. Sonarr restarted twice while its database migrated, then settled."],
@@ -1534,7 +1694,7 @@ const blocksFor = (s, id) => [...(HOME_TX[id] ?? otherTx(s.clock, id)), ...offli
 const threadOf = (s) => s.session ? `${s.session.agent}#${s.session.id}${s.session.live ? "" : ":read"}` : s.chat;
 const sessionBlocks = (s) => Option.of(sessionById(s.session.agent, s.session.id)).map((r) => [
   { type: "sessionBar", id: "bar", session: r, live: s.session.live },
-  { type: "text", id: `${r.id}-u`, who: "Shane", time: ago(r.age), text: r.first },
+  { type: "text", id: `${r.id}-u`, who: speakerOf(r.agent), fromBoss: speakerOf(r.agent) !== "Shane", time: ago(r.age), text: r.first },
   { type: "text", id: `${r.id}-r`, who: r.agent, time: ago(r.age), text: r.reply },
   ...(r.turns > 1 ? [{ type: "more", id: "more", n: r.turns - 1 }] : []),
   ...(s.session.live ? s.sent[threadOf(s)] ?? [] : []),
@@ -1564,14 +1724,16 @@ const DICTATED = "hide the nightly chip";
 const initialAgent = hashValue("agent");
 const NARROW = "(max-width: 1180px)";
 const startSlice = initialAgent ? sliceOf(graphAt(99), initialAgent) : hashValue("slice") ?? "storm";
-const MAIN_NAMES = ["chat", "board", "room", "docs", "inbox", "timeline"];
+const MAIN_NAMES = ["chat", "board", "room", "docs", "inbox", "timeline", "graph", "settings"];
 const startState = {
   main: MAIN_NAMES.includes(hashValue("view")) ? hashValue("view") : "chat",
   tickets: { slice: startSlice, mode: hashValue("mode") === "backlog" ? "backlog" : "kanban", repo: hashValue("repo") ?? "all", sel: hashValue("ticket"), open: hashValue("ticket"), saved: hashValue("saved") ?? "all", group: hashValue("group") ?? "status", sort: "priority" },
   docs: { slice: startSlice, open: hashValue("doc"), step: Number(hashValue("step") ?? 1) - 1, block: hashValue("block") === null ? null : Number(hashValue("block")), editing: null, slash: null },
   inbox: { tab: "open", sel: 0, read: {}, done: {}, snoozed: {}, snoozing: false, slice: "all" },
-  timeline: { level: "slice", kind: "all", win: "week", slice: "all" },
+  timeline: { level: "slice", kind: hashValue("kind") ?? "all", win: "week", slice: "all", group: hashValue("tlgroup") ?? "day", density: flag("compact") ? "compact" : "comfortable", open: {}, seen: flag("later") ? 30 : 0, jump: { to: null, n: 0 } },
   search: { open: flag("search"), q: hashValue("q") ?? "", sel: 0 },
+  graph: { sel: hashValue("node") ?? "storm-pm", slice: "all", mode: hashValue("gmode"), kind: "agent", edgeKind: "talks", target: 0, changes: [] },
+  settings: { jump: { to: null, n: 0 } },
   docEdits: {},
   comments: {},
   reacted: {},
@@ -1665,7 +1827,8 @@ const toggleWidget = (name) => (s) => ({ ...s, widgets: { ...s.widgets, [name]: 
 
 const VIEW_LABEL = { chat: "the chat", board: "the board", room: "the room", docs: "the docs" };
 const openView = (name) => (s) => focusOn({ ...s, main: name, boardPop: false, history: { ...s.history, open: false } }, "view");
-const pageOpen = (s) => s.main === "inbox" || (s.main === "timeline" && s.timeline.level === "all");
+const PAGE_MAINS = ["inbox", "graph", "settings"];
+const pageOpen = (s) => PAGE_MAINS.includes(s.main) || (s.main === "timeline" && s.timeline.level === "all");
 const scopedTimeline = (s) => openView("timeline")(tlSet(s, { level: s.agentPicked ? "agent" : "slice" }));
 const pageTimeline = (s) => openView("timeline")(tlSet(s, { level: "all" }));
 const backToChat = (s) => done({ ...s, main: "chat" }, `Back to ${s.chat}'s chat`);
@@ -1849,17 +2012,86 @@ const inOpen = withItem((s, n) => {
 const inPick = (s, a) => Option.of(inboxList(s).findIndex((n) => n.id === a.id)).filter((i) => i >= 0).map((i) => inOpen(inSet(s, { sel: i })))[0] ?? s;
 
 const TIMELINE_LEVELS = ["all", "slice", "agent"];
+const TL_GROUPS = { day: "By day", thread: "By thread" };
+const TL_DENSITY = { comfortable: "Comfortable", compact: "Compact" };
 const tlSet = (s, patch) => ({ ...s, timeline: { ...s.timeline, ...patch } });
 const tlLevel = (s) => s.timeline.level === "agent" && !s.agentPicked ? "slice" : s.timeline.level;
-const sentFacts = (s) => Object.entries(s.sent).filter(([thread]) => thread.startsWith("room:")).flatMap(([thread, blocks]) => blocks.filter((b) => b.who === "Shane").map((b, k) => ({ id: `${thread}-${k}`, age: 0, slice: thread.slice(5), actor: "Shane", kind: "room", text: `Posted: ${b.text}`, ref: { room: thread.slice(5) } })));
+const sentFacts = (s) => Object.entries(s.sent).filter(([thread]) => thread.startsWith("room:")).flatMap(([thread, blocks]) => blocks.filter((b) => b.who === "Shane").map((b, k) => ({ id: `${thread}-${k}`, age: 0, slice: thread.slice(5), actor: "Shane", kind: "msg", text: `Posted: ${b.text}`, ref: { room: thread.slice(5) } })));
 const LEVEL_KEEP = { all: () => true, slice: (s, f) => f.slice === s.slice, agent: (s, f) => f.actor === s.chat };
-const tlFacts = (s, level) => [...sentFacts(s), ...FACTS]
+const liveShown = (s) => LIVE_FACTS.filter((f) => f.at <= s.timeline.seen && f.at <= s.clock).toReversed();
+const scoped = (s, level, facts) => facts
   .filter((f) => reachableSlice(s, f.slice))
   .filter((f) => LEVEL_KEEP[level](s, f))
   .filter((f) => level !== "all" || s.timeline.slice === "all" || f.slice === s.timeline.slice)
   .filter((f) => s.timeline.kind === "all" || f.kind === s.timeline.kind)
-  .filter((f) => f.age <= TIME_WINDOWS.find(([k]) => k === s.timeline.win)[2])
-  .toSorted((a, b) => a.age - b.age);
+  .filter((f) => f.age <= TIME_WINDOWS.find(([k]) => k === s.timeline.win)[2]);
+const tlFacts = (s, level) => scoped(s, level, [...liveShown(s), ...sentFacts(s), ...FACTS]).toSorted((a, b) => a.age - b.age);
+const tlPending = (s, level) => scoped(s, level, LIVE_FACTS.filter((f) => f.at > s.timeline.seen && f.at <= s.clock));
+const sameRun = (a, b) => Boolean(a) && Boolean(b) && a.actor === b.actor && a.kind === b.kind && dayOf(a.age) === dayOf(b.age);
+const RUN_MIN = 3;
+const runsOf = (facts) => facts.reduce((runs, f, i) => sameRun(facts[i - 1], f) ? [...runs.slice(0, -1), [...runs.at(-1), f]] : [...runs, [f]], []);
+const dayGroups = (facts) => uniq(facts.map((f) => dayOf(f.age))).map((day) => [day, facts.filter((f) => dayOf(f.age) === day)]);
+const refKey = (ref) => Object.entries(ref).map(([k, v]) => `${k}:${v}`)[0];
+const threadGroups = (facts) => uniq(facts.map((f) => refKey(f.ref))).map((key) => [key, facts.filter((f) => refKey(f.ref) === key).toReversed()]);
+const tlDays = (s) => uniq(tlFacts(s, tlLevel(s)).map((f) => dayOf(f.age)));
+const stepDay = (s, dir) => {
+  const days = tlDays(s);
+  const at = days.indexOf(s.timeline.jump.to);
+  const next = days[Math.min(days.length - 1, Math.max(0, at + dir))];
+  return next === undefined ? s : tlJump(s, next);
+};
+const tlJump = (s, to) => tlSet(s, { jump: { to, n: s.timeline.jump.n + 1 } });
+const tlNow = (s) => tlJump(tlSet(s, { seen: s.clock }), "now");
+const tlToggleRun = (s, id) => tlSet(s, { open: { ...s.timeline.open, [id]: !s.timeline.open[id] } });
+
+const NODE_KINDS = { agent: "Agent", pool: "Pool of agents", queue: "Queue", machine: "State machine", schedule: "Schedule" };
+const EDGE_WORDS = { talks: "talks to", spawns: "starts", takes: "takes work from", opens: "opens", wakes: "wakes" };
+const KIND_RANK = { agent: 0, pool: 0, queue: 1, machine: 2, schedule: 3 };
+const gSet = (s, patch) => ({ ...s, graph: { ...s.graph, ...patch } });
+const applyChange = (g, c) => c.node ? { ...g, nodes: { ...g.nodes, [c.node.id]: c.node.props } } : { ...g, edges: [...g.edges, c.edge] };
+const editedGraph = (s) => s.graph.changes.reduce(applyChange, graphAt(s.clock));
+const depthOf = (g, id, seen) => {
+  const up = bossOf(g, id);
+  return up === "shane" || seen.includes(id) || !(up in g.nodes) ? 0 : 1 + depthOf(g, up, [...seen, id]);
+};
+const byRankThenDepth = (g) => (a, b) => (KIND_RANK[g.nodes[a].kind] - KIND_RANK[g.nodes[b].kind]) || (depthOf(g, a, []) - depthOf(g, b, []));
+const sliceNodes = (g, slice) => Object.keys(g.nodes).filter((id) => g.nodes[id].in === slice).toSorted(byRankThenDepth(g));
+const allGraphSlices = (s, g) => Object.keys(g.nodes).filter((id) => g.nodes[id].kind === "group" && mayView(g, s.at, id));
+const graphSlices = (s, g) => allGraphSlices(s, g).filter((id) => s.graph.slice === "all" || s.graph.slice === id);
+const graphOrder = (s) => graphSlices(s, editedGraph(s)).flatMap((sl) => sliceNodes(editedGraph(s), sl));
+const gMove = (dir) => (s) => {
+  const order = graphOrder(s);
+  return order.length ? gSet(s, { sel: order[(order.indexOf(s.graph.sel) + dir + order.length) % order.length] }) : s;
+};
+const gJumpSlice = (dir) => (s) => {
+  const g = editedGraph(s);
+  const slices = graphSlices(s, g);
+  const next = slices[(slices.indexOf(g.nodes[s.graph.sel]?.in) + dir + slices.length) % slices.length];
+  return Option.of(sliceNodes(g, next)[0]).map((id) => gSet(s, { sel: id }))[0] ?? s;
+};
+const edgeTargets = (s) => graphOrder(s).filter((id) => id !== s.graph.sel);
+const gEdgeMove = (dir) => (s) => {
+  const n = edgeTargets(s).length;
+  return n ? gSet(s, { target: (s.graph.target + dir + n) % n }) : s;
+};
+const gStartNode = (s) => focusOn(gSet(s, { mode: "node" }), "graph-name");
+const gStartEdge = (s) => gSet(s, { mode: "edge", target: 0 });
+const slug = (text) => text.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const newNode = (s, g, name) => ({ id: slug(name), props: { kind: s.graph.kind, in: g.nodes[s.graph.sel]?.in ?? "storm", ...(RUNNABLE.includes(s.graph.kind) ? { role: "worker" } : { name: name.trim() }) } });
+const gAdd = (s, a) => {
+  const g = editedGraph(s);
+  const node = newNode(s, g, a.name);
+  if (!node.id) return done(s, "Give the node a name first");
+  if (node.id in g.nodes) return done(s, `${node.id} is already in the graph`);
+  return done(gSet(s, { changes: [...s.graph.changes, { node }], sel: node.id, mode: null }), `Added ${node.id} to ${labelOf(g, node.props.in)}`);
+};
+const gAddEdge = (s) => Option.of(edgeTargets(s)[s.graph.target]).map((to) => done(gSet(s, { changes: [...s.graph.changes, { edge: { kind: s.graph.edgeKind, from: s.graph.sel, to } }], mode: null }), `Added: ${s.graph.sel} ${EDGE_WORDS[s.graph.edgeKind]} ${to}`))[0] ?? s;
+const gUndo = (s) => s.graph.changes.length ? done(gSet(s, { changes: s.graph.changes.slice(0, -1) }), "Undid the last graph change") : done(s, "Nothing to undo");
+const inEdgeMode = (s) => s.graph.mode === "edge";
+const pageGraph = (s) => openView("graph")(s);
+const pageSettings = (s) => openView("settings")(s);
+const SETTINGS_SECTIONS = [["mapping", "Mapping"], ["processes", "Processes"], ["widgets", "Widgets"], ["appearance", "Theme and viewpoint"], ["adapters", "Outside tools"]];
+const setJump = (s, to) => ({ ...s, settings: { jump: { to, n: s.settings.jump.n + 1 } } });
 
 const srSet = (s, patch) => ({ ...s, search: { ...s.search, ...patch } });
 const openSearch = (s) => focusOn(srSet(s, { open: true, sel: 0 }), "search-q");
@@ -1898,7 +2130,9 @@ const VIEW_KEYS = {
   docs: { ArrowUp: docBlockMove(-1), ArrowDown: docBlockMove(1), "[": docMove(-1), "]": docMove(1), Enter: docEdit, a: docAdd, x: docRemove, " ": docToggle, ...Object.fromEntries(LIFE.map((_, i) => [String(i + 1), docStep(i)])) },
   room: {},
   inbox: { ArrowUp: inMove(-1), ArrowDown: inMove(1), Enter: inOpen, e: inDone, u: inRead, s: inSnoozeAsk, t: (s) => inTab(s, cycle(Object.keys(INBOX_TABS), s.inbox.tab)), ...Object.fromEntries(SNOOZES.map((_, i) => [String(i + 1), (s) => s.inbox.snoozing ? inSnooze(i)(s) : s])) },
-  timeline: { l: (s) => tlSet(s, { level: cycle(TIMELINE_LEVELS.filter((l) => l !== "agent" || s.agentPicked), tlLevel(s)) }), k: (s) => tlSet(s, { kind: cycle(["all", ...Object.keys(FACT_KIND)], s.timeline.kind) }), w: (s) => tlSet(s, { win: cycle(TIME_WINDOWS.map(([k]) => k), s.timeline.win) }) },
+  timeline: { l: (s) => tlSet(s, { level: cycle(TIMELINE_LEVELS.filter((l) => l !== "agent" || s.agentPicked), tlLevel(s)) }), k: (s) => tlSet(s, { kind: cycle(["all", ...KIND_KEYS], s.timeline.kind) }), w: (s) => tlSet(s, { win: cycle(TIME_WINDOWS.map(([k]) => k), s.timeline.win) }), g: (s) => tlSet(s, { group: cycle(Object.keys(TL_GROUPS), s.timeline.group) }), d: (s) => tlSet(s, { density: cycle(Object.keys(TL_DENSITY), s.timeline.density) }), n: tlNow, "[": (s) => stepDay(s, -1), "]": (s) => stepDay(s, 1) },
+  graph: { ArrowDown: (s) => inEdgeMode(s) ? gEdgeMove(1)(s) : gMove(1)(s), ArrowUp: (s) => inEdgeMode(s) ? gEdgeMove(-1)(s) : gMove(-1)(s), ArrowLeft: gJumpSlice(-1), ArrowRight: gJumpSlice(1), a: gStartNode, e: gStartEdge, k: (s) => inEdgeMode(s) ? gSet(s, { edgeKind: cycle(Object.keys(EDGE_WORDS), s.graph.edgeKind) }) : s, Enter: (s) => inEdgeMode(s) ? gAddEdge(s) : s, u: gUndo },
+  settings: Object.fromEntries(SETTINGS_SECTIONS.map(([id], i) => [String(i + 1), (s) => setJump(s, id)])),
 };
 
 const RAIL_MAX_TICKS = 20;
@@ -1913,8 +2147,9 @@ const RAIL_REPLIES = ["text", "image", "toWork"];
 const RAIL_EDGE = { "-1": "Already at your first prompt", 1: "Already at your latest prompt" };
 const RAIL_WHEEL_LINE_PX = 16;
 const RAIL_WALK = { ArrowDown: (i) => i + 1, ArrowUp: (i) => i - 1, Home: () => 0, End: (i, n) => n - 1 };
-const isPrompt = (b) => b.who === "Shane" && RAIL_PROMPTS.includes(b.type);
-const turnReply = (blocks, from, to) => blocks.slice(from + 1, to).filter((b) => RAIL_REPLIES.includes(b.type) && b.who !== "Shane" && b.text).map((b) => b.text).at(-1) ?? "";
+const asks = (b) => b.who === "Shane" || Boolean(b.fromBoss);
+const isPrompt = (b) => asks(b) && RAIL_PROMPTS.includes(b.type);
+const turnReply = (blocks, from, to) => blocks.slice(from + 1, to).filter((b) => RAIL_REPLIES.includes(b.type) && !asks(b) && b.text).map((b) => b.text).at(-1) ?? "";
 const railItems = (blocks) => {
   const prompts = blocks.flatMap((b, at) => isPrompt(b) ? [{ id: b.id, at, text: b.text ?? "", hasImages: b.type === "image" }] : []);
   return prompts.map((p, k) => ({ ...p, reply: turnReply(blocks, p.at, prompts[k + 1]?.at ?? blocks.length) }));
@@ -2109,8 +2344,10 @@ const KEYS = [
     ["r", "The slice's room: its agents talking, people from Slack, and you. Type to post; \"edit last\" and \"delete last\" change your post", openView("room")],
     ["d", "The slice's docs. ↑ ↓ pick a block, Enter edits it, a adds one (type / for the block menu), x removes, Space ticks, [ ] other docs, 1 to 4 a PRD's steps", openView("docs")],
     ["I", "Inbox, for all your work: ↑ ↓ pick, Enter opens, e done, u read or unread, s then 1 to 3 snooze, t Open, Snoozed or Done", openView("inbox")],
-    ["T", "Timeline of this slice, or of the picked agent: l steps the level, k kind, w time", scopedTimeline],
-    ["E", "Timeline of everything, a page across all slices: k kind, w time, chips pick a slice", pageTimeline],
+    ["T", "Timeline of this slice, or of the picked agent: l steps the level, k kind, w time, g by day or by thread, d density, n now and show new, [ ] newer or older day", scopedTimeline],
+    ["E", "Timeline of everything, a page across all slices: the same keys, chips pick a slice, the side panel jumps to a day", pageTimeline],
+    ["G", "The team graph, a page: ↑ ↓ pick a node, ← → another slice, a adds a node, e adds an edge (↑ ↓ target, k kind, Enter), u undoes", pageGraph],
+    [",", "Settings, a page: the mapping, processes, widgets, theme, viewpoint and outside tools; 1 to 5 jump to a section", pageSettings],
     ["/", "Search tickets, docs, messages and who knows what; also Ctrl+K", openSearch],
   ]],
   ["Where you sit (mockup switches)", [
@@ -2166,6 +2403,7 @@ const REDUCERS = {
   help: (s) => ({ ...s, help: !s.help, prefix: false }),
   escape: (s, a) => {
     if (a.fromCards) return { ...closeOverlays(s), agentPicked: false };
+    if (s.main === "graph" && s.graph.mode && !overlayOpen(s)) return gSet(s, { mode: null });
     return overlayOpen(s) ? closeOverlays(s) : escapeView(s);
   },
   view: (s, a) => openView(a.view)(s),
@@ -2193,6 +2431,28 @@ const REDUCERS = {
   tlLevel: (s, a) => tlSet(s, { level: a.value }),
   tlKind: (s, a) => tlSet(s, { kind: a.value }),
   tlWin: (s, a) => tlSet(s, { win: a.value }),
+  tlGroup: (s, a) => tlSet(s, { group: a.value }),
+  tlDensity: (s, a) => tlSet(s, { density: a.value }),
+  tlNow,
+  tlRun: (s, a) => tlToggleRun(s, a.id),
+  tlDay: (s, a) => tlJump(s, a.day),
+  pageGraph,
+  pageSettings,
+  gSel: (s, a) => gSet(s, { sel: a.id }),
+  gSlice: (s, a) => gSet(s, { slice: a.value }),
+  gOpenSlice: (s, a) => pageGraph(gSet(s, { slice: a.value, sel: sliceNodes(editedGraph(s), a.value)[0] ?? s.graph.sel, mode: null })),
+  gKind: (s, a) => gSet(s, { kind: a.value }),
+  gEdgeKind: (s, a) => gSet(s, { edgeKind: a.value }),
+  gStartNode,
+  gStartEdge,
+  gTarget: (s, a) => gAddEdge(gSet(s, { target: a.i })),
+  gAdd,
+  gUndo,
+  gCancel: (s) => gSet(s, { mode: null }),
+  widget: (s, a) => setWidget(s, a.name, !s.widgets[a.name]),
+  setTheme: (s, a) => ({ ...s, theme: a.value }),
+  setAt: (s, a) => s.at === a.value ? s : toggleSeat(s),
+  setJump: (s, a) => setJump(s, a.value),
   srQuery: (s, a) => s.search.q === a.q ? s : srSet(s, { q: a.q, sel: 0 }),
   srMove,
   srOpen,
@@ -2482,7 +2742,7 @@ const sidebar = (ctx) => `
 <aside class="${cx("side", ctx.s.drawer && "open")}">
   <div class="side-top"><span class="brand">Storm</span></div>
   <nav class="slices" id="slices" data-scroll aria-label="Slices">${ctx.view.sidebar.map((e) => slice(ctx, e)).join("")}</nav>
-  <div class="side-nav"><button class="${cx("nav-btn", ctx.s.main === "inbox" && "on")}" id="nav-inbox" ${act({ type: "view", view: "inbox" })}>${ICONS.inbox}<span class="grow">Inbox</span>${unreadCount(ctx.s) ? `<span class="hist-count">${unreadCount(ctx.s)}</span>` : ""}<kbd>^a I</kbd></button><button class="${cx("nav-btn", ctx.s.main === "timeline" && pageOpen(ctx.s) && "on")}" id="nav-timeline" ${act({ type: "pageTimeline" })}>${ICONS.history}<span class="grow">Timeline</span><kbd>^a E</kbd></button><button class="nav-btn" ${act({ type: "openSearch" })}>${ICONS.search}<span class="grow">Search</span><kbd>^a /</kbd></button></div>
+  <div class="side-nav"><button class="${cx("nav-btn", ctx.s.main === "inbox" && "on")}" id="nav-inbox" ${act({ type: "view", view: "inbox" })}>${ICONS.inbox}<span class="grow">Inbox</span>${unreadCount(ctx.s) ? `<span class="hist-count">${unreadCount(ctx.s)}</span>` : ""}<kbd>^a I</kbd></button><button class="${cx("nav-btn", ctx.s.main === "timeline" && pageOpen(ctx.s) && "on")}" id="nav-timeline" ${act({ type: "pageTimeline" })}>${ICONS.history}<span class="grow">Timeline</span><kbd>^a E</kbd></button><button class="${cx("nav-btn", ctx.s.main === "graph" && "on")}" id="nav-graph" ${act({ type: "pageGraph" })}>${GRAPH_ICON}<span class="grow">Graph</span><kbd>^a G</kbd></button><button class="${cx("nav-btn", ctx.s.main === "settings" && "on")}" id="nav-settings" ${act({ type: "pageSettings" })}>${SETTINGS_ICON}<span class="grow">Settings</span><kbd>^a ,</kbd></button><button class="nav-btn" ${act({ type: "openSearch" })}>${ICONS.search}<span class="grow">Search</span><kbd>^a /</kbd></button></div>
   <div class="side-foot"><button class="icon-btn" ${act({ type: "theme" })} title="Light or dark (Ctrl+A l)" aria-label="Light or dark">${ICONS.moon}</button><span class="view-at grow">Viewing from <b>${esc(VIEWPOINTS[ctx.s.at].short)}</b></span><kbd title="Ctrl+A v switches">^a v</kbd></div>
 </aside>
 ${ctx.s.drawer ? `<div class="scrim" ${act({ type: "drawer" })}></div>` : ""}`;
@@ -2976,12 +3236,50 @@ const inboxView = (ctx, entry) => {
     composer: viewComposer(s, entry),
   });
 };
-const factRow = (ctx, f, compact) => `
-<button class="${cx("fact", ctx.s.agentPicked && !pageOpen(ctx.s) && f.actor === ctx.s.chat && "mine")}" data-fact="${attr(f.id)}" ${act(REF_ACT(f.ref))}>
-  <span class="fact-time mono">${esc(f.age === 0 ? "now" : ago(f.age))}</span>
-  <span>${someone(f.actor, compact ? 18 : 22)}</span>
-  <span class="fact-main"><span class="fact-top"><b class="strong">${esc(nameOf(f.actor))}</b><span class="fact-kind">${esc(FACT_KIND[f.kind])}</span>${compact ? "" : `<span class="muted">${esc(labelOf(ctx.g, f.slice))}</span>`}</span><span>${esc(f.text)}</span></span>
+const kindBadge = (kind) => `<span class="kbadge" style="--k:var(--k-${kind})" data-kind-badge="${attr(kind)}" title="${attr(KINDS[kind].label)}">${KINDS[kind].icon}</span>`;
+const kindChip = (kind) => `<span class="kchip" style="--k:var(--k-${kind})" data-kind-label="${attr(kind)}">${esc(KINDS[kind].label)}</span>`;
+const shortAgo = (m) => m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
+const factWhen = (f, narrow, dated) => {
+  if (f.age === 0) return "now";
+  if (narrow) return shortAgo(f.age);
+  return dated && dayOf(f.age) > 0 ? `${DAY_DATES[dayOf(f.age)].slice(0, 3)} ${clockOf(f.age)}` : clockOf(f.age);
+};
+const factTitle = (f) => `${KINDS[f.kind].label}, ${f.age === 0 ? "just now" : `${DAY_NAMES[dayOf(f.age)].toLowerCase()} at ${clockOf(f.age)}, ${ago(f.age)}`}`;
+const factRow = (ctx, f, narrow, dated) => `
+<button class="${cx("fact", ctx.s.agentPicked && !pageOpen(ctx.s) && !(ctx.s.main === "timeline" && tlLevel(ctx.s) === "agent") && f.actor === ctx.s.chat && "mine")}" data-fact="${attr(f.id)}" data-kind="${attr(f.kind)}" title="${attr(factTitle(f))}" ${act(REF_ACT(f.ref))}>
+  <span class="fact-time mono">${esc(factWhen(f, narrow, dated))}</span>
+  ${kindBadge(f.kind)}
+  <span class="fact-main"><span class="fact-top">${kindChip(f.kind)}<b class="strong">${esc(nameOf(f.actor))}</b>${narrow ? "" : `<span class="muted">${esc(labelOf(ctx.g, f.slice))}</span>`}</span><span class="fact-text">${esc(f.text)}</span></span>
 </button>`;
+const runRow = (ctx, run, narrow) => {
+  const first = run[0];
+  const id = `run-${first.id}`;
+  const open = Boolean(ctx.s.timeline.open[id]);
+  return `
+<button class="run" data-run="${attr(id)}" data-kind="${attr(first.kind)}" aria-expanded="${open}" ${act({ type: "tlRun", id })}>
+  <span class="fact-time mono">${esc(factWhen(first, narrow))}</span>
+  ${kindBadge(first.kind)}
+  <span class="fact-main"><span class="fact-top">${kindChip(first.kind)}<b class="strong">${esc(nameOf(first.actor))}</b><span class="run-n">${open ? "Hide" : "Show"} ${run.length}</span></span><span class="fact-text">${esc(`${run.length} ${KINDS[first.kind].plural} in a row; latest: ${first.text}`)}</span></span>
+</button>${open ? `<div class="run-kids">${run.map((f) => factRow(ctx, f, narrow)).join("")}</div>` : ""}`;
+};
+const runsOrRows = (ctx, facts, narrow) => runsOf(facts).map((run) => run.length >= RUN_MIN ? runRow(ctx, run, narrow) : run.map((f) => factRow(ctx, f, narrow)).join("")).join("");
+const dayHead = (day, n, narrow) => `<span class="tl-anchor" data-day="${day}"></span><div class="tl-day" data-day-head="${day}" role="heading" aria-level="3">${esc(DAY_NAMES[day])}${narrow ? "" : `<span class="n">${esc(DAY_DATES[day])} · ${plural(n, "fact")}</span>`}</div>`;
+const THREAD_HEAD = {
+  ticket: (id) => [id, ticketById(id)?.title ?? ""],
+  doc: (id) => ["Doc", docById(id)?.title ?? id],
+  room: (id) => [`#${id}`, "the room"],
+};
+const threadHead = (ref, n) => {
+  const [kind, value] = Object.entries(ref)[0];
+  const [name, title] = THREAD_HEAD[kind](value);
+  return `<h5><span class="tk-id">${esc(name)}</span><span class="muted">${esc(title)}</span><span class="run-n">${plural(n, "fact")}, oldest first</span></h5>`;
+};
+const tlBody = (ctx, facts, narrow) => ctx.s.timeline.group === "thread" && !narrow
+  ? threadGroups(facts).map(([key, fs]) => `<div class="tl-thread" data-thread="${attr(key)}">${threadHead(fs[0].ref, fs.length)}${fs.map((f) => factRow(ctx, f, narrow, true)).join("")}</div>`).join("")
+  : dayGroups(facts).map(([day, fs]) => `${dayHead(day, fs.length, narrow)}${runsOrRows(ctx, fs, narrow)}`).join("");
+const newPill = (n) => n ? `<div class="tl-new"><button id="tl-new" ${act({ type: "tlNow" })}>${esc(plural(n, "new fact"))} · Show <kbd>n</kbd></button></div>` : "";
+const kindSeg = (s, facts) => `<div class="seg kseg" role="group" aria-label="Kind">${[["all", "All"], ...KIND_KEYS.map((k) => [k, KINDS[k].label])].map(([value, text]) => `<button type="button" data-kind-filter="${attr(value)}" aria-pressed="${s.timeline.kind === value}"${value === "all" ? "" : ` style="--k:var(--k-${value})"`} ${act({ type: "tlKind", value })}>${value === "all" ? "" : KINDS[value].icon}${esc(text)} <span class="c">${value === "all" ? facts.length : facts.filter((f) => f.kind === value).length}</span></button>`).join("")}</div>`;
+const tlShapeTools = (s) => `<span class="tl-lab">Time</span>${segmented("Time", "tlWin", s.timeline.win, TIME_WINDOWS.map(([k, name]) => [k, name]))}${segmented("Group", "tlGroup", s.timeline.group, Object.entries(TL_GROUPS))}${segmented("Density", "tlDensity", s.timeline.density, Object.entries(TL_DENSITY))}<button class="react" id="tl-now" ${act({ type: "tlNow" })}>Now <kbd>n</kbd></button>`;
 const REF_ACT = (ref) => {
   const [kind, value] = Object.entries(ref)[0];
   return { ticket: { type: "openTicket", id: value }, doc: { type: "openDoc", id: value }, room: { type: "openRoom", slice: value } }[kind];
@@ -2989,8 +3287,10 @@ const REF_ACT = (ref) => {
 const timelineColumn = (ctx) => {
   const s = ctx.s;
   const level = s.agentPicked ? "agent" : "slice";
-  const facts = tlFacts({ ...s, timeline: { ...s.timeline, kind: "all", win: "week" } }, level);
-  return `<aside class="bt-tl" id="bt-tl" data-scroll aria-label="Timeline"><h4>${ICONS.history}<span>${esc(level === "agent" ? `${s.chat}'s timeline` : "What changed")}</span><button class="react" ${act({ type: "scopedTimeline" })}>Open <kbd>^a T</kbd></button></h4>${facts.slice(0, 14).map((f) => factRow(ctx, f, true)).join("") || '<div class="kb-empty">Nothing this week</div>'}</aside>`;
+  const near = { ...s, timeline: { ...s.timeline, kind: "all", win: "week" } };
+  const facts = tlFacts(near, level);
+  const pending = tlPending(near, level).length;
+  return `<aside class="bt-tl" id="bt-tl" data-scroll aria-label="Timeline"><h4>${ICONS.history}<span>${esc(level === "agent" ? `${s.chat}'s timeline` : "What changed")}</span>${pending ? `<button class="react" id="bt-tl-new" ${act({ type: "tlNow" })}>${pending} new</button>` : ""}<button class="react" ${act({ type: "scopedTimeline" })}>Open <kbd>^a T</kbd></button></h4>${facts.length ? tlBody(ctx, facts.slice(0, 18), true) : '<div class="kb-empty">Nothing this week</div>'}</aside>`;
 };
 const timelineView = (ctx, entry) => {
   const s = ctx.s;
@@ -3002,8 +3302,8 @@ const timelineView = (ctx, entry) => {
     title: "Timeline",
     sub: `${plural(facts.length, "fact")} · ${level === "all" ? "everything you can see" : level === "agent" ? `${s.chat}'s actions` : `the ${labelOf(ctx.g, s.slice)} slice`}`,
     right: '<span class="sync">a projection of the fact log; every fact carries its actor and slice</span>',
-    tools: level === "all" ? (s.widgets.team ? "" : PAGES.timeline.controls(ctx)) : `${segmented("Level", "tlLevel", level, levels)}<span class="tl-lab">Kind</span>${segmented("Kind", "tlKind", s.timeline.kind, [["all", "All"], ...Object.entries(FACT_KIND)])}<span class="tl-lab">Time</span>${segmented("Time", "tlWin", s.timeline.win, TIME_WINDOWS.map(([k, name]) => [k, name]))}`,
-    body: `<div class="tl-list">${facts.map((f) => factRow(ctx, f, false)).join("") || '<div class="hist-empty">Nothing matches.</div>'}</div>`,
+    tools: level === "all" ? (s.widgets.team ? "" : PAGES.timeline.controls(ctx)) : `${segmented("Level", "tlLevel", level, levels)}${kindSeg(s, tlFacts(tlSet(s, { kind: "all" }), level))}${tlShapeTools(s)}`,
+    body: `<div class="${cx("tl-list", s.timeline.density === "compact" && "tl-compact")}" id="tl-list" data-group="${attr(s.timeline.group)}">${newPill(tlPending(s, level).length)}${facts.length ? tlBody(ctx, facts, false) : '<div class="hist-empty">Nothing matches.</div>'}</div>`,
     composer: viewComposer(s, entry),
   });
 };
@@ -3020,7 +3320,136 @@ const searchDialog = (s) => {
 </div>`;
 };
 const markWords = (text, q) => words(q).reduce((html, w) => html.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?![^<]*>)`, "gi"), '<mark class="hist-mark">$1</mark>'), esc(text));
-const MAIN_VIEWS = { board: boardView, room: roomView, docs: docsView, inbox: inboxView, timeline: timelineView };
+const GRAPH_ICON = KIND_SVG('<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6h7M7.2 8.2l3.6 7.6M16.8 8.2l-3.6 7.6"/>');
+const SETTINGS_ICON = KIND_SVG('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>');
+const NODE_GLYPH = {
+  queue: KIND_SVG('<path d="M4 7h16M4 12h16M4 17h10"/>'),
+  machine: KIND_SVG('<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 12h7M13 9l3 3-3 3"/>'),
+  schedule: KIND_SVG('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'),
+};
+const nodeTile = (g, id) => RUNNABLE.includes(g.nodes[id].kind) ? someone(id, 22) : `<span class="g-glyph">${NODE_GLYPH[g.nodes[id].kind] ?? ""}</span>`;
+const nodeName = (g, id) => RUNNABLE.includes(g.nodes[id].kind) ? id : g.nodes[id].name ?? id;
+const nodeSub = (g, id) => {
+  const n = g.nodes[id];
+  if (n.kind === "pool") return `pool of ${n.size ?? POOLS[id]?.length ?? 1} ${n.role}s`;
+  return RUNNABLE.includes(n.kind) ? n.role : NODE_KINDS[n.kind].toLowerCase();
+};
+const isDraft = (s, id) => s.graph.changes.some((c) => c.node?.id === id);
+const isDraftEdge = (s, e) => s.graph.changes.some((c) => c.edge === e);
+const edgeLine = (s, g, e, from) => `<div class="${cx("g-edge", isDraftEdge(s, e) && "draft")}" data-edge="${attr(`${e.from}>${e.to}`)}"><span class="g-arrow" aria-hidden="true">↳</span>${from ? `<b>${esc(labelOf(g, e.from))}</b> ` : ""}<span>${esc(EDGE_WORDS[e.kind] ?? e.kind)}</span> <b>${esc(nodeName(g, e.to))}</b>${isDraftEdge(s, e) ? '<span class="g-new">new</span>' : ""}</div>`;
+const gNode = (s, g, id) => `
+<button class="${cx("g-node", s.graph.sel === id && "sel", isDraft(s, id) && "draft")}" id="g-${attr(id)}" data-node="${attr(id)}" aria-pressed="${s.graph.sel === id}" ${act({ type: "gSel", id })}>${nodeTile(g, id)}<span class="g-name">${esc(nodeName(g, id))}</span><span class="g-sub">${esc(nodeSub(g, id))}</span>${isDraft(s, id) ? '<span class="g-new">new</span>' : ""}</button>
+${g.edges.filter((e) => e.from === id).map((e) => edgeLine(s, g, e, false)).join("")}`;
+const gCard = (s, g, slice) => `
+<section class="g-slice" data-slice="${attr(slice)}" aria-label="${attr(labelOf(g, slice))}">
+  <div class="g-head">${boss(slice, 22)}<span class="strong grow">${esc(labelOf(g, slice))}</span><span class="g-proc">${esc(processOf(g, slice).name)}</span>${boundaryOf(g, slice) === "work" ? '<span class="g-proc">work</span>' : ""}</div>
+  <div class="g-chain">${esc(processOf(g, slice).roles.join(" → "))}; Shane talks to the ${esc(processOf(g, slice).chat)}</div>
+  ${g.edges.filter((e) => e.from === "shane" && g.nodes[e.to]?.in === slice).map((e) => edgeLine(s, g, e, true)).join("")}
+  <div class="g-nodes">${sliceNodes(g, slice).map((id) => gNode(s, g, id)).join("")}</div>
+</section>`;
+const graphCounts = (s, g) => {
+  const slices = allGraphSlices(s, g);
+  const nodes = slices.flatMap((sl) => sliceNodes(g, sl));
+  return { slices: slices.length, agents: nodes.filter((id) => RUNNABLE.includes(g.nodes[id].kind)).length, edges: g.edges.filter((e) => nodes.includes(e.to)).length };
+};
+const graphView = (ctx, entry) => {
+  const g = editedGraph(ctx.s);
+  const n = graphCounts(ctx.s, g);
+  return viewPane(ctx, { ...entry, withheld: false }, {
+    icon: GRAPH_ICON,
+    title: "Team graph",
+    sub: `${plural(n.slices, "slice")}, ${n.agents} agents and pools, ${plural(n.edges, "edge")}`,
+    right: '<span class="sync">the graph the screen is drawn from; edits wait as changes you can undo</span>',
+    tools: ctx.s.widgets.team ? "" : PAGES.graph.controls(ctx),
+    body: `<div class="g-grid" id="g-grid">${graphSlices(ctx.s, g).map((sl) => gCard(ctx.s, g, sl)).join("")}</div>`,
+    composer: viewComposer(ctx.s, entry),
+  });
+};
+const nodeForm = (s, g) => `
+  <h3>Add a node to ${esc(labelOf(g, g.nodes[s.graph.sel]?.in ?? "storm"))}</h3>
+  <div class="g-form">
+    <input id="graph-name" data-keep type="text" autocomplete="off" placeholder="A name, such as storm-reviewer" aria-label="New node name">
+    ${segmented("Kind", "gKind", s.graph.kind, Object.entries(NODE_KINDS))}
+    <span class="muted">Type a name, Tab to the kind, Enter adds, Esc cancels</span>
+  </div>`;
+const edgeForm = (s, g) => `
+  <h3>Add an edge from ${esc(nodeName(g, s.graph.sel))}</h3>
+  ${segmented("Edge", "gEdgeKind", s.graph.edgeKind, Object.entries(EDGE_WORDS))}
+  <div class="g-targets" role="listbox" aria-label="Edge target">${edgeTargets(s).map((t, i) => `<button class="${cx("pp-row", i === s.graph.target && "on")}" role="option" aria-selected="${i === s.graph.target}" data-target="${attr(t)}" ${act({ type: "gTarget", i })}><span class="muted">${esc(EDGE_WORDS[s.graph.edgeKind])}</span><b class="strong">${esc(nodeName(g, t))}</b><span class="grow"></span><span class="muted">${esc(labelOf(g, g.nodes[t].in))}</span></button>`).join("")}</div>
+  <span class="muted">↑ ↓ pick the target, k the kind, Enter adds, Esc cancels</span>`;
+const graphPanel = (ctx) => {
+  const s = ctx.s;
+  const g = editedGraph(s);
+  const id = s.graph.sel;
+  const n = g.nodes[id];
+  if (!n) return '<h3>Team graph</h3><div class="next"><span>Pick a node with ↑ ↓.</span></div>';
+  const edges = [...g.edges.filter((e) => e.to === id).map((e) => edgeLine(s, g, e, true)), ...g.edges.filter((e) => e.from === id).map((e) => edgeLine(s, g, e, true))];
+  return `
+<div class="ip" id="graph-node" data-node="${attr(id)}">
+  <h3>${esc(NODE_KINDS[n.kind] ?? n.kind)}</h3>
+  <div class="ip-from">${nodeTile(g, id)}<span><b class="strong">${esc(nodeName(g, id))}</b><span class="muted">${esc(nodeSub(g, id))} in ${esc(labelOf(g, n.in))}</span></span></div>
+  <dl class="td-meta">
+    ${n.role ? `<dt>Role</dt><dd>${esc(n.role)}</dd>` : ""}
+    <dt>Slice</dt><dd>${esc(labelOf(g, n.in))}, ${esc(processOf(g, n.in).name)}</dd>
+    ${RUNNABLE.includes(n.kind) ? `<dt>Reports to</dt><dd>${esc(labelOf(g, bossOf(g, id)))}</dd>` : ""}
+    ${RUNS_ON[id] ? `<dt>Runs on</dt><dd>${esc(MACHINES[RUNS_ON[id]].name)}</dd>` : ""}
+    ${POOLS[id] ? `<dt>Instances</dt><dd>${esc(POOLS[id].join(", "))}</dd>` : ""}
+    ${n.cron ? `<dt>When</dt><dd>${esc(n.cron)}</dd>` : ""}
+    ${isDraft(s, id) ? "<dt>State</dt><dd>new this session, u undoes</dd>" : ""}
+  </dl>
+  <h3>Edges</h3>
+  <div class="g-edges">${edges.join("") || '<span class="muted">No edges yet. e adds one.</span>'}</div>
+  ${s.graph.mode === "node" ? nodeForm(s, g) : ""}
+  ${s.graph.mode === "edge" ? edgeForm(s, g) : ""}
+  ${s.graph.mode ? "" : `<h3>Do</h3><div class="ip-acts"><button class="btn" ${act({ type: "gStartNode" })}>Add node <kbd>a</kbd></button><button class="btn" ${act({ type: "gStartEdge" })}>Add edge <kbd>e</kbd></button>${s.graph.changes.length ? `<button class="btn" ${act({ type: "gUndo" })}>Undo <kbd>u</kbd></button>` : ""}</div>`}
+</div>`;
+};
+const PLACE_WORDS = { entry: "an entry", rollup: "a count on its slice", card: "a card", board: "a section of the side panel", hidden: "nothing" };
+const ruleWhen = (w) => {
+  if (w.level) return "Each slice";
+  if (w.under) return "Agents and pools inside a slice";
+  return [w.kind].flat().includes("human") ? "People" : "Queues, state machines and schedules";
+};
+const placeWords = (p) => p ? `${PLACE_WORDS[p.as] ?? p.as}${p.rollup ? `, counting who is ${p.rollup}` : ""}${p.size ? `, ${p.size}` : ""}` : "nothing";
+const setRow = (label, value, extra) => `<div class="set-row"><span class="set-k">${label}</span><span class="set-v">${value}</span><span class="set-x">${extra ?? ""}</span></div>`;
+const syncLine = ([state, text]) => `<span class="dot ${SYNC_DOT[state] ?? "st-none"}"></span>${esc(text)}`;
+const slackLine = (room) => room?.slack ? `<span class="dot ${BRIDGE_DOT[room.slack.state]}"></span>Slack ${esc(room.slack.channel)}, ${esc(room.slack.note)}` : '<span class="dot st-none"></span>Not bridged';
+const settingsSection = (id, title, intro, rows) => `<section class="set-sec" data-sec="${id}" aria-label="${attr(title)}"><h2>${esc(title)}</h2><p class="muted">${esc(intro)}</p><div class="set-rows">${rows}</div></section>`;
+const settingsView = (ctx, entry) => {
+  const s = ctx.s;
+  const g = ctx.g;
+  const slices = allGraphSlices(s, g);
+  return viewPane(ctx, { ...entry, withheld: false }, {
+    icon: SETTINGS_ICON,
+    title: "Settings",
+    sub: "How Storm draws your graph, and what it talks to",
+    right: '<span class="sync"><span class="dot st-working"></span>Kept with your account; every device uses the same</span>',
+    tools: s.widgets.team ? "" : PAGES.settings.controls(ctx),
+    body: `<div class="set-list" id="set-list">
+${settingsSection("mapping", "Mapping", `What each level of the graph becomes on screen. Preset: ${MAPPING.name}.`, MAPPING.rules.map((r) => setRow(esc(ruleWhen(r.when)), `Sidebar: ${esc(placeWords(r.then.sidebar))}`, `Strip: ${esc(placeWords(r.then.strip))}`)).join(""))}
+${settingsSection("processes", "Processes", "Each slice's process says who Shane talks to and how work flows down. Change one in the graph.", slices.map((sl) => setRow(`${boss(sl, 18)}${esc(labelOf(g, sl))}`, `${esc(processOf(g, sl).name)}: ${esc(processOf(g, sl).roles.join(" → "))}`, `<button class="react" ${act({ type: "gOpenSlice", value: sl })} data-open-graph="${attr(sl)}">Graph</button>`)).join(""))}
+${settingsSection("widgets", "Widgets", "What shows around the chat. The same switches are on Ctrl+A j, b, u, w and y.", Object.keys(s.widgets).filter((w) => WIDGET_LABEL[w]).map((w) => setRow(esc(WIDGET_LABEL[w][0].toUpperCase() + WIDGET_LABEL[w].slice(1)), `<button class="switch" role="switch" aria-checked="${s.widgets[w]}" data-widget="${attr(w)}" ${act({ type: "widget", name: w })}><span class="knob"></span>${s.widgets[w] ? "On" : "Off"}</button>`, "")).join(""))}
+${settingsSection("appearance", "Theme and viewpoint", "The viewpoint is which machine you are sitting at; work is never shown on a home machine.", `${setRow("Theme", segmented("Theme", "setTheme", s.theme, [["dark", "Dark"], ["light", "Light"]]), "Ctrl+A l")}${setRow("Viewing from", segmented("Viewpoint", "setAt", s.at, Object.entries(VIEWPOINTS).map(([k, v]) => [k, v.short])), "Ctrl+A v")}`)}
+${settingsSection("adapters", "Outside tools", "Boards, docs and rooms can live in another tool; Storm keeps them in sync and says when it can't.", slices.map((sl) => setRow(`${boss(sl, 18)}${esc(labelOf(g, sl))}`, `<span class="set-ad">Board in ${esc(STORES[BOARDS[sl]?.store ?? "storm"].name)}: ${syncLine(BOARDS[sl]?.sync ?? ["local", "Storm's own store"])}</span><span class="set-ad">Docs in ${esc((DOC_SPACES[sl] ?? DOC_SPACES.storm).target)}: ${syncLine((DOC_SPACES[sl] ?? DOC_SPACES.storm).sync)}</span><span class="set-ad">${slackLine(ROOMS[sl])}</span>`, "")).join(""))}
+</div>`,
+    composer: viewComposer(s, entry),
+  });
+};
+const settingsPanel = (ctx) => {
+  const slices = allGraphSlices(ctx.s, ctx.g);
+  const attention = slices.flatMap((sl) => [
+    ...(BOARDS[sl]?.sync[0] === "pending" ? [[sl, `Board: ${BOARDS[sl].sync[1]}`]] : []),
+    ...(ROOMS[sl]?.slack?.state === "reconnecting" ? [[sl, `Slack: ${ROOMS[sl].slack.note}`]] : []),
+  ]);
+  return `
+<div class="ip" id="settings-summary">
+  <h3>On this page</h3>
+  ${SETTINGS_SECTIONS.map(([id, name], i) => `<button class="pp-row" data-jump-sec="${id}" ${act({ type: "setJump", value: id })}><span>${esc(name)}</span><span class="grow"></span><kbd>${i + 1}</kbd></button>`).join("")}
+  <h3>Needs a look</h3>
+  ${attention.map(([sl, text]) => `<div class="pp-row">${boss(sl, 18)}<span>${esc(text)}</span></div>`).join("") || '<div class="pp-row muted">Everything is in sync.</div>'}
+</div>`;
+};
+const MAIN_VIEWS = { board: boardView, room: roomView, docs: docsView, inbox: inboxView, timeline: timelineView, graph: graphView, settings: settingsView };
 const mainPane = (ctx, entry) => MAIN_VIEWS[ctx.s.main] ? MAIN_VIEWS[ctx.s.main](ctx, entry) : chatPane(ctx.s, entry);
 
 const headRoll = (ctx, entry) => entry.withheld
@@ -3072,14 +3501,18 @@ const countRows = (rows, type, current, label) => rows.map(([key, n]) => `<butto
 const timelinePanel = (ctx) => {
   const s = ctx.s;
   const facts = allFacts(s);
-  const kinds = Object.keys(FACT_KIND).map((k) => [k, facts.filter((f) => f.kind === k).length]).filter(([, n]) => n > 0);
+  const everyKind = allFacts(tlSet(s, { kind: "all" }));
+  const kinds = KIND_KEYS.map((k) => [k, everyKind.filter((f) => f.kind === k).length]).filter(([, n]) => n > 0);
+  const days = dayGroups(tlFacts(s, "all")).map(([day, fs]) => [day, fs.length]);
   const actors = uniq(facts.map((f) => f.actor)).map((a) => [a, facts.filter((f) => f.actor === a).length]).toSorted((a, b) => b[1] - a[1]).slice(0, 5);
   return `
 <div class="ip" id="timeline-summary">
   <h3>By slice, ${esc(windowName(s))}</h3>
   ${countRows(sliceCounts(facts).toSorted((a, b) => b[1] - a[1]), "tlSlice", s.timeline.slice, (id) => `${boss(id, 20)}<span>${esc(labelOf(ctx.g, id))}</span>`)}
   <h3>By kind</h3>
-  ${countRows(kinds, "tlKind", s.timeline.kind, (k) => `<span>${esc(FACT_KIND[k])}</span>`)}
+  ${countRows(kinds, "tlKind", s.timeline.kind, (k) => `${kindBadge(k)}<span>${esc(KINDS[k].label)}</span>`)}
+  <h3>Jump to a day</h3>
+  ${days.map(([day, n]) => `<button class="pp-row" data-jump-day="${day}" ${act({ type: "tlDay", day })}><span>${esc(DAY_NAMES[day])}</span><span class="muted">${esc(DAY_DATES[day])}</span><span class="grow"></span><span class="hist-count">${n}</span></button>`).join("")}
   <h3>Most active</h3>
   ${actors.map(([a, n]) => `<div class="pp-row">${someone(a, 20)}<span>${esc(nameOf(a))}</span><span class="grow"></span><span class="hist-count">${n}</span></div>`).join("")}
 </div>`;
@@ -3096,8 +3529,25 @@ const PAGES = {
     icon: ICONS.history,
     title: "Timeline",
     roll: (ctx) => `${plural(allFacts(ctx.s).length, "fact")} across ${plural(uniq(allFacts(ctx.s).map((f) => f.slice)).length, "slice")}, ${windowName(ctx.s)}`,
-    controls: (ctx) => `<span class="tl-lab">Kind</span>${segmented("Kind", "tlKind", ctx.s.timeline.kind, [["all", "All"], ...Object.entries(FACT_KIND)])}<span class="tl-lab">Time</span>${segmented("Time", "tlWin", ctx.s.timeline.win, TIME_WINDOWS.map(([k, name]) => [k, name]))}${sliceChips(ctx, "tlSlice", ctx.s.timeline.slice, allFacts(ctx.s))}`,
+    controls: (ctx) => `${kindSeg(ctx.s, allFacts(tlSet(ctx.s, { kind: "all" })))}${tlShapeTools(ctx.s)}${sliceChips(ctx, "tlSlice", ctx.s.timeline.slice, allFacts(ctx.s))}`,
     panel: timelinePanel,
+  },
+  graph: {
+    icon: GRAPH_ICON,
+    title: "Graph",
+    roll: (ctx) => {
+      const n = graphCounts(ctx.s, editedGraph(ctx.s));
+      return `${plural(n.slices, "slice")}, ${n.agents} agents and pools, ${plural(n.edges, "edge")}${ctx.s.graph.changes.length ? `, ${plural(ctx.s.graph.changes.length, "change")} this session` : ""}`;
+    },
+    controls: (ctx) => `<span class="tl-lab">Slice</span>${segmented("Slice", "gSlice", ctx.s.graph.slice, [["all", "All"], ...allGraphSlices(ctx.s, editedGraph(ctx.s)).map((id) => [id, labelOf(ctx.g, id)])])}<button class="react" id="g-add-node" ${act({ type: "gStartNode" })}>Add node <kbd>a</kbd></button><button class="react" id="g-add-edge" ${act({ type: "gStartEdge" })}>Add edge <kbd>e</kbd></button>${ctx.s.graph.changes.length ? `<button class="react" ${act({ type: "gUndo" })}>Undo <kbd>u</kbd></button>` : ""}`,
+    panel: graphPanel,
+  },
+  settings: {
+    icon: SETTINGS_ICON,
+    title: "Settings",
+    roll: () => `${MAPPING.name} mapping, ${SETTINGS_SECTIONS.length} sections`,
+    controls: (ctx) => `<span class="tl-lab">Jump to</span>${segmented("Section", "setJump", ctx.s.settings.jump.to ?? "", SETTINGS_SECTIONS)}`,
+    panel: settingsPanel,
   },
 };
 const pageHead = (ctx, page) => `
@@ -3157,6 +3607,9 @@ const restore = (snap, s, prev) => {
   snap.values.forEach(([id, v]) => Option.of(byId(id)).forEach((el) => { el.value = v; }));
   Option.of(s.draft.n !== prev.draft.n && byId("composer")).forEach((el) => { el.value = s.draft.text; });
   snap.scrolls.forEach(([id, left, top]) => Option.of(byId(id)).forEach((el) => el.scrollTo(left, top)));
+  Option.of(s.timeline.jump.n !== prev.timeline.jump.n && (byId("tl-list") ?? byId("bt-tl"))).forEach(landTimeline(s.timeline.jump.to));
+  Option.of(s.settings.jump.n !== prev.settings.jump.n && byId("set-list")).forEach((list) => Option.of(list.querySelector(`[data-sec="${s.settings.jump.to}"]`)).forEach((sec) => list.closest("[data-scroll]").scrollTo(0, list.closest("[data-scroll]").scrollTop + sec.getBoundingClientRect().top - list.closest("[data-scroll]").getBoundingClientRect().top)));
+  Option.of((s.graph.sel !== prev.graph.sel || s.graph.target !== prev.graph.target) && document.querySelectorAll(".g-node.sel, .g-targets .pp-row.on")).forEach((els) => els.forEach((el) => el.scrollIntoView({ block: "nearest" })));
   Option.of((s.scrollTick !== prev.scrollTick || threadOf(s) !== threadOf(prev)) && byId("tx")).forEach((el) => el.scrollTo(0, readOnly(s) && threadOf(s) !== threadOf(prev) ? 0 : el.scrollHeight));
   Option.of(s.clip.n !== prev.clip.n && navigator.clipboard).forEach((cb) => cb.writeText(s.clip.text).catch(() => null));
   Option.of((dcOf(s).draftClear ?? 0) !== (dcOf(prev).draftClear ?? 0) && byId("doc-edit")).forEach((el) => { el.value = ""; });
@@ -3174,6 +3627,11 @@ const restore = (snap, s, prev) => {
     el.scrollIntoView({ block: "nearest" });
   });
   Option.of(s.rail.jump !== prev.rail.jump && byId("tx")).forEach(landJump(s));
+};
+const landTimeline = (to) => (list) => {
+  const box = list.closest("[data-scroll]");
+  const anchor = to === "now" ? null : list.querySelector(`[data-day="${to}"]`);
+  box.scrollTo(0, anchor ? box.scrollTop + anchor.getBoundingClientRect().top - box.getBoundingClientRect().top : 0);
 };
 const promptTop = (tx, el) => el.getBoundingClientRect().top - tx.getBoundingClientRect().top + tx.scrollTop - parseFloat(getComputedStyle(tx).paddingTop);
 const railReading = (tx) => {
@@ -3218,6 +3676,7 @@ const BOUNDARY = {
   storeSecret: (a) => takeValue(a.input).length > 0 ? { type: "stored", id: a.id } : null,
   docCommitFrom: (a) => ({ type: "docCommit", text: takeValue(a.input) }),
   commentFrom: (a) => ({ type: "postComment", id: a.id, text: takeValue(a.input) }),
+  gAddFrom: (a) => ({ type: "gAdd", name: takeValue(a.input) }),
   histClear: () => {
     takeValue("hist-q");
     return { type: "histQuery", q: "" };
@@ -3246,6 +3705,7 @@ const DOC_EDIT_KEYS = {
 const FIELD_KEYS = {
   "doc-edit": (s, e) => DOC_EDIT_KEYS[e.key]?.(s, e) ?? null,
   "search-q": (s, e) => ({ ArrowDown: { type: "srMove", dir: 1 }, ArrowUp: { type: "srMove", dir: -1 }, Enter: { type: "srOpen" } })[e.key] ?? null,
+  "graph-name": (s, e) => e.key === "Enter" ? { type: "gAddFrom", input: "graph-name" } : null,
   "tk-comment": (s, e) => e.key === "Enter" && !e.shiftKey ? { type: "commentFrom", input: "tk-comment", id: e.target.dataset.ticket } : null,
 };
 const viewKeyFor = (s, e, inField) => {
