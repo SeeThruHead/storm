@@ -480,6 +480,9 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 
 <span class="t-kw">const</span> view = <span class="t-typ">View</span>.<span class="t-call">derive</span>({ graph: shanes, mapping: slicesOnly, live, viewer: <span class="t-str">"shane"</span> })</code></pre>
 <p>Your preset under <code>slicesOnly</code>: the sidebar shows Storm and Homelab, each with its roll-up, and no lead or workers; selecting Storm puts the PM, the lead and the three workers in short cards across the top. Swap in <code>whoITalkTo</code> and the same graph shows the PM in the sidebar under a Storm heading. Mockup round 3 shows the same graph under two or three mappings, so the organisation visibly comes from data.</p>
+
+<h3>Voice and keyboard, never only the mouse</h3>
+<p>You drive agents mostly by voice. So every view and widget declares its actions in its manifest, and each action gets a key and a spoken name as well as a click target; a view that offers an action only to the mouse fails its check. Dictation (your sth-dictate setup) is a first-class input to the composer. Any widget can be switched off, and nothing blinks or pulses.</p>
 </section>
 
 <section id="observability">
