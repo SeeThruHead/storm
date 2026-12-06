@@ -1,8 +1,8 @@
 Feature: Keys pressed while the page loads
 
   Background:
-    Given Storm is running
-    When I open it
+    Given a Storm of its own is running
+    When I open my own Storm
 
   Scenario: Ctrl+A % pressed before the terminals arrive opens one pane once they do
     Given the page reloads with the server's answers held back
