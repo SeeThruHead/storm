@@ -14,9 +14,18 @@ const Whoami = Action.query("Whoami", {
   error: Schema.Never
 })
 
-const Caller = Action.group(Whoami).middleware(Identified)
+const Ping = Action.query("Ping", {
+  description: "Answer pong.",
+  payload: Schema.Void,
+  success: Schema.Literal("pong"),
+  error: Schema.Never
+})
 
-const handlers = Caller.toLayer(Effect.succeed(Caller.of({ Whoami: () => Effect.service(CurrentActor) })))
+const Caller = Action.group(Whoami).middleware(Identified).merge(Action.group(Ping))
+
+const handlers = Caller.toLayer(
+  Effect.succeed(Caller.of({ Whoami: () => Effect.service(CurrentActor), Ping: () => Effect.succeed("pong" as const) }))
+)
 
 const lead = NodeActor.make({ node: NodeName.make("storm-lead") })
 
@@ -52,6 +61,18 @@ layer(serve(Caller, handlers, principals))("who is calling", (served) => {
       )
 
       assert.isTrue(refused.every(Schema.is(Unidentified)))
+    })
+  )
+
+  served.effect("an action whose group never asked for an identity still refuses a token no one holds", () =>
+    Effect.gen(function* () {
+      const api = yield* client(Caller)
+
+      const refused = yield* Effect.flip(api.Ping(undefined, { headers: { authorization: "Bearer stolen" } }))
+      const answered = yield* api.Ping(undefined, { headers: { authorization: "Bearer lead-token" } })
+
+      assert.isTrue(Schema.is(Unidentified)(refused))
+      assert.strictEqual(answered, "pong")
     })
   )
 })

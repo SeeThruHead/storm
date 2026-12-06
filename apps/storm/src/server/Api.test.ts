@@ -2,12 +2,30 @@ import { assert, layer } from "@effect/vitest"
 import * as Action from "@storm/framework/Action.ts"
 import { client, serve } from "@storm/framework/Server.testing.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { Unidentified } from "@storm/framework/Identity.ts"
 import { actions, groups } from "../contract.ts"
 import * as Api from "./Api.ts"
 import * as Fakes from "./Fakes.ts"
 
 layer(serve(actions, Api.handlers.pipe(Layer.provide(Fakes.layer))))("the Storm API", (served) => {
+  served.effect("refuses a token no one holds on every context's actions, not only those that read the caller", () =>
+    Effect.gen(function* () {
+      const storm = yield* client(actions)
+      const stolen = { headers: { authorization: "Bearer stolen" } }
+
+      const refused = yield* Effect.all([
+        Effect.flip(storm.ListInbox(undefined, stolen)),
+        Effect.flip(storm.ListRooms(undefined, stolen)),
+        Effect.flip(storm.ListBoards(undefined, stolen)),
+        Effect.flip(storm.ListTerminals({}, stolen)),
+        Effect.flip(storm.ListFacts({ filter: {} }, stolen))
+      ])
+
+      assert.isTrue(refused.every(Schema.is(Unidentified)))
+    })
+  )
+
   served.effect("serves every context's actions from one endpoint", () =>
     Effect.gen(function* () {
       const storm = yield* client(actions)
