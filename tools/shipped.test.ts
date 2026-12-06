@@ -1,14 +1,9 @@
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { Effect, FileSystem } from "effect"
+import { Effect, FileSystem, Layer } from "effect"
 import { Sha } from "./releases.ts"
-import { changeBetween } from "./shipped.ts"
-
-const git = (directory: string, ...args: ReadonlyArray<string>) =>
-  ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
-    spawner.string(ChildProcess.make("git", ["-C", directory, ...args]))
-  ).pipe(Effect.map((output) => output.trim()))
+import { changeBetween, git } from "./shipped.ts"
 
 const ticket = (status: string) => `---\nid: sto-abcd\nstatus: ${status}\n---\n# Pages for the Timeline\n`
 
@@ -36,6 +31,35 @@ const repo = Effect.gen(function* () {
   const closed = yield* committed(directory, "Close the ticket")
 
   return { directory, opened, changed, closed }
+})
+
+const hooked = (decoy: string, command: ChildProcess.Command): ChildProcess.Command =>
+  command._tag === "StandardCommand"
+    ? ChildProcess.make(command.command, command.args, {
+        ...command.options,
+        env: { GIT_DIR: `${decoy}/.git`, GIT_INDEX_FILE: `${decoy}/.git/index`, ...command.options.env },
+        extendEnv: true
+      })
+    : command
+
+const insideAHook = (decoy: string) =>
+  Layer.effect(
+    ChildProcessSpawner.ChildProcessSpawner,
+    Effect.map(ChildProcessSpawner.ChildProcessSpawner, (base) =>
+      ChildProcessSpawner.make((command) => base.spawn(hooked(decoy, command)))
+    )
+  )
+
+const decoyRepo = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const decoy = yield* fs.makeTempDirectoryScoped()
+  yield* git(decoy, "init", "--quiet")
+  yield* git(decoy, "config", "user.email", "test@storm.invalid")
+  yield* git(decoy, "config", "user.name", "Storm test")
+  yield* fs.writeFileString(`${decoy}/branch.txt`, "the branch being pushed\n")
+  yield* committed(decoy, "The branch being pushed")
+
+  return decoy
 })
 
 describe("what a deploy ships, read from git", () => {
@@ -67,6 +91,21 @@ describe("what a deploy ships, read from git", () => {
         closed: [],
         reopened: [{ id: "sto-abcd", title: "Pages for the Timeline" }]
       })
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+  )
+})
+
+describe("what a deploy ships, read inside a git hook", () => {
+  it.effect("a hook's GIT_DIR and GIT_INDEX_FILE never send the fixture's commits into the hook's repository", () =>
+    Effect.gen(function* () {
+      const decoy = yield* decoyRepo
+      const before = yield* git(decoy, "log", "--format=%s")
+      const { directory, opened, closed } = yield* repo.pipe(Effect.provide(insideAHook(decoy)))
+      const change = yield* changeBetween(directory, opened, closed).pipe(Effect.provide(insideAHook(decoy)))
+      const after = yield* git(decoy, "log", "--format=%s")
+
+      assert.strictEqual(after, before)
+      assert.strictEqual(change.commits.length, 2)
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
   )
 })

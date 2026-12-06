@@ -3,10 +3,25 @@ import { Effect, Option } from "effect"
 import { commitsIn, moved } from "./releases.ts"
 import type { Change, Sha } from "./releases.ts"
 
-const git = (source: string, ...args: ReadonlyArray<string>) =>
-  ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
-    spawner.string(ChildProcess.make("git", ["-C", source, ...args]))
-  ).pipe(Effect.map((output) => output.trim()))
+const ownRepository = {
+  env: {
+    GIT_DIR: undefined,
+    GIT_WORK_TREE: undefined,
+    GIT_INDEX_FILE: undefined,
+    GIT_COMMON_DIR: undefined,
+    GIT_OBJECT_DIRECTORY: undefined,
+    GIT_PREFIX: undefined
+  },
+  extendEnv: true
+}
+
+export const gitCommand = (directory: string, args: ReadonlyArray<string>) =>
+  ChildProcess.make("git", ["-C", directory, ...args], ownRepository)
+
+export const git = (directory: string, ...args: ReadonlyArray<string>) =>
+  ChildProcessSpawner.ChildProcessSpawner.use((spawner) => spawner.string(gitCommand(directory, args))).pipe(
+    Effect.map((output) => output.trim())
+  )
 
 const textAt = (source: string, sha: Sha, file: string) =>
   git(source, "show", `${sha}:${file}`).pipe(
@@ -16,7 +31,7 @@ const textAt = (source: string, sha: Sha, file: string) =>
 
 const isAhead = (source: string, live: Sha, next: Sha) =>
   ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
-    spawner.exitCode(ChildProcess.make("git", ["-C", source, "merge-base", "--is-ancestor", live, next]))
+    spawner.exitCode(gitCommand(source, ["merge-base", "--is-ancestor", live, next]))
   ).pipe(Effect.map((code) => code === 0))
 
 const idOf = (file: string): string => file.slice(file.lastIndexOf("/") + 1, -".md".length)
