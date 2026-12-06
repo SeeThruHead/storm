@@ -1,6 +1,6 @@
 ---
 id: sto-2vvu
-status: in_progress
+status: closed
 deps: []
 links: []
 created: 2026-12-06T04:44:28Z
