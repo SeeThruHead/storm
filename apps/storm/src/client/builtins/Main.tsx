@@ -1,6 +1,6 @@
 import type { Terminal } from "@storm/sessions/Terminal.ts"
 import { Effect, Schema } from "effect"
-import { For, Reactive, Show, compose, withEffectProps, withProps } from "spar"
+import { Reactive, View } from "spar"
 import { define, noEvents } from "../shell/Component.ts"
 import { panes } from "../shell/Derive.ts"
 import { ComponentName, Placement } from "../shell/Layout.ts"
@@ -42,66 +42,65 @@ const performancePlacement: Placement = { component: ComponentName.make("storm/p
 
 const placementOf = (terminal: Terminal): Placement => ({ component: terminalPane, options: { terminal: terminal.id } })
 
+const chat = Reactive.succeed(chatPlacement)
+
+const inbox = Reactive.succeed(inboxPlacement)
+
+const settings = Reactive.succeed(settingsPlacement)
+
+const timeline = Reactive.succeed(timelinePlacement)
+
+const performance = Reactive.succeed(performancePlacement)
+
 export const Main = define({
   name: "storm/main",
   options: NoOptions,
   publishes: noEvents,
-  view: compose(
-    withProps({ options: NoOptions }),
-    withEffectProps(
-      Effect.fnUntraced(function* () {
-        const sdk = yield* Sdk
-        return {
-          onPage: sdk.live.select((state) => isPlainPage(state.viewer.page)),
-          onInbox: sdk.live.select((state) => state.viewer.page === "inbox"),
-          onTimeline: sdk.live.select((state) => state.viewer.page === "timeline"),
-          onGraph: sdk.live.select((state) => state.viewer.page === "graph"),
-          onSettings: sdk.live.select((state) => state.viewer.page === "settings"),
-          onChat: sdk.live.select((state) => state.viewer.page === null),
-          pageTitle: sdk.live.select(pageTitle),
-          chat: Reactive.succeed(chatPlacement),
-          panes: sdk.live.select(panes),
-          split: sdk.live.select((state) => panes(state).length > 0),
-          performance: sdk.live.select((state) => state.viewer.performance)
-        }
-      })
+  view: Effect.fn("Main")(
+    function* (_props: { readonly options: typeof NoOptions.Type }) {
+      const sdk = yield* Sdk
+      return {
+        onPage: sdk.live.select((state) => isPlainPage(state.viewer.page)),
+        onInbox: sdk.live.select((state) => state.viewer.page === "inbox"),
+        onTimeline: sdk.live.select((state) => state.viewer.page === "timeline"),
+        onGraph: sdk.live.select((state) => state.viewer.page === "graph"),
+        onSettings: sdk.live.select((state) => state.viewer.page === "settings"),
+        onChat: sdk.live.select((state) => state.viewer.page === null),
+        pageTitle: sdk.live.select(pageTitle),
+        panes: sdk.live.select(panes),
+        split: sdk.live.select((state) => panes(state).length > 0),
+        performance: sdk.live.select((state) => state.viewer.performance)
+      }
+    },
+    Effect.map(
+      View.of((props) => (
+        <div class="stage-host">
+          {props.performance ? <Mount placement={performance} /> : null}
+          {props.onPage ? (
+            <section class="stage-area" aria-label={props.pageTitle}>
+              <h2>{props.pageTitle}</h2>
+              <p class="muted">This page arrives with its own ticket.</p>
+            </section>
+          ) : null}
+          {props.onInbox ? <Mount placement={inbox} /> : null}
+          {props.onTimeline ? <Mount placement={timeline} /> : null}
+          {props.onGraph ? (
+            <div class="graph-page">
+              <Mount placement={liveGraph} />
+              <Mount placement={graphEditor} />
+            </div>
+          ) : null}
+          {props.onSettings ? <Mount placement={settings} /> : null}
+          {props.onChat ? <Mount placement={chat} /> : null}
+          {props.split ? (
+            <div class="panes" role="group" aria-label="Panes">
+              {props.panes.map((terminal) => (
+                <Mount key={terminal.id} placement={View.live(placementOf(terminal))} />
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ))
     )
-  )((props) => (
-    <div class="stage-host">
-      <Show when={props.performance}>
-        <Mount placement={Reactive.succeed(performancePlacement)} />
-      </Show>
-      <Show when={props.onPage}>
-        <section class="stage-area" aria-label={props.pageTitle}>
-          <h2>{props.pageTitle}</h2>
-          <p class="muted">This page arrives with its own ticket.</p>
-        </section>
-      </Show>
-      <Show when={props.onInbox}>
-        <Mount placement={Reactive.succeed(inboxPlacement)} />
-      </Show>
-      <Show when={props.onTimeline}>
-        <Mount placement={Reactive.succeed(timelinePlacement)} />
-      </Show>
-      <Show when={props.onGraph}>
-        <div class="graph-page">
-          <Mount placement={liveGraph} />
-          <Mount placement={graphEditor} />
-        </div>
-      </Show>
-      <Show when={props.onSettings}>
-        <Mount placement={Reactive.succeed(settingsPlacement)} />
-      </Show>
-      <Show when={props.onChat}>
-        <Mount placement={props.chat} />
-      </Show>
-      <Show when={props.split}>
-        <div class="panes" role="group" aria-label="Panes">
-          <For each={props.panes} by={(terminal) => terminal.id}>
-            {(terminal) => <Mount placement={Reactive.map(terminal, placementOf)} />}
-          </For>
-        </div>
-      </Show>
-    </div>
-  ))
+  )
 })

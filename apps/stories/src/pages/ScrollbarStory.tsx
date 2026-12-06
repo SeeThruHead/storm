@@ -1,4 +1,3 @@
-import { compose, withProps } from "spar"
 import { Panel, PanelBody, PanelHead, PanelSub } from "@storm/design-system/components/Panel.tsx"
 import { StoryCase, StoryFrame } from "../StoryFrame.tsx"
 
@@ -6,7 +5,7 @@ const lines = Array.from({ length: 40 }, (_, at) => `Line ${at + 1} of the trans
 
 const wide = "A long line that runs past the edge of its box, so the sideways scrollbar shows as well. ".repeat(4)
 
-export const ScrollbarStory = compose(withProps({}))(() => (
+export const ScrollbarStory = () => (
   <StoryFrame title="Scrollbar">
     <StoryCase title="Always visible, both directions">
       <Panel label="Transcript">
@@ -24,4 +23,4 @@ export const ScrollbarStory = compose(withProps({}))(() => (
       </Panel>
     </StoryCase>
   </StoryFrame>
-))
+)

@@ -1,23 +1,26 @@
 import { Schema } from "effect"
-import { Props, UiState, View } from "spar"
+import { Props, UiState } from "spar"
 
-export const BadgeView = View.make(
-  "Badge",
-  { text: Schema.String, tone: Schema.optional(Schema.Literals(["calm", "loud"])) },
-  ({ text, tone }) => <span data-tone={tone ?? "calm"}>{text}</span>,
-)
+export const badgeProps = {
+  text: Schema.String,
+  tone: Schema.optional(Schema.Literals(["calm", "loud"])),
+}
 
-export const CardView = View.make(
-  "Card",
-  {
-    title: Props.Reactive(Schema.String),
-    draft: Props.State(Schema.String),
-    count: Schema.Int,
-    body: Props.Element,
-    field: Props.Handle,
-    onSave: Props.Action,
-    onPick: Props.Callback(Schema.String),
-  },
+export const BadgeView = Props.view(badgeProps)(({ text, tone }) => (
+  <span data-tone={tone ?? "calm"}>{text}</span>
+))
+
+export const cardProps = {
+  title: Schema.String,
+  draft: Props.State(Schema.String),
+  count: Schema.Int,
+  body: Props.Element,
+  field: Props.Handle,
+  onSave: Props.Action,
+  onPick: Props.Callback(Schema.String),
+}
+
+export const CardView = Props.view(cardProps)(
   ({ title, draft, count, body, field, onSave, onPick }) => (
     <article>
       <h2>{title}</h2>

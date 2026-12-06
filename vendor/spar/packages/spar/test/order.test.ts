@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Schema } from "effect"
-import { settled } from "../src/internal/order.ts"
+import { settled } from "../src/render/internal/order.ts"
 
 const sorted = (set: ReadonlySet<number>): ReadonlyArray<number> =>
   [...set].toSorted((left, right) => left - right)

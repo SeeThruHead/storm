@@ -1,9 +1,8 @@
-import { compose, withProps } from "spar"
 import { Avatar } from "@storm/design-system/components/Avatar.tsx"
 import { faces } from "@storm/design-system/samples.ts"
 import { StoryCase, StoryFrame } from "../StoryFrame.tsx"
 
-export const AvatarStory = compose(withProps({}))(() => (
+export const AvatarStory = () => (
   <StoryFrame title="Avatar">
     <StoryCase title="Characters from each slice's set">
       <Avatar face={faces.stormSlice} size={32} />
@@ -23,4 +22,4 @@ export const AvatarStory = compose(withProps({}))(() => (
       <Avatar face={faces.person} size={32} />
     </StoryCase>
   </StoryFrame>
-))
+)

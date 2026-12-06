@@ -2,8 +2,9 @@ import { describe, expect, it } from "@effect/vitest"
 import { fireEvent, screen } from "@testing-library/dom"
 import { Context, Deferred, Effect, Layer, Ref, Schedule, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { Query, Reactive, Router, compose, withProps } from "spar"
+import { Query, Reactive, Router } from "spar"
 import * as Testing from "spar/testing"
+import { statusOf, valueOf } from "./results.ts"
 import { DoorView, HallView, OrdersView } from "./units.tsx"
 
 type Asked = {
@@ -49,36 +50,29 @@ const home = Router.route("/")
 
 const ordersOf = Router.route("/orders/:id", Schema.Struct({ id: Schema.FiniteFromString }))
 
-const Door = compose(
-  Effect.fnUntraced(function* () {
-    const router = yield* Router.Router
+const Door = Effect.fn("Door")(function* () {
+  const router = yield* Router.Router
 
-    return { orders: router.link(ordersOf, { id: 7 }) }
-  }),
-)(DoorView)
+  return { orders: router.link(ordersOf, { id: 7 }) }
+}, Effect.map(DoorView))
 
-const OrdersPage = compose(
-  withProps({ id: Schema.Finite }),
-  Effect.fnUntraced(function* ({ id }) {
-    const orders = yield* Orders.ask(id)
+const OrdersPage = Effect.fn("OrdersPage")(function* ({ id }: { readonly id: number }) {
+  const orders = yield* Orders.ask(id)
 
-    return {
-      status: orders.status,
-      count: Reactive.map(orders.value, (loaded) => loaded?.length ?? 0),
-    }
-  }),
-)(OrdersView)
+  return {
+    status: statusOf(orders),
+    count: Reactive.map(valueOf(orders), (loaded) => loaded?.length ?? 0),
+  }
+}, Effect.map(OrdersView))
 
-const Hall = compose(
-  Effect.fnUntraced(function* () {
-    return {
-      page: yield* Router.outlet({
-        routes: [Router.on(home, Door), Router.on(ordersOf, OrdersPage)],
-        otherwise: Door,
-      }),
-    }
-  }),
-)(HallView)
+const Hall = Effect.fn("Hall")(function* () {
+  return {
+    page: yield* Router.outlet({
+      routes: [Router.on(home, Door), Router.on(ordersOf, OrdersPage)],
+      otherwise: Door,
+    }),
+  }
+}, Effect.map(HallView))
 
 const layer = Layer.mergeAll(Orders.live, Router.Router.layerMemory("/")).pipe(
   Layer.provideMerge(Shop.layer),

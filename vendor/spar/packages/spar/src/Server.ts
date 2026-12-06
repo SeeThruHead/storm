@@ -1,28 +1,32 @@
 import { Effect, Exit, Formatter, Queue, Schema, Scope, Stream } from "effect"
 import type { Cause } from "effect"
 import * as Pieces from "./internal/pieces.ts"
-import type { Cell as Held } from "./internal/cell.ts"
+import type { Cell as Held } from "./render/build/cell.ts"
 import type { Layer } from "effect"
-import type { Element } from "./internal/element.ts"
-import * as Cell from "./internal/cell.ts"
+import type { Element } from "./render/build/element.ts"
+import * as Cell from "./render/build/cell.ts"
 import { Dehydrated, Text, stateId } from "./internal/dehydrated.ts"
-import { Frame, noPage } from "./internal/frame.ts"
-import { Marked, toHtml } from "./internal/html.ts"
+import { Frame, noPage } from "./render/host/frame.ts"
+import { Marked } from "./render/host/html.ts"
+import { drawn as asText } from "./render/host/rendererIn.ts"
+import { Renderer } from "./render/Renderer.ts"
 import { partsOf, replacements, unmarked } from "./internal/parts.ts"
 import type { Part, Replacement } from "./internal/parts.ts"
-import { OnServer } from "./internal/server.ts"
+import { OnServer } from "./render/build/server.ts"
 import { Tree, UiTree } from "./internal/uiTree.ts"
 import type { NoProps } from "./App.ts"
 import { Inspector } from "./Store.ts"
 import type { Inspected } from "./Store.ts"
-import type { Component } from "./View.ts"
+import type { Mountable } from "./render/View.ts"
+import { child, rooted } from "./render/build/component.ts"
+import type { AtRoot } from "./render/build/component.ts"
 
 export { Dehydrated }
 
 export type Rendered = { readonly html: string; readonly state: Dehydrated }
 
 type Options<R, LayerError> = {
-  readonly layer: Layer.Layer<NoInfer<Exclude<R, Frame>>, LayerError>
+  readonly layer: Layer.Layer<NoInfer<AtRoot<R>> | Renderer, LayerError>
 }
 
 const encodedOf = (store: Inspected) =>
@@ -76,12 +80,12 @@ const drawnWithin: (
   element: Element,
   stores: Held<ReadonlyArray<Inspected>>,
   left: number,
-) => Effect.Effect<string, never, Scope.Scope> = Effect.fnUntraced(
+) => Effect.Effect<string, never, Renderer | Scope.Scope> = Effect.fnUntraced(
   function* (element, stores, left) {
     const registered = stores.read()
     const before = yield* statesOf(stores)
     const draw = yield* Scope.make()
-    const html = yield* Scope.provide(toHtml(element), draw)
+    const html = yield* Scope.provide(asText(element), draw)
     const waited = yield* settled(stores, 0, false)
     const after = yield* statesOf(stores)
     const again = left > 0 && (waited || !same(before, after))
@@ -101,15 +105,15 @@ const drawnWithin: (
 const drawn = (element: Element, stores: Held<ReadonlyArray<Inspected>>) =>
   drawnWithin(element, stores, mostDraws)
 
-export const render = <R, LayerError = never>(
-  component: Component<NoProps, never, R>,
+export const render = <R = never, LayerError = never>(
+  component: Mountable<NoProps, never, R>,
   options: Options<R, LayerError>,
 ): Effect.Effect<Rendered, LayerError> => {
   const tree = new Tree()
   const stores = Cell.make<ReadonlyArray<Inspected>>([])
 
   return Effect.gen(function* () {
-    const element = yield* component.mount({})
+    const element = yield* child(component, {})
 
     yield* settled(stores, 0, false)
 
@@ -127,7 +131,7 @@ export const render = <R, LayerError = never>(
     }
   }).pipe(
     Effect.provideService(Frame, noPage),
-    Effect.provide(options.layer),
+    Effect.provide(rooted<R, Renderer, LayerError>(options.layer)),
     Effect.provideService(OnServer, true),
     Effect.provideService(UiTree, tree),
     Effect.provideService(Inspector, {
@@ -161,7 +165,7 @@ const redrawn = Effect.fnUntraced(function* (
   return partsOf(html)
 })
 
-const markedHtml = (element: Element) => Effect.provideService(toHtml(element), Marked, true)
+const markedHtml = (element: Element) => Effect.provideService(asText(element), Marked, true)
 
 type Drawing = { readonly element: Element; readonly root: string }
 
@@ -190,7 +194,11 @@ const piecesFor = (
   stores: Held<ReadonlyArray<Inspected>>,
   changed: ReadonlyArray<readonly [string, Schema.Json]>,
   sent: Part,
-): Effect.Effect<{ readonly chunks: ReadonlyArray<string>; readonly parts: Part }> =>
+): Effect.Effect<
+  { readonly chunks: ReadonlyArray<string>; readonly parts: Part },
+  never,
+  Renderer
+> =>
   changed.length === 0
     ? Effect.succeed({ chunks: [], parts: sent })
     : Effect.flatMap(redrawn(drawing.element, stores), (now) =>
@@ -211,7 +219,7 @@ const followed = <E>(
   stores: Held<ReadonlyArray<Inspected>>,
   queue: Queue.Queue<string, E | Cause.Done>,
   following: Following,
-): Effect.Effect<void> =>
+): Effect.Effect<void, never, Renderer> =>
   following.quiet === 2
     ? Effect.void
     : Effect.gen(function* () {
@@ -234,8 +242,8 @@ const followed = <E>(
         })
       })
 
-export const renderInPieces = <R, LayerError = never>(
-  component: Component<NoProps, never, R>,
+export const renderInPieces = <R = never, LayerError = never>(
+  component: Mountable<NoProps, never, R>,
   options: Options<R, LayerError> & {
     readonly open: string
     readonly close: string
@@ -251,7 +259,7 @@ export const renderInPieces = <R, LayerError = never>(
     return Effect.gen(function* () {
       yield* Queue.offer(queue, options.open)
 
-      const element = yield* component.mount({})
+      const element = yield* child(component, {})
       const marked = yield* markedHtml(element)
       const span = yield* Effect.orDie(Effect.currentSpan)
       const states = yield* Effect.forEach(stores.read(), encodedOf)
@@ -277,7 +285,7 @@ export const renderInPieces = <R, LayerError = never>(
       yield* Queue.end(queue)
     }).pipe(
       Effect.provideService(Frame, noPage),
-      Effect.provide(options.layer),
+      Effect.provide(rooted<R, Renderer, LayerError>(options.layer)),
       Effect.provideService(OnServer, true),
       Effect.provideService(UiTree, tree),
       Effect.provideService(Inspector, {
@@ -289,16 +297,16 @@ export const renderInPieces = <R, LayerError = never>(
     )
   })
 
-export const renderToString = <R, LayerError = never>(
-  component: Component<NoProps, never, R>,
+export const renderToString = <R = never, LayerError = never>(
+  component: Mountable<NoProps, never, R>,
   options: Options<R, LayerError>,
 ): Effect.Effect<string, LayerError> => Effect.map(render(component, options), (made) => made.html)
 
 export const stateScript = (state: Dehydrated): string =>
   `<script type="application/json" id="${stateId}">${Schema.encodeSync(Text)(state).replaceAll("<", "\\u003c")}</script>`
 
-export const renderToStream = <R, LayerError = never>(
-  component: Component<NoProps, never, R>,
+export const renderToStream = <R = never, LayerError = never>(
+  component: Mountable<NoProps, never, R>,
   options: Options<R, LayerError> & {
     readonly open: string
     readonly close: string

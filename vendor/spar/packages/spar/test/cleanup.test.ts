@@ -1,47 +1,45 @@
 import { describe, expect, it, vi } from "@effect/vitest"
 import { fireEvent, screen } from "@testing-library/dom"
 import { Effect, Exit, pipe, Schema, Scope, Stream, SubscriptionRef } from "effect"
-import { Events, Reactive, UiState, compose } from "spar"
+import { Events, Reactive, UiState } from "spar"
 import * as Testing from "spar/testing"
 import { ListView, RowView } from "./cleanup.tsx"
 import type { Item } from "./cleanup.tsx"
 
-const List = (
+const makeList = (
   items: SubscriptionRef.SubscriptionRef<ReadonlyArray<Item>>,
   shared: SubscriptionRef.SubscriptionRef<string>,
 ) =>
-  compose(
-    Effect.fnUntraced(function* () {
-      const marked = yield* UiState.make("marked", Schema.Boolean, false)
-      const picks = yield* UiState.make("picks", Schema.Finite, 0)
-      const sharedNow = Reactive.fromSubscriptionRef(shared)
+  Effect.fn("List")(function* () {
+    const marked = yield* UiState.make("marked", Schema.Boolean, false)
+    const picks = yield* UiState.make("picks", Schema.Finite, 0)
+    const sharedNow = Reactive.fromRef(shared)
 
-      yield* Reactive.fromStream(false, Stream.as(Events.fromWindow("resize"), true))
-      yield* Reactive.fromStream(false, Stream.as(Events.fromDocument("keyup"), true))
-      yield* Events.onWindow("keydown", [])
-      yield* Events.onDocument("pointerdown", [])
-      yield* Events.online
+    yield* Reactive.fromStream(false, Stream.as(Events.fromWindow("resize"), true))
+    yield* Reactive.fromStream(false, Stream.as(Events.fromDocument("keyup"), true))
+    yield* Events.onWindow("keydown", [])
+    yield* Events.onDocument("pointerdown", [])
+    yield* Events.online
 
-      return {
-        shared: sharedNow,
-        picks,
-        onMark: UiState.set(marked, true),
-        rows: yield* pipe(
-          Reactive.fromSubscriptionRef(items),
-          Reactive.mapBy(
-            (item: Item) => item.id,
-            RowView,
-            (item) => ({
-              item,
-              shared: sharedNow,
-              marked,
-              onPick: UiState.update(picks, (count) => count + 1),
-            }),
-          ),
+    return {
+      shared: sharedNow,
+      picks,
+      onMark: UiState.set(marked, true),
+      rows: yield* pipe(
+        Reactive.fromRef(items),
+        Reactive.mapBy(
+          (item: Item) => item.id,
+          RowView,
+          (item) => ({
+            item,
+            shared: sharedNow,
+            marked,
+            onPick: UiState.update(picks, (count) => count + 1),
+          }),
         ),
-      }
-    }),
-  )(ListView)
+      ),
+    }
+  }, Effect.map(ListView))
 
 const started = Effect.gen(function* () {
   const items = yield* SubscriptionRef.make<ReadonlyArray<Item>>([
@@ -51,7 +49,7 @@ const started = Effect.gen(function* () {
   const shared = yield* SubscriptionRef.make("first")
   const scope = yield* Scope.make()
 
-  yield* Scope.provide(Testing.mount(List(items, shared)), scope)
+  yield* Scope.provide(Testing.mount(makeList(items, shared)), scope)
   yield* Testing.findText("Alpha")
 
   return { items, shared, unmount: Scope.close(scope, Exit.void) }
@@ -109,8 +107,7 @@ describe("what a part of the page took is given back", () => {
     Effect.gen(function* () {
       const { items, shared, unmount } = yield* started
       const row = rowOf("Alpha")
-      const button = row.querySelector("button")
-      const clicks = balance(button ?? row)
+      const list = row.parentElement
 
       yield* SubscriptionRef.update(items, (all) => all.filter((item) => item.id !== "a"))
       yield* Testing.eventually(() => expect(screen.queryByText("Alpha")).toBeNull())
@@ -123,10 +120,16 @@ describe("what a part of the page took is given back", () => {
 
       expect(row.querySelector("em")?.textContent).toBe("first")
       expect(row.className).toBe("")
-      expect(clicks.removed().map((call) => call.type)).toEqual(["click"])
+
+      list?.append(row)
+      fireEvent.click(row.querySelector("button") ?? row)
+      yield* Effect.sleep("20 millis")
+      expect(screen.getByLabelText("Picks").textContent).toBe("0")
+
+      fireEvent.click(rowOf("Beta").querySelector("button") ?? row)
+      yield* Testing.eventually(() => expect(screen.getByLabelText("Picks").textContent).toBe("1"))
 
       yield* unmount
-      clicks.restore()
     }),
   )
 
@@ -155,7 +158,7 @@ describe("what a part of the page took is given back", () => {
       expect(section.parentElement).toBeNull()
       expect(holder?.isConnected).toBe(false)
       expect(document.querySelector("[data-spar-overlays]")).toBeNull()
-      expect(mark.removed().map((call) => call.type)).toEqual(["click"])
+      expect(mark.added()).toEqual([])
       expect(onWindow.removed()).toEqual(expect.arrayContaining(onWindow.added()))
       expect(onDocument.removed()).toEqual(expect.arrayContaining(onDocument.added()))
       expect(new Set(onDocument.added().map((call) => call.type))).toEqual(

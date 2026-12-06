@@ -1,16 +1,15 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Option, Ref } from "effect"
 import { Timeline } from "spar"
-import * as Trees from "../src/internal/uiTrees.ts"
-import { noticed } from "../src/internal/notice.ts"
-import { ViewScope } from "../src/internal/viewScope.ts"
+import { noticed } from "../src/render/internal/notice.ts"
+import { ViewScope } from "../src/render/internal/viewScope.ts"
 
 describe("something Spar noticed", () => {
   it.effect("is an entry in the log that names the component it happened in", () =>
     Effect.gen(function* () {
       const noted = yield* Ref.make<ReadonlyArray<Timeline.Noted>>([])
       const scope = yield* Effect.scope
-      const page = { parent: undefined, label: "PageView", at: "", scope, tree: Trees.makeTree() }
+      const page = { parent: undefined, label: "PageView", at: "", scope }
 
       yield* noticed("SPAR_DUPLICATE_CALL", "shop/Till/paid", "Paid twice.").pipe(
         Effect.provideService(ViewScope, {
@@ -18,7 +17,6 @@ describe("something Spar noticed", () => {
           label: "PayView",
           at: "/src/PayView.tsx:4:1",
           scope,
-          tree: page.tree,
         }),
         Effect.provideService(
           Timeline.Recorder,

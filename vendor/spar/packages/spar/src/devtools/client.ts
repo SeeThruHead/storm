@@ -1,13 +1,13 @@
 import { Effect, Layer, Option } from "effect"
 import * as Devtools from "../Devtools.ts"
-import * as Dom from "../internal/dom.ts"
-import { Frame } from "../internal/frame.ts"
+import * as Dom from "../render/host/dom.ts"
+import { Frame } from "../render/host/frame.ts"
 import { installed } from "../internal/hook.ts"
 import type { Hook } from "../internal/hook.ts"
-import { renderInto } from "../internal/render.ts"
-import * as Timeline from "../Timeline.ts"
+import { renderInto } from "../render/host/render.ts"
+import * as Timeline from "../render/Timeline.ts"
 import * as Trees from "../internal/uiTrees.ts"
-import * as View from "../View.ts"
+import { child } from "../render/build/component.ts"
 import * as Spans from "./spans.ts"
 
 const shown = Effect.fnUntraced(function* (
@@ -18,11 +18,7 @@ const shown = Effect.fnUntraced(function* (
     Effect.sync(() => Dom.addLayer(overlays)),
     (element) => Effect.sync(() => element.remove()),
   )
-  const tools = yield* Effect.provideService(
-    View.child(Devtools.Tools, {}),
-    Devtools.Registry,
-    registry,
-  )
+  const tools = yield* Effect.provideService(child(Devtools.Tools, {}), Devtools.Registry, registry)
 
   yield* renderInto(tools, { parent: host, before: null, namespace: "html" }, undefined)
 })
@@ -32,6 +28,9 @@ const apart = <A, E, R>(tools: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =
     Effect.provideService(Trees.Tree, Trees.makeTree()),
     Effect.provideService(Timeline.Recorder, Option.none()),
   )
+
+export const reported = <A, E, R>(starting: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.tapCause(starting, (cause) => Effect.logError("The Spar devtools could not start", cause))
 
 const attach: Hook["attach"] = Effect.gen(function* () {
   const frame = yield* Frame
@@ -43,7 +42,7 @@ const attach: Hook["attach"] = Effect.gen(function* () {
     (found) => {
       found.follow(tree)
 
-      return apart(shown(found, frame.overlays))
+      return reported(apart(shown(found, frame.overlays)))
     },
     {
       discard: true,

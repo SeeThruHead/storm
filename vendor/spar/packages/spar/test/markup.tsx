@@ -1,7 +1,5 @@
-import { Markup, Props, View } from "spar"
+import { Markup, Reactive } from "spar"
 
-export const ArticleView = View.make(
-  "ArticleView",
-  { body: Props.Reactive(Markup.Markup) },
-  ({ body }) => <article aria-label="Body" markup={body} />,
+export const ArticleView = ({ body }: { readonly body: Reactive.Reactive<Markup.Markup> }) => (
+  <article aria-label="Body" markup={body} />
 )

@@ -1,93 +1,84 @@
+import { App, Handle, Overlay, Reactive, UiState, View } from "spar"
+import type { Action } from "spar"
 import { describe, expect, it } from "@effect/vitest"
 import { vi } from "vitest"
 import { fireEvent, screen } from "@testing-library/dom"
 import { Effect, Layer, pipe, Schema } from "effect"
-import { App, Handle, Overlay, Props, Reactive, UiState, View, compose, withProps } from "spar"
 import * as Testing from "spar/testing"
 import { ConfirmView, DialogView, MenuView, PageView } from "./overlays.tsx"
 
 const Confirm = pipe(
-  compose(
-    withProps({ onClose: Props.Action }),
-    Effect.fnUntraced(function* ({ onClose }) {
-      yield* Overlay.modal({ onDismiss: onClose })
+  Effect.fn("Confirm")(function* ({ onClose }: { readonly onClose: Action }) {
+    yield* Overlay.modal({ onDismiss: onClose })
 
-      return { onClose }
-    }),
-  )(ConfirmView),
+    return { onClose }
+  }, Effect.map(ConfirmView)),
   View.portal,
 )
 
 const Dialog = pipe(
-  compose(
-    withProps({ onClose: Props.Action }),
-    Effect.fnUntraced(function* ({ onClose }) {
-      const close = yield* Handle.make
-      const confirming = yield* UiState.make("confirming", Schema.Boolean, false)
+  Effect.fn("Dialog")(function* ({ onClose }: { readonly onClose: Action }) {
+    const close = yield* Handle.make
+    const confirming = yield* UiState.make("confirming", Schema.Boolean, false)
 
-      yield* Overlay.modal({ onDismiss: onClose, initialFocus: close })
+    yield* Overlay.modal({ onDismiss: onClose, initialFocus: close })
 
-      return {
-        title: "Settings",
-        close,
-        onClose,
-        onConfirm: UiState.set(confirming, true),
-        confirm: yield* pipe(
-          confirming,
-          Reactive.when(Confirm, { onClose: UiState.set(confirming, false) }),
-        ),
-      }
-    }),
-  )(DialogView),
+    return {
+      title: "Settings",
+      close,
+      onClose,
+      onConfirm: UiState.set(confirming, true),
+      confirm: yield* pipe(
+        confirming,
+        Reactive.when(Confirm, { onClose: UiState.set(confirming, false) }),
+      ),
+    }
+  }, Effect.map(DialogView)),
   View.portal,
 )
 
 const Menu = pipe(
-  compose(
-    withProps({ anchor: Props.Handle, onClose: Props.Action }),
-    Effect.fnUntraced(function* (props) {
-      yield* Overlay.dismissable({ onDismiss: props.onClose, anchor: props.anchor })
+  Effect.fn("MenuPanel")(function* (props: {
+    readonly anchor: Handle.Handle
+    readonly onClose: Action
+  }) {
+    yield* Overlay.dismissable({ onDismiss: props.onClose, anchor: props.anchor })
 
-      return { place: yield* Overlay.position(props.anchor), onPick: props.onClose }
-    }),
-  )(MenuView),
+    return { place: yield* Overlay.position(props.anchor), onPick: props.onClose }
+  }, Effect.map(MenuView)),
   View.portal,
 )
 
 const LooseMenu = pipe(
-  compose(
-    Effect.fnUntraced(function* () {
-      const nowhere = yield* Handle.make
+  Effect.fn("LooseMenu")(function* () {
+    const nowhere = yield* Handle.make
 
-      yield* Overlay.dismissable({ onDismiss: [] })
+    yield* Overlay.dismissable({ onDismiss: [] })
 
-      return { place: yield* Overlay.position(nowhere), onPick: [] }
-    }),
-  )(MenuView),
+    return { place: yield* Overlay.position(nowhere), onPick: [] }
+  }, Effect.map(MenuView)),
   View.portal,
 )
 
-const Page = compose(
-  Effect.fnUntraced(function* () {
-    const dialogOpen = yield* UiState.make("dialogOpen", Schema.Boolean, false)
-    const menuOpen = yield* UiState.make("menuOpen", Schema.Boolean, false)
-    const more = yield* Handle.make
+const Page = Effect.fn("Page")(function* () {
+  const dialogOpen = yield* UiState.make("dialogOpen", Schema.Boolean, false)
+  const menuOpen = yield* UiState.make("menuOpen", Schema.Boolean, false)
+  const more = yield* Handle.make
 
-    return {
-      more,
-      onOpenDialog: UiState.set(dialogOpen, true),
-      onOpenMenu: UiState.update(menuOpen, (open) => !open),
-      dialog: yield* pipe(
-        dialogOpen,
-        Reactive.when(Dialog, { onClose: UiState.set(dialogOpen, false) }),
-      ),
-      menu: yield* pipe(
-        menuOpen,
-        Reactive.when(Menu, { anchor: more, onClose: UiState.set(menuOpen, false) }),
-      ),
-    }
-  }),
-)(PageView)
+  return {
+    more,
+    onOpenDialog: UiState.set(dialogOpen, true),
+    onOpenMenu: UiState.update(menuOpen, (open) => !open),
+    dialog: yield* pipe(
+      dialogOpen,
+      Reactive.when(Dialog, { onClose: UiState.set(dialogOpen, false) }),
+    ),
+    menu: yield* pipe(
+      menuOpen,
+      Reactive.when(Menu, { anchor: more, onClose: UiState.set(menuOpen, false) }),
+    ),
+  }
+}, Effect.map(PageView))
 
 const overlays = (): Element | null => document.querySelector("[data-spar-overlays]")
 
@@ -142,6 +133,36 @@ describe("overlays", () => {
     }),
   )
 
+  it.live("what has the first focus is brought into view once the layer is placed", () =>
+    Effect.gen(function* () {
+      const brought = vi.spyOn(HTMLElement.prototype, "scrollIntoView")
+
+      yield* Effect.addFinalizer(() => Effect.sync(() => brought.mockRestore()))
+      yield* Testing.mount(Page)
+      yield* openSettings
+
+      const close = yield* Testing.find("button", "Close Settings")
+
+      yield* Testing.eventually(() => expect(brought.mock.contexts).toEqual([close]))
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("what someone has since left is not brought into view", () =>
+    Effect.gen(function* () {
+      const brought = vi.spyOn(HTMLElement.prototype, "scrollIntoView")
+
+      yield* Effect.addFinalizer(() => Effect.sync(() => brought.mockRestore()))
+      yield* Testing.mount(Page)
+      yield* openSettings
+
+      const other = yield* Testing.find("button", "Ask to confirm")
+
+      yield* Effect.sync(() => other.focus())
+      yield* Effect.sleep("60 millis")
+      expect(brought).not.toHaveBeenCalled()
+    }).pipe(Effect.scoped),
+  )
+
   it.live("with two dialogs open, Escape closes the top one and the lower one wakes up", () =>
     Effect.gen(function* () {
       yield* Testing.mount(Page)
@@ -164,6 +185,27 @@ describe("overlays", () => {
 
       yield* escape
       yield* Testing.gone("dialog")
+    }),
+  )
+
+  it.live("a dialog never makes the devtools inert, only the app beneath it", () =>
+    Effect.gen(function* () {
+      yield* Testing.mount(Page)
+      yield* Effect.sync(() =>
+        overlays()?.insertAdjacentHTML(
+          "afterbegin",
+          '<div data-test-tools=""><aside data-spar-above-modals=""></aside></div>',
+        ),
+      )
+      yield* openSettings
+      yield* Testing.find("dialog", "Settings")
+
+      expect(appRoot()?.hasAttribute("inert")).toBe(true)
+      expect(document.querySelector("[data-test-tools]")?.hasAttribute("inert")).toBe(false)
+
+      yield* escape
+      yield* Testing.gone("dialog")
+      yield* Effect.sync(() => document.querySelector("[data-test-tools]")?.remove())
     }),
   )
 

@@ -1,10 +1,11 @@
 import { FilterChips } from "@storm/design-system/components/FilterChips.tsx"
 import { WatchInbox } from "@storm/inbox/Actions.ts"
-import { ItemKind, Tab } from "@storm/inbox/Item.ts"
-import type { Item } from "@storm/inbox/Item.ts"
-import { InboxItemId, NodeName } from "@storm/kernel/Ids.ts"
+import { Tab } from "@storm/inbox/Item.ts"
+import type { Item, ItemKind } from "@storm/inbox/Item.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
+import type { InboxItemId } from "@storm/kernel/Ids.ts"
 import { Effect, Schedule, Schema, Stream } from "effect"
-import { For, Reactive, Show, compose, withEffect, withEffectProps, withProps } from "spar"
+import { View } from "spar"
 import { define, noEvents } from "../shell/Component.ts"
 import { entries } from "../shell/Derive.ts"
 import {
@@ -76,13 +77,6 @@ const tabChoices = (state: LiveState) =>
     label: tab === "open" ? `${label} ${unread(state.now, state.inbox)}` : label
   }))
 
-const rowKey = (item: Item): string => `${item.kind} ${item.id}`
-
-const rowParts = (key: string): { readonly kind: ItemKind; readonly id: string } => {
-  const [kind = "", id = ""] = key.split(" ")
-  return { kind: Schema.decodeUnknownSync(ItemKind)(kind), id }
-}
-
 const fromText = (item: Item): string => {
   if (item.from._tag === "Node") return item.from.node
   if (item.from._tag === "Person") return item.from.name
@@ -116,119 +110,110 @@ export const Inbox = define({
   name: "storm/inbox",
   options: NoOptions,
   publishes: noEvents,
-  view: compose(
-    withProps({ options: NoOptions }),
-    withEffect(() => inboxFeed),
-    withEffect(() => ticking),
-    withEffectProps(
-      Effect.fnUntraced(function* () {
-        const sdk = yield* Sdk
-        const run = {
-          down: sdk.commands.run(moveInbox, { by: 1 as const }),
-          up: sdk.commands.run(moveInbox, { by: -1 as const }),
-          open: sdk.commands.run(openInboxItem, {}),
-          read: sdk.commands.run(readInboxItem, {}),
-          done: sdk.commands.run(doneInboxItem, {}),
-          hour: sdk.commands.run(snoozeInboxItem, { for: "hour" as const }),
-          tomorrow: sdk.commands.run(snoozeInboxItem, { for: "tomorrow" as const }),
-          reopen: sdk.commands.run(reopenInboxItem, {})
-        }
+  view: Effect.fn("Inbox")(
+    function* (_props: { readonly options: typeof NoOptions.Type }) {
+      const sdk = yield* Sdk
+      yield* Effect.forkScoped(inboxFeed)
+      yield* Effect.forkScoped(ticking)
+      const run = {
+        down: sdk.commands.run(moveInbox, { by: 1 as const }),
+        up: sdk.commands.run(moveInbox, { by: -1 as const }),
+        open: sdk.commands.run(openInboxItem, {}),
+        read: sdk.commands.run(readInboxItem, {}),
+        done: sdk.commands.run(doneInboxItem, {}),
+        hour: sdk.commands.run(snoozeInboxItem, { for: "hour" as const }),
+        tomorrow: sdk.commands.run(snoozeInboxItem, { for: "tomorrow" as const }),
+        reopen: sdk.commands.run(reopenInboxItem, {})
+      }
 
-        return {
-          ...run,
-          items: sdk.live.select(listOf),
-          selected: sdk.live.select(selectedId),
-          empty: sdk.live.select((state) => listOf(state).length === 0),
-          hasItem: sdk.live.select((state) => listOf(state).length > 0),
-          inOpen: sdk.live.select((state) => state.viewer.inbox.tab === "open"),
-          notOpen: sdk.live.select((state) => state.viewer.inbox.tab !== "open"),
-          tab: sdk.live.select((state) => state.viewer.inbox.tab),
-          tabChoices: sdk.live.select(tabChoices),
-          group: sdk.live.select((state) => state.viewer.inbox.group ?? everyone),
-          groupChoices: sdk.live.select(groupChoices),
-          ages: sdk.live.select(agesOf),
-          onTab: (tab: string) => sdk.commands.run(setInboxTab, { tab: Schema.decodeUnknownSync(Tab)(tab) }),
-          onGroup: (group: string) =>
-            sdk.commands.run(setInboxGroup, { group: group === everyone ? null : NodeName.make(group) }),
-          onPick: (item: string) => sdk.commands.run(selectInboxItem, { item: InboxItemId.make(item) }),
-          onKey: (event: Press) => {
-            const action = plain(event) ? keyed[event.key] : undefined
-            if (action === undefined) return []
-            return [Effect.sync(() => event.preventDefault()), run[action]]
-          }
+      return {
+        ...run,
+        items: sdk.live.select(listOf),
+        selected: sdk.live.select(selectedId),
+        inOpen: sdk.live.select((state) => state.viewer.inbox.tab === "open"),
+        tab: sdk.live.select((state) => state.viewer.inbox.tab),
+        tabChoices: sdk.live.select(tabChoices),
+        group: sdk.live.select((state) => state.viewer.inbox.group ?? everyone),
+        groupChoices: sdk.live.select(groupChoices),
+        ages: sdk.live.select(agesOf),
+        onTab: (tab: string) => sdk.commands.run(setInboxTab, { tab: Schema.decodeUnknownSync(Tab)(tab) }),
+        onGroup: (group: string) =>
+          sdk.commands.run(setInboxGroup, { group: group === everyone ? null : NodeName.make(group) }),
+        onPick: (item: InboxItemId) => sdk.commands.run(selectInboxItem, { item }),
+        onKey: (event: Press) => {
+          const action = plain(event) ? keyed[event.key] : undefined
+          if (action === undefined) return []
+          return [Effect.sync(() => event.preventDefault()), run[action]]
         }
-      })
+      }
+    },
+    Effect.map(
+      View.of((props) => (
+        <section class="stage-area inbox" aria-label="Inbox">
+          <h2>Inbox</h2>
+          <div class="tl-filters">
+            <FilterChips label="Show" choices={props.tabChoices} current={props.tab} onPick={props.onTab} />
+            <FilterChips label="Who" choices={props.groupChoices} current={props.group} onPick={props.onGroup} />
+          </div>
+          {props.items.length > 0 ? (
+            <div class="in-actions" role="group" aria-label="This item">
+              <button type="button" class="tl-follow" onClick={props.open}>
+                Open <kbd>Enter</kbd>
+              </button>
+              <button type="button" class="tl-follow" onClick={props.read}>
+                Mark read <kbd>r</kbd>
+              </button>
+              {props.inOpen ? (
+                <>
+                  <button type="button" class="tl-follow" onClick={props.done}>
+                    Done <kbd>d</kbd>
+                  </button>
+                  <button type="button" class="tl-follow" onClick={props.hour}>
+                    Snooze 1 hour <kbd>s</kbd>
+                  </button>
+                  <button type="button" class="tl-follow" onClick={props.tomorrow}>
+                    Snooze until tomorrow 9:00 <kbd>S</kbd>
+                  </button>
+                </>
+              ) : (
+                <button type="button" class="tl-follow" onClick={props.reopen}>
+                  Reopen <kbd>u</kbd>
+                </button>
+              )}
+            </div>
+          ) : null}
+          {props.items.length === 0 ? <p class="muted">Nothing here.</p> : null}
+          <ul
+            class="in-list"
+            role="listbox"
+            aria-label="Inbox items"
+            tabIndex={0}
+            aria-activedescendant={props.selected === "" ? "" : `inbox-${props.selected}`}
+            onKeydown={props.onKey}
+          >
+            {props.items.map((item) => (
+              <li
+                key={`${item.kind} ${item.id}`}
+                id={`inbox-${item.id}`}
+                role="option"
+                class="in-row"
+                data-kind={looks[item.kind].category}
+                aria-selected={String(props.selected === item.id)}
+                onClick={props.onPick(item.id)}
+              >
+                <span class="in-kind">
+                  <Icon category={looks[item.kind].category} />
+                  {looks[item.kind].label}
+                </span>
+                <span class="in-from">{fromText(item)}</span>
+                <span class="in-text">{item.text}</span>
+                {item.read ? null : <span class="in-unread">unread</span>}
+                <time class="in-age">{props.ages[item.id] ?? ""}</time>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
     )
-  )((props) => (
-    <section class="stage-area inbox" aria-label="Inbox">
-      <h2>Inbox</h2>
-      <div class="tl-filters">
-        <FilterChips label="Show" choices={props.tabChoices} current={props.tab} onPick={props.onTab} />
-        <FilterChips label="Who" choices={props.groupChoices} current={props.group} onPick={props.onGroup} />
-      </div>
-      <Show when={props.hasItem}>
-        <div class="in-actions" role="group" aria-label="This item">
-          <button type="button" class="tl-follow" onClick={props.open}>
-            Open <kbd>Enter</kbd>
-          </button>
-          <button type="button" class="tl-follow" onClick={props.read}>
-            Mark read <kbd>r</kbd>
-          </button>
-          <Show when={props.inOpen}>
-            <>
-              <button type="button" class="tl-follow" onClick={props.done}>
-                Done <kbd>d</kbd>
-              </button>
-              <button type="button" class="tl-follow" onClick={props.hour}>
-                Snooze 1 hour <kbd>s</kbd>
-              </button>
-              <button type="button" class="tl-follow" onClick={props.tomorrow}>
-                Snooze until tomorrow 9:00 <kbd>S</kbd>
-              </button>
-            </>
-          </Show>
-          <Show when={props.notOpen}>
-            <button type="button" class="tl-follow" onClick={props.reopen}>
-              Reopen <kbd>u</kbd>
-            </button>
-          </Show>
-        </div>
-      </Show>
-      <Show when={props.empty}>
-        <p class="muted">Nothing here.</p>
-      </Show>
-      <ul
-        class="in-list"
-        role="listbox"
-        aria-label="Inbox items"
-        tabIndex={0}
-        aria-activedescendant={Reactive.map(props.selected, (id) => (id === "" ? "" : `inbox-${id}`))}
-        onKeydown={props.onKey}
-      >
-        <For each={props.items} by={rowKey}>
-          {(item, key) => (
-            <li
-              id={`inbox-${rowParts(key).id}`}
-              role="option"
-              class="in-row"
-              data-kind={looks[rowParts(key).kind].category}
-              aria-selected={Reactive.map(props.selected, (id) => String(id === rowParts(key).id))}
-              onClick={props.onPick(rowParts(key).id)}
-            >
-              <span class="in-kind">
-                <Icon category={looks[rowParts(key).kind].category} />
-                {looks[rowParts(key).kind].label}
-              </span>
-              <span class="in-from">{Reactive.map(item, fromText)}</span>
-              <span class="in-text">{Reactive.map(item, (now) => now.text)}</span>
-              <Show when={Reactive.map(item, (now) => !now.read)}>
-                <span class="in-unread">unread</span>
-              </Show>
-              <time class="in-age">{Reactive.map(props.ages, (all) => all[rowParts(key).id] ?? "")}</time>
-            </li>
-          )}
-        </For>
-      </ul>
-    </section>
-  ))
+  )
 })

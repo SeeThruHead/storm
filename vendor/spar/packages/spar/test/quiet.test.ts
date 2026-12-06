@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Schema, pipe } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { vi } from "vitest"
-import { Reactive, Store, compose } from "spar"
+import { Reactive, Store } from "spar"
 import * as Testing from "spar/testing"
 import { LineView, MarkView } from "./units.tsx"
 
@@ -46,23 +46,21 @@ class Page extends Store.Tag<Page>()("test/QuietPage", {
 
 const read = vi.fn((line: Line) => line.text)
 
-const Shown = compose(
-  Effect.fnUntraced(function* () {
-    const page = yield* Page
+const Shown = Effect.fn("Shown")(function* () {
+  const page = yield* Page
 
-    return {
-      marked: Reactive.map(page.select.count, (count) => count > 5),
-      rows: yield* pipe(
-        page.select.lines,
-        Reactive.mapBy(
-          (line: Line) => String(line.id),
-          LineView,
-          (line) => ({ text: Reactive.map(line, read) }),
-        ),
+  return {
+    marked: Reactive.map(page.select.count, (count) => count > 5),
+    rows: yield* pipe(
+      page.select.lines,
+      Reactive.mapBy(
+        (line: Line) => String(line.id),
+        LineView,
+        (line) => ({ text: Reactive.map(line, read) }),
       ),
-    }
-  }),
-)(MarkView)
+    ),
+  }
+}, Effect.map(MarkView))
 
 const layer = Layer.provide(Page.layer, SecureRandom.layerWebCrypto)
 

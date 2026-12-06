@@ -1,10 +1,10 @@
 import { describe, expect, it } from "@effect/vitest"
 import { screen } from "@testing-library/dom"
-import { Effect, Schema } from "effect"
-import { For, Reactive, Store, compose, withStore } from "spar"
+import { Effect, Schema, pipe } from "effect"
+import { Reactive, Store } from "spar"
 import * as Testing from "spar/testing"
-import * as Cell from "../src/internal/cell.ts"
-import { changedOne } from "../src/internal/rows.ts"
+import * as Cell from "../src/render/internal/cell.ts"
+import { changedOne } from "../src/render/internal/rows.ts"
 
 const Row = Schema.Struct({ id: Schema.String, label: Schema.String })
 
@@ -48,30 +48,49 @@ class Listed extends Store.Tag<Listed>()("test/Listed", {
   selectors: { rows: Store.selector(Schema.Array(Row), (state: State) => state.rows) },
 }) {}
 
-const List = compose(withStore(Listed, (store) => ({ rows: store.select.rows })))((props) => (
-  <ul>
-    <For each={props.rows} by={(row) => row.id}>
-      {(row) => <li>{Reactive.map(row, (now) => now.label)}</li>}
-    </For>
-  </ul>
-))
+const Label = ({ row }: { readonly row: Reactive.Reactive<Row> }) => (
+  <li>{Reactive.map(row, (now) => now.label)}</li>
+)
+
+const List = Effect.fn("List")(
+  function* () {
+    const store = yield* Listed
+
+    return {
+      rows: yield* pipe(
+        store.select.rows,
+        Reactive.mapBy(
+          (row: Row) => row.id,
+          Label,
+          (row) => ({ row }),
+        ),
+      ),
+    }
+  },
+  Effect.map((props) => <ul>{props.rows}</ul>),
+)
 
 const keyed = Cell.make(0)
 
-const Counted = compose(withStore(Listed, (store) => ({ rows: store.select.rows })))((props) => (
-  <ul>
-    <For
-      each={props.rows}
-      by={(row) => {
-        keyed.write(keyed.read() + 1)
+const countedKey = (row: Row): string => {
+  keyed.write(keyed.read() + 1)
 
-        return row.id
-      }}
-    >
-      {(row) => <li>{Reactive.map(row, (now) => now.label)}</li>}
-    </For>
-  </ul>
-))
+  return row.id
+}
+
+const Counted = Effect.fn("Counted")(
+  function* () {
+    const store = yield* Listed
+
+    return {
+      rows: yield* pipe(
+        store.select.rows,
+        Reactive.mapBy(countedKey, Label, (row) => ({ row })),
+      ),
+    }
+  },
+  Effect.map((props) => <ul>{props.rows}</ul>),
+)
 
 const keysSince = (before: number) => keyed.read() - before
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Ref } from "effect"
 import { App } from "spar"
-import { report } from "../src/internal/crash.ts"
+import { report } from "../src/render/internal/crash.ts"
 
 describe("a crash report", () => {
   it.effect(
@@ -14,9 +14,7 @@ describe("a crash report", () => {
         )
 
         yield* collecting(report("first"))
-        yield* collecting(
-          report("second", { displayName: "PeopleView", at: "/src/People.tsx:3:1" }),
-        )
+        yield* collecting(report("second", { name: "PeopleView", at: "/src/People.tsx:3:1" }))
         expect(yield* Ref.get(seen)).toEqual([
           ["first", { in: [], at: "" }],
           ["second", { in: ["PeopleView"], at: "/src/People.tsx:3:1" }],

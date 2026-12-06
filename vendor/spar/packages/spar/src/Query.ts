@@ -16,22 +16,31 @@ import {
   Stream,
   Tracer,
 } from "effect"
-import { sourceOf, sourced } from "./internal/inspect.ts"
-import { OnServer } from "./internal/server.ts"
+import type { SecureRandom } from "effect/crypto"
+import { AsyncResult } from "effect/reactivity"
+import * as Outbox from "./Outbox.ts"
+import { sourceOf, sourced } from "./render/build/inspect.ts"
+import { resultOf } from "./internal/queryResult.ts"
+import { noticed } from "./render/build/notice.ts"
+import { OnServer } from "./render/build/server.ts"
 import { Adopters, Expected } from "./internal/pieces.ts"
-import * as Cell from "./internal/cell.ts"
-import { fromCell, isReactive, map, observed, succeed, zip } from "./internal/reactive.ts"
-import type { Reactive } from "./internal/reactive.ts"
-import * as Events from "./Events.ts"
+import * as Cell from "./render/build/cell.ts"
+import {
+  fromCell,
+  fromStream,
+  isReactive,
+  map,
+  observed,
+  succeed,
+  zip,
+} from "./render/build/reactive.ts"
+import type { Reactive } from "./render/build/reactive.ts"
+import * as Events from "./render/Events.ts"
 import * as Store from "./internal/store.ts"
-import * as Timeline from "./Timeline.ts"
+import * as Timeline from "./render/Timeline.ts"
 import * as UiState from "./UiState.ts"
-import type { Mountable } from "./View.ts"
-import { within } from "./internal/viewParts.ts"
-
-export const Status = Schema.Literals(["waiting", "loading", "loaded", "failed"])
-
-export type Status = typeof Status.Type
+import type { Mountable } from "./render/View.ts"
+import { within } from "./internal/within.ts"
 
 export type Entry<A, E> = {
   readonly status: "loading" | "loaded" | "failed"
@@ -43,7 +52,17 @@ export type Entry<A, E> = {
   readonly traceId: string
   readonly spanId: string
   readonly unusedSince: number | null
+  readonly guessed?: boolean
+  readonly outdated?: boolean
 }
+
+const answeredWith = <A, E>(held: Entry<A, E>, value: A | null, at: number): Entry<A, E> =>
+  held.guessed === true
+    ? { ...held, status: "loaded", error: null, loadedAt: null, guessed: false }
+    : { ...held, status: "loaded", value, error: null, loadedAt: at }
+
+const guessedOver = <A, E>(held: Entry<A, E>, value: A): Entry<A, E> =>
+  held.status === "loading" ? { ...held, value, guessed: true } : { ...held, value }
 
 export type State<A, E> = {
   readonly entries: Readonly<Record<string, Entry<A, E>>>
@@ -53,15 +72,109 @@ export type State<A, E> = {
 export type Input<I> = [I] extends [void] ? void : I | Reactive<I> | Reactive<Option.Option<I>>
 
 export type Handle<A, E> = {
-  readonly status: Reactive<Status>
-  readonly value: Reactive<A | null>
-  readonly error: Reactive<E | null>
-  readonly loading: Reactive<boolean>
-  readonly latest: Reactive<A | null>
+  readonly result: Reactive<AsyncResult.AsyncResult<A, E>>
   readonly refetch: Effect.Effect<void>
 }
 
+export type SPAR_UNHANDLED_FAILURE<E> = {
+  readonly "this query can fail, so read it with Query.shown or Query.valueOr, not Query.valueOf": E
+}
+
+export type NeverFails<A, E> = [E] extends [never] ? Handle<A, E> : SPAR_UNHANDLED_FAILURE<E>
+
+export const valueOf = <A, E>(handle: Handle<A, E> & NeverFails<A, E>): Reactive<A | null> =>
+  map(handle.result, (result) => Option.getOrNull(AsyncResult.value(result)))
+
+export const valueOr = <A, E>(
+  handle: Handle<A, E>,
+  onFailure: (error: E) => A,
+): Reactive<A | null> =>
+  map(handle.result, (result) =>
+    Option.getOrNull(
+      Option.orElse(Option.map(AsyncResult.error(result), onFailure), () =>
+        AsyncResult.value(result),
+      ),
+    ),
+  )
+
+const sameHeld = <A>(one: Option.Option<A>, other: Option.Option<A>): boolean => {
+  if (one._tag !== other._tag) return false
+
+  return Object.is(Option.getOrUndefined(one), Option.getOrUndefined(other))
+}
+
+const sameAnswer = <A, E>(
+  one: AsyncResult.AsyncResult<A, E>,
+  other: AsyncResult.AsyncResult<A, E>,
+): boolean => {
+  if (!sameHeld(AsyncResult.value(one), AsyncResult.value(other))) return false
+
+  return sameHeld(AsyncResult.error(one), AsyncResult.error(other))
+}
+
+const sameItems = <A>(one: ReadonlyArray<A>, other: ReadonlyArray<A>): boolean =>
+  one.length === other.length && one.every((item, index) => Object.is(item, other[index]))
+
+const steady = <A, B>(
+  isSame: (one: A, other: A) => boolean,
+  say: (value: A) => B,
+): ((value: A) => B) => {
+  type Said = { readonly value: A; readonly words: B }
+  const last = Cell.make<Option.Option<Said>>(Option.none())
+
+  return (value) => {
+    const said = Option.getOrElse(
+      Option.filter(last.read(), (before) => isSame(before.value, value)),
+      () => ({ value, words: say(value) }),
+    )
+
+    last.write(Option.some(said))
+
+    return said.words
+  }
+}
+
+export const shown = <A, E, B>(
+  handle: Handle<A, E>,
+  cases: {
+    readonly loading: B
+    readonly failed: (error: E) => B
+    readonly stale?: (value: A, error: E) => B
+    readonly loaded: (value: A) => B
+  },
+): Reactive<B> => {
+  const said = steady(sameAnswer<A, E>, (result) =>
+    Option.match(AsyncResult.error(result), {
+      onSome: (error) =>
+        Option.getOrElse(
+          Option.zipWith(
+            AsyncResult.value(result),
+            Option.fromUndefinedOr(cases.stale),
+            (value, stale) => stale(value, error),
+          ),
+          () => cases.failed(error),
+        ),
+      onNone: () =>
+        Option.match(AsyncResult.value(result), {
+          onSome: cases.loaded,
+          onNone: () => cases.loading,
+        }),
+    }),
+  )
+
+  return map(handle.result, said)
+}
+
 type Asked = { readonly key: string; readonly input: Schema.Json }
+
+type Loading = { readonly store: object; readonly name: string }
+
+const LoadsAround = Context.Reference<ReadonlyArray<Loading>>("spar/internal/LoadsAround", {
+  defaultValue: () => [],
+})
+
+const pathOf = (around: ReadonlyArray<Loading>): string =>
+  around.map(({ name }) => name).join(" > ")
 
 const isFresh = <A, E>(entry: Entry<A, E>, now: number, staleAfter: number): boolean => {
   if (entry.status === "loading") return true
@@ -77,7 +190,11 @@ const stands = <A, E>(
   onServer: boolean,
 ): boolean => onServer || isFresh(entry, now, staleAfter)
 
-export const defaultStaleAfter: Duration.Input = "500 millis"
+const defaultStaleAfter: Duration.Input = "500 millis"
+
+export type Spoken = Exclude<Duration.Input, number | bigint>
+
+const untraced = { traceId: "", spanId: "" }
 
 const withAhead = (keys: ReadonlyArray<string>): { readonly ahead?: ReadonlyArray<string> } =>
   keys.length === 0 ? {} : { ahead: [...new Set(keys)] }
@@ -128,12 +245,36 @@ const counted = (users: Users, name: string, by: number): number => {
   return next
 }
 
+const outdated = <A, E>(held: Entry<A, E>): Entry<A, E> =>
+  held.status === "loading"
+    ? { ...held, loadedAt: null, outdated: true }
+    : { ...held, loadedAt: null }
+
+const askedAgain = <A, E>(held: Entry<A, E>): Entry<A, E> => {
+  if (held.outdated !== true) return held
+  if (held.unusedSince !== null) return { ...held, loadedAt: null, outdated: false }
+
+  return {
+    ...held,
+    status: "loading",
+    loadedAt: null,
+    request: held.request + 1,
+    outdated: false,
+    guessed: false,
+  }
+}
+
+const isLoading = <A, E>(held: Entry<A, E> | undefined, request: number): boolean =>
+  held?.status === "loading" && held.request === request
+
 const answered = <A, E>(
   state: State<A, E>,
   answer: { readonly key: string; readonly request: number },
   change: (before: Entry<A, E>) => Entry<A, E>,
 ): State<A, E> =>
-  state.entries[answer.key]?.request === answer.request ? settled(state, answer.key, change) : state
+  state.entries[answer.key]?.request === answer.request
+    ? settled(state, answer.key, (held) => askedAgain(change(held)))
+    : state
 
 const settled = <A, E>(
   state: State<A, E>,
@@ -182,9 +323,6 @@ const forkedIn = <A, E>(
   effect: Effect.Effect<A, E>,
 ): Effect.Effect<void> => Effect.asVoid(Effect.exit(FiberMap.run(fibers, key, effect)))
 
-const statusOf = <A, E>(entry: Entry<A, E> | undefined): Status =>
-  entry === undefined ? "waiting" : entry.status
-
 export const Tag =
   <Self>() =>
   <const Key extends string, I, A, E, R = never>(
@@ -198,9 +336,19 @@ export const Tag =
       readonly retry?: Schedule.Schedule<unknown, E>
       readonly dropAfter?: Duration.Input
       readonly keepAtMost?: number
+      readonly revision?: (value: A) => string | number
+      readonly refetchEvery?: Spoken
+      readonly refetchWhile?: (value: A) => boolean
+      readonly debounce?: Spoken
     },
   ) => {
     const dropAfter = Duration.fromInputUnsafe(options.dropAfter ?? "5 minutes")
+    const refetchEvery = Option.map(Option.fromUndefinedOr(options.refetchEvery), (every) =>
+      Duration.fromInputUnsafe(every),
+    )
+    const debounce = Option.map(Option.fromUndefinedOr(options.debounce), (quiet) =>
+      Duration.fromInputUnsafe(quiet),
+    )
     const keepAtMost = options.keepAtMost ?? 100
     const staleAfter = Duration.toMillis(
       Duration.fromInputUnsafe(options.staleAfter ?? defaultStaleAfter),
@@ -216,6 +364,8 @@ export const Tag =
       traceId: Schema.String,
       spanId: Schema.String,
       unusedSince: Schema.NullOr(Schema.Finite),
+      guessed: Schema.optionalKey(Schema.Boolean),
+      outdated: Schema.optionalKey(Schema.Boolean),
     })
     const state: Schema.Codec<State<A, E>, unknown> = Schema.Struct({
       entries: Schema.Record(Schema.String, entry),
@@ -260,13 +410,12 @@ export const Tag =
             at: Schema.Finite,
           }),
           (before: State<A, E>, answer): State<A, E> =>
-            answered(before, answer, (held) => ({
-              ...held,
-              status: "loaded",
-              value: answer.value,
-              error: null,
-              loadedAt: answer.at,
-            })),
+            answered(before, answer, (held) => answeredWith(held, answer.value, answer.at)),
+        ),
+        confirmed: Store.action(
+          Schema.Struct({ key: Schema.String, request: Schema.Int, at: Schema.Finite }),
+          (before: State<A, E>, answer): State<A, E> =>
+            answered(before, answer, (held) => answeredWith(held, held.value, answer.at)),
         ),
         failed: Store.action(
           Schema.Struct({ key: Schema.String, request: Schema.Int, error: options.failure }),
@@ -280,7 +429,7 @@ export const Tag =
         patched: Store.action(
           Schema.Struct({ key: Schema.String, value: options.success }),
           (before: State<A, E>, { key: name, value }): State<A, E> =>
-            settled(before, name, (held) => ({ ...held, value })),
+            settled(before, name, (held) => guessedOver(held, value)),
         ),
         released: Store.action(
           Schema.Struct({ key: Schema.String, at: Schema.Finite }),
@@ -319,7 +468,7 @@ export const Tag =
           }),
         ),
         invalidated: Store.action(Schema.Void, (before: State<A, E>): State<A, E> => ({
-          entries: Record.map(before.entries, (held) => ({ ...held, loadedAt: null })),
+          entries: Record.map(before.entries, outdated),
         })),
       },
       selectors: {
@@ -334,12 +483,50 @@ export const Tag =
     type Runner = {
       readonly loads: FiberMap.FiberMap<string>
       readonly drops: FiberMap.FiberMap<string>
+      readonly polls: FiberMap.FiberMap<string>
       readonly context: Context.Context<R>
       readonly tracer: Tracer.Tracer
     }
     const runners = new WeakMap<object, Runner>()
     const runnerOf = (store: Held): Effect.Effect<Runner> =>
       Effect.fromNullishOr(runners.get(store)).pipe(Effect.orDie)
+    const givenFor = new WeakMap<object, A>()
+    const isSame = (one: A, other: A): boolean => {
+      if (Object.is(one, other)) return true
+
+      return options.revision !== undefined && options.revision(one) === options.revision(other)
+    }
+    const isConfirmed = (held: A | null | undefined, value: A): boolean => {
+      if (!Predicate.isObjectKeyword(held)) return false
+
+      return Option.exists(Option.fromUndefinedOr(givenFor.get(held)), (given) =>
+        isSame(given, value),
+      )
+    }
+    const remembered = (store: Held, name: string, value: A) =>
+      Effect.map(store.state.get, (now) => {
+        const held = now.entries[name]?.value
+
+        if (Predicate.isObjectKeyword(held)) givenFor.set(held, value)
+      })
+    const isTaken = (before: Entry<A, E> | undefined, request: number): boolean =>
+      before?.request === request && before.guessed !== true
+    const arrived = Effect.fnUntraced(function* (
+      store: Held,
+      name: string,
+      request: number,
+      value: A,
+    ) {
+      const at = yield* Clock.currentTimeMillis
+      const now = yield* store.state.get
+      if (isConfirmed(now.entries[name]?.value, value)) {
+        return yield* store.commands.confirmed({ key: name, request, at })
+      }
+
+      yield* store.commands.loaded({ key: name, request, value, at })
+
+      if (isTaken(now.entries[name], request)) yield* remembered(store, name, value)
+    })
     const fetched = (store: Held, asked: Asked, request: number) =>
       Effect.matchEffect(
         Effect.flatMap(Effect.orDie(Schema.decodeEffect(inputJson)(asked.input)), (input) =>
@@ -347,11 +534,21 @@ export const Tag =
         ),
         {
           onFailure: (error) => store.commands.failed({ key: asked.key, request, error }),
-          onSuccess: (value) =>
-            Effect.flatMap(Clock.currentTimeMillis, (at) =>
-              store.commands.loaded({ key: asked.key, request, value, at }),
-            ),
+          onSuccess: (value) => arrived(store, asked.key, request, value),
         },
+      )
+    const loading = (store: Held, asked: Asked, request: number): Effect.Effect<void, never, R> =>
+      Effect.andThen(
+        Effect.updateService(
+          Effect.scoped(Effect.annotateSpans(fetched(store, asked, request), "spar.kind", "data")),
+          LoadsAround,
+          (around) => [...around, { store, name: key }],
+        ),
+        Effect.flatMap(store.state.get, (now) =>
+          isLoading(now.entries[asked.key], request + 1)
+            ? loading(store, asked, request + 1)
+            : Effect.void,
+        ),
       )
     const begun = Effect.fnUntraced(function* (
       store: Held,
@@ -370,16 +567,14 @@ export const Tag =
       yield* forkedIn(
         runner.loads,
         asked.key,
-        Effect.provide(
-          Effect.annotateSpans(fetched(store, asked, request), "spar.kind", "data"),
-          runner.context,
-        ),
+        Effect.provide(loading(store, asked, request), runner.context),
       )
     })
     const released = Effect.fnUntraced(function* (store: Held, name: string, at: number) {
       const runner = yield* runnerOf(store)
 
       yield* store.commands.released({ key: name, at })
+      yield* FiberMap.remove(runner.polls, name)
       yield* forkedIn(
         runner.drops,
         name,
@@ -397,13 +592,43 @@ export const Tag =
         { discard: true },
       )
     })
+    const isWanted = (held: Entry<A, E>): boolean =>
+      held.value === null || (options.refetchWhile?.(held.value) ?? true)
+    const pollOnce = (store: Held, name: string, visible: Reactive<boolean>) =>
+      Effect.flatMap(Effect.all([visible.get, store.state.get]), ([onScreen, now]) => {
+        if (!onScreen) return Effect.void
+
+        return Effect.forEach(
+          Option.toArray(Option.filter(Option.fromUndefinedOr(now.entries[name]), isWanted)),
+          (held) => begun(store, { key: name, input: held.input }, null, untraced),
+          { discard: true },
+        )
+      })
+    const polled = (store: Held, name: string, visible: Reactive<boolean>) =>
+      Effect.forEach(
+        Option.toArray(refetchEvery),
+        (every) =>
+          Effect.flatMap(runnerOf(store), (runner) =>
+            FiberMap.run(
+              runner.polls,
+              name,
+              Effect.withTracer(
+                Effect.forever(Effect.andThen(Effect.sleep(every), pollOnce(store, name, visible))),
+                runner.tracer,
+              ),
+              { onlyIfMissing: true },
+            ),
+          ),
+        { discard: true },
+      )
     const running = Effect.fnUntraced(function* (store: Held) {
       const loads = yield* FiberMap.make<string>()
       const drops = yield* FiberMap.make<string>()
+      const polls = yield* FiberMap.make<string>()
       const context = yield* Effect.context<R>()
       const tracer = yield* Effect.tracer
 
-      runners.set(store, { loads, drops, context, tracer })
+      runners.set(store, { loads, drops, polls, context, tracer })
 
       return store
     })
@@ -465,11 +690,20 @@ export const Tag =
           links: linksTo(hit),
         },
       )
+    const settledInput = (asked: Reactive<Option.Option<Asked>>) =>
+      Option.match(debounce, {
+        onNone: () => Effect.succeed(asked),
+        onSome: (quiet) =>
+          Effect.flatMap(asked.get, (first) =>
+            fromStream(first, Stream.debounce(asked.changes, quiet)),
+          ),
+      })
     const asking = Effect.fnUntraced(function* (input: unknown) {
       const store = yield* Effect.service(base)
-      const wanted = map(optionalOf(input), askedFor)
+      const wanted = yield* settledInput(map(optionalOf(input), askedFor))
       const after = Option.getOrNull(sourceOf(input))
       const context = yield* Effect.context<Self>()
+      const visible = yield* Events.visible
 
       const first = yield* wanted.get
       const users = usersOf(store)
@@ -479,9 +713,12 @@ export const Tag =
           Option.toArray(asked),
           (target) =>
             Effect.flatMap(store.state.get, (now) =>
-              isBack(counted(users, target.key, 1), now.entries[target.key])
-                ? store.commands.held({ key: target.key })
-                : Effect.void,
+              Effect.andThen(
+                isBack(counted(users, target.key, 1), now.entries[target.key])
+                  ? store.commands.held({ key: target.key })
+                  : Effect.void,
+                polled(store, target.key, visible),
+              ),
             ),
           { discard: true },
         )
@@ -519,7 +756,6 @@ export const Tag =
 
       const expected = yield* Expected
       const allSent = map(expected, (still) => !still)
-      const visible = yield* Events.visible
       const online = yield* Events.online
 
       yield* Effect.forkScoped(
@@ -539,20 +775,18 @@ export const Tag =
       )
 
       const value = map(held, (entryNow) => entryNow?.value ?? null)
-
-      sourced(value, `${key} . value`)
-
       const firstValue = yield* value.get
       const kept = Cell.make<A | null>(firstValue)
 
       yield* observed(value, (now) => kept.write(now ?? kept.read()))
 
+      const withKept = yield* zip(held, fromCell(kept))
+      const result = map(withKept, ([entryNow, last]) => resultOf(entryNow, last))
+
+      sourced(result, `${key} . result`)
+
       return {
-        status: map(held, statusOf),
-        value,
-        error: map(held, (entryNow) => entryNow?.error ?? null),
-        loading: map(held, (entryNow) => entryNow?.status === "loading"),
-        latest: fromCell(kept),
+        result,
         refetch: Effect.flatMap(wanted.get, (asked) =>
           Effect.forEach(
             Option.toArray(asked),
@@ -625,6 +859,7 @@ export const Tag =
           ),
           (input) => !seen[1].some((had) => nameOf(had) === nameOf(input)),
         )
+      const asBefore = steady(sameItems<A>, (all) => all)
       const seenFirst = yield* both.get
       const upcoming = Cell.make<Option.Option<I>>(following(seenFirst))
 
@@ -632,7 +867,11 @@ export const Tag =
 
       return {
         pages: map(both, (seen) =>
-          entriesOf(seen).flatMap(([, held]) => Option.toArray(Option.fromNullishOr(held?.value))),
+          asBefore(
+            entriesOf(seen).flatMap(([, held]) =>
+              Option.toArray(Option.fromNullishOr(held?.value)),
+            ),
+          ),
         ),
         loading: map(both, (seen) =>
           entriesOf(seen).some(([, held]) => held === undefined || held.status === "loading"),
@@ -644,15 +883,61 @@ export const Tag =
     })
     const invalidate = Effect.gen(function* () {
       const store = yield* Effect.service(base)
-      const before = yield* store.state.get
+      const around = yield* LoadsAround
+
+      if (around.some((load) => load.store === store)) {
+        return yield* noticed(
+          "SPAR_QUERY_INVALIDATES_ITSELF",
+          `${key}/invalidate`,
+          `${key} was invalidated from its own load (${pathOf(around)}), which would load it again without end. That invalidate was refused: nothing was loaded again.`,
+        )
+      }
 
       yield* store.commands.invalidated()
+
+      const now = yield* store.state.get
+
       yield* Effect.forEach(
-        Record.toEntries(before.entries),
+        Record.toEntries(now.entries).filter(([, held]) => held.unusedSince === null),
         ([name, held]) =>
           begun(store, { key: name, input: held.input }, null, { traceId: "", spanId: "" }),
         { discard: true },
       )
+    })
+    const sending = Effect.fnUntraced(function* <P, PI, SE, SR>(
+      name: string,
+      payload: Schema.Codec<P, PI>,
+      change: {
+        readonly input: (payload: P) => I
+        readonly patch: (value: A, payload: P) => A
+        readonly send: (payload: P, idempotencyKey: string) => Effect.Effect<void, SE, SR>
+      },
+    ): Effect.fn.Return<
+      (payload: P) => Effect.Effect<void>,
+      never,
+      Self | Outbox.Outbox | SecureRandom.SecureRandom | Scope.Scope | SR
+    > {
+      const context = yield* Effect.context<Self>()
+      const reloaded = Effect.provideContext(invalidate, context)
+      const queued = yield* Outbox.channel(name, payload, (sent, idempotencyKey) =>
+        Effect.andThen(change.send(sent, idempotencyKey), reloaded),
+      )
+
+      yield* Effect.forkScoped(
+        Stream.runForEach(Outbox.givenUp(name), () => reloaded),
+        {
+          startImmediately: true,
+        },
+      )
+
+      return (sent: P) =>
+        Effect.andThen(
+          Effect.provideContext(
+            patched(change.input(sent), (value) => change.patch(value, sent)),
+            context,
+          ),
+          queued(sent),
+        )
     })
     const adopted = Effect.fnUntraced(function* (store: Held) {
       const adopters = yield* Adopters
@@ -669,13 +954,13 @@ export const Tag =
 
     return class extends base {
       static readonly live = Layer.effect(base, Effect.flatMap(startedAt(key), adopted))
-      static readonly beside = <Props, EC = never, RC = never, ViewProps = never>(
-        self: Mountable<Props, EC, RC, ViewProps>,
-      ) => within((place) => Layer.effect(base, startedAt(`${key} @ ${place}`)), key)(self)
+      static readonly beside = <Props, EC = never, RC = never>(self: Mountable<Props, EC, RC>) =>
+        within((place) => Layer.effect(base, startedAt(`${key} @ ${place}`)), key)(self)
       static readonly ask = ask
       static readonly read = read
       static readonly invalidate = invalidate
       static readonly patch = patched
+      static readonly sending = sending
       static readonly pages = pages
     }
   }

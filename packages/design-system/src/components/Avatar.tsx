@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { View } from "spar"
+import { Props } from "spar"
 import { allCharacters, characterName, spriteUrl } from "../avatars/characters.ts"
 
 const SpriteName = Schema.Literals(allCharacters)
@@ -35,7 +35,7 @@ const markOf = (face: Face): string => {
 
 const kindOf: Readonly<Record<Face["_tag"], string>> = { Sprite: "boss", Initials: "tile", Me: "me", Person: "person" }
 
-export const Avatar = View.make("Avatar", { face: Face, size: Schema.Finite }, ({ face, size }) =>
+export const Avatar = Props.view({ face: Face, size: Schema.Finite })(({ face, size }) =>
   face._tag === "Sprite" ? (
     <img class="boss" src={spriteUrl(face.sprite)} width={size} height={size} alt={describe(face)} />
   ) : (

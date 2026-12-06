@@ -1,6 +1,6 @@
+import { Store, View } from "spar"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Ref, Schema } from "effect"
-import { Store, View, compose, withProps } from "spar"
 import * as Trees from "../src/internal/uiTrees.ts"
 import * as Testing from "spar/testing"
 import { PairView, TallyView } from "./units.tsx"
@@ -17,34 +17,27 @@ class TallyStore extends Store.Tag<TallyStore>()("test/Tally", {
 }) {}
 
 const Tally = TallyStore.with(
-  compose(
-    withProps({ label: Schema.String }),
-    Effect.fnUntraced(function* ({ label }) {
-      const store = yield* TallyStore
+  Effect.fn("TallyCounter")(function* ({ label }: { readonly label: string }) {
+    const store = yield* TallyStore
 
-      return { label, count: store.select.count, onAdd: store.commands.added(1) }
-    }),
-  )(TallyView),
+    return { label, count: store.select.count, onAdd: store.commands.added(1) }
+  }, Effect.map(TallyView)),
 )
 
 const Lone = TallyStore.with(
-  compose(
-    Effect.fnUntraced(function* () {
-      const store = yield* TallyStore
+  Effect.fn("Lone")(function* () {
+    const store = yield* TallyStore
 
-      return { label: "plums", count: store.select.count, onAdd: store.commands.added(1) }
-    }),
-  )(TallyView),
+    return { label: "plums", count: store.select.count, onAdd: store.commands.added(1) }
+  }, Effect.map(TallyView)),
 )
 
-const Pair = compose(
-  Effect.fnUntraced(function* () {
-    return {
-      first: yield* View.child(Tally, { label: "apples" }),
-      second: yield* View.child(Tally, { label: "pears" }),
-    }
-  }),
-)(PairView)
+const Pair = Effect.fn("Pair")(function* () {
+  return {
+    first: yield* View.mount(Tally, { label: "apples" }),
+    second: yield* View.mount(Tally, { label: "pears" }),
+  }
+}, Effect.map(PairView))
 
 const registering = (seen: Ref.Ref<ReadonlyArray<string>>) => ({
   keepStates: 0,
@@ -68,8 +61,8 @@ describe("a store declared beside its view", () => {
       expect((yield* Testing.find("status", "pears count")).textContent).toBe("2")
       expect((yield* Testing.find("status", "apples count")).textContent).toBe("1")
       expect(yield* Ref.get(seen)).toEqual([
-        "test/Tally @ Pair / Tally",
-        "test/Tally @ Pair / Tally#2",
+        "test/Tally @ Pair / TallyCounter",
+        "test/Tally @ Pair / TallyCounter#2",
       ])
     }),
   )
@@ -92,7 +85,7 @@ describe("a store declared beside its view", () => {
       yield* Testing.click("button", "Add to plums")
 
       expect((yield* Testing.find("status", "plums count")).textContent).toBe("1")
-      expect(yield* Ref.get(seen)).toEqual(["test/Tally @ Tally"])
+      expect(yield* Ref.get(seen)).toEqual(["test/Tally @ Lone"])
     }),
   )
 })

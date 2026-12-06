@@ -1,25 +1,21 @@
 import { Schema } from "effect"
-import { For, Reactive, View, compose, withProps } from "spar"
+import { Props } from "spar"
 import { stories } from "../catalog.ts"
 import { StoryFrame } from "./StoryFrame.tsx"
 
-const listed = Reactive.succeed(stories)
-
-export const Index = compose(withProps({}))(() => (
+export const Index = () => (
   <StoryFrame title="Storm design system">
     <ul class="story-index">
-      <For each={listed} by={(story) => story.path}>
-        {(story) => (
-          <li>
-            <a href={Reactive.map(story, (now) => now.path)}>{Reactive.map(story, (now) => now.title)}</a>
-          </li>
-        )}
-      </For>
+      {stories.map((story) => (
+        <li key={story.path}>
+          <a href={story.path}>{story.title}</a>
+        </li>
+      ))}
     </ul>
   </StoryFrame>
-))
+)
 
-export const Missing = View.make("Missing", { path: Schema.String }, ({ path }) => (
+export const Missing = Props.view({ path: Schema.String })(({ path }) => (
   <StoryFrame title="No such story">
     <p role="alert">There is no story at {path}.</p>
   </StoryFrame>

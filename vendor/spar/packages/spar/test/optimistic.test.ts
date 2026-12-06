@@ -1,8 +1,9 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Context, Deferred, Effect, Layer, Ref, Schedule, Schema, Stream } from "effect"
+import { Context, Deferred, Effect, Layer, Ref, Schedule, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { KeyValueStore } from "effect/persistence"
 import { Outbox, Query, State } from "spar"
+import { valueOf } from "./results.ts"
 
 class Warehouse extends Context.Service<
   Warehouse,
@@ -43,32 +44,14 @@ class Restocks extends Context.Service<
   ) =>
     Layer.effect(
       Restocks,
-      Effect.gen(function* () {
-        const stock = yield* Effect.context<Stock>()
-        const queued = yield* Outbox.channel(
-          restockedOn,
-          Schema.Struct({ to: Schema.Finite }),
-          ({ to }) => send(to),
-        )
-
-        yield* Effect.forkScoped(
-          Stream.runForEach(Outbox.givenUp(restockedOn), () =>
-            Effect.provideContext(Stock.invalidate, stock),
-          ),
-          { startImmediately: true },
-        )
-
-        return Restocks.of({
-          restock: (to) =>
-            Effect.andThen(
-              Effect.provideContext(
-                Stock.patch(undefined, () => to),
-                stock,
-              ),
-              queued({ to }),
-            ),
-        })
-      }),
+      Effect.map(
+        Stock.sending(restockedOn, Schema.Struct({ to: Schema.Finite }), {
+          input: () => undefined,
+          patch: (_, { to }) => to,
+          send: ({ to }) => send(to),
+        }),
+        (restocked) => Restocks.of({ restock: (to) => restocked({ to }) }),
+      ),
     )
 }
 
@@ -94,7 +77,6 @@ const layer = built(
 
       yield* Deferred.await(warehouse.open)
       yield* Ref.set(warehouse.stock, to + 1)
-      yield* Stock.invalidate
     }),
   ),
   Outbox.Outbox.layer,
@@ -115,13 +97,13 @@ describe("a change shown at once and sent through the outbox", () => {
       const warehouse = yield* Warehouse
       const stock = yield* Stock.ask()
 
-      yield* until(stock.value.get, (value) => value === 3)
+      yield* until(valueOf(stock).get, (value) => value === 3)
       yield* restocks.restock(9)
-      yield* until(stock.value.get, (value) => value === 9)
+      yield* until(valueOf(stock).get, (value) => value === 9)
       expect([yield* Ref.get(warehouse.stock), yield* Ref.get(warehouse.asked)]).toEqual([3, 1])
 
       yield* Deferred.succeed(warehouse.open, undefined)
-      yield* until(stock.value.get, (value) => value === 10)
+      yield* until(valueOf(stock).get, (value) => value === 10)
       expect(yield* Ref.get(warehouse.asked)).toBe(2)
     }).pipe(Effect.scoped, Effect.provide(layer)),
   )
@@ -135,12 +117,12 @@ describe("a change shown at once and sent through the outbox", () => {
         const outbox = yield* Outbox.Outbox
         const stock = yield* Stock.ask()
 
-        yield* until(stock.value.get, (value) => value === 3)
+        yield* until(valueOf(stock).get, (value) => value === 3)
         yield* restocks.restock(9)
         yield* until(outbox.dead.get, (dead) => dead.length === 1)
-        yield* until(stock.value.get, (value) => value === 3)
+        yield* until(valueOf(stock).get, (value) => value === 3)
         yield* Effect.sleep("50 millis")
-        expect(yield* stock.value.get).toBe(3)
+        expect(yield* valueOf(stock).get).toBe(3)
 
         const reloaded = yield* Ref.get(warehouse.asked)
 

@@ -1,7 +1,10 @@
 import { Context, Option, Schema } from "effect"
-import * as Cell from "./cell.ts"
+import { Writable } from "../render/build/reactive.ts"
+import * as Cell from "../render/build/cell.ts"
 
-export type Path = ReadonlyArray<string>
+import type { Path } from "../render/build/place.ts"
+
+export type { Path }
 
 export const Entry = Schema.Struct({
   path: Schema.Array(Schema.String),
@@ -67,6 +70,10 @@ export class Kept<A> implements Cell.Cell<A> {
     this.tree = tree
   }
 
+  get [Writable](): true {
+    return true
+  }
+
   settled(): void {
     this.first.write(this.inner.read())
   }
@@ -85,8 +92,12 @@ export class Kept<A> implements Cell.Cell<A> {
     this.past.write(rebuilt(kept))
   }
 
+  valueAt(seq: number): A {
+    return reached(this.past.read(), seq)?.value ?? this.first.read()
+  }
+
   showAt(seq: number): void {
-    this.display(reached(this.past.read(), seq)?.value ?? this.first.read())
+    this.display(this.valueAt(seq))
   }
 
   forkAt(seq: number): void {
@@ -124,8 +135,8 @@ export class Kept<A> implements Cell.Cell<A> {
     this.tree.tell("set", this)
   }
 
-  writtenAs(name: string, value: A, about: About): void {
-    this.tree.written(this, name, value, about)
+  writtenAs(name: string, value: A, about: About): Option.Option<number> {
+    return this.tree.written(this, name, value, about)
   }
 
   subscribe(listener: Cell.Listener<A>): Cell.Stop {
@@ -193,14 +204,14 @@ export class Tree {
     this.keeping.write(Math.max(this.keeping.read(), count))
   }
 
-  written<A>(kept: Kept<A>, name: string, value: A, about: About): void {
+  written<A>(kept: Kept<A>, name: string, value: A, about: About): Option.Option<number> {
     if (this.viewing.read() !== null) this.travelTo(null)
 
     const seq = this.seq.read() + 1
 
     this.seq.write(seq)
     kept.write(value)
-    if (this.keeping.read() === 0) return
+    if (this.keeping.read() === 0) return Option.none()
 
     kept.remembered(seq, value)
     this.log.write(
@@ -208,6 +219,8 @@ export class Tree {
         -logLimit,
       ),
     )
+
+    return Option.some(seq)
   }
 
   root(): Place {
@@ -330,8 +343,4 @@ export class Tree {
 
 export const UiTree = Context.Reference<Tree>("spar/UiState/Tree", {
   defaultValue: () => new Tree(),
-})
-
-export const RowKey = Context.Reference<string | undefined>("spar/internal/RowKey", {
-  defaultValue: () => undefined,
 })

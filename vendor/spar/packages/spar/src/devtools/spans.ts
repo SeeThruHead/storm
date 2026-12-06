@@ -1,6 +1,6 @@
 import { Array, Context, Effect, Layer, Schema, Tracer } from "effect"
-import * as Cell from "../internal/cell.ts"
-import * as Diagnostics from "../internal/said.ts"
+import * as Cell from "../render/build/cell.ts"
+import * as Diagnostics from "../render/build/diagnostics.ts"
 
 export const Recorded = Schema.Struct({
   name: Schema.String,

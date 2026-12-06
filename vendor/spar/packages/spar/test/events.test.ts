@@ -3,12 +3,17 @@ import { vi } from "vitest"
 import { fireEvent, screen } from "@testing-library/dom"
 import { Effect, pipe, Predicate, Schedule, Schema, Stream, SubscriptionRef } from "effect"
 import { TestClock } from "effect/testing"
-import { Events, Reactive, UiState, compose } from "spar"
+import { Events, Reactive, UiState } from "spar"
 import { MenuItemsView, MenuView, SearchView, StatusView } from "./menus.tsx"
 import { eventually, find, gone, mount } from "spar/testing"
-import { OnServer } from "../src/internal/server.ts"
+import { OnServer } from "../src/render/internal/server.ts"
 
 const yesNo = (value: boolean): string => (value ? "yes" : "no")
+
+const everySecond = Reactive.fromStream(
+  0,
+  Stream.fromSchedule(Schedule.spaced("1 second")).pipe(Stream.map((count) => count + 1)),
+)
 
 const text = (label: string) => screen.getByLabelText(label).textContent
 
@@ -21,60 +26,51 @@ const narrowTo = (width: number) =>
     Reflect.apply(controls.setViewport, controls, [{ width, height: 800 }])
   })
 
-const Menu = compose(
-  Effect.fnUntraced(function* () {
-    const open = yield* UiState.make("open", Schema.Boolean, false)
+const Menu = Effect.fn("Menu")(function* () {
+  const open = yield* UiState.make("open", Schema.Boolean, false)
 
-    yield* Events.onDocument("pointerdown", UiState.set(open, false))
-    yield* Events.onWindow("keydown", (event) =>
-      event.key === "Escape" ? [Events.cancel(event), UiState.set(open, false)] : [],
-    )
+  yield* Events.onDocument("pointerdown", UiState.set(open, false))
+  yield* Events.onWindow("keydown", (event) =>
+    event.key === "Escape" ? [Events.cancel(event), UiState.set(open, false)] : [],
+  )
 
-    return { open, menu: yield* pipe(open, Reactive.when(MenuItemsView, {})) }
-  }),
-)(MenuView)
+  return { open, menu: yield* pipe(open, Reactive.when(MenuItemsView, {})) }
+}, Effect.map(MenuView))
 
-const Search = compose(
-  Effect.fnUntraced(function* () {
-    const searches = yield* SubscriptionRef.make(0)
+const Search = Effect.fn("Search")(function* () {
+  const searches = yield* SubscriptionRef.make(0)
 
-    return {
-      searches: Reactive.fromSubscriptionRef(searches),
-      onSearch: SubscriptionRef.update(searches, (count) => count + 1),
-    }
-  }),
-)(SearchView)
+  return {
+    searches: Reactive.fromRef(searches),
+    onSearch: SubscriptionRef.update(searches, (count) => count + 1),
+  }
+}, Effect.map(SearchView))
 
-const Status = compose(
-  Effect.fnUntraced(function* () {
-    const online = yield* Events.online
-    const visible = yield* Events.visible
-    const wide = yield* Events.mediaQuery("(min-width: 600px)")
-    const resized = yield* Reactive.fromStream(false, Stream.as(Events.fromWindow("resize"), true))
-    const keys = yield* Reactive.fromStream(
-      "",
-      Events.fromDocument("keydown").pipe(
-        Stream.scan(
-          () => "",
-          (typed, event) => typed + event.key,
-        ),
+const Status = Effect.fn("Status")(function* () {
+  const online = yield* Events.online
+  const visible = yield* Events.visible
+  const wide = yield* Events.mediaQuery("(min-width: 600px)")
+  const resized = yield* Reactive.fromStream(false, Stream.as(Events.fromWindow("resize"), true))
+  const keys = yield* Reactive.fromStream(
+    "",
+    Events.fromDocument("keydown").pipe(
+      Stream.scan(
+        () => "",
+        (typed, event) => typed + event.key,
       ),
-    )
-    const ticks = yield* Reactive.fromStream(
-      0,
-      Stream.fromSchedule(Schedule.spaced("1 second")).pipe(Stream.map((count) => count + 1)),
-    )
+    ),
+  )
+  const ticks = yield* everySecond
 
-    return {
-      online: Reactive.map(online, yesNo),
-      visible: Reactive.map(visible, yesNo),
-      wide: Reactive.map(wide, yesNo),
-      resized: Reactive.map(resized, yesNo),
-      keys,
-      ticks,
-    }
-  }),
-)(StatusView)
+  return {
+    online: Reactive.map(online, yesNo),
+    visible: Reactive.map(visible, yesNo),
+    wide: Reactive.map(wide, yesNo),
+    resized: Reactive.map(resized, yesNo),
+    keys,
+    ticks,
+  }
+}, Effect.map(StatusView))
 
 const open = Effect.gen(function* () {
   const button = yield* find("button", "Options")
@@ -92,7 +88,7 @@ describe("the document's title", () => {
 
       yield* Effect.scoped(
         Effect.gen(function* () {
-          yield* Events.title(Reactive.fromSubscriptionRef(named))
+          yield* Events.title(Reactive.fromRef(named))
           expect(document.title).toBe("First")
           yield* SubscriptionRef.set(named, "Second")
           yield* eventually(() => expect(document.title).toBe("Second"))

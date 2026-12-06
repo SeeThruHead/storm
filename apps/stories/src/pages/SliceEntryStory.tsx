@@ -1,5 +1,4 @@
 import { Effect } from "effect"
-import { compose, withProps } from "spar"
 import { Avatar } from "@storm/design-system/components/Avatar.tsx"
 import {
   SliceEntry,
@@ -13,7 +12,7 @@ import {
 import { faces } from "@storm/design-system/samples.ts"
 import { StoryCase, StoryFrame } from "../StoryFrame.tsx"
 
-export const SliceEntryStory = compose(withProps({}))(() => (
+export const SliceEntryStory = () => (
   <StoryFrame title="Sidebar entry">
     <StoryCase title="Current, idle, new and unreachable">
       <nav class="story-sidebar" aria-label="Slices">
@@ -52,4 +51,4 @@ export const SliceEntryStory = compose(withProps({}))(() => (
       </nav>
     </StoryCase>
   </StoryFrame>
-))
+)

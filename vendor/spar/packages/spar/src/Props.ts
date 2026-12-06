@@ -1,44 +1,22 @@
-import { Effect, Option, Predicate, Schema } from "effect"
-import { WriteTypeId } from "./internal/action.ts"
-import type { Action as AnyAction, Handler as AnyHandler } from "./internal/action.ts"
-import { isElement } from "./internal/element.ts"
-import type { Element as AnyElement } from "./internal/element.ts"
-import { isHandle } from "./internal/handle.ts"
-import type { Handle as AnyHandle } from "./internal/handle.ts"
-import { Backing, Direct, isReactive } from "./internal/reactive.ts"
-import type { Backed, Reactive as AnyReactive } from "./internal/reactive.ts"
+import { Effect, Option, Predicate } from "effect"
+import type { Schema } from "effect"
+import { WriteTypeId } from "./render/build/action.ts"
+import type { Action as AnyAction, Handler as AnyHandler } from "./render/build/action.ts"
+import { isElement } from "./render/build/element.ts"
+import type { Element as AnyElement } from "./render/build/element.ts"
+import { isHandle } from "./render/build/handle.ts"
+import type { Handle as AnyHandle } from "./render/build/handle.ts"
+import { encoded, kind, liveWith, named, noting } from "./render/build/props.ts"
+import type { Fields, Show } from "./render/build/props.ts"
+import { Backing, Direct, isReactive } from "./render/build/reactive.ts"
+import type { Backed, Derived, Reactive as AnyReactive } from "./render/build/reactive.ts"
+import type { Live, View } from "./render/View.ts"
 import { Kept } from "./internal/uiTree.ts"
 
-export type Field = Schema.Codec<unknown, unknown>
-
-export type Fields = Readonly<Record<string, Field>>
-
-type Show = (value: unknown) => Option.Option<Schema.Json>
-
-const shows = new WeakMap<object, Show>()
-
-export const kind = <T>(is: (value: unknown) => value is T, show: Show): Schema.declare<T> => {
-  const schema = Schema.declare(is)
-
-  shows.set(schema, (value) => (is(value) ? show(value) : Option.none()))
-
-  return schema
-}
-
-export const named =
-  (name: string): Show =>
-  () =>
-    Option.some(name)
-
-const encoded =
-  (schema: Field): Show =>
-  (value) =>
-    Option.flatten(
-      Option.liftThrowable(() => Schema.encodeUnknownOption(Schema.toCodecJson(schema))(value))(),
-    )
+export type { Field, Fields } from "./render/build/props.ts"
 
 const current =
-  (inner: Field): Show =>
+  (inner: Schema.Codec<unknown, unknown>): Show =>
   (value) =>
     Option.flatMap(Option.liftPredicate(value, isReactive), (reactive) =>
       Option.flatMap(Option.fromUndefinedOr(reactive[Direct]), (now) => encoded(inner)(now.read())),
@@ -46,6 +24,28 @@ const current =
 
 export const Reactive = <A>(inner: Schema.Codec<A, unknown>): Schema.declare<AnyReactive<A>> =>
   kind((value): value is AnyReactive<A> => isReactive(value), current(inner))
+
+export const of =
+  <const F extends Fields>(fields: F) =>
+  <A, E, R>(
+    built: Effect.Effect<A, E, R>,
+    _props: Schema.Struct<F>["Type"],
+  ): Effect.Effect<A, E, R> =>
+    noting({ fields })(built)
+
+type SPAR_PLAIN_PROP =
+  "A view's props are plain: write the Schema of the value, and give it a Reactive."
+
+type Plainly<F extends Fields> = {
+  readonly [K in keyof F]: F[K]["Type"] extends Derived<infer _A> ? SPAR_PLAIN_PROP : F[K]
+}
+
+export function view<const F extends Fields>(
+  fields: F & Plainly<F>,
+): (drawing: View<Schema.Struct<F>["Type"]>, built?: true) => View<Live<Schema.Struct<F>["Type"]>>
+export function view(fields: Fields): unknown {
+  return (drawing: View<never>, built?: true) => liveWith(fields, drawing, built)
+}
 
 const isState = (value: unknown): boolean => {
   if (!isReactive(value)) return false
@@ -92,19 +92,4 @@ export const Handler = <
     (value): value is AnyHandler<HTMLElementEventMap[Name] & On<Tag>> =>
       Predicate.isNotNullish(value),
     named("handler"),
-  )
-
-export const shown = (field: Field, value: unknown): Option.Option<Schema.Json> =>
-  (shows.get(field) ?? encoded(field))(value)
-
-export const allShown = (fields: Fields, props: unknown): Readonly<Record<string, Schema.Json>> =>
-  Object.fromEntries(
-    Object.entries(fields).flatMap(([name, field]) =>
-      Option.toArray(
-        Option.map(
-          shown(field, Predicate.hasProperty(props, name) ? props[name] : undefined),
-          (value) => [name, value] as const,
-        ),
-      ),
-    ),
   )

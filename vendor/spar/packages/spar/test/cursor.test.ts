@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import * as Dom from "../src/internal/dom.ts"
+import * as Dom from "../src/render/internal/dom.ts"
 
 const holding = (html: string): HTMLElement => {
   const parent = document.createElement("div")

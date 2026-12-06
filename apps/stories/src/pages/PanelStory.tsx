@@ -1,8 +1,7 @@
-import { compose, withProps } from "spar"
 import { Panel, PanelBody, PanelHead, PanelSub, PanelTools } from "@storm/design-system/components/Panel.tsx"
 import { StoryCase, StoryFrame } from "../StoryFrame.tsx"
 
-export const PanelStory = compose(withProps({}))(() => (
+export const PanelStory = () => (
   <StoryFrame title="Panel">
     <StoryCase title="With a header, a note and tools">
       <Panel label="Board">
@@ -30,4 +29,4 @@ export const PanelStory = compose(withProps({}))(() => (
       </Panel>
     </StoryCase>
   </StoryFrame>
-))
+)

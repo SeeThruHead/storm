@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { screen } from "@testing-library/dom"
 import { Effect, Layer, Ref, Schedule, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { Reactive, Router, Store, Timeline, UiState, View, compose } from "spar"
+import { Reactive, Router, Store, Timeline, UiState, View } from "spar"
 import * as Trees from "../src/internal/uiTrees.ts"
 import * as Devtools from "spar/devtools"
 import * as Testing from "spar/testing"
@@ -25,19 +25,17 @@ class Tally extends Store.Tag<Tally>()("test/ForkTally", {
 
 const next = Router.route("/next")
 
-const Desk = compose(
-  Effect.fnUntraced(function* () {
-    const tally = yield* Tally
-    const router = yield* Router.Router
+const Desk = Effect.fn("Desk")(function* () {
+  const tally = yield* Tally
+  const router = yield* Router.Router
 
-    return {
-      count: tally.select.count,
-      draft: yield* UiState.make("draft", Schema.String, ""),
-      onAdd: tally.commands.added({ by: 1 }),
-      onGo: router.go(next, {}),
-    }
-  }),
-)(DeskView)
+  return {
+    count: tally.select.count,
+    draft: yield* UiState.make("draft", Schema.String, ""),
+    onAdd: tally.commands.added({ by: 1 }),
+    onGo: router.go(next, {}),
+  }
+}, Effect.map(DeskView))
 
 const layer = Layer.mergeAll(Tally.layer, Router.Router.layerMemory("/")).pipe(
   Layer.provideMerge(Devtools.layer),
@@ -246,6 +244,8 @@ describe("forking the running program", () => {
       yield* Testing.mount(Desk)
       yield* shows("0", "")
       yield* Timeline.note("waited", "Desk", () => ({ took: 20 }))
+      yield* Timeline.note("noticed", "Desk", () => ({}))
+      yield* Timeline.note("asked", "Desk . open", () => ({ taken: false }))
       yield* registry.fork
       expect(yield* branches).toEqual([["Main", null, 0, true]])
     }).pipe(Effect.provide(layer)),
@@ -263,7 +263,9 @@ describe("forking the running program", () => {
         base: 7,
         encoded: Effect.succeed(null),
         state: Reactive.succeed(null),
+        stateAt: () => Effect.succeed(null),
         log: Reactive.succeed([]),
+        recording: Effect.succeed({ store: "test/Late", start: null, steps: [] }),
         viewing: Reactive.succeed(null),
         travelTo: () => Effect.void,
         actions: () => [],

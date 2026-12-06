@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Stream } from "effect"
 import { Reactive } from "spar"
-import { Direct, Observe, Typed, typed } from "../src/internal/reactive.ts"
+import { Direct, Observe, Typed, typed } from "../src/render/internal/reactive.ts"
 
 describe("a value marked as typed by the user", () => {
   it.effect("reads, changes and is watched exactly like the value it marks", () =>

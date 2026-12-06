@@ -28,3 +28,7 @@ vendor/spar/UPSTREAM is upstream main; no patches unless one is needed for somet
 **2026-12-06T10:02:34Z**
 
 Refresh to Spar main 204b6fd or later: it also carries the hydrate test fix (af66c5c, page read after the shown callback and report, not a 30 ms sleep) and PR 157 (handleSize and scrollArea tests stub MutationObserver, since happy-dom holds its listener by WeakRef).
+
+**2026-12-06T11:42:30Z**
+
+Refreshed to Spar main 6e54310 (204b6fd plus Spar PR 160, which has both build-check fixes). Upstream has since replaced Component.make with Effect.fn for components and plain functions for views, so Storm is written on that. No patches left: 0001 replaced by Part.host for the terminal pane, the rest upstream. check, e2e and stories pass; the client builds in about 8 s.

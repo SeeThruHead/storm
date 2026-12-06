@@ -1,6 +1,5 @@
 import { Schema } from "effect"
-import { View } from "spar"
-import { Live, liveMap } from "../live.ts"
+import { Props } from "spar"
 
 export const AgentState = Schema.Literals(["working", "churning", "starting", "asleep", "none", "unreachable"])
 
@@ -15,8 +14,8 @@ const spoken: Readonly<Record<AgentState, string>> = {
   unreachable: "unreachable"
 }
 
-export const StatusDot = View.make("StatusDot", { state: Live(AgentState) }, ({ state }) => (
-  <span class={liveMap(state, (now) => `dot st-${now}`)}>
-    <span class="visually-hidden">{liveMap(state, (now) => spoken[now])}</span>
+export const StatusDot = Props.view({ state: AgentState })(({ state }) => (
+  <span class={`dot st-${state}`}>
+    <span class="visually-hidden">{spoken[state]}</span>
   </span>
 ))

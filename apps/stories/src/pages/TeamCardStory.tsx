@@ -1,5 +1,4 @@
 import { Effect } from "effect"
-import { compose, withProps } from "spar"
 import { Avatar } from "@storm/design-system/components/Avatar.tsx"
 import {
   CardDoing,
@@ -14,7 +13,7 @@ import {
 import { faces } from "@storm/design-system/samples.ts"
 import { StoryCase, StoryFrame } from "../StoryFrame.tsx"
 
-export const TeamCardStory = compose(withProps({}))(() => (
+export const TeamCardStory = () => (
   <StoryFrame title="Team card">
     <StoryCase title="Picked, working, asleep, unreachable and not started">
       <TeamCard picked={true} onPick={Effect.void}>
@@ -67,4 +66,4 @@ export const TeamCardStory = compose(withProps({}))(() => (
       </TeamCard>
     </StoryCase>
   </StoryFrame>
-))
+)

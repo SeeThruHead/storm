@@ -17,11 +17,11 @@ import {
 import type { Scope } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { KeyValueStore } from "effect/persistence"
-import * as Events from "./Events.ts"
+import * as Events from "./render/Events.ts"
 import { newIn } from "./internal/givenUp.ts"
-import { events, on } from "./internal/listen.ts"
-import { fromSubscriptionRef, succeed } from "./internal/reactive.ts"
-import type { Reactive } from "./internal/reactive.ts"
+import { events, on } from "./render/build/listen.ts"
+import { fromRef, succeed } from "./render/build/reactive.ts"
+import type { Reactive } from "./render/build/reactive.ts"
 
 const Trace = Schema.Struct({ traceId: Schema.String, spanId: Schema.String })
 
@@ -57,14 +57,14 @@ export type Options = {
 
 export type Environment = {
   readonly online: Reactive<boolean>
-  readonly ownership: Effect.Effect<void, never, Scope.Scope>
+  readonly ownership: (channel: string) => Effect.Effect<void, never, Scope.Scope>
   readonly announce: Effect.Effect<void>
   readonly announced: Stream.Stream<void>
 }
 
 const alone: Environment = {
   online: succeed(true),
-  ownership: Effect.void,
+  ownership: () => Effect.void,
   announce: Effect.void,
   announced: Stream.empty,
 }
@@ -77,7 +77,7 @@ const defaults: Options = { maxAttempts: 8, attemptTimeout: "10 seconds" }
 
 const sharedName = "spar/outbox"
 
-export const retryPolicy = Schedule.exponential("250 millis").pipe(
+const retryPolicy = Schedule.exponential("250 millis").pipe(
   Schedule.modifyDelay((metadata) =>
     Effect.succeed(Duration.min(metadata.duration, Duration.seconds(5))),
   ),
@@ -207,7 +207,11 @@ const make = Effect.fnUntraced(function* (options: Options) {
         onFailure: (cause) => bury(entry, Cause.pretty(cause)),
       }),
       Effect.withSpan("Outbox.deliver", {
-        attributes: { "outbox.key": entry.key, "outbox.channel": entry.channel },
+        attributes: {
+          "outbox.key": entry.key,
+          "outbox.channel": entry.channel,
+          "spar.background": "outbox",
+        },
         ...causedBy(entry),
       }),
     )
@@ -219,7 +223,7 @@ const make = Effect.fnUntraced(function* (options: Options) {
     Effect.asVoid(
       Effect.forkScoped(
         Effect.andThen(
-          environment.ownership,
+          environment.ownership(channel),
           Stream.runForEach(SubscriptionRef.changes(wake), () =>
             Effect.flatMap(persisted(channel), (entries) =>
               Effect.forEach(entries, (entry) => deliver(entry, send), { discard: true }),
@@ -251,8 +255,8 @@ const make = Effect.fnUntraced(function* (options: Options) {
     persisted,
     retry,
     discard,
-    pending: fromSubscriptionRef(pending),
-    dead: fromSubscriptionRef(dead),
+    pending: fromRef(pending),
+    dead: fromRef(dead),
   }
 })
 
@@ -323,29 +327,71 @@ export const givenUp = (name: string): Stream.Stream<void, never, Outbox> =>
     ),
   )
 
-const holdLock = (locks: LockManager): Effect.Effect<void, never, Scope.Scope> =>
-  Effect.asVoid(
-    Effect.acquireRelease(
-      Effect.callback<PromiseWithResolvers<void>>((resume, signal) => {
-        const held = Promise.withResolvers<void>()
+const granted = (locks: LockManager, name: string, { abort, held }: Holding): Effect.Effect<void> =>
+  Effect.callback<void>((resume) => {
+    const owned = (): void => resume(Effect.void)
+    const refused = (): void => {
+      if (!abort.signal.aborted) owned()
+    }
 
-        locks
-          .request(sharedName, { signal }, () => {
-            resume(Effect.succeed(held))
+    locks
+      .request(name, { signal: abort.signal }, () => {
+        owned()
 
-            return held.promise
-          })
-          .catch(Function.constVoid)
-      }),
-      (held) => Effect.sync(() => held.resolve()),
+        return held.promise
+      })
+      .catch(refused)
+  })
+
+type Holding = {
+  readonly abort: AbortController
+  readonly held: PromiseWithResolvers<void>
+}
+
+const holding: Effect.Effect<Holding, never, Scope.Scope> = Effect.acquireRelease(
+  Effect.sync(() => ({ abort: new AbortController(), held: Promise.withResolvers<void>() })),
+  ({ abort, held }) =>
+    Effect.sync(() => {
+      abort.abort()
+      held.resolve()
+    }),
+)
+
+const holdLock = (locks: LockManager, name: string): Effect.Effect<void, never, Scope.Scope> =>
+  Effect.flatMap(holding, (lock) => granted(locks, name, lock))
+
+const ownTheSending = (name: string): Effect.Effect<void, never, Scope.Scope> =>
+  Effect.suspend(() =>
+    Effect.forEach(
+      Option.toArray(Option.fromNullishOr(navigator.locks)),
+      (locks) => holdLock(locks, `${sharedName}/${name}`),
+      { discard: true },
     ),
   )
 
-const ownTheSending: Effect.Effect<void, never, Scope.Scope> = Effect.suspend(() =>
-  Effect.forEach(Option.toArray(Option.fromNullishOr(navigator.locks)), holdLock, {
-    discard: true,
-  }),
-)
+const tells = (event: Event): boolean =>
+  event.type === "message" || String(Reflect.get(event, "key")).includes(sharedName)
+
+const told = (peers: BroadcastChannel): Stream.Stream<void> =>
+  Stream.suspend(() => {
+    const message = on(peers, "message")
+    const storage = on(window, "storage")
+    const source = {
+      add: (listener: (event: Event) => void) => {
+        message.add(listener)
+        storage.add(listener)
+      },
+      remove: (listener: (event: Event) => void) => {
+        message.remove(listener)
+        storage.remove(listener)
+      },
+    }
+
+    return events(source, tells).pipe(
+      Stream.filter(Function.identity),
+      Stream.map(Function.constVoid),
+    )
+  })
 
 export const layerBrowser = Layer.effect(
   Environment,
@@ -360,7 +406,7 @@ export const layerBrowser = Layer.effect(
       online,
       ownership: ownTheSending,
       announce: Effect.sync(() => peers.postMessage("changed")),
-      announced: events(on(peers, "message"), Function.constVoid),
+      announced: told(peers),
     }
   }),
 )

@@ -1,31 +1,30 @@
+import { Form, Handle, Overlay, Props, Reactive, Router, UiState } from "spar"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Option, Schema, SubscriptionRef } from "effect"
-import { Form, Handle, Overlay, Props, Reactive, Router, UiState, compose } from "spar"
 import * as Trees from "../src/internal/uiTrees.ts"
 import * as Devtools from "spar/devtools"
 import * as Testing from "spar/testing"
 import { check } from "spar/transform/check"
-import * as Cell from "../src/internal/cell.ts"
-import { backedBy, fromCell } from "../src/internal/reactive.ts"
+import * as Cell from "../src/render/internal/cell.ts"
+import { allShown, shown } from "../src/render/internal/props.ts"
+import { backedBy, fromCell } from "../src/render/internal/reactive.ts"
 import type { Kept } from "../src/internal/uiTree.ts"
-import { BadgeView, CardView } from "./made.tsx"
+import { BadgeView, CardView, badgeProps, cardProps } from "./made.tsx"
 
-const Card = (picked: SubscriptionRef.SubscriptionRef<string>) =>
-  compose(
-    Effect.fnUntraced(function* () {
-      const draft = yield* UiState.make("draft", Schema.String, "hello")
+const makeCard = (picked: SubscriptionRef.SubscriptionRef<string>) =>
+  Effect.fn("Card")(function* () {
+    const draft = yield* UiState.make("draft", Schema.String, "hello")
 
-      return {
-        title: Reactive.fromSubscriptionRef(picked),
-        draft,
-        count: 2,
-        body: BadgeView({ text: "inside", tone: "loud" }),
-        field: yield* Handle.make,
-        onSave: SubscriptionRef.set(picked, "saved"),
-        onPick: (id: string) => SubscriptionRef.set(picked, id),
-      }
-    }),
-  )(CardView)
+    return {
+      title: Reactive.fromRef(picked),
+      draft,
+      count: 2,
+      body: BadgeView({ text: "inside", tone: "loud" }),
+      field: yield* Handle.make,
+      onSave: SubscriptionRef.set(picked, "saved"),
+      onPick: (id: string) => SubscriptionRef.set(picked, id),
+    }
+  }, Effect.map(CardView))
 
 const kept = () => {
   const tree = Trees.makeTree()
@@ -46,7 +45,7 @@ describe("a view made from a Schema of its props", () => {
     Effect.gen(function* () {
       const picked = yield* SubscriptionRef.make("Notes")
 
-      yield* Testing.mount(Card(picked))
+      yield* Testing.mount(makeCard(picked))
       yield* Testing.find("heading", "Notes")
       expect((yield* Testing.findText("2 notes")).dataset["tone"]).toBe("calm")
       expect((yield* Testing.findText("inside")).dataset["tone"]).toBe("loud")
@@ -63,9 +62,9 @@ describe("a view made from a Schema of its props", () => {
     Effect.gen(function* () {
       const live = yield* SubscriptionRef.make("later")
 
-      expect(CardView.displayName).toBe("Card")
+      expect(CardView.name).toBe("CardView")
       expect(
-        Props.allShown(CardView.props, {
+        allShown(cardProps, {
           title: Reactive.succeed("Notes"),
           draft: Reactive.succeed("typed"),
           count: 2,
@@ -80,18 +79,19 @@ describe("a view made from a Schema of its props", () => {
         onSave: "action",
         onPick: "callback",
       })
-      expect(Props.allShown(BadgeView.props, { text: "x", tone: "loud" })).toEqual({
+      expect(allShown(badgeProps, { text: "x", tone: "loud" })).toEqual({
         text: "x",
         tone: "loud",
       })
-      expect(Props.allShown(BadgeView.props, { text: 4 })).toEqual({ tone: null })
-      expect(Props.allShown(BadgeView.props, null)).toEqual({ tone: null })
-      expect(Option.isNone(Props.shown(Props.Reactive(Schema.String), "plain"))).toBe(true)
+      expect(allShown(badgeProps, { text: 4 })).toEqual({ tone: null })
+      expect(allShown(badgeProps, { text: Reactive.succeed("now"), tone: "calm" })).toEqual({
+        text: "now",
+        tone: "calm",
+      })
+      expect(allShown(badgeProps, null)).toEqual({ tone: null })
+      expect(Option.isNone(shown(Props.Reactive(Schema.String), "plain"))).toBe(true)
       expect(
-        Props.allShown(
-          { title: Props.Reactive(Schema.String) },
-          { title: Reactive.fromSubscriptionRef(live) },
-        ),
+        allShown({ title: Props.Reactive(Schema.String) }, { title: Reactive.fromRef(live) }),
       ).toEqual({})
     }),
   )
@@ -109,35 +109,35 @@ describe("a view made from a Schema of its props", () => {
     expect(fits(Props.Element, BadgeView({ text: "x" }))).toBe(true)
     expect(fits(Props.Element, "x")).toBe(false)
     expect(fits(Props.Handle, {})).toBe(false)
-    expect(Props.shown(Props.Action, [])).toEqual(Option.some("action"))
-    expect(Props.shown(Props.Handle, {})).toEqual(Option.none())
+    expect(shown(Props.Action, [])).toEqual(Option.some("action"))
+    expect(shown(Props.Handle, {})).toEqual(Option.none())
     expect(fits(Props.Callback(Schema.String), () => [])).toBe(true)
     expect(fits(Props.Callback(Schema.String), [])).toBe(false)
     expect(fits(Props.Handler("keydown"), () => [])).toBe(true)
     expect(fits(Props.Handler("keydown"), null)).toBe(false)
-    expect(Props.shown(Props.Handler("click"), [])).toEqual(Option.some("handler"))
+    expect(shown(Props.Handler("click"), [])).toEqual(Option.some("handler"))
     expect(fits(Form.Field(Schema.String), formField)).toBe(true)
     expect(fits(Form.Field(Schema.String), { change: 1 })).toBe(false)
     expect(fits(Form.Field(Schema.String), { value: 1 })).toBe(false)
-    expect(Props.shown(Form.Field(Schema.String), formField)).toEqual(Option.some("typed"))
-    expect(Props.shown(Form.Field(Schema.String), "typed")).toEqual(Option.none())
+    expect(shown(Form.Field(Schema.String), formField)).toEqual(Option.some("typed"))
+    expect(shown(Form.Field(Schema.String), "typed")).toEqual(Option.none())
     expect(fits(Router.Link, link)).toBe(true)
     expect(fits(Router.Link, { href: "/people" })).toBe(false)
-    expect(Props.shown(Router.Link, link)).toEqual(Option.some("/people"))
-    expect(Props.shown(Router.Link, "/people")).toEqual(Option.none())
+    expect(shown(Router.Link, link)).toEqual(Option.some("/people"))
+    expect(shown(Router.Link, "/people")).toEqual(Option.none())
     expect(fits(Overlay.Placement, { position: "fixed", maxHeight: "1px" })).toBe(true)
     expect(fits(Overlay.Placement, { position: "fixed" })).toBe(false)
     expect(fits(Devtools.InspectedStore, { travelTo: 1 })).toBe(true)
     expect(fits(Devtools.InspectedStore, {})).toBe(false)
     expect(fits(Devtools.OutboxShown, { persist: 1 })).toBe(true)
     expect(fits(Devtools.OutboxShown, {})).toBe(false)
-    expect(Props.shown(Overlay.Placement, { position: "fixed", maxHeight: "1px" })).toEqual(
+    expect(shown(Overlay.Placement, { position: "fixed", maxHeight: "1px" })).toEqual(
       Option.some("placement"),
     )
   })
 
-  it("the build check lets JSX be the body of View.make and nowhere else in a call", () => {
-    const made = `const AView = View.make("A", { text: Schema.String }, ({ text }) => <p>{text}</p>)`
+  it("the build check lets JSX be the body of Props.view and not of a list", () => {
+    const made = `const A = Props.view({ text: Schema.String })(({ text }) => <p>{text}</p>)`
     const other = `const rows = items.map((item) => <li>{item}</li>)`
 
     expect(check("a.tsx", made)).toEqual([])

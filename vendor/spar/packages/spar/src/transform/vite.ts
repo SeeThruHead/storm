@@ -1,15 +1,35 @@
+import { Option, Schema } from "effect"
 import { readFileSync } from "node:fs"
 import * as App from "./app.ts"
-import { check, checkAll, format, isViewFile } from "./check.ts"
-import { named } from "./named.ts"
+import { check, checkAll, checkNames, format, isViewFile } from "./check.ts"
+import { nameComponents } from "./names.ts"
+import type { Options } from "./names.ts"
+import { writtenBy } from "./writtenBy.ts"
 
-const problemsIn = (source: string, id: string): string =>
-  format([
-    ...(isViewFile(id) ? check(id, source) : []),
-    ...(App.isAppFile(id) ? App.check(id, source) : []),
-  ])
+const viewProblems = (source: string, id: string) => {
+  if (isViewFile(id)) return check(id, source)
 
-const isSource = (id: string): boolean => /\.tsx?(\?|$)/.test(id) && !id.includes("/node_modules/")
+  return isTypeScript(id) ? checkNames(fileOf(id), source) : []
+}
+
+const appProblems = (source: string, id: string, root: string | undefined) =>
+  App.isAppFile(id, root) ? App.check(id, source) : []
+
+const rootOf = (context: unknown): string | undefined =>
+  Option.getOrUndefined(
+    Option.map(
+      Schema.decodeUnknownOption(
+        Schema.Struct({
+          environment: Schema.Struct({ config: Schema.Struct({ root: Schema.String }) }),
+        }),
+      )(context),
+      ({ environment }) => environment.config.root,
+    ),
+  )
+
+const isTypeScript = (id: string): boolean => /\.tsx?(\?|$)/.test(id)
+
+const isSource = (id: string): boolean => isTypeScript(id) && !id.includes("/node_modules/")
 
 const fileOf = (id: string): string => id.replace(/\?.*$/, "")
 
@@ -23,19 +43,48 @@ export const wholeProgram = (ids: ReadonlyArray<string>): string =>
     ),
   )
 
-export const sparJsx = {
-  name: "spar-jsx",
-  enforce: "pre",
-  buildEnd(this: { readonly getModuleIds: () => Iterable<string> }) {
-    const problems = wholeProgram([...this.getModuleIds()])
-    if (problems !== "") throw new Error(problems)
-  },
-  transform: (source: string, id: string): { readonly code: string; readonly map: null } | null => {
-    const problems = problemsIn(source, id)
-    if (problems !== "") throw new Error(problems)
+type Tests = { readonly defineCacheKeyGenerator: (key: () => string) => void }
 
-    const code = isSource(id) ? named(id, source) : null
+const plugin = (
+  problemsIn: (source: string, id: string, root: string | undefined) => string,
+  options: Options,
+) =>
+  ({
+    name: "spar-jsx",
+    enforce: "pre",
+    configureVitest: ({ defineCacheKeyGenerator }: Tests): void => {
+      const key = writtenBy(options)
 
-    return code === null ? null : { code, map: null }
-  },
-} as const
+      defineCacheKeyGenerator(() => key)
+    },
+    buildEnd(this: { readonly getModuleIds: () => Iterable<string> }) {
+      const problems = wholeProgram([...this.getModuleIds()])
+      if (problems !== "") throw new Error(problems)
+    },
+    transform(
+      this: unknown,
+      source: string,
+      id: string,
+    ): { readonly code: string; readonly map: null } | null {
+      const problems = problemsIn(source, id, rootOf(this))
+      if (problems !== "") throw new Error(problems)
+      if (!isTypeScript(id)) return null
+
+      const code = nameComponents(fileOf(id), source, options)
+
+      return code === source ? null : { code, map: null }
+    },
+  }) as const
+
+export const sparJsxWith = (options: Options) =>
+  plugin(
+    (source, id, root) => format([...viewProblems(source, id), ...appProblems(source, id, root)]),
+    options,
+  )
+
+export const sparJsx = sparJsxWith({})
+
+export const sparRenderWith = (options: Options) =>
+  plugin((source, id) => format(viewProblems(source, id)), options)
+
+export const sparRender = sparRenderWith({})

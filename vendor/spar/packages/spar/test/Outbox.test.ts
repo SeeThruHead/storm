@@ -32,7 +32,7 @@ const entry = (key: string, seq: number): Outbox.Entry => ({
 
 const alone: Outbox.Environment = {
   online: Reactive.succeed(true),
-  ownership: Effect.void,
+  ownership: () => Effect.void,
   announce: Effect.void,
   announced: Stream.empty,
 }
@@ -116,6 +116,35 @@ describe("Outbox", () => {
         expect(done.map(([text]) => text)).toEqual(["from before", "one", "two"])
         expect(new Set(done.map(([, key]) => key)).size).toBe(3)
       }).pipe(Effect.provide(KeyValueStore.layerMemory)),
+  )
+
+  it.effect("what is queued offline goes in order, after what an earlier visit left", () =>
+    Effect.gen(function* () {
+      const connected = yield* SubscriptionRef.make(false)
+      const outbox = yield* started(patient, { ...alone, online: Reactive.fromRef(connected) })
+      const sent = yield* Ref.make<ReadonlyArray<string>>([])
+
+      yield* outbox.persist({ ...entry("waiting", 5), payload: "from before" })
+      yield* outbox.persist({ ...entry("also waiting", 6), payload: "also from before" })
+
+      const queued = yield* Outbox.channel("mail", Schema.String, (text) =>
+        Ref.update(sent, (all) => [...all, text]),
+      ).pipe(
+        Effect.provideService(Outbox.Outbox, outbox),
+        Effect.provide(SecureRandom.layerWebCrypto),
+      )
+
+      yield* queued("one")
+      yield* queued("two")
+
+      const saved = yield* outbox.persisted("mail")
+
+      expect(saved.map(({ seq }) => seq).toSorted((a, b) => a - b)).toEqual([5, 6, 7, 8])
+      yield* SubscriptionRef.set(connected, true)
+      yield* TestClock.adjust("1 second")
+
+      expect(yield* Ref.get(sent)).toEqual(["from before", "also from before", "one", "two"])
+    }).pipe(Effect.provide(KeyValueStore.layerMemory)),
   )
 
   it.effect(
@@ -243,7 +272,7 @@ describe("Outbox", () => {
       const connected = yield* SubscriptionRef.make(false)
       const outbox = yield* started(patient, {
         ...alone,
-        online: Reactive.fromSubscriptionRef(connected),
+        online: Reactive.fromRef(connected),
       })
       const mail = yield* recorder()
 
@@ -270,8 +299,8 @@ describe("Outbox", () => {
         announce: Effect.asVoid(PubSub.publish(air, undefined)),
         announced: Stream.fromPubSub(air),
       }
-      const owner = yield* started(patient, { ...shared, ownership: Deferred.await(granted) })
-      const other = yield* started(patient, { ...shared, ownership: Effect.never })
+      const owner = yield* started(patient, { ...shared, ownership: () => Deferred.await(granted) })
+      const other = yield* started(patient, { ...shared, ownership: () => Effect.never })
       const ownerMail = yield* recorder()
       const otherMail = yield* recorder()
 
@@ -313,7 +342,7 @@ describe("Outbox", () => {
             Deferred.doneUnsafe(heard, Effect.succeed(String(event.data))),
           ),
         )
-        yield* environment.ownership
+        yield* environment.ownership("mail")
         yield* environment.announce
         yield* Effect.sync(() => neighbour.postMessage("changed"))
         yield* Effect.sync(() => window.dispatchEvent(new Event("offline")))
@@ -343,11 +372,11 @@ describe("Outbox", () => {
         Effect.gen(function* () {
           const environment = yield* Outbox.Environment
 
-          yield* environment.ownership
+          yield* environment.ownership("mail")
         }).pipe(Effect.provide(Outbox.layerBrowser)),
       )
 
-      expect(yield* Deferred.await(released)).toBe("spar/outbox")
+      expect(yield* Deferred.await(released)).toBe("spar/outbox/mail")
       locks.mockRestore()
     }),
   )

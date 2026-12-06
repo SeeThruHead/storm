@@ -1,11 +1,12 @@
 import { Effect, Option, Predicate, Record, Result, Schema, SchemaIssue } from "effect"
-import { ActionScope } from "./internal/actionScope.ts"
-import { run } from "./internal/action.ts"
-import type { Action, UiWrite } from "./internal/action.ts"
-import * as Cell from "./internal/cell.ts"
-import { fromCell, map, typed } from "./internal/reactive.ts"
-import type { Reactive, Typed } from "./internal/reactive.ts"
-import { ViewScope } from "./internal/viewScope.ts"
+import { ActionScope } from "./render/build/actionScope.ts"
+import { run } from "./render/build/action.ts"
+import type { Action, UiWrite } from "./render/build/action.ts"
+import * as Cell from "./render/build/cell.ts"
+import { fromCell, map, typed } from "./render/build/reactive.ts"
+import type { Reactive, Typed } from "./render/build/reactive.ts"
+import { ViewScope } from "./render/build/place.ts"
+import * as Shown from "./render/build/props.ts"
 import * as Props from "./Props.ts"
 import * as UiState from "./UiState.ts"
 
@@ -36,11 +37,11 @@ const isField = <Value>(value: unknown): value is Field<Value> => {
 export const Field = <Value>(inner: Schema.Codec<Value, unknown>): Schema.declare<Field<Value>> => {
   const reading = Props.Reactive(inner)
 
-  return Props.kind(
+  return Shown.kind(
     (value): value is Field<Value> => isField(value),
     (value) =>
       Option.flatMap(Option.liftPredicate(value, isField), (field) =>
-        Props.shown(reading, field.value),
+        Shown.shown(reading, field.value),
       ),
   )
 }

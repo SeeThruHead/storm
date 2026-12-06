@@ -1,14 +1,10 @@
-import { Schema } from "effect"
-import { Props, View } from "spar"
+import { Reactive } from "spar"
+import type { Element } from "spar"
 
-export const TeaView = View.make("TeaView", { name: Props.Reactive(Schema.String) }, ({ name }) => (
+export const TeaView = ({ name }: { readonly name: Reactive.Reactive<string> }) => (
   <output aria-label="Tea">{name}</output>
-))
+)
 
-export const ShelfView = View.make("ShelfView", { page: Props.Element }, ({ page }) => (
-  <main>{page}</main>
-))
+export const ShelfView = ({ page }: { readonly page: Element }) => <main>{page}</main>
 
-export const NothingView = View.make("NothingView", { path: Schema.String }, ({ path }) => (
-  <p>{path}</p>
-))
+export const NothingView = ({ path }: { readonly path: string }) => <p>{path}</p>

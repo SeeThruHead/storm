@@ -1,12 +1,9 @@
 import { Schema } from "effect"
-import { View } from "spar"
+import { Props } from "spar"
 import { Content } from "../content.ts"
-import { Live } from "../live.ts"
 import { Avatar, Face } from "./Avatar.tsx"
 
-export const Message = View.make(
-  "Message",
-  { face: Face, who: Live(Schema.String), time: Live(Schema.String), children: Content },
+export const Message = Props.view({ face: Face, who: Schema.String, time: Schema.String, children: Content })(
   ({ face, who, time, children }) => (
     <article class="msg" aria-label={`Message from ${face._tag === "Me" ? "Shane" : face.who}`}>
       <div>

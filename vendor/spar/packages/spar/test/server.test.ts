@@ -1,16 +1,16 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
-import { Reactive, Server } from "spar"
-import { fragment, intrinsic, portal } from "../src/internal/element.ts"
-import { noPage } from "../src/internal/frame.ts"
-import { toHtml } from "../src/internal/html.ts"
-import { Page, fruits } from "./shop.ts"
+import { Effect } from "effect"
+import { Reactive, Renderer, Server } from "spar"
+import { fragment, intrinsic, portal } from "../src/render/internal/element.ts"
+import { noPage } from "../src/render/internal/frame.ts"
+import { toHtml } from "../src/render/internal/html.ts"
+import { fruits, makePage } from "./shop.ts"
 
 describe("rendering on a server", () => {
   it.live("a page becomes HTML with its values, lists and loaded parts in place", () =>
     Effect.gen(function* () {
-      const html = yield* Server.renderToString(Page(Reactive.succeed(fruits)), {
-        layer: Layer.empty,
+      const html = yield* Server.renderToString(makePage(Reactive.succeed(fruits)), {
+        layer: Renderer.html,
       })
 
       expect(html).toBe(
@@ -34,7 +34,9 @@ describe("rendering on a server", () => {
 
   it.live("an empty list still leaves its markers, and nothing of a dialog is sent", () =>
     Effect.gen(function* () {
-      const html = yield* Server.renderToString(Page(Reactive.succeed([])), { layer: Layer.empty })
+      const html = yield* Server.renderToString(makePage(Reactive.succeed([])), {
+        layer: Renderer.html,
+      })
 
       expect(html).toContain("<ul><!--[--><!--]--></ul>")
       expect(html).not.toContain("dialog")
@@ -63,7 +65,7 @@ describe("rendering on a server", () => {
           onClick: [],
           class: { " first ": true, second: true, third: false },
           tabIndex: 2,
-          children: ["go", true, "now"],
+          children: ["go", false, "now"],
         }),
       )
       const styled = yield* toHtml(intrinsic("p", { style: "color: red", class: "plain" }))

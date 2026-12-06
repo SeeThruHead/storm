@@ -1,10 +1,10 @@
 import { expect, it } from "@effect/vitest"
 import { Effect } from "effect"
-import { View } from "spar"
+
 import * as Testing from "spar/testing"
 import { Panel, PanelBody, PanelHead, PanelSub, PanelTools } from "./Panel.tsx"
 
-const Example = View.make("Example", {}, () => (
+const Example = () => (
   <Panel label="Board">
     <PanelHead title="Board">
       <PanelSub>3 open</PanelSub>
@@ -17,11 +17,11 @@ const Example = View.make("Example", {}, () => (
       <p>Second</p>
     </PanelBody>
   </Panel>
-))
+)
 
 it.live("a panel shows its header, its tools and everything it holds", () =>
   Effect.gen(function* () {
-    yield* Testing.render(Example, {})
+    yield* Testing.mount(Example)
     const panel = yield* Testing.find("region", "Board")
     yield* Testing.find("heading", "Board")
     yield* Testing.find("button", "Add")

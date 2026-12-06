@@ -1,27 +1,25 @@
 import { describe, expect, it } from "@effect/vitest"
 import { screen } from "@testing-library/dom"
 import { Effect, Option, Ref, Schema } from "effect"
-import { State, Timeline, UiState, compose } from "spar"
+import { State, Timeline, UiState } from "spar"
 import * as Testing from "spar/testing"
-import * as Dom from "../src/internal/dom.ts"
+import * as Dom from "../src/render/internal/dom.ts"
 import { DraftView } from "./typing.tsx"
 
-const Draft = compose(
-  Effect.fnUntraced(function* () {
-    const text = yield* UiState.make("text", Schema.String, "")
+const Draft = Effect.fn("Draft")(function* () {
+  const text = yield* UiState.make("text", Schema.String, "")
 
-    return {
-      text,
-      onType: (event: InputEvent) =>
-        UiState.set(text, event.target instanceof HTMLInputElement ? event.target.value : ""),
-      onLoad: Effect.gen(function* () {
-        yield* Effect.sleep("20 millis")
-        yield* UiState.set(text, "from the server")
-      }),
-      onClear: UiState.set(text, ""),
-    }
-  }),
-)(DraftView)
+  return {
+    text,
+    onType: (event: InputEvent) =>
+      UiState.set(text, event.target instanceof HTMLInputElement ? event.target.value : ""),
+    onLoad: Effect.gen(function* () {
+      yield* Effect.sleep("20 millis")
+      yield* UiState.set(text, "from the server")
+    }),
+    onClear: UiState.set(text, ""),
+  }
+}, Effect.map(DraftView))
 
 const typedIn = (
   tag: string,

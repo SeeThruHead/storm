@@ -1,14 +1,14 @@
+import { App, Reactive, View } from "spar"
 import { describe, expect, it, vi } from "@effect/vitest"
 import { screen } from "@testing-library/dom"
 import { Cause, Effect, Exit, Layer, Queue, SubscriptionRef, pipe } from "effect"
-import { App, Reactive, View, compose, withProps } from "spar"
 import { BadgeView, GlossaryView, IconView, PairView, RowsView } from "./graphics.tsx"
 import { eventually, find, findText, mount } from "spar/testing"
 import { ItemView } from "./views.tsx"
 import type { Item } from "./views.tsx"
-import * as Cell from "../src/internal/cell.ts"
-import { fromCell } from "../src/internal/reactive.ts"
-import type { Mountable } from "../src/View.ts"
+import * as Cell from "../src/render/internal/cell.ts"
+import { fromCell } from "../src/render/internal/reactive.ts"
+import type { Mountable } from "../src/render/View.ts"
 
 const items = (labels: ReadonlyArray<string>): ReadonlyArray<Item> =>
   labels.map((label) => ({ id: label.toLowerCase(), label }))
@@ -16,22 +16,20 @@ const items = (labels: ReadonlyArray<string>): ReadonlyArray<Item> =>
 const Listed = (
   list: Reactive.Reactive<ReadonlyArray<Item>>,
   row: Mountable<{ readonly item: Reactive.Reactive<Item> }>,
-  frame: View.View<{ readonly rows: import("spar").Element }> & View.Declared,
+  frame: View.View<{ readonly rows: import("spar").Element }>,
 ) =>
-  compose(
-    Effect.fnUntraced(function* () {
-      const rows = yield* pipe(
-        list,
-        Reactive.mapBy(
-          (item: Item) => item.id,
-          row,
-          (item) => ({ item }),
-        ),
-      )
+  Effect.fn("Framed")(function* () {
+    const rows = yield* pipe(
+      list,
+      Reactive.mapBy(
+        (item: Item) => item.id,
+        row,
+        (item) => ({ item }),
+      ),
+    )
 
-      return { rows }
-    }),
-  )(frame)
+    return { rows }
+  }, Effect.map(frame))
 
 const textsOf = (role: string): ReadonlyArray<string | null> =>
   screen.getAllByRole(role).map((node) => node.textContent)
@@ -67,8 +65,8 @@ describe("the renderer", () => {
         pipe(
           BadgeView,
           View.mapProps(() => ({
-            active: Reactive.fromSubscriptionRef(active),
-            tone: Reactive.fromSubscriptionRef(tone),
+            active: Reactive.fromRef(active),
+            tone: Reactive.fromRef(tone),
             label: "Flag",
           })),
         ),
@@ -105,7 +103,7 @@ describe("the renderer", () => {
       yield* mount(
         pipe(
           IconView,
-          View.mapProps(() => ({ size: Reactive.fromSubscriptionRef(size) })),
+          View.mapProps(() => ({ size: Reactive.fromRef(size) })),
         ),
       )
 
@@ -116,6 +114,7 @@ describe("the renderer", () => {
       expect(icon.namespaceURI).toBe("http://www.w3.org/2000/svg")
       expect(circle?.namespaceURI).toBe("http://www.w3.org/2000/svg")
       expect(circle?.getAttribute("class")).toBe("dot")
+      expect(circle?.getAttribute("tabindex")).toBe("0")
       expect(paragraph.namespaceURI).toBe("http://www.w3.org/1999/xhtml")
       expect(icon.getAttribute("width")).toBe("16")
 
@@ -127,9 +126,11 @@ describe("the renderer", () => {
   it.live("a change that lands while a list is still mounting its first rows is not lost", () =>
     Effect.gen(function* () {
       const list = Cell.make(items(["Slow"]))
-      const Slow = compose(withProps(ItemView.props), (props) =>
-        Effect.as(Effect.sleep("20 millis"), props),
-      )(ItemView)
+      const Slow = Effect.fn("Slow")(function* (props: Parameters<typeof ItemView>[0]) {
+        yield* Effect.sleep("20 millis")
+
+        return props
+      }, Effect.map(ItemView))
 
       yield* mount(Listed(fromCell(list), Slow, RowsView))
       yield* Effect.sleep("5 millis")
@@ -143,7 +144,7 @@ describe("the renderer", () => {
     Effect.gen(function* () {
       const list = yield* SubscriptionRef.make(items(["Alpha", "Beta", "Gamma"]))
 
-      yield* mount(Listed(Reactive.fromSubscriptionRef(list), PairView, GlossaryView))
+      yield* mount(Listed(Reactive.fromRef(list), PairView, GlossaryView))
       yield* findText("alpha")
 
       const [alpha] = screen.getAllByRole("term")
@@ -162,7 +163,7 @@ describe("the renderer", () => {
       const swapped = labels.with(3, "Row 150").with(150, "Row 3")
       const list = yield* SubscriptionRef.make(items(labels))
 
-      yield* mount(Listed(Reactive.fromSubscriptionRef(list), ItemView, RowsView))
+      yield* mount(Listed(Reactive.fromRef(list), ItemView, RowsView))
 
       const rows = yield* find("list", "Rows")
       const insertions = yield* insertionsInto(rows)
@@ -186,7 +187,7 @@ describe("the renderer", () => {
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => Reflect.deleteProperty(Element.prototype, "moveBefore")),
       )
-      yield* mount(Listed(Reactive.fromSubscriptionRef(list), ItemView, RowsView))
+      yield* mount(Listed(Reactive.fromRef(list), ItemView, RowsView))
       yield* find("list", "Rows")
       yield* SubscriptionRef.set(list, items(["Three", "One", "Two"]))
       yield* eventually(() => expect(textsOf("listitem")).toEqual(["Three", "One", "Two"]))

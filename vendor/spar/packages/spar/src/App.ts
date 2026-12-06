@@ -1,40 +1,59 @@
-import { Effect, Layer, Option, Scheduler, Schema, Semaphore, Tracer } from "effect"
+import { Cause, Effect, Layer, Option, Scheduler, Schema, Semaphore, Tracer } from "effect"
 import type { Context } from "effect"
-import * as Cell from "./internal/cell.ts"
+import * as Cell from "./render/build/cell.ts"
 import { Text, stateId } from "./internal/dehydrated.ts"
 import type { Dehydrated } from "./internal/dehydrated.ts"
-import { Hydrating, OnServer, Seed } from "./internal/server.ts"
+import { clearedAfter, drawnOn, pageIn, runOn } from "./render/host/page.ts"
+import { Seed } from "./internal/seed.ts"
+import { OnServer } from "./render/build/server.ts"
 import { Tree, UiTree } from "./internal/uiTree.ts"
-import { ActionScope } from "./internal/actionScope.ts"
-import { browserScheduler } from "./internal/soon.ts"
-import * as Dom from "./internal/dom.ts"
-import { Frame, noPage } from "./internal/frame.ts"
-import { toHtml } from "./internal/html.ts"
+import { OnBrowserScheduler, browserScheduler } from "./render/host/scheduler.ts"
+import * as Dom from "./render/host/dom.ts"
+import { Frame, noPage } from "./render/host/frame.ts"
+import { toHtml } from "./render/host/html.ts"
 import { Preload } from "./internal/preload.ts"
 import { installed } from "./internal/hook.ts"
-import { starter } from "./internal/listen.ts"
+import { starter } from "./render/host/listen.ts"
 import * as Pieces from "./internal/pieces.ts"
-import { fromCell } from "./internal/reactive.ts"
-import { renderInto } from "./internal/render.ts"
+import { fromCell } from "./render/build/reactive.ts"
+import { live } from "./render/host/rendererIn.ts"
+import * as Renderer from "./render/Renderer.ts"
 import { Inspector } from "./Store.ts"
 import type { Router } from "./Router.ts"
-import type { Component } from "./View.ts"
+import type { Mountable } from "./render/View.ts"
+import { child, rooted } from "./render/build/component.ts"
+import type { AtRoot } from "./render/build/component.ts"
 
-export { CrashReporter } from "./internal/crash.ts"
-export type { Where as CrashWhere } from "./internal/crash.ts"
-export type { Frame } from "./internal/frame.ts"
+export { CrashReporter } from "./render/host/crash.ts"
+export type { Where as CrashWhere } from "./render/host/crash.ts"
+export type { Frame } from "./render/host/frame.ts"
 
 export type NoProps = Readonly<Record<string, never>>
 
-const overlayRoot = Effect.acquireRelease(Effect.sync(Dom.addOverlayRoot), (root) =>
-  Effect.sync(() => root.remove()),
-)
-
-type Options<R, LayerError> = {
+type Drawn<R, LayerError> = {
   readonly target: HTMLElement
-  readonly layer: Layer.Layer<NoInfer<Exclude<R, Frame>>, LayerError>
+  readonly layer: Layer.Layer<NoInfer<AtRoot<R>>, LayerError>
+}
+
+type Rendered<R, LayerError> = {
+  readonly target?: undefined
+  readonly layer: Layer.Layer<NoInfer<AtRoot<R>> | Renderer.Renderer, LayerError>
+}
+
+type Options<R, LayerError> = (Drawn<R, LayerError> | Rendered<R, LayerError>) & {
   readonly shown?: Effect.Effect<void>
 }
+
+const provided = <R, LayerError, Rest>(
+  app: Effect.Effect<never, LayerError, Exclude<R, Frame> | Renderer.Renderer | Rest>,
+  options: Options<R, LayerError>,
+): Effect.Effect<never, LayerError, Rest> =>
+  options.target === undefined
+    ? Effect.provide(app, rooted<R, Renderer.Renderer, LayerError>(options.layer))
+    : Effect.provide(
+        app,
+        Layer.merge(rooted<R, never, LayerError>(options.layer), Renderer.dom(options.target)),
+      )
 
 const sent = (): Option.Option<Dehydrated> =>
   Option.flatMap(Option.fromNullOr(Dom.textOf(stateId)), Schema.decodeUnknownOption(Text))
@@ -48,10 +67,10 @@ const continued = (state: Dehydrated) =>
   })
 
 const rehearsal =
-  <R>(component: Component<NoProps, never, R>, context: Context.Context<Exclude<R, Frame>>) =>
+  <R>(component: Mountable<NoProps, never, R>, context: Context.Context<Exclude<R, Frame>>) =>
   (memory: Layer.Layer<Router>): Effect.Effect<void> =>
     Effect.flatMap(Layer.build(memory), (router) =>
-      Effect.flatMap(component.mount({}), toHtml).pipe(
+      Effect.flatMap(child(component, {}), toHtml).pipe(
         Effect.provide(router),
         Effect.provideService(Frame, noPage),
         Effect.provideService(OnServer, true),
@@ -97,58 +116,62 @@ const taken = Effect.fnUntraced(function* (taking: Taking) {
   )
 })
 
+const inPageOnly = (renderer: Renderer.Live, effect: Effect.Effect<void>) =>
+  renderer.inPage ? effect : Effect.void
+
+const scheduled = <A, E, R>(running: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.flatMap(OnBrowserScheduler, (inBrowser) =>
+    inBrowser ? Effect.provideService(running, Scheduler.Scheduler, browserScheduler) : running,
+  )
+
 const started = <R, LayerError>(
-  component: Component<NoProps, never, R>,
+  component: Mountable<NoProps, never, R>,
   options: Options<R, LayerError>,
-  existing: (target: HTMLElement) => Dom.Cursor | undefined,
+  existing: (target: Dom.Host) => Dom.Cursor | undefined,
   state: Dehydrated,
   name: string,
 ): Effect.Effect<never, LayerError> => {
   const adopters = Cell.make<ReadonlyMap<string, Pieces.Adopt>>(new Map())
   const expecting = Cell.make(state.pieces === true)
 
-  return Effect.all({
+  const app = Effect.all({
     scope: Effect.scope,
-    overlays: overlayRoot,
+    renderer: live,
     context: Effect.context<Exclude<R, Frame>>(),
   }).pipe(
-    Effect.tap(() => Effect.sync(() => Dom.markTaken(options.target, Pieces.taken))),
-    Effect.flatMap(({ scope, overlays, context }) => {
-      const claim = existing(options.target)
-      const hydrating = Cell.make(claim !== undefined)
+    Effect.tap(({ renderer }) =>
+      inPageOnly(
+        renderer,
+        Effect.sync(() => Dom.markTaken(renderer.target, Pieces.taken)),
+      ),
+    ),
+    Effect.flatMap(({ scope, renderer, context }) => {
+      const page = pageIn(renderer, scope, existing(renderer.target))
 
       return Effect.andThen(
         Effect.map(Effect.service(UiTree), (tree) => tree.restore(state.ui)),
-        component.mount({}),
+        child(component, {}),
       ).pipe(
-        Effect.flatMap((element) =>
-          renderInto(element, { parent: options.target, before: null, namespace: "html" }, claim),
-        ),
-        Effect.andThen(
-          Effect.sync(() => {
-            hydrating.write(false)
-            Option.map(Option.fromNullishOr(claim), (cursor) => Dom.dropRest(cursor, null))
-          }),
-        ),
+        drawnOn(page),
         (mounted) =>
           Effect.withSpan(mounted, name, { captureStackTrace: false, ...continued(state) }),
         Effect.andThen(options.shown ?? Effect.void),
-        Effect.andThen(taken({ adopters, expecting })),
+        Effect.andThen(inPageOnly(renderer, taken({ adopters, expecting }))),
         Effect.andThen(
           Option.match(installed.read(), {
             onNone: () => Effect.void,
             onSome: (hook) => hook.attach,
           }),
         ),
-        Effect.provideService(Hydrating, hydrating),
-        Effect.provideService(ActionScope, scope),
-        Effect.provideService(Frame, { target: options.target, overlays }),
+        Effect.andThen(clearedAfter(page)),
+        runOn(page),
         Effect.provideService(Preload, rehearsal(component, context)),
       )
     }),
-    Effect.andThen(Effect.addFinalizer(() => Effect.sync(() => Dom.clear(options.target)))),
     Effect.andThen(Effect.never),
-    Effect.provide(options.layer),
+  )
+
+  return provided(app, options).pipe(
     Effect.provideService(Pieces.Adopters, {
       register: (key, adopt) =>
         Effect.sync(() => adopters.write(new Map([...adopters.read(), [key, adopt]]))),
@@ -158,21 +181,25 @@ const started = <R, LayerError>(
       Seed,
       Pieces.seededWith(state.stores, Pieces.arrivedEarly(Dom.waitingPieces(Pieces.holder))),
     ),
-    (app) =>
-      Option.match(installed.read(), { onNone: () => app, onSome: (hook) => hook.wrap(app) }),
+    (running) =>
+      Option.match(installed.read(), {
+        onNone: () => running,
+        onSome: (hook) => hook.wrap(running),
+      }),
     Effect.scoped,
-    Effect.provideService(Scheduler.Scheduler, browserScheduler),
+    scheduled,
+    Effect.tapCauseIf(Cause.hasDies, (cause) => Effect.logError(`${name} stopped`, cause)),
   )
 }
 
-export const mount = <R, LayerError = never>(
-  component: Component<NoProps, never, R>,
+export const mount = <R = never, LayerError = never>(
+  component: Mountable<NoProps, never, R>,
   options: Options<R, LayerError>,
 ): Effect.Effect<never, LayerError> =>
   started(component, options, () => undefined, nothingSent, "App.mount")
 
-export const hydrate = <R, LayerError = never>(
-  component: Component<NoProps, never, R>,
+export const hydrate = <R = never, LayerError = never>(
+  component: Mountable<NoProps, never, R>,
   options: Options<R, LayerError>,
 ): Effect.Effect<never, LayerError> =>
   Effect.suspend(() =>

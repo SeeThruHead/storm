@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import * as Cell from "../src/internal/cell.ts"
+import * as Cell from "../src/render/internal/cell.ts"
 
 const heard = () => {
   const cell = Cell.make(0)

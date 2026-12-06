@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Effect, Layer, Option, Schema } from "effect"
-import { For, Reactive, compose, withEffectProps, withProps } from "spar"
+import { Reactive, View } from "spar"
 import * as Testing from "spar/testing"
 import { Header } from "../builtins/Header.tsx"
 import { builtins } from "../builtins/index.ts"
@@ -21,65 +21,66 @@ const Hello = define({
   name: "test/hello",
   options: Note,
   publishes: noEvents,
-  view: compose(withProps({ options: Note }))((props) => <main aria-label="Hello">{props.options.text}</main>)
+  view: (props: { readonly options: typeof Note.Type }) => <main aria-label="Hello">{props.options.text}</main>
 })
 
 const Stack = Schema.Struct({ children: Schema.Array(Placement) })
 
-const Stacked = define({
-  name: "test/stack",
-  options: Stack,
-  publishes: noEvents,
-  view: compose(withProps({ options: Stack }))((props) => (
-    <div aria-label="Stack" role="group">
-      <For each={props.options.children} by={(child) => JSON.stringify(child)}>
-        {(child) => <Mount placement={child} />}
-      </For>
-    </div>
-  ))
-})
+const StackView = (props: { readonly options: typeof Stack.Type }) => (
+  <div aria-label="Stack" role="group">
+    {props.options.children.map((child) => (
+      <Mount key={JSON.stringify(child)} placement={View.live(child)} />
+    ))}
+  </div>
+)
+
+const Stacked = define({ name: "test/stack", options: Stack, publishes: noEvents, view: StackView })
 
 const Counted = Schema.Union([Schema.TaggedStruct("Counted", { count: Schema.Int })])
 
 const counterEvents = { name: "test/counter", publishes: Counted }
 
+const NoOptions = Schema.Struct({})
+
 const Counter = define({
   ...counterEvents,
-  options: Schema.Struct({}),
-  view: compose(
-    withProps({ options: Schema.Struct({}) }),
-    withEffectProps(
-      Effect.fnUntraced(function* () {
-        const sdk = yield* Sdk
-        return { onCount: sdk.events.publish(counterEvents, { _tag: "Counted", count: 3 }).pipe(Effect.orDie) }
-      })
+  options: NoOptions,
+  view: Effect.fn("Counter")(
+    function* (_props: { readonly options: typeof NoOptions.Type }) {
+      const sdk = yield* Sdk
+      return { onCount: sdk.events.publish(counterEvents, { _tag: "Counted", count: 3 }).pipe(Effect.orDie) }
+    },
+    Effect.map(
+      View.of((props) => (
+        <button type="button" onClick={props.onCount}>
+          Count
+        </button>
+      ))
     )
-  )((props) => (
-    <button type="button" onClick={props.onCount}>
-      Count
-    </button>
-  ))
+  )
 })
 
 const Listener = define({
   name: "test/listener",
-  options: Schema.Struct({}),
+  options: NoOptions,
   publishes: noEvents,
-  view: compose(
-    withProps({ options: Schema.Struct({}) }),
-    withEffectProps(
-      Effect.fnUntraced(function* () {
-        const sdk = yield* Sdk
-        const latest = yield* sdk.events.latest(counterEvents, "Counted")
-        return {
-          heard: Reactive.map(latest, (event) =>
-            Option.match(event, { onNone: () => "nothing yet", onSome: (counted) => `heard ${counted.count}` })
-          )
-        }
-      })
-    )
-  )((props) => <output aria-label="Heard">{props.heard}</output>)
+  view: Effect.fn("Listener")(
+    function* (_props: { readonly options: typeof NoOptions.Type }) {
+      const sdk = yield* Sdk
+      const latest = yield* sdk.events.latest(counterEvents, "Counted")
+      return {
+        heard: Reactive.map(latest, (event) =>
+          Option.match(event, { onNone: () => "nothing yet", onSome: (counted) => `heard ${counted.count}` })
+        )
+      }
+    },
+    Effect.map(View.of((props) => <output aria-label="Heard">{props.heard}</output>))
+  )
 })
+
+const headerPlacement = Reactive.succeed(Placement.make({ component: Header.registered.name }))
+
+const HeaderOnly = () => <Mount placement={headerPlacement} />
 
 const registry: Registry = [
   ...builtins,
@@ -149,11 +150,7 @@ it.live("a built-in screen works when it is given only the SDK", () =>
   Effect.gen(function* () {
     const sdkOnly = Layer.effectContext(Effect.context<Sdk>()).pipe(Layer.provide(app))
     yield* Effect.gen(function* () {
-      yield* Testing.mount(
-        compose(withProps({}))(() => (
-          <Mount placement={Reactive.succeed(Placement.make({ component: Header.registered.name }))} />
-        ))
-      )
+      yield* Testing.mount(HeaderOnly)
       yield* Testing.eventually(() => expect(document.querySelector(".head h1")?.textContent).toBe("Storm"))
     }).pipe(Effect.provide(sdkOnly))
   }).pipe(Effect.scoped)
@@ -161,22 +158,20 @@ it.live("a built-in screen works when it is given only the SDK", () =>
 
 const SliceWatcher = define({
   name: "test/slice-watcher",
-  options: Schema.Struct({}),
+  options: NoOptions,
   publishes: noEvents,
-  view: compose(
-    withProps({ options: Schema.Struct({}) }),
-    withEffectProps(
-      Effect.fnUntraced(function* () {
-        const sdk = yield* Sdk
-        const latest = yield* sdk.events.latest(Storm, "SlicePicked")
-        return {
-          seen: Reactive.map(latest, (event) =>
-            Option.match(event, { onNone: () => "none", onSome: (picked) => picked.slice })
-          )
-        }
-      })
-    )
-  )((props) => <output aria-label="Seen">{props.seen}</output>)
+  view: Effect.fn("SliceWatcher")(
+    function* (_props: { readonly options: typeof NoOptions.Type }) {
+      const sdk = yield* Sdk
+      const latest = yield* sdk.events.latest(Storm, "SlicePicked")
+      return {
+        seen: Reactive.map(latest, (event) =>
+          Option.match(event, { onNone: () => "none", onSome: (picked) => picked.slice })
+        )
+      }
+    },
+    Effect.map(View.of((props) => <output aria-label="Seen">{props.seen}</output>))
+  )
 })
 
 it.live("the shell publishes SlicePicked on the bus when the viewer moves to another slice", () =>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
-import { Reactive, compose, withProps } from "spar"
+
 import * as Testing from "spar/testing"
 import { faces, kindChoices } from "../samples.ts"
 import { recordClicks } from "../test/Clicks.ts"
@@ -10,6 +10,8 @@ import { FilterChips } from "./FilterChips.tsx"
 import { SliceEntry, SliceNow, SliceRoll, SliceTop } from "./SliceEntry.tsx"
 import { CardDoing, CardText, CardTop, CardWork, Machine, Server, Stage, TeamCard } from "./TeamCard.tsx"
 
+const ChipExample = () => <Chip tone="blocked">blocked</Chip>
+
 const buttonHolding = (text: string) =>
   Effect.flatMap(Testing.findText(text), (found) => Effect.fromNullishOr(found.closest("button")))
 
@@ -17,7 +19,7 @@ describe("navigation pieces", () => {
   it.live("a sidebar entry says which slice it is, whether it is the current one, and reports a click", () =>
     Effect.gen(function* () {
       const { note, after } = yield* recordClicks
-      const Example = compose(withProps({}))(() => (
+      const Example = () => (
         <nav aria-label="Slices">
           <SliceEntry current={true} onSelect={note("storm")}>
             <Avatar face={faces.stormSlice} size={32} />
@@ -32,7 +34,7 @@ describe("navigation pieces", () => {
             <SliceNow>ubuntu-docker</SliceNow>
           </SliceEntry>
         </nav>
-      ))
+      )
       yield* Testing.mount(Example)
       const storm = yield* buttonHolding("Storm")
       const homelab = yield* buttonHolding("Homelab")
@@ -47,7 +49,7 @@ describe("navigation pieces", () => {
   it.live("a team card names its agent, says what it is doing in words, and toggles as picked", () =>
     Effect.gen(function* () {
       const { note, after } = yield* recordClicks
-      const Example = compose(withProps({}))(() => (
+      const Example = () => (
         <TeamCard picked={false} onPick={note("worker")}>
           <Avatar face={faces.worker} size={32} />
           <CardTop name="storm-worker-1" time="12m" />
@@ -59,7 +61,7 @@ describe("navigation pieces", () => {
             <CardText>PR 3 sk/client-design-system</CardText>
           </CardWork>
         </TeamCard>
-      ))
+      )
       yield* Testing.mount(Example)
       const card = yield* buttonHolding("storm-worker-1")
       expect(card.getAttribute("aria-pressed")).toBe("false")
@@ -74,14 +76,7 @@ describe("navigation pieces", () => {
   it.live("filter chips mark the current choice and report the one picked", () =>
     Effect.gen(function* () {
       const { note, after } = yield* recordClicks
-      const Example = compose(withProps({}))(() => (
-        <FilterChips
-          label="Kind"
-          choices={Reactive.succeed(kindChoices)}
-          current={Reactive.succeed("all")}
-          onPick={note}
-        />
-      ))
+      const Example = () => <FilterChips label="Kind" choices={kindChoices} current="all" onPick={note} />
       yield* Testing.mount(Example)
       yield* Testing.find("group", "Kind")
       const all = yield* Testing.find("button", "All")
@@ -95,8 +90,7 @@ describe("navigation pieces", () => {
 
   it.live("a chip carries its tone for the stylesheet", () =>
     Effect.gen(function* () {
-      const Example = compose(withProps({}))(() => <Chip tone="blocked">blocked</Chip>)
-      yield* Testing.mount(Example)
+      yield* Testing.mount(ChipExample)
       const chip = yield* Testing.findText("blocked")
       expect(chip.dataset["tone"]).toBe("blocked")
     }).pipe(Effect.scoped)

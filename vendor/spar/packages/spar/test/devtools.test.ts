@@ -3,7 +3,7 @@ import { screen } from "@testing-library/dom"
 import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { KeyValueStore } from "effect/persistence"
-import { Outbox, Props, State as OneState, Store, View, compose } from "spar"
+import { Outbox, State as OneState, Store, View } from "spar"
 import * as Devtools from "spar/devtools"
 import * as Testing from "spar/testing"
 import { jsx } from "spar/jsx-runtime"
@@ -31,21 +31,16 @@ const layer = Tally.layer.pipe(
   Layer.provideMerge(OneState.layer),
 )
 
-const Screen = compose(
-  Effect.fnUntraced(function* () {
+const Screen = Effect.fn("Screen")(
+  function* () {
     const tally = yield* Tally
 
-    return {
-      count: tally.select.count,
-      tools: yield* View.child(Devtools.Panel, {}),
-    }
-  }),
-)(
-  View.make(
-    "ScreenView",
-    { count: Props.Reactive(Schema.Finite), tools: Props.Element },
-    ({ count, tools }) =>
-      jsx("main", { children: [jsx("output", { "aria-label": "Count", children: count }), tools] }),
+    return { count: tally.select.count, panel: yield* View.mount(Devtools.Panel, {}) }
+  },
+  Effect.map(({ count, panel }) =>
+    jsx("main", {
+      children: [jsx("output", { "aria-label": "Count", children: count }), panel],
+    }),
   ),
 )
 
@@ -59,14 +54,48 @@ const exported = (): string => {
   return box instanceof HTMLTextAreaElement ? box.value : ""
 }
 
+const recorded = (): string => {
+  const box = screen.getByLabelText("test/Tally recording")
+
+  return box instanceof HTMLTextAreaElement ? box.value : ""
+}
+
 const problem = (): string | null => screen.getByLabelText("test/Tally problem").textContent
 
 const waiting = (): string | null => screen.getByLabelText("Outbox waiting").textContent
 
+const changed = (): string | null => screen.getByLabelText("test/Tally changed").textContent
+
+const said = (expected: string) => Testing.eventually(() => expect(changed()).toBe(expected))
+
 const shows = (expected: string, where: string) =>
   Testing.eventually(() => expect([count(), position()]).toEqual([expected, where]))
 
+const toLoad = (): string => {
+  const box = screen.getByLabelText("test/Tally log to load")
+
+  return box instanceof HTMLTextAreaElement ? box.value : "not a text area"
+}
+
 describe("devtools", () => {
+  it.live("a store's panel starts with nothing exported, nothing to load and no problem", () =>
+    Effect.gen(function* () {
+      yield* Testing.mount(Screen)
+      yield* Testing.eventually(() => expect(position()).toBe("live"))
+      expect([exported(), toLoad(), problem()]).toEqual(["", "", ""])
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.live("says so when the action shown changed nothing in the store", () =>
+    Effect.gen(function* () {
+      const tally = yield* Tally
+
+      yield* Testing.mount(Screen)
+      yield* tally.commands.added({ by: 0 })
+      yield* said("Nothing in this store changed.")
+    }).pipe(Effect.provide(layer)),
+  )
+
   it.live("lists each action and steps the screen back and forward through them", () =>
     Effect.gen(function* () {
       const tally = yield* Tally
@@ -74,14 +103,17 @@ describe("devtools", () => {
       yield* Testing.mount(Screen)
       yield* Testing.click("button", "Back")
       yield* shows("0", "live")
+      yield* said("No action yet.")
       yield* tally.commands.added({ by: 1 })
       yield* tally.commands.added({ by: 10 })
       yield* tally.commands.added({ by: 100 })
       yield* Testing.findText('added {"by":100}')
       yield* shows("111", "live")
+      yield* said("count: 11 → 111")
 
       yield* Testing.click("button", "Back")
       yield* shows("11", "action 2")
+      yield* said("count: 1 → 11")
       yield* Testing.click("button", "Back")
       yield* Testing.click("button", "Back")
       yield* shows("1", "action 1")
@@ -127,6 +159,12 @@ describe("devtools", () => {
           [3, { by: 100 }],
         ])
 
+        yield* Testing.click("button", "Record as a test")
+        yield* Testing.eventually(() => expect(recorded()).toContain('"state":{"count":111}'))
+        expect(
+          yield* Testing.replay(Tally, yield* Schema.decodeEffect(Store.RecordingText)(recorded())),
+        ).toEqual({ count: 111 })
+
         yield* Testing.fill(
           "textbox",
           "test/Tally log to load",
@@ -137,6 +175,7 @@ describe("devtools", () => {
         )
         yield* Testing.click("button", "Load log")
         yield* shows("77", "action 2")
+        yield* said("count: 7 → 77")
         yield* Testing.findText('added {"by":70}')
         yield* Testing.click("button", "Back")
         yield* shows("7", "action 1")

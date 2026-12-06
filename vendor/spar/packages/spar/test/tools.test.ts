@@ -1,11 +1,11 @@
+import { App, Component, Router, State as OneState, Store, UiState, View } from "spar"
 import { describe, expect, it } from "@effect/vitest"
 import { fireEvent, screen } from "@testing-library/dom"
 import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { App, Router, State as OneState, Store, UiState, View, compose, uses } from "spar"
-import { install, uninstall } from "spar/devtools/client"
+import { install, reported, uninstall } from "spar/devtools/client"
 import { FetchHttpClient } from "effect/http"
-import * as Cell from "../src/internal/cell.ts"
+import * as Cell from "../src/render/internal/cell.ts"
 import { sparDevtools } from "spar/devtools/vite"
 import * as Testing from "spar/testing"
 import { DeskView } from "./timeline.tsx"
@@ -27,9 +27,8 @@ class Tally extends Store.Tag<Tally>()("test/Tally", {
 
 const next = Router.route("/next")
 
-const Desk = compose(
-  uses(["Tally", "Router.Router"]),
-  Effect.fnUntraced(function* () {
+const Desk = Effect.fn("Desk")(
+  function* () {
     const tally = yield* Tally
     const router = yield* Router.Router
 
@@ -39,13 +38,14 @@ const Desk = compose(
       onAdd: tally.commands.added({ by: 1 }),
       onGo: router.go(next, {}),
     }
-  }),
-)(DeskView)
+  },
+  Effect.map(DeskView),
+  Component.using(["Tally", "Router.Router"]),
+)
 
 const layer = Layer.mergeAll(Tally.layer, Router.Router.layerMemory("/")).pipe(
   Layer.provide(SecureRandom.layerWebCrypto),
   Layer.provideMerge(OneState.layer),
-  Layer.provideMerge(Layer.succeed(View.SlowAfter, Number.POSITIVE_INFINITY)),
 )
 
 const mounted = Effect.gen(function* () {
@@ -54,7 +54,10 @@ const mounted = Effect.gen(function* () {
     (node) => Effect.sync(() => node.remove()),
   )
 
-  yield* Effect.forkScoped(App.mount(Desk, { target, layer }), { startImmediately: true })
+  yield* App.mount(Desk, { target, layer }).pipe(
+    Effect.provideService(View.SlowAfter, Number.POSITIVE_INFINITY),
+    Effect.forkScoped({ startImmediately: true }),
+  )
 })
 
 const withTools = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -104,6 +107,12 @@ const facts = (table: string): ReadonlyArray<string> =>
       .join(" "),
   )
 
+const outlineBox = (): ReadonlyArray<string> => {
+  const { left, top, width, height } = screen.getByLabelText("Highlighted component").style
+
+  return [left, top, width, height]
+}
+
 const asked = Cell.make<ReadonlyArray<string>>([])
 
 const answered = (address: string): Response => {
@@ -112,7 +121,7 @@ const answered = (address: string): Response => {
 
   asked.write([
     ...asked.read(),
-    address.slice(address.indexOf("/@spar"), address.lastIndexOf("/") + 1),
+    `${address.slice(address.indexOf("/@spar"), address.lastIndexOf("/") + 1)}${address.slice(address.lastIndexOf("?"))}`,
   ])
 
   return first
@@ -173,14 +182,144 @@ const spans = (): ReadonlyArray<string> =>
       item.getAttribute("data-where"),
       item.querySelector("strong")?.textContent,
       item.getAttribute("data-failed"),
-      item.querySelector("div")?.style.paddingLeft,
+      item.querySelector<HTMLElement>("[data-span-name]")?.style.paddingLeft,
     ].join(" "),
   )
 
 const listed = (): ReadonlyArray<string | null | undefined> =>
-  [...screen.getByLabelText("Everything that happened").querySelectorAll("ol li")].map(
-    (item) => item.querySelector("code")?.textContent,
+  [...screen.getByLabelText("Everything that happened").querySelectorAll("ol li")].map((item) =>
+    item.querySelector("[data-what]")?.textContent?.trim(),
   )
+
+const rowsScrubbed = (): number =>
+  document.querySelectorAll('[data-moment][data-scrubbed="yes"]').length
+
+const eventFacts = (): ReadonlyArray<string | number | null | undefined> => {
+  const cells = [...screen.getByLabelText("About the event").querySelectorAll("td")].map(
+    (cell) => cell.textContent ?? "",
+  )
+
+  return [
+    screen.getByLabelText("Event").querySelector("h2")?.textContent,
+    cells[0],
+    cells[1]?.length,
+    cells[2]?.length,
+    screen.getByLabelText("What the event carried").textContent,
+  ]
+}
+
+const chained = (): ReadonlyArray<string> =>
+  [...screen.getByLabelText("Cause and effect").querySelectorAll("li")].map(
+    (item) =>
+      `${item.textContent?.replace(/\s+/g, " ").trim()} | ${item.getAttribute("aria-current")}`,
+  )
+
+const branchesListed = (): ReadonlyArray<string> =>
+  [...screen.getByLabelText("Branches").querySelectorAll("button")].map((button) =>
+    [button.textContent, button.title, button.getAttribute("aria-pressed")].join(" | "),
+  )
+
+const liveness = (): string | null =>
+  screen.getByLabelText("Timeline position").getAttribute("data-live")
+
+const laneTracks = (): ReadonlyArray<string> =>
+  [...document.querySelectorAll<HTMLElement>("[data-lane-track]")].map((track) =>
+    track.style.background.slice(0, "linear-gradient".length),
+  )
+
+const lanesSurface = (): Element => {
+  const found = document.querySelector("[data-lanes-surface]")
+  if (found === null) throw new Error("no lanes")
+
+  return found
+}
+
+describe("the lanes", () => {
+  it.live("dragging across them lights up an event, and letting go shows that moment", () =>
+    withTools(
+      Effect.gen(function* () {
+        yield* mounted
+        yield* Testing.click("button", "Devtools")
+        yield* Testing.fill("textbox", "Draft", "hi")
+        yield* Testing.click("button", "Add")
+        yield* Testing.eventually(() => expect(listed().length).toBeGreaterThan(1))
+
+        yield* Effect.sync(() => fireEvent.pointerMove(lanesSurface(), { clientX: 0 }))
+        expect(rowsScrubbed()).toBe(0)
+
+        yield* Effect.sync(() => fireEvent.pointerDown(lanesSurface(), { clientX: 0 }))
+        yield* Testing.eventually(() => expect(rowsScrubbed()).toBe(1))
+        yield* Effect.sync(() => fireEvent.pointerMove(lanesSurface(), { clientX: 0 }))
+        yield* Effect.sync(() => fireEvent.pointerUp(lanesSurface(), { clientX: 0 }))
+        yield* Testing.eventually(() => {
+          expect(rowsScrubbed()).toBe(0)
+          expect(
+            document.querySelector('[data-moment][aria-current="true"] [data-seq]')?.textContent,
+          ).toBe("1")
+        })
+        yield* Testing.click("button", "Back to now")
+      }).pipe(Effect.scoped),
+    ),
+  )
+
+  it.live(
+    "a fork from an earlier event is listed beside the main line, and switching goes back",
+    () =>
+      withTools(
+        Effect.gen(function* () {
+          yield* mounted
+          yield* Testing.click("button", "Devtools")
+          yield* Testing.fill("textbox", "Draft", "hi")
+          yield* Testing.click("button", "Add")
+          yield* Testing.eventually(() => expect(listed()).toHaveLength(2))
+          yield* Testing.click("button", "Jump to 1")
+          yield* Testing.click("button", "Fork from here")
+          yield* Testing.eventually(() => expect(branchesListed()).toHaveLength(2))
+          expect(branchesListed()).toEqual([
+            "Main | 2 moments | false",
+            "Fork 1 | 1 moments, forked at 1 | true",
+          ])
+          yield* Testing.click("button", "Main")
+          yield* Testing.eventually(() =>
+            expect(branchesListed()).toEqual([
+              "Main | 2 moments | true",
+              "Fork 1 | 1 moments, forked at 1 | false",
+            ]),
+          )
+        }).pipe(Effect.scoped),
+      ),
+  )
+
+  it.live("hide and show from the bar", () =>
+    withTools(
+      Effect.gen(function* () {
+        yield* mounted
+        yield* Testing.click("button", "Devtools")
+        yield* Testing.click("button", "Lanes")
+        yield* Testing.eventually(() =>
+          expect(document.querySelector('[aria-label="Lanes"]')?.hasAttribute("hidden")).toBe(true),
+        )
+      }).pipe(Effect.scoped),
+    ),
+  )
+
+  it.effect("a devtools start that fails is logged and still fails", () =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(reported(Effect.fail("no tools")))
+
+      expect(exit._tag).toBe("Failure")
+    }),
+  )
+})
+
+const shortcut = (code: string) =>
+  fireEvent.keyDown(document, { code, altKey: true, shiftKey: true })
+
+const toggle = () => screen.getByRole("button", { name: "Devtools" })
+
+const changedText = () => screen.getByLabelText("What the event changed").textContent ?? ""
+
+const lanesButton = () => screen.getByRole("button", { name: "Lanes", hidden: true })
 
 describe("devtools an app did not ask for", () => {
   it.live("once installed, an app that never mentions them gets the tools and the one log", () =>
@@ -203,8 +342,16 @@ describe("devtools an app did not ask for", () => {
           expect(screen.getByLabelText("Trace shown").textContent).toBe("2 spans"),
         )
 
+        expect(liveness()).toBe("yes")
+        expect(laneTracks()).toEqual(["linear-gradient", "linear-gradient"])
         yield* Testing.click("button", "Jump to 1")
         yield* shows("0", "hi", "At 1")
+        yield* Testing.eventually(() =>
+          expect(eventFacts()).toEqual(["#1 Desk . draft", "ui", 32, 16, '"hi"']),
+        )
+        expect(chained()).toEqual(['1 ui Desk . draft "hi" | true'])
+        expect(liveness()).toBe("no")
+        yield* Testing.eventually(() => expect(changedText()).toMatch(/Desk \. draft.*"hi"/))
         expect(
           [...screen.getByLabelText("Everything that happened").querySelectorAll("ol li")].map(
             (item) => item.getAttribute("aria-current"),
@@ -227,11 +374,56 @@ describe("devtools an app did not ask for", () => {
         expect(traceShown()).toBe(first)
         yield* Testing.click("button", "Back to now")
         yield* shows("1", "later", "Now")
+        fireEvent.click(screen.getByText('Desk . draft "hi"', { selector: "code" }))
+        yield* shows("0", "hi", "At 1")
+        yield* Testing.click("button", "Back to now")
+        yield* shows("1", "later", "Now")
+        yield* Testing.eventually(() =>
+          expect(changedText()).toMatch(/Desk \. draft\s+"hi" → "later"/),
+        )
         yield* Testing.click("button", "Earlier")
         yield* shows("1", "later", "At 3")
         yield* Testing.click("button", "Later")
         yield* shows("1", "later", "Now")
         expect(screen.getByLabelText("test/Tally position").textContent).toBe("live")
+
+        fireEvent.keyDown(document, { code: "ArrowLeft" })
+        shortcut("KeyX")
+        yield* shows("1", "later", "Now")
+        shortcut("ArrowLeft")
+        yield* shows("1", "later", "At 3")
+        shortcut("ArrowRight")
+        yield* shows("1", "later", "Now")
+        shortcut("ArrowLeft")
+        yield* shows("1", "later", "At 3")
+        shortcut("KeyX")
+        shortcut("ArrowLeft")
+        yield* shows("1", "hi", "At 2")
+        shortcut("End")
+        yield* shows("1", "later", "Now")
+
+        const wasOpen = toggle().getAttribute("aria-expanded")
+        const lanesWere = lanesButton().getAttribute("aria-pressed")
+
+        shortcut("KeyD")
+        shortcut("KeyL")
+        yield* Testing.eventually(() =>
+          expect([
+            toggle().getAttribute("aria-expanded"),
+            lanesButton().getAttribute("aria-pressed"),
+          ]).toEqual([String(wasOpen !== "true"), String(lanesWere !== "true")]),
+        )
+
+        fireEvent.keyDown(document, { code: "KeyD" })
+        fireEvent.keyDown(document, { code: "KeyL" })
+        shortcut("KeyX")
+        shortcut("KeyD")
+        yield* Testing.eventually(() =>
+          expect([
+            toggle().getAttribute("aria-expanded"),
+            lanesButton().getAttribute("aria-pressed"),
+          ]).toEqual([String(wasOpen === "true"), String(lanesWere !== "true")]),
+        )
       }),
     ),
   )
@@ -241,7 +433,14 @@ describe("devtools an app did not ask for", () => {
       Effect.gen(function* () {
         yield* mounted
         yield* Testing.click("button", "Devtools")
-        expect(screen.getByLabelText("Picked component").textContent).toBe("Nothing picked yet")
+        yield* Testing.eventually(() =>
+          expect(
+            ["Picked component", "Where it is", "Services", "Failures it recovers from"].map(
+              (label) => screen.getByLabelText(label).textContent,
+            ),
+          ).toEqual(["Nothing picked yet", "", "", ""]),
+        )
+        expect([facts("Props"), facts("UI state")]).toEqual([[], []])
 
         const draft = yield* Testing.find("textbox", "Draft")
         const tools = yield* Testing.find("button", "Devtools")
@@ -256,6 +455,7 @@ describe("devtools an app did not ask for", () => {
         yield* Testing.eventually(() =>
           expect(screen.getByLabelText("Highlighted component").textContent).toBe("DeskView"),
         )
+        expect(outlineBox()).toEqual(["0px", "0px", "0px", "0px"])
         yield* Effect.sync(() => fireEvent.click(veil, { clientX: 10, clientY: 10 }))
         yield* Testing.gone("button", "Pick a component on the page")
         yield* Testing.eventually(() => expect(facts("Props")).toContain('draft ""'))
@@ -353,7 +553,7 @@ describe("devtools an app did not ask for", () => {
           ...(screen
             .getByLabelText("Spans")
             .querySelector('li[data-where="page"]')
-            ?.querySelectorAll<HTMLElement>("div > div") ?? []),
+            ?.querySelectorAll<HTMLElement>("[data-wait], [data-fill]") ?? []),
         ]
 
         expect([
@@ -363,27 +563,42 @@ describe("devtools an app did not ask for", () => {
         ]).toEqual(["0.00%", bar?.style.left, "0.00%"])
         expect(bar?.style.left).toMatch(/^\d+\.\d\d%$/)
         expect(bar?.style.width).toMatch(/^\d+\.\d\d%$/)
-        expect(
-          screen.getByLabelText("Spans").querySelector("li small:nth-of-type(2)")?.textContent,
-        ).toMatch(/^\d+\.\d ms$/)
+        expect(screen.getByLabelText("Spans").querySelector("li [data-took]")?.textContent).toMatch(
+          /^\d+\.\d ms$/,
+        )
 
         expect(drawn.filter((span) => span.startsWith("page"))).toEqual([
           "page on click no 0px",
           "page test/Tally/added no 12px",
         ])
-        expect(screen.getByLabelText("Spans").textContent).toMatch(/in \w+View/)
+        expect(screen.getByLabelText("Spans").textContent).toMatch(/in Desk/)
         expect(drawn.filter((span) => span.startsWith("backend"))).toEqual([
           "backend Tally.add yes 0px",
           "backend Tally.still no 12px",
         ])
         expect(screen.getByLabelText("Trace shown").textContent).toBe("4 spans")
+
+        const firstBar = screen.getByLabelText("Spans").querySelector("li")
+
+        yield* Effect.sync(() => firstBar !== null && fireEvent.click(firstBar))
+        yield* Testing.eventually(() =>
+          expect(screen.getByLabelText("The picked span").textContent).toMatch(
+            /^Tally\.add\nbackend · \d+\.\d ms · failed\nspan /,
+          ),
+        )
         expect(asked.read()).toEqual([
-          "/@spar/backend/0/spans/",
-          "/@spar/backend/1/spans/",
-          "/@spar/backend/2/spans/",
+          "/@spar/backend/0/spans/?ask=1",
+          "/@spar/backend/1/spans/?ask=1",
+          "/@spar/backend/2/spans/?ask=1",
         ])
         yield* Testing.click("button", "Refresh trace")
-        yield* Testing.eventually(() => expect(asked.read()).toHaveLength(6))
+        yield* Testing.eventually(() =>
+          expect(asked.read().slice(3)).toEqual([
+            "/@spar/backend/0/spans/?ask=2",
+            "/@spar/backend/1/spans/?ask=2",
+            "/@spar/backend/2/spans/?ask=2",
+          ]),
+        )
         yield* Testing.click("button", "Backend")
         yield* Testing.eventually(() =>
           expect(spans().every((line) => line.startsWith("backend "))).toBe(true),
@@ -396,23 +611,6 @@ describe("devtools an app did not ask for", () => {
           expect(screen.getByLabelText("Trace shown").textContent).toBe("4 spans"),
         )
       }).pipe(Effect.provideService(FetchHttpClient.Fetch, backend)),
-    ),
-  )
-
-  it.live("Alt+Shift+D opens the tools and closes them again", () =>
-    withTools(
-      Effect.gen(function* () {
-        yield* mounted
-        const tools = yield* Testing.find("button", "Devtools")
-        expect(tools.getAttribute("aria-expanded")).toBe("false")
-        fireEvent.keyDown(document, { code: "KeyD", altKey: true, shiftKey: true })
-        yield* Testing.eventually(() => expect(tools.getAttribute("aria-expanded")).toBe("true"))
-        fireEvent.keyDown(document, { code: "KeyD", altKey: true })
-        fireEvent.keyDown(document, { code: "KeyL", altKey: true, shiftKey: true })
-        expect(tools.getAttribute("aria-expanded")).toBe("true")
-        fireEvent.keyDown(document, { code: "KeyD", altKey: true, shiftKey: true })
-        yield* Testing.eventually(() => expect(tools.getAttribute("aria-expanded")).toBe("false"))
-      }),
     ),
   )
 

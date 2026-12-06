@@ -3,7 +3,7 @@ import { AttachTerminal, ResizeTerminal, WriteTerminal } from "@storm/sessions/T
 import type { TerminalChunk } from "@storm/sessions/Terminal.ts"
 import type { Screen } from "@storm/terminal/Screen.ts"
 import { Effect, Schema, Stream } from "effect"
-import { Handle, compose, withEffectProps, withProps } from "spar"
+import { Part, View } from "spar"
 import { pickPane, refreshTerminalList } from "../shell/Commands.ts"
 import { define, noEvents } from "../shell/Component.ts"
 import type { LiveState } from "../shell/Live.ts"
@@ -65,31 +65,27 @@ export const TerminalPane = define({
   name: "storm/terminal",
   options: Options,
   publishes: noEvents,
-  view: compose(
-    withProps({ options: Options }),
-    withEffectProps(
-      Effect.fnUntraced(function* (props: { readonly options: typeof Options.Type }) {
-        const sdk = yield* Sdk
-        const id = props.options.terminal
-        const host = yield* Handle.make
+  view: Effect.fn("TerminalPane")(
+    function* (props: { readonly options: typeof Options.Type }) {
+      const sdk = yield* Sdk
+      const id = props.options.terminal
+      const host = yield* Part.host("div", (node) =>
+        Effect.flatMap(sdk.screens.open(node), (screen) => wired(sdk, id, screen))
+      )
 
-        yield* Handle.whileAttached(host, (node) =>
-          node instanceof HTMLElement
-            ? Effect.flatMap(sdk.screens.open(node), (screen) => wired(sdk, id, screen))
-            : Effect.void
-        )
-
-        return {
-          host,
-          title: sdk.live.select(titleOf(id)),
-          onFocusin: sdk.commands.run(pickPane, { pane: id })
-        }
-      })
+      return {
+        host,
+        title: sdk.live.select(titleOf(id)),
+        onFocusin: sdk.commands.run(pickPane, { pane: id })
+      }
+    },
+    Effect.map(
+      View.of((props) => (
+        <section class="terminal-pane" aria-label={props.title} onFocusin={props.onFocusin}>
+          <h3 class="pane-title">{props.title}</h3>
+          <div class="terminal-host" use={props.host} />
+        </section>
+      ))
     )
-  )((props) => (
-    <section class="terminal-pane" aria-label={props.title} onFocusin={props.onFocusin}>
-      <h3 class="pane-title">{props.title}</h3>
-      <div class="terminal-host" ref={props.host} />
-    </section>
-  ))
+  )
 })

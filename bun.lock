@@ -456,6 +456,7 @@
       "version": "0.0.0",
       "dependencies": {
         "effect": "4.2.0",
+        "happy-dom": "20.0.11",
         "oxc-parser": "0.99.0",
       },
       "devDependencies": {
@@ -464,7 +465,6 @@
         "@testing-library/dom": "10.4.1",
         "@types/bun": "1.4.5",
         "@vitest/coverage-istanbul": "5.1.2",
-        "happy-dom": "20.0.11",
         "typescript": "7.0.2",
         "vitest": "5.1.2",
       },

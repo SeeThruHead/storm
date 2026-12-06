@@ -12,7 +12,7 @@ import {
   Stream,
 } from "effect"
 import { KeyValueStore } from "effect/persistence"
-import { Reactive, Tabs, UiState, compose, withUiState } from "spar"
+import { Reactive, Tabs, UiState } from "spar"
 import * as Testing from "spar/testing"
 import * as State from "../src/State.ts"
 import { Tree, UiTree } from "../src/internal/uiTree.ts"
@@ -68,11 +68,16 @@ class Theme extends State.Tag<Theme>()("app/Theme", Schema.Literals(["light", "d
 const until = <A, E, R>(effect: Effect.Effect<A, E, R>, holds: (value: A) => boolean) =>
   Effect.repeat(effect, { until: holds, schedule: Schedule.spaced("5 millis") })
 
-const LocalCounter = compose(withUiState("count", Schema.Int, 0))((props) => (
-  <button onClick={UiState.update(props.count, (count) => count + 1)}>
-    Clicked {props.count} times
-  </button>
-))
+const LocalCounter = Effect.fn("LocalCounter")(
+  function* () {
+    return { count: yield* UiState.make("count", Schema.Int, 0) }
+  },
+  Effect.map((props) => (
+    <button onClick={UiState.update(props.count, (count) => count + 1)}>
+      Clicked {props.count} times
+    </button>
+  )),
+)
 
 const slots = (snapshot: State.Snapshot) =>
   snapshot.map((entry) => [...entry.path, entry.name].join(" / "))

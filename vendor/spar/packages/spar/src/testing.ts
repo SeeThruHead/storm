@@ -2,8 +2,14 @@ import { fireEvent, screen, waitFor } from "@testing-library/dom"
 import { Context, Effect, Layer, Option, Schema, pipe } from "effect"
 import type { Scope } from "effect"
 import * as App from "./App.ts"
-import * as View from "./View.ts"
-import * as Diagnostics from "./internal/said.ts"
+import * as View from "./render/View.ts"
+import type { AtRoot } from "./render/build/component.ts"
+import * as Diagnostics from "./render/build/diagnostics.ts"
+
+export { NotOnPage, NotSettled, play } from "./internal/play.ts"
+export type { Play } from "./internal/play.ts"
+export { Diverged, Unreadable, replay } from "./internal/replay.ts"
+export type { Replayable } from "./internal/replay.ts"
 
 export class NotOnScreen extends Schema.TaggedError<
   NotOnScreen,
@@ -22,28 +28,31 @@ const described = (role: string, name: string | undefined): string =>
 const named = (name: string | undefined): { readonly name?: string } =>
   name === undefined ? {} : { name }
 
-const unhurried = Context.make(View.SlowAfter, Number.POSITIVE_INFINITY)
-
 const waitingFor = <A>(expected: string, look: () => Promise<A>): Effect.Effect<A, NotOnScreen> =>
   Effect.tryPromise({ try: look, catch: (cause) => new NotOnScreen({ expected, cause }) })
 
-export const mount = Effect.fnUntraced(function* <R>(
-  component: View.Component<App.NoProps, never, R>,
+const unhurried = Context.make(View.SlowAfter, Number.POSITIVE_INFINITY)
+
+export const mount = Effect.fnUntraced(function* <R = never>(
+  component: View.Mountable<App.NoProps, never, R>,
 ) {
   const target = yield* Effect.acquireRelease(
     Effect.sync(() => document.body.appendChild(document.createElement("div"))),
     (node) => Effect.sync(() => node.remove()),
   )
-  const given = yield* Effect.context<Exclude<R, App.Frame>>()
+  const given = yield* Effect.context<AtRoot<R>>()
   const context = Context.merge(unhurried, given)
 
-  yield* Effect.forkScoped(App.mount(component, { target, layer: Layer.succeedContext(context) }), {
-    startImmediately: true,
-  })
+  const app = yield* App.mount(component, { target, layer: Layer.succeedContext(context) }).pipe(
+    Effect.forkScoped({ startImmediately: true }),
+  )
+  const ended = app.pollUnsafe()
+
+  if (ended !== undefined) return yield* ended
 })
 
 export const render = <Props>(
-  view: View.View<Props> & View.Declared,
+  view: View.View<Props>,
   props: Props,
 ): Effect.Effect<void, never, Scope.Scope> =>
   mount(

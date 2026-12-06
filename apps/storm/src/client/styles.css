@@ -969,3 +969,13 @@ button.tl-row:hover {
 [data-spar-devtools]:not(:has(> button[aria-expanded="true"])) {
   display: none !important;
 }
+
+@media (min-width: 1000px) {
+  [data-spar-devtools-sheet] {
+    width: 520px !important;
+  }
+
+  html:has([data-spar-devtools-sheet]:not([hidden])) body {
+    margin-inline-end: 0 !important;
+  }
+}

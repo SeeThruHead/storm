@@ -1,6 +1,6 @@
 import { Context, Effect, Option, Schema } from "effect"
-import { succeed } from "./reactive.ts"
-import type { Reactive } from "./reactive.ts"
+import { succeed } from "../render/build/reactive.ts"
+import type { Reactive } from "../render/build/reactive.ts"
 
 export const Piece = Schema.Struct({
   stores: Schema.Record(Schema.String, Schema.Json),

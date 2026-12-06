@@ -121,6 +121,7 @@ describe("the build check on app code", () => {
     expect(isAppFile("/app/src/Board.test.ts")).toBe(false)
     expect(isAppFile("/app/vite.config.ts")).toBe(false)
     expect(isAppFile("/app/node_modules/effect/src/Ref.ts")).toBe(false)
+    expect(isAppFile("/repo/vendor/pleat/packages/core/src/when.ts")).toBe(false)
     expect(isAppFile("/repo/packages/spar/src/Store.ts")).toBe(false)
     expect(isAppFile("/app/src/server/InMemory.ts")).toBe(false)
     expect(isAppFile("/app/test/helpers.ts")).toBe(false)

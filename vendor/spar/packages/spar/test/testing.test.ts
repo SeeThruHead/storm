@@ -1,28 +1,26 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema, SubscriptionRef } from "effect"
-import { Events, Reactive, UiState, compose } from "spar"
+import { Events, Reactive, UiState } from "spar"
 import * as Testing from "spar/testing"
 import { DraftView } from "./forms.tsx"
 import { LoadedView } from "./views.tsx"
 
-const Draft = compose(
-  Effect.fnUntraced(function* () {
-    const draft = yield* UiState.make("draft", Schema.String, "")
-    const urgent = yield* UiState.make("urgent", Schema.Boolean, false)
-    const saved = yield* SubscriptionRef.make("")
+const Draft = Effect.fn("Draft")(function* () {
+  const draft = yield* UiState.make("draft", Schema.String, "")
+  const urgent = yield* UiState.make("urgent", Schema.Boolean, false)
+  const saved = yield* SubscriptionRef.make("")
 
-    yield* Events.onDocument("keyup", (event) =>
-      event.key === "Enter" ? SubscriptionRef.set(saved, "sent with Enter") : [],
-    )
+  yield* Events.onDocument("keyup", (event) =>
+    event.key === "Enter" ? SubscriptionRef.set(saved, "sent with Enter") : [],
+  )
 
-    return {
-      draft,
-      urgent,
-      saved: Reactive.fromSubscriptionRef(saved),
-      onSave: Effect.flatMap(draft.get, (text) => SubscriptionRef.set(saved, text)),
-    }
-  }),
-)(DraftView)
+  return {
+    draft,
+    urgent,
+    saved: Reactive.fromRef(saved),
+    onSave: Effect.flatMap(draft.get, (text) => SubscriptionRef.set(saved, text)),
+  }
+}, Effect.map(DraftView))
 
 describe("spar/testing", () => {
   it.live("a pure view is rendered with plain props and found by role and name", () =>

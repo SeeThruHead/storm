@@ -2,7 +2,7 @@ import { expect, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { fireEvent } from "@testing-library/dom"
 import { DateTime, Effect } from "effect"
-import { Reactive, compose, withProps } from "spar"
+import { Reactive } from "spar"
 import * as Testing from "spar/testing"
 import type { Picture } from "../shell/Thread.ts"
 import { PictureRow } from "./Picture.tsx"
@@ -22,11 +22,14 @@ const picture: Picture = {
   src: `data:image/svg+xml,${encodeURIComponent(hostile)}`
 }
 
+const shown = Reactive.succeed(picture)
+
+const Example = () => <PictureRow picture={shown} />
+
 const embedders = "script, iframe, object, embed, svg"
 
 it.live("an svg with a script shows only as an image, inline and full size, and runs nothing", () =>
   Effect.gen(function* () {
-    const Example = compose(withProps({}))(() => <PictureRow picture={Reactive.succeed(picture)} />)
     yield* Testing.mount(Example)
     const opener = yield* Testing.find("button", "Open Hostile sketch full size")
     fireEvent.click(opener)

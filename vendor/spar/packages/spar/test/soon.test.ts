@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Queue } from "effect"
-import { soon } from "../src/internal/soon.ts"
+import { soon } from "../src/render/internal/soon.ts"
 
 describe("yielding to the browser", () => {
   it.live("a task runs on a later turn, and a cancelled one never runs", () =>

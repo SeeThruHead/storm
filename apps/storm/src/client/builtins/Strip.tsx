@@ -2,9 +2,8 @@ import { Avatar } from "@storm/design-system/components/Avatar.tsx"
 import { CardDoing, CardText, CardTop, CardWork, TeamCard } from "@storm/design-system/components/TeamCard.tsx"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Effect, Schema } from "effect"
-import { For, Reactive, compose, withEffectProps, withProps } from "spar"
+import { View } from "spar"
 import { memberFace } from "../faces.ts"
-import { cardKey, keyParts } from "./cardKey.ts"
 import { pickAgent } from "../shell/Commands.ts"
 import { define, noEvents } from "../shell/Component.ts"
 import { cards } from "../shell/Derive.ts"
@@ -22,38 +21,35 @@ export const Strip = define({
   name: "storm/strip",
   options: NoOptions,
   publishes: noEvents,
-  view: compose(
-    withProps({ options: NoOptions }),
-    withEffectProps(
-      Effect.fnUntraced(function* () {
-        const sdk = yield* Sdk
-        return {
-          cards: sdk.live.select(cards),
-          picked: sdk.live.select((state) => state.viewer.agent),
-          onPick: (agent: string) => sdk.commands.run(pickAgent, { agent: NodeName.make(agent) })
-        }
-      })
+  view: Effect.fn("Strip")(
+    function* (_props: { readonly options: typeof NoOptions.Type }) {
+      const sdk = yield* Sdk
+      return {
+        cards: sdk.live.select(cards),
+        picked: sdk.live.select((state) => state.viewer.agent),
+        onPick: (agent: NodeName) => sdk.commands.run(pickAgent, { agent })
+      }
+    },
+    Effect.map(
+      View.of((props) => (
+        <section class="strip" aria-label="Agents">
+          {props.cards.map((card) => (
+            <TeamCard
+              key={`${card.slice} ${card.node}`}
+              picked={props.picked === card.node}
+              onPick={props.onPick(card.node)}
+            >
+              <Avatar face={memberFace(card.slice, card.node)} size={32} />
+              <CardTop name={card.node} time="" />
+              <CardDoing state={card.state}>{card.note}</CardDoing>
+              <CardWork>
+                <CardText>{card.slice}</CardText>
+                <CardText>{terminalCount(card.terminals)}</CardText>
+              </CardWork>
+            </TeamCard>
+          ))}
+        </section>
+      ))
     )
-  )((props) => (
-    <section class="strip" aria-label="Agents">
-      <For each={props.cards} by={cardKey}>
-        {(card, key) => (
-          <TeamCard
-            picked={Reactive.map(props.picked, (now) => now === keyParts(key).node)}
-            onPick={props.onPick(keyParts(key).node)}
-          >
-            <Avatar face={memberFace(keyParts(key).slice, keyParts(key).node)} size={32} />
-            <CardTop name={keyParts(key).node} time="" />
-            <CardDoing state={Reactive.map(card, (now) => now.state)}>
-              {Reactive.map(card, (now) => now.note)}
-            </CardDoing>
-            <CardWork>
-              <CardText>{Reactive.map(card, (now) => now.slice)}</CardText>
-              <CardText>{Reactive.map(card, (now) => terminalCount(now.terminals))}</CardText>
-            </CardWork>
-          </TeamCard>
-        )}
-      </For>
-    </section>
-  ))
+  )
 })

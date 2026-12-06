@@ -9,14 +9,14 @@ export const vendorRoot = "vendor/spar"
 export const upstreamPaths: ReadonlyArray<string> = [
   "tsconfig.base.json",
   "apps/demo/forbidden/child-needs-a-service.tsx",
-  "apps/demo/src/counter/CounterStore.ts",
   ...vendoredPackages.map((name) => `packages/${name}`)
 ]
 
 export const droppedPaths: ReadonlyArray<string> = [
   "packages/spar/tools",
   "packages/spar/stryker.config.json",
-  "packages/spar/vitest.mutation.config.ts"
+  "packages/spar/vitest.mutation.config.ts",
+  "packages/spar/test/gettingStarted.test.tsx"
 ]
 
 export const pinnedVersions: Readonly<Record<string, string>> = {

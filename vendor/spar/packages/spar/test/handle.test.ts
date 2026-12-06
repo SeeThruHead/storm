@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "@effect/vitest"
 import { fireEvent } from "@testing-library/dom"
 import { Effect, Option, pipe, Schema, SubscriptionRef } from "effect"
 import { TestClock } from "effect/testing"
-import { Handle, Reactive, UiState, compose } from "spar"
+import { Handle, Reactive, UiState } from "spar"
 import { OptionsView, PickerView } from "./focus.tsx"
 import { eventually, find, gone, mount } from "spar/testing"
 
@@ -12,34 +12,33 @@ const describeBox = Option.match({
     `${box.width} by ${box.height}`,
 })
 
-const Picker = compose(
-  Effect.fnUntraced(function* () {
-    const open = yield* UiState.make("open", Schema.Boolean, false)
-    const trigger = yield* Handle.make
-    const first = yield* Handle.make
-    const missing = yield* Handle.make
-    const note = yield* SubscriptionRef.make("")
-    const options = yield* pipe(
-      open,
-      Reactive.when(OptionsView, {
-        first,
-        onClose: [UiState.set(open, false), Handle.focus(trigger), Handle.scrollIntoView(trigger)],
-      }),
-    )
+const Picker = Effect.fn("Picker")(function* () {
+  const open = yield* UiState.make("open", Schema.Boolean, false)
+  const trigger = yield* Handle.make
+  const first = yield* Handle.make
+  const missing = yield* Handle.make
+  const note = yield* SubscriptionRef.make("")
+  const options = yield* pipe(
+    open,
+    Reactive.when(OptionsView, {
+      first,
+      onClose: [UiState.set(open, false), Handle.focus(trigger), Handle.scrollIntoView(trigger)],
+    }),
+  )
 
-    return {
-      open,
-      trigger,
-      options,
-      note: Reactive.fromSubscriptionRef(note),
-      onOpen: [UiState.set(open, true), Handle.focus(first)],
-      onMeasure: Effect.flatMap(Handle.measure(first), (box) =>
-        SubscriptionRef.set(note, describeBox(box)),
-      ),
-      onFocusMissing: [Handle.focus(missing), SubscriptionRef.set(note, "gave up")],
-    }
-  }),
-)(PickerView)
+  return {
+    open,
+    trigger,
+    options,
+    note: Reactive.fromRef(note),
+    onOpen: [UiState.set(open, true), Handle.focus(first)],
+    onMeasure: Effect.flatMap(Handle.measure(first), (box) =>
+      SubscriptionRef.set(note, describeBox(box)),
+    ),
+    onFocusMissing: [Handle.focus(missing), SubscriptionRef.set(note, "gave up")],
+    onFocusQuietly: Handle.focusInPlace(trigger),
+  }
+}, Effect.map(PickerView))
 
 const click = (name: string) =>
   Effect.flatMap(find("button", name), (button) => Effect.sync(() => fireEvent.click(button)))
@@ -61,6 +60,19 @@ describe("handles", () => {
       yield* eventually(() =>
         expect(scrolled.mock.calls).toEqual([[{ block: "nearest", inline: "nearest" }]]),
       )
+    }),
+  )
+
+  it.live("focusing in place moves focus without scrolling the page to it", () =>
+    Effect.gen(function* () {
+      yield* mount(Picker)
+
+      const trigger = yield* find("button", "Pick a colour")
+      const focused = vi.spyOn(trigger, "focus")
+
+      yield* click("Focus the picker without scrolling")
+      yield* eventually(() => expect(document.activeElement).toBe(trigger))
+      expect(focused.mock.calls).toEqual([[{ preventScroll: true }]])
     }),
   )
 

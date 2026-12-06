@@ -1,10 +1,11 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Context, Effect, FiberHandle, Layer, Schedule, Schema } from "effect"
+import { Context, Effect, FiberHandle, Layer, Option, Schedule, Schema } from "effect"
 import { KeyValueStore } from "effect/persistence"
-import { Store, compose } from "spar"
+import { Store } from "spar"
 import * as Devtools from "spar/devtools"
 import * as Testing from "spar/testing"
 import * as State from "../src/State.ts"
+import * as Cell from "../src/render/internal/cell.ts"
 import { Tree, UiTree } from "../src/internal/uiTree.ts"
 
 const keepingLayer = Layer.sync(UiTree, () => {
@@ -14,6 +15,22 @@ const keepingLayer = Layer.sync(UiTree, () => {
 
   return tree
 })
+
+const lastInspected = Cell.make<Option.Option<Store.Inspected>>(Option.none())
+
+const capturing = {
+  keepStates: 1000,
+  register: (store: Store.Inspected) => Effect.sync(() => lastInspected.write(Option.some(store))),
+}
+
+const inspectedStore = Effect.orDie(
+  Effect.flatMap(
+    Effect.sync(() => lastInspected.read()),
+    (found) => Effect.fromNullishOr(Option.getOrUndefined(found)),
+  ),
+)
+
+const inspectedLog = Effect.flatMap(inspectedStore, (store) => store.log.get)
 
 const Counting = Schema.Struct({ count: Schema.Int, resetting: Schema.Boolean })
 
@@ -41,6 +58,14 @@ class CounterModel extends Store.Tag<CounterModel>()("test/CounterModel", {
     count: Store.selector(Schema.Int, (now: Counting) => now.count),
     resetting: Store.selector(Schema.Boolean, (now: Counting) => now.resetting),
   },
+}) {}
+
+class NamedCounter extends Store.Tag<NamedCounter>()("test/NamedCounter", {
+  state: Counting,
+  initialState: { count: 0, resetting: false },
+  actions: CounterModel.actions,
+  selectors: { count: Store.selector(Schema.Int, (now: Counting) => now.count) },
+  savedAs: "counter.v2",
 }) {}
 
 class Resets extends Context.Service<Resets, { readonly reset: Effect.Effect<void> }>()(
@@ -188,16 +213,93 @@ describe("a store on one state", () => {
     }),
   )
 
+  it.live("saves under the key it names, or under its own store key when it names none", () =>
+    Effect.gen(function* () {
+      const storage = yield* Layer.build(KeyValueStore.layerMemory)
+      const store = Context.get(storage, KeyValueStore.KeyValueStore)
+      const savedIn = <Self,>(layer: Layer.Layer<Self, never, KeyValueStore.KeyValueStore>) =>
+        layer.pipe(Layer.provide(Layer.succeedContext(storage)), Layer.provideMerge(keepingLayer))
+
+      yield* store.set("counter.v2", JSON.stringify({ count: 41, resetting: false }))
+
+      const restarted = yield* Effect.scoped(
+        Effect.provide(
+          Effect.gen(function* () {
+            const counter = yield* NamedCounter
+
+            yield* counter.commands.incremented()
+
+            return yield* counter.select.count.get
+          }),
+          savedIn(NamedCounter.layerSaved),
+        ),
+      )
+
+      yield* Effect.scoped(
+        Effect.provide(
+          Effect.flatMap(CounterModel, (counter) => counter.commands.added(2)),
+          savedIn(CounterModel.layerSaved),
+        ),
+      )
+
+      expect(restarted).toBe(42)
+      expect(yield* store.get("counter.v2")).toBe(JSON.stringify({ count: 42, resetting: false }))
+      expect(yield* store.get("spar/state/test/CounterModel")).toBe(
+        JSON.stringify({ count: 2, resetting: false }),
+      )
+    }),
+  )
+
+  it.live("logs what it restored, so its log replays to the same state in a fresh page", () =>
+    Effect.gen(function* () {
+      const storage = yield* Layer.build(KeyValueStore.layerMemory)
+      const saved = CounterModel.layerSaved.pipe(
+        Layer.provide(Layer.succeedContext(storage)),
+        Layer.provideMerge(keepingLayer),
+      )
+
+      yield* Effect.scoped(
+        Effect.provide(
+          Effect.flatMap(CounterModel, (counter) => counter.commands.added(3)),
+          saved,
+        ),
+      )
+
+      const restored = yield* Effect.scoped(
+        Effect.provide(inspectedLog, saved).pipe(Effect.provideService(Store.Inspector, capturing)),
+      )
+      const replayed = yield* Effect.scoped(
+        Effect.provide(
+          Effect.gen(function* () {
+            const fresh = yield* inspectedStore
+
+            yield* fresh.load(restored)
+
+            return yield* fresh.stateAt(restored.at(-1)?.seq ?? 0)
+          }),
+          CounterModel.layer.pipe(Layer.provideMerge(keepingLayer)),
+        ).pipe(Effect.provideService(Store.Inspector, capturing)),
+      )
+
+      expect(restored.map((entry) => entry.action)).toEqual(["restored from storage"])
+      expect(replayed).toEqual({ count: 3, resetting: false })
+    }),
+  )
+
   it.live("can sit beside one component, each copy its own", () =>
     Effect.gen(function* () {
-      const Count = compose((_props: unknown) =>
-        Effect.map(CounterModel, (counter) => ({
-          count: counter.select.count,
-          onAdd: counter.commands.incremented(),
-        })),
-      )((props) => <button onClick={props.onAdd}>Count {props.count}</button>)
+      const Count = Effect.fn("Count")(
+        function* () {
+          const counter = yield* CounterModel
 
-      yield* Testing.mount(CounterModel.with(Count))
+          return { count: counter.select.count, onAdd: counter.commands.incremented() }
+        },
+        Effect.map((props) => <button onClick={props.onAdd}>Count {props.count}</button>),
+      )
+
+      const OwnCount = CounterModel.with(Count)
+
+      yield* Testing.mount(OwnCount)
       yield* Testing.click("button", "Count 0")
       yield* Testing.findText("Count 1")
     }).pipe(Effect.provide(keepingLayer)),

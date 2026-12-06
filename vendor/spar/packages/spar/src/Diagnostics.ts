@@ -1,32 +1,62 @@
-import { atRun, described, type Diagnostic, type Where } from "./internal/said.ts"
+import { atRun, described, type Diagnostic, type Where } from "./render/build/diagnostics.ts"
 
-export type { Diagnostic, Kind } from "./internal/said.ts"
+export type { Diagnostic, Kind } from "./render/build/diagnostics.ts"
 
 const atBuild = {
+  SPAR_PROP_READ_ONCE: {
+    kind: "build",
+    what: "A prop of a view is read outside its JSX, where it would be read once and never follow a change.",
+    fix: "Read it in the JSX, as {props.count + 1}, or make the value in the component's Effect. Take the props whole, or name them plainly: no defaults, rest or nested patterns.",
+  },
+  SPAR_EFFECT_IN_A_HOLE: {
+    kind: "build",
+    what: "An expression in a view changes something. It runs again whenever what it reads changes.",
+    fix: "Change state in a handler or the component's Effect. To order or filter a list use toSorted, toReversed, toSpliced or filter, which make a new one.",
+  },
+  SPAR_ROW_WITHOUT_A_KEY: {
+    kind: "build",
+    what: "A row of a list has no key, so it could not be told apart from the others when the list changes.",
+    fix: "Give the row's element a key from the item: items.map((item) => <li key={item.id}>{item.name}</li>).",
+  },
+  SPAR_ROW_NOT_FOLLOWED: {
+    kind: "build",
+    what: "A row of a list is not one element made from the item, so the build cannot follow it.",
+    fix: "Take the item alone (whole, or its fields by name) and return one element: no index, defaults, rest, statements or fragment. Put a choice inside the element, and filter the list before mapping it.",
+  },
+  SPAR_VIEW_OF_NEEDS_A_FUNCTION: {
+    kind: "build",
+    what: "View.of was given something other than a view's name or a function written in place, or Props.view something other than a function written in place, so the build cannot see what it reads.",
+    fix: "Write the view inside it: View.of((props: { readonly count: number }) => <p>{props.count + 1}</p>).",
+  },
+  SPAR_SPREAD_AFTER_HANDLER: {
+    kind: "build",
+    what: "An element has a spread after a handler, a ref or a use. What is in the spread silently replaces it.",
+    fix: "Give behaviour as parts, which are joined: <button use={menu.trigger} onClick={mine}>. Or write the spread first, where what the element writes itself is what it has.",
+  },
+  SPAR_TWO_SPREADS: {
+    kind: "build",
+    what: "An element has two spreads. The second silently replaces what both have: a handler, a ref, an id.",
+    fix: "Give behaviour as parts, which are joined: <button use={[tip.trigger, menu.trigger]}>. Put plain props in one record.",
+  },
   SPAR_JSX_OUTSIDE_VIEW: {
     kind: "build",
-    what: "JSX can only be the body of a view. Inside an expression or a call it becomes template control flow.",
-    fix: "Give it its own view, and use Reactive.when or Reactive.mapBy in the component's Effect.",
+    what: "JSX is in a place the build does not follow: a call, || or ??, or an expression of a function that is not a view.",
+    fix: "In a view, choose with a ternary or && and draw a list with .map and a key. Give a view to Effect.map as View.of(view), and name a function used as a tag like a component.",
   },
-  SPAR_VIEW_WITHOUT_SCHEMA: {
+  SPAR_JSX_BEFORE_ITS_EFFECT: {
     kind: "build",
-    what: "A plain function that returns JSX has no Schema for its props.",
-    fix: "Make the view with View.make(name, props, draw), where props gives a Schema for each prop.",
+    what: "JSX given to Effect.succeed or Effect.as is made before that Effect runs, so the components in it miss the services it is provided and its place in the tree.",
+    fix: "Make the JSX when the Effect runs: Effect.map(effect, (props) => <jsx />), or Effect.sync(() => <jsx />) when there is nothing to build.",
   },
   SPAR_EFFECT_RUN_IN_VIEW: {
     kind: "build",
     what: "A view cannot run an Effect.",
-    fix: "Do the work in one of the component's enhancers and pass the result in as a prop.",
+    fix: "Yield the work in the component's Effect, the generator before the view, and return the result as a prop.",
   },
   SPAR_STATE_OUTSIDE_STORE: {
     kind: "build",
     what: "A Ref, a SubscriptionRef or a variable that is assigned again is state the log cannot see.",
     fix: "Hold state in a Store (Store.Tag, placed with .layer or beside a view with .with) or in UiState.make, so every change is an action in the one log the devtools read.",
-  },
-  SPAR_ENHANCER_UNTYPED: {
-    kind: "build",
-    what: "An enhancer written inline as a function with an untyped parameter, followed by more enhancers. TypeScript works such a function out last, so every enhancer after it sees its props as unknown.",
-    fix: "Wrap it: withEffectProps((props) => effect) for props made by an Effect, withHandlers((props) => values) for plain values. Or give its parameter a type, or move it to a named function with a typed parameter.",
   },
   SPAR_CHILD_NEEDS_A_SERVICE: {
     kind: "build",
@@ -50,6 +80,11 @@ const elsewhere = {
     kind: "types",
     what: "A query that takes no input was given one, such as a value made from another query. It would wait for that value for nothing, so it does not compile: the argument is not assignable to parameter of type 'void' (TS2345).",
     fix: "Ask for it with no argument, yield* TheQuery.ask(), so it starts with the others. Give a query an input made from another query's value only when its request needs that value.",
+  },
+  SPAR_UNHANDLED_FAILURE: {
+    kind: "types",
+    what: "Query.valueOf was given a query that can fail. It reads only the value, so a failure would show as nothing at all, as if still loading. It does not compile: the handle is not assignable to SPAR_UNHANDLED_FAILURE (TS2345).",
+    fix: "Say what the view shows when it fails: Query.shown(handle, { loading, failed, loaded }) for every state, or Query.valueOr(handle, (error) => fallback) for a value to use in its place. Query.valueOf is for queries whose failure is Schema.Never.",
   },
   SPAR_REDUCER_STATE_UNTYPED: {
     kind: "types",

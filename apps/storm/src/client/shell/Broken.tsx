@@ -1,7 +1,7 @@
 import { Schema } from "effect"
-import { View } from "spar"
+import { Props } from "spar"
 
-export const Broken = View.make("Broken", { name: Schema.String, problem: Schema.String }, ({ name, problem }) => (
+export const Broken = Props.view({ name: Schema.String, problem: Schema.String })(({ name, problem }) => (
   <div class="broken" role="alert">
     <strong>{name}</strong>
     <span>{problem}</span>

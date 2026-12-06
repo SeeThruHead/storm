@@ -1,6 +1,7 @@
 import { Array, Schema } from "effect"
 import { parseSync } from "oxc-parser"
 import * as Diagnostics from "../Diagnostics.ts"
+import { isEffectComponent } from "./services.ts"
 
 export type Rule =
   | "state-only-through-spar"
@@ -22,13 +23,6 @@ const codes = {
   "backend-only-through-spar": "SPAR_BACKEND_AROUND_SPAR",
 } as const satisfies Record<Rule, Diagnostics.Code>
 
-const isComponent = Schema.is(
-  Schema.Struct({
-    type: Schema.Literal("CallExpression"),
-    callee: Schema.Struct({ type: Schema.Literal("Identifier"), name: Schema.Literal("compose") }),
-  }),
-)
-
 const isWait = Schema.is(
   Schema.Struct({
     type: Schema.Literal("YieldExpression"),
@@ -49,7 +43,7 @@ const functions: ReadonlySet<string> = new Set(["ArrowFunctionExpression", "Func
 type Where = "outside" | "entering" | "body" | "nested"
 
 const inside = (node: unknown, type: string, where: Where): Where => {
-  if (isComponent(node)) return "entering"
+  if (isEffectComponent(node)) return "entering"
   if (!functions.has(type)) return where
   if (where === "entering") return "body"
 
@@ -192,11 +186,15 @@ export const check = (file: string, source: string): ReadonlyArray<Violation> =>
   }))
 
 const outside =
-  /\/(node_modules|packages\/(spar|ui|browsers|lint|devtools-mcp)|server|test|scripts)\//
+  /\/(node_modules|vendor|packages\/(spar|ui|browsers|lint|devtools-mcp)|server|test|scripts)\//
 
-export const isAppFile = (path: string): boolean => {
+const isUnder = (path: string, root: string | undefined): boolean =>
+  root === undefined || path.startsWith(`${root.replace(/\/$/, "")}/`)
+
+export const isAppFile = (path: string, root?: string): boolean => {
   if (!/\.tsx?(\?|$)/.test(path)) return false
   if (/\.(test|config)\.tsx?(\?|$)/.test(path)) return false
+  if (!isUnder(path, root)) return false
 
   return !outside.test(path)
 }

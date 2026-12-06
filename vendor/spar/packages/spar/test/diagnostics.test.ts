@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Diagnostics } from "spar"
-import { brief, locationIn } from "../src/internal/said.ts"
+import { brief, locationIn } from "../src/render/internal/said.ts"
 import { readFileSync } from "node:fs"
 import { Schema } from "effect"
 

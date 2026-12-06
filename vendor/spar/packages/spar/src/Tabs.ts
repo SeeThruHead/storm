@@ -1,6 +1,6 @@
 import { Context, Effect, Function, Layer, Option, Schema, Stream } from "effect"
 import type { Scope } from "effect"
-import { events, on } from "./internal/listen.ts"
+import { events, on } from "./render/build/listen.ts"
 
 export type Tabs = {
   readonly exclusively: <A, E, R>(

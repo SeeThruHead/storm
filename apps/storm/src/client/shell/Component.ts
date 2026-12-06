@@ -28,8 +28,8 @@ export const define = <Options, I, A extends Event, PI, R extends Sdk = never>(s
   const mount = (options: unknown) =>
     decode(options ?? {}).pipe(
       Effect.matchEffect({
-        onFailure: (problem) => View.child(Broken, { name: spec.name, problem: problem.message }),
-        onSuccess: (decoded) => View.child(spec.view, { options: decoded })
+        onFailure: (problem) => View.mount(Broken, { name: spec.name, problem: problem.message }),
+        onSuccess: (decoded) => View.mount(spec.view, { options: decoded })
       })
     )
 
@@ -43,6 +43,6 @@ export const mountFrom =
   (placement: Placement): Effect.Effect<Element, never, Sdk | Scope.Scope> =>
     Option.match(Option.fromNullishOr(registry.find((entry) => entry.name === placement.component)), {
       onNone: () =>
-        View.child(Broken, { name: placement.component, problem: "No component is registered by this name." }),
+        View.mount(Broken, { name: placement.component, problem: "No component is registered by this name." }),
       onSome: (entry) => entry.mount(placement.options)
     })

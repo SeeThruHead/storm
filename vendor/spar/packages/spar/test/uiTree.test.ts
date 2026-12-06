@@ -1,53 +1,50 @@
+import { Reactive, Renderer, Server, UiState, View } from "spar"
 import { describe, expect, it } from "@effect/vitest"
 import { screen } from "@testing-library/dom"
-import { Effect, Fiber, Layer, Schema, Stream, SubscriptionRef, pipe } from "effect"
-import { Reactive, Server, UiState, View, compose, withProps } from "spar"
+import { Effect, Fiber, Schema, Stream, SubscriptionRef, pipe } from "effect"
 import * as Trees from "../src/internal/uiTrees.ts"
 import * as Testing from "spar/testing"
 import { BoardView, NoteView, PanelView, TwiceView } from "./tree.tsx"
 
 type Item = { readonly id: string }
 
-const Note = compose(withProps({ id: Schema.String }), ({ id }) =>
-  Effect.map(UiState.make("text", Schema.String, "new"), (text) => ({
-    id,
-    text,
-    onClear: UiState.set(text, ""),
-  })),
-)(NoteView)
+const Note = Effect.fn("Note")(function* ({ id }: { readonly id: string }) {
+  const text = yield* UiState.make("text", Schema.String, "new")
 
-const Panel = compose(() =>
-  Effect.map(UiState.make("open", Schema.Boolean, false), (open) => ({ open })),
-)(PanelView)
+  return { id, text, onClear: UiState.set(text, "") }
+}, Effect.map(NoteView))
 
-const Board = (items: Reactive.Reactive<ReadonlyArray<Item>>, shown: Reactive.Reactive<boolean>) =>
-  compose(
-    Effect.fnUntraced(function* () {
-      return {
-        title: yield* UiState.make("title", Schema.String, "Board"),
-        always: yield* View.child(Panel, {}),
-        sometimes: yield* pipe(shown, Reactive.when(Panel, {})),
-        notes: yield* pipe(
-          items,
-          Reactive.mapBy(
-            (item: Item) => item.id,
-            Note,
-            (_item, id) => ({ id }),
-          ),
+const Panel = Effect.fn("Panel")(function* () {
+  return { open: yield* UiState.make("open", Schema.Boolean, false) }
+}, Effect.map(PanelView))
+
+const makeBoard = (
+  items: Reactive.Reactive<ReadonlyArray<Item>>,
+  shown: Reactive.Reactive<boolean>,
+) =>
+  Effect.fn("Board")(function* () {
+    return {
+      title: yield* UiState.make("title", Schema.String, "Board"),
+      always: yield* View.mount(Panel, {}),
+      sometimes: yield* pipe(shown, Reactive.when(Panel, {})),
+      notes: yield* pipe(
+        items,
+        Reactive.mapBy(
+          (item: Item) => item.id,
+          Note,
+          (_item, id) => ({ id }),
         ),
-      }
-    }),
-  )(BoardView)
+      ),
+    }
+  }, Effect.map(BoardView))
 
-const Twice = compose(
-  Effect.fnUntraced(function* () {
-    const first = yield* UiState.make("same", Schema.String, "one")
+const Twice = Effect.fn("Twice")(function* () {
+  const first = yield* UiState.make("same", Schema.String, "one")
 
-    yield* UiState.make("same", Schema.String, "two")
+  yield* UiState.make("same", Schema.String, "two")
 
-    return { first }
-  }),
-)(TwiceView)
+  return { first }
+}, Effect.map(TwiceView))
 
 const sorted = (entries: UiState.Snapshot): ReadonlyArray<string> =>
   entries
@@ -58,9 +55,7 @@ const board = Effect.fnUntraced(function* () {
   const items = yield* SubscriptionRef.make<ReadonlyArray<Item>>([{ id: "a" }, { id: "b" }])
   const shown = yield* SubscriptionRef.make(true)
 
-  yield* Testing.mount(
-    Board(Reactive.fromSubscriptionRef(items), Reactive.fromSubscriptionRef(shown)),
-  )
+  yield* Testing.mount(makeBoard(Reactive.fromRef(items), Reactive.fromRef(shown)))
   yield* Testing.find("heading", "Board")
 
   return { items, shown }
@@ -79,11 +74,11 @@ describe("one tree of all UI state", () => {
         yield* board()
 
         expect(sorted(yield* Trees.snapshot)).toEqual([
-          'BoardView . title = "Board"',
-          'BoardView / Note[a] . text = "new"',
-          'BoardView / Note[b] . text = "new"',
-          "BoardView / Panel . open = false",
-          "BoardView / Panel#2 . open = false",
+          'Board . title = "Board"',
+          'Board / Note[a] . text = "new"',
+          'Board / Note[b] . text = "new"',
+          "Board / Panel . open = false",
+          "Board / Panel#2 . open = false",
         ])
       }),
     ),
@@ -94,10 +89,10 @@ describe("one tree of all UI state", () => {
       Effect.gen(function* () {
         yield* board()
 
-        expect(yield* Trees.put(["BoardView"], "title", "Renamed")).toBe(true)
+        expect(yield* Trees.put(["Board"], "title", "Renamed")).toBe(true)
         yield* Testing.find("heading", "Renamed")
-        expect(yield* Trees.put(["BoardView"], "title", 7)).toBe(false)
-        expect(yield* Trees.put(["BoardView"], "missing", "x")).toBe(false)
+        expect(yield* Trees.put(["Board"], "title", 7)).toBe(false)
+        expect(yield* Trees.put(["Board"], "missing", "x")).toBe(false)
         expect(yield* Trees.put(["Nowhere"], "title", "x")).toBe(false)
         expect(screen.getByRole("heading").textContent).toBe("Renamed")
       }),
@@ -114,14 +109,14 @@ describe("one tree of all UI state", () => {
         yield* Testing.eventually(() => expect(notes()).toHaveLength(1))
         yield* Testing.eventually(() => expect(screen.getAllByText("Panel")).toHaveLength(1))
         expect(sorted(yield* Trees.snapshot)).toEqual([
-          'BoardView . title = "Board"',
-          'BoardView / Note[b] . text = "new"',
-          "BoardView / Panel . open = false",
+          'Board . title = "Board"',
+          'Board / Note[b] . text = "new"',
+          "Board / Panel . open = false",
         ])
 
         yield* SubscriptionRef.set(shown, true)
         yield* Testing.eventually(() => expect(screen.getAllByText("Panel")).toHaveLength(2))
-        expect(sorted(yield* Trees.snapshot)).toContain("BoardView / Panel#2 . open = false")
+        expect(sorted(yield* Trees.snapshot)).toContain("Board / Panel#2 . open = false")
       }),
     ),
   )
@@ -147,7 +142,7 @@ describe("one tree of all UI state", () => {
         )
 
         expect(told).toEqual([
-          'added BoardView.title="Board"',
+          'added Board.title="Board"',
           "added Panel.open=false",
           'added Note[a].text="new"',
           'added Note[b].text="new"',
@@ -167,7 +162,7 @@ describe("one tree of all UI state", () => {
         const before = yield* Trees.snapshot
 
         yield* Testing.click("button", "Clear a")
-        yield* Trees.put(["BoardView"], "title", "Later")
+        yield* Trees.put(["Board"], "title", "Later")
         yield* Testing.find("heading", "Later")
         yield* Trees.restore(before)
         yield* Testing.find("heading", "Board")
@@ -176,8 +171,8 @@ describe("one tree of all UI state", () => {
         yield* SubscriptionRef.set(items, [{ id: "b" }])
         yield* Testing.eventually(() => expect(notes()).toHaveLength(1))
         yield* Trees.restore([
-          { path: ["BoardView", "Note[a]"], name: "text", value: "kept" },
-          { path: ["BoardView", "Note[b]"], name: "text", value: "seen" },
+          { path: ["Board", "Note[a]"], name: "text", value: "kept" },
+          { path: ["Board", "Note[b]"], name: "text", value: "seen" },
         ])
         yield* Testing.eventually(() => expect(notes()).toEqual(["seen"]))
         yield* SubscriptionRef.set(items, [{ id: "a" }, { id: "b" }])
@@ -188,7 +183,7 @@ describe("one tree of all UI state", () => {
         yield* SubscriptionRef.set(items, [{ id: "a" }, { id: "b" }])
         yield* Testing.eventually(() => expect(notes()).toEqual(["new", "seen"]))
 
-        yield* Trees.restore([{ path: ["BoardView", "Note[c]"], name: "text", value: "old" }])
+        yield* Trees.restore([{ path: ["Board", "Note[c]"], name: "text", value: "old" }])
         yield* Trees.restore([])
         yield* SubscriptionRef.set(items, [{ id: "c" }])
         yield* Testing.eventually(() => expect(notes()).toEqual(["new"]))
@@ -214,8 +209,8 @@ describe("one tree of all UI state", () => {
     ownTree(
       Effect.gen(function* () {
         const html = yield* Server.renderToString(
-          Board(Reactive.succeed([{ id: "a" }]), Reactive.succeed(false)),
-          { layer: Layer.empty },
+          makeBoard(Reactive.succeed([{ id: "a" }]), Reactive.succeed(false)),
+          { layer: Renderer.html },
         )
 
         expect(html).toContain("<h1>Board</h1>")
