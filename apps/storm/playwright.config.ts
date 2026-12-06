@@ -15,7 +15,7 @@ const testDir = defineBddConfig({
 export default defineConfig({
   testDir,
   forbidOnly: true,
-  reporter: "list",
+  reporter: [["list"], ["./e2e/evidenceReporter.ts"]],
   use: { baseURL: `http://127.0.0.1:${port}`, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   globalTeardown: "./e2e/sharedTimings.ts",
