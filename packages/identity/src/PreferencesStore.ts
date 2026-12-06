@@ -58,8 +58,8 @@ export const facts = Layer.effect(
   Effect.gen(function* () {
     const log = yield* FactLog
     const random = yield* SecureRandom.SecureRandom
-    const past = yield* log.after(start, Number.MAX_SAFE_INTEGER)
-    const everyone = yield* SubscriptionRef.make(past.reduce(remembered, HashMap.empty<NodeName, Preferences>()))
+    const known = yield* log.facts(start).pipe(Stream.runFold(() => HashMap.empty<NodeName, Preferences>(), remembered))
+    const everyone = yield* SubscriptionRef.make(known)
 
     const set = Effect.fn("PreferencesStore.set")(function* (person: NodeName, preferences: Preferences) {
       const id = yield* generateId(FactId).pipe(Effect.provideService(SecureRandom.SecureRandom, random))

@@ -1,0 +1,7 @@
+# Fact-log catch-up reads in pages and saves after each one
+
+- **Date:** 2026-12-06
+- **Who:** storm-worker-keeper, plan approved by storm-lead (sto-hv93)
+- **Decision:** `FactLog` reads the log in pages of 500 facts (`pages(from, size)`, and `facts(from)`, the same pages flattened). A projection catching up folds one page at a time and saves its position and state after each page. `FactLog.state` no longer wraps the catch-up in one transaction, so each page's save commits on its own. Every reader that loaded the whole log at startup now folds the paged stream: the graph definition and the last parking in `Network`, the mapping and the waiting list in `Runtime`, `PreferencesStore` and `LogInbox`. `append` still catches projections up inside its own write transaction. The Timeline's history is left for its own ticket.
+- **Why:** Memory stays flat as the log grows, and a catch-up cut off part-way (a crash, a failed read) resumes from its last saved page instead of starting over. Inside one transaction, every page saved before a failure was rolled back with it. Each saved (position, state) pair is consistent by itself, so two catch-ups racing can at worst leave an older pair saved; the next catch-up starts from there and reaches the same state.
+- **Alternatives:** Keep the transaction and save only at the end (a cut-off catch-up repeats every page). A cursor held open across the whole read (one long read transaction, and the SQLite client has no streaming cursor).

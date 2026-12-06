@@ -41,8 +41,9 @@ const live = (options: Options) =>
       const log = yield* FactLog
       const decodeFlow = Schema.decodeUnknownEffect(Schema.toCodecJson(Flow))
       const random = yield* SecureRandom.SecureRandom
-      const past = yield* log.after(start, Number.MAX_SAFE_INTEGER)
-      const lastMapping = Arr.findLast(past.map(mappingOf), Option.isSome).pipe(Option.flatten)
+      const lastMapping = yield* log
+        .facts(start)
+        .pipe(Stream.map(mappingOf), Stream.filter(Option.isSome), Stream.runLast, Effect.map(Option.flatten))
       const mapping = yield* SubscriptionRef.make(Option.getOrElse(lastMapping, () => options.mapping))
 
       const setMapping = Effect.fn("Graph.setMapping")(function* (next: Mapping, by: Actor) {
@@ -62,10 +63,18 @@ const live = (options: Options) =>
       })
 
       const waitingAt = Effect.fn("Graph.waitingAt")(function* (node: NodeName) {
-        const facts = yield* log.after(start, Number.MAX_SAFE_INTEGER).pipe(Effect.orDie)
-        const flows = facts.filter(isFlow).flatMap((fact) => Option.toArray(decodeFlowOption(fact.data)))
+        const waiting = yield* log.facts(start).pipe(
+          Stream.filter(isFlow),
+          Stream.map((fact) => decodeFlowOption(fact.data)),
+          Stream.filter(Option.isSome),
+          Stream.runFold(
+            () => Waiting.none,
+            (before, flow) => Waiting.step(before, flow.value)
+          ),
+          Effect.orDie
+        )
 
-        return Waiting.at(flows.reduce(Waiting.step, Waiting.none), node)
+        return Waiting.at(waiting, node)
       })
 
       const applyAll = (edits: Arr.NonEmptyReadonlyArray<Edit>, editor: Actor) =>

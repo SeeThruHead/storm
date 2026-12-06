@@ -1,11 +1,12 @@
 import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { FactId } from "@storm/kernel/Ids.ts"
-import { DateTime, Effect, FileSystem, Layer, Schema, Stream, Fiber } from "effect"
+import { DateTime, Effect, FileSystem, Layer, Ref, Schema, Stream, Fiber } from "effect"
 import { FactKind, ReaderName, Seq } from "./Fact.ts"
 import type { NewFact, StoredFact } from "./Fact.ts"
-import { FactLog, register } from "./FactLog.ts"
-import { FactLogRepo } from "./FactLogRepo.ts"
+import { FactLog, pageSize, register } from "./FactLog.ts"
+import { FactLogRepo, FactStoreError } from "./FactLogRepo.ts"
+
 import * as Projection from "./Projection.ts"
 
 const Counts = Schema.Record(Schema.String, Schema.Int)
@@ -127,5 +128,122 @@ describe("FactLog", () => {
 
       assert.deepStrictEqual(ids(Array.from(seen)), [fact.id])
     }).pipe(Effect.provide(logAt(":memory:")))
+  )
+})
+
+const seenSeqs = Projection.make({
+  name: Projection.ProjectionName.make("seen-seqs"),
+  state: Schema.Array(Schema.Int),
+  initial: [],
+  step: (seen: ReadonlyArray<number>, fact: StoredFact): ReadonlyArray<number> => [...seen, fact.seq]
+})
+
+type Reads = { readonly limits: ReadonlyArray<number>; readonly saves: number }
+
+const watchedRepo = (filename: string, reads: Ref.Ref<Reads>, failOnRead: number) =>
+  Layer.effect(
+    FactLogRepo,
+    Effect.map(FactLogRepo.use(Effect.succeed), (repo) =>
+      FactLogRepo.of({
+        ...repo,
+        after: (seq, limit) =>
+          Ref.updateAndGet(reads, (was) => ({ ...was, limits: [...was.limits, limit] })).pipe(
+            Effect.flatMap((now) =>
+              now.limits.length === failOnRead
+                ? Effect.fail(new FactStoreError({ operation: "after", message: "cut off" }))
+                : repo.after(seq, limit)
+            )
+          ),
+        save: (name, saved) =>
+          Ref.update(reads, (was) => ({ ...was, saves: was.saves + 1 })).pipe(Effect.andThen(repo.save(name, saved)))
+      })
+    )
+  ).pipe(Layer.provide(FactLogRepo.sqlite(filename)))
+
+const behindLog = (filename: string, reads: Ref.Ref<Reads>, failOnRead = 0) =>
+  FactLog.layer([]).pipe(Layer.provide(watchedRepo(filename, reads, failOnRead)))
+
+const manyFacts = (count: number): ReadonlyArray<NewFact> =>
+  Array.from({ length: count }, (_, index) =>
+    factOf({
+      id: FactId.make(`01890000-0000-7000-8000-${index.toString(16).padStart(12, "0")}`),
+      kind: "post.sent",
+      minute: index,
+      n: index
+    })
+  )
+
+const nothingRead: Reads = { limits: [], saves: 0 }
+
+describe("FactLog catch-up in pages", () => {
+  it.effect.prop(
+    "pages of any size, read one after another, hold every fact once in order and none is larger than its size",
+    { batches: Batches, size: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 7 })) },
+    ({ batches, size }) =>
+      Effect.gen(function* () {
+        const log = yield* FactLog
+        yield* log.append(batches.flat().map(factOf))
+        const whole = yield* log.after(Seq.make(0), Number.MAX_SAFE_INTEGER)
+        const pages = yield* Stream.runCollect(log.pages(Seq.make(0), size)).pipe(
+          Effect.map((chunk) => Array.from(chunk))
+        )
+
+        assert.deepStrictEqual(ids(pages.flat()), ids(whole))
+        assert.isTrue(pages.every((page) => page.length > 0 && page.length <= size))
+      }).pipe(Effect.provide(logAt(":memory:")))
+  )
+
+  it.effect(
+    "a projection far behind catches up a page at a time, saving after each, to the same state as reading it all",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const directory = yield* fs.makeTempDirectoryScoped()
+        const filename = `${directory}/facts.db`
+        const reads = yield* Ref.make(nothingRead)
+        const count = pageSize * 2 + pageSize / 2
+        const caughtUp = yield* Effect.gen(function* () {
+          const log = yield* FactLog
+          yield* log.append(manyFacts(count))
+          yield* Ref.set(reads, nothingRead)
+          const state = yield* log.state(seenSeqs)
+          const whole = yield* log.after(Seq.make(0), Number.MAX_SAFE_INTEGER)
+
+          return { state, whole }
+        }).pipe(Effect.provide(behindLog(filename, reads)))
+        const read = yield* Ref.get(reads)
+
+        assert.deepStrictEqual(caughtUp.state, Projection.replay(seenSeqs, caughtUp.whole))
+        assert.strictEqual(caughtUp.state.length, count)
+        assert.isTrue(read.limits.slice(0, -1).every((limit) => limit <= pageSize))
+        assert.strictEqual(read.saves, 3)
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer))
+  )
+
+  it.effect("a catch-up cut off part-way resumes from its last saved page, skipping and repeating nothing", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const directory = yield* fs.makeTempDirectoryScoped()
+      const filename = `${directory}/facts.db`
+      const reads = yield* Ref.make(nothingRead)
+      const count = pageSize * 3
+      yield* FactLog.use((log) => log.append(manyFacts(count))).pipe(Effect.provide(behindLog(filename, reads)))
+      yield* Ref.set(reads, nothingRead)
+      const cut = yield* FactLog.use((log) => Effect.flip(log.state(seenSeqs))).pipe(
+        Effect.provide(behindLog(filename, reads, 3))
+      )
+      const savedBeforeTheCut = (yield* Ref.get(reads)).saves
+      yield* Ref.set(reads, nothingRead)
+      const resumed = yield* FactLog.use((log) => log.state(seenSeqs)).pipe(Effect.provide(behindLog(filename, reads)))
+      const resumedReads = yield* Ref.get(reads)
+      const whole = yield* FactLog.use((log) => log.after(Seq.make(0), Number.MAX_SAFE_INTEGER)).pipe(
+        Effect.provide(behindLog(filename, reads))
+      )
+
+      assert.strictEqual(cut._tag, "FactLogUnavailable")
+      assert.strictEqual(savedBeforeTheCut, 2)
+      assert.strictEqual(resumedReads.saves, 1)
+      assert.deepStrictEqual(resumed, Projection.replay(seenSeqs, whole))
+    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer))
   )
 })

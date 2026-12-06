@@ -6,7 +6,7 @@ import { FactId, generateId } from "@storm/kernel/Ids.ts"
 import type { InboxItemId } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import type { FactKind, NewFact } from "@storm/primitives/Fact.ts"
-import { FactLog } from "@storm/primitives/FactLog.ts"
+import { FactLog, pageSize } from "@storm/primitives/FactLog.ts"
 import { DateTime, Effect, HashMap, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import {
@@ -47,7 +47,7 @@ export const layer = Layer.effect(
       Stream.runForEach((fact) => keep([fact])),
       Effect.forkScoped({ startImmediately: true })
     )
-    yield* log.after(start, Number.MAX_SAFE_INTEGER).pipe(Effect.orDie, Effect.flatMap(keep))
+    yield* log.pages(start, pageSize).pipe(Stream.runForEach(keep), Effect.orDie)
 
     const found = Effect.fn("LogInbox.found")(function* (item: InboxItemId) {
       const all = yield* SubscriptionRef.get(items)

@@ -39,15 +39,11 @@ const sameHop =
   (other: Hop): boolean =>
     other.to === hop.to && other.along === hop.along
 
-const replay = (base: Definition, past: ReadonlyArray<StoredFact>): Definition =>
-  past.reduce(
-    (definition, fact) =>
-      Option.match(editOf(fact), {
-        onNone: () => definition,
-        onSome: (edit) => Result.getOrElse(applyAll(definition, [edit]), () => definition)
-      }),
-    base
-  )
+const replayed = (definition: Definition, fact: StoredFact): Definition =>
+  Option.match(editOf(fact), {
+    onNone: () => definition,
+    onSome: (edit) => Result.getOrElse(applyAll(definition, [edit]), () => definition)
+  })
 
 const isAddNode = (edit: Edit): edit is Extract<Edit, { readonly _tag: "AddNode" }> => edit._tag === "AddNode"
 
@@ -96,8 +92,8 @@ export class Network extends Context.Service<
         const random = yield* SecureRandom.SecureRandom
         const encodeFlow = Schema.encodeEffect(Schema.toCodecJson(Flow))
 
-        const past = yield* log.after(start, Number.MAX_SAFE_INTEGER)
-        const definition = yield* SubscriptionRef.make(replay(base, past))
+        const replayedBase = yield* log.facts(start).pipe(Stream.runFold(() => base, replayed))
+        const definition = yield* SubscriptionRef.make(replayedBase)
         const deliveryTries = yield* DeliveryTries
 
         const newId = <A>(id: Schema.Codec<A, string>) =>
@@ -254,12 +250,14 @@ export class Network extends Context.Service<
         })
 
         const lastParking = Effect.fnUntraced(function* (id: MessageId) {
-          const facts = yield* log.after(start, Number.MAX_SAFE_INTEGER)
-          const flows = yield* Effect.forEach(facts.filter(isFlow), (entry) =>
-            decodeFlow(entry.data).pipe(Effect.orDie)
+          const last = yield* log.facts(start).pipe(
+            Stream.filter(isFlow),
+            Stream.mapEffect((entry) => decodeFlow(entry.data).pipe(Effect.orDie)),
+            Stream.filter(isParkingOf(id)),
+            Stream.runLast
           )
 
-          return flows.filter(isParkingOf(id)).at(-1)
+          return Option.getOrUndefined(last)
         })
 
         const resend = Effect.fn("Network.resend")(function* (id: MessageId) {
