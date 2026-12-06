@@ -68,3 +68,7 @@ Then("I can read along but not send", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Message" })).toBeDisabled()
   await expect(page.getByRole("button", { name: "Send" })).toBeDisabled()
 })
+
+Then("the composer asks for a message to {string}", async ({ page }, who: string) => {
+  await expect(page.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", `Message ${who}`)
+})

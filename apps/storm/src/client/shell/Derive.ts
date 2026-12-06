@@ -190,3 +190,10 @@ export const isWired = (state: LiveState): boolean =>
     onNone: () => false,
     onSome: ([window, agent]) => canReach(state.graph, window, agent)
   })
+
+export const composerHint = (state: LiveState): string =>
+  Option.match(chatAgent(state), {
+    onNone: () => "Message",
+    onSome: (agent) =>
+      isWired(state) ? `Message ${agent}` : `${agent} is not wired to your window, so you can read along but not send`
+  })

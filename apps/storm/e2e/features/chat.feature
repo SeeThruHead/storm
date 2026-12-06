@@ -5,6 +5,7 @@ Feature: Chatting with a slice's leader
     When I open it
 
   Scenario: A message is sent and the reply streams in
+    Then the composer asks for a message to "storm-pm"
     When I send "Plan the chat screen"
     Then I see my message "Plan the chat screen" in the chat
     And "storm-pm" replies "Got it: Plan the chat screen"

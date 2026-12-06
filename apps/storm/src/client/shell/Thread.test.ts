@@ -83,4 +83,48 @@ describe("thread", () => {
       "storm-pm: Got it"
     ])
   })
+
+  it("keeps Shane's message after a reload, from the turn that delivered it", () => {
+    const entries: ReadonlyArray<TranscriptEntry> = [
+      { _tag: "UserTurn", id: entryId(1), at: at(1), text: "storm-window: Are you there?" },
+      { _tag: "UserTurn", id: entryId(2), at: at(2), text: "storm-window (again): Are you there?" },
+      { _tag: "UserTurn", id: entryId(3), at: at(3), text: "storm-lead: Status?" }
+    ]
+
+    assert.deepStrictEqual(shape(thread(window, [], { agent: pm, entries }, [])), ["me: Are you there?"])
+  })
+
+  it("shows a message once when both the flow and the transcript have it", () => {
+    const messages = [sent(window, pm, "ok", 1), sent(window, pm, "ok", 5), sent(pm, window, "Hello", 3)]
+    const entries: ReadonlyArray<TranscriptEntry> = [
+      { _tag: "UserTurn", id: entryId(1), at: at(2), text: "storm-window: ok" },
+      {
+        _tag: "ToolCall",
+        id: entryId(2),
+        at: at(3),
+        tool: "tell_storm_window",
+        summary: '{"text":"Hello"}'
+      }
+    ]
+
+    assert.deepStrictEqual(shape(thread(window, messages, { agent: pm, entries }, [])), [
+      "me: ok",
+      "storm-pm: Hello",
+      "tools: tell_storm_window",
+      "me: ok"
+    ])
+  })
+
+  it("shows what the agent told the window as its message, with the tool call folded behind it", () => {
+    const entries: ReadonlyArray<TranscriptEntry> = [
+      tool(1, "read", 1),
+      { _tag: "ToolCall", id: entryId(2), at: at(2), tool: "tell_storm_window", summary: '{"text":"Loud and clear"}' }
+    ]
+
+    assert.deepStrictEqual(shape(thread(window, [], { agent: pm, entries }, [])), [
+      "tools: read",
+      "storm-pm: Loud and clear",
+      "tools: tell_storm_window"
+    ])
+  })
 })
