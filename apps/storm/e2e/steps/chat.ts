@@ -11,12 +11,16 @@ const messageFrom = (page: Page, who: string, text: string) =>
     .getByRole("article", { name: `Message from ${who}` })
     .filter({ hasText: text })
 
+const railEntry = (page: Page, label: string) =>
+  page.getByRole("navigation", { name: "Your messages" }).getByRole("button", { name: new RegExp(`: ${label}$`) })
+
 When("I send {string}", async ({ page }, text: string) => {
   const box = page.getByRole("textbox", { name: "Message" })
   await box.pressSequentially(text)
   await box.press("Enter")
   await expect(box).toHaveValue("")
   await expect(messageFrom(page, "Shane", text)).toBeVisible()
+  await expect(railEntry(page, text)).toBeVisible()
 })
 
 Then("I see my message {string} in the chat", async ({ page }, text: string) => {
@@ -28,14 +32,16 @@ Then("{string} replies {string}", async ({ page }, who: string, text: string) =>
 })
 
 When("I press Ctrl+A then {string}", async ({ page }, key: string) => {
+  const popup = page.getByRole("dialog", { name: "Ctrl+A keys" })
   await thread(page).focus()
   await page.keyboard.press("Control+a")
+  await expect(popup).toBeVisible()
   await page.keyboard.press(key)
+  await expect(popup).toBeHidden()
 })
 
 Then("the rail marks {string} as current", async ({ page }, label: string) => {
-  const rail = page.getByRole("navigation", { name: "Your messages" })
-  await expect(rail.getByRole("button", { name: new RegExp(`: ${label}$`) })).toHaveAttribute("aria-current", "true")
+  await expect(railEntry(page, label)).toHaveAttribute("aria-current", "true")
 })
 
 Then("{string} has the same face in the chat as on the team strip", async ({ page }, who: string) => {
