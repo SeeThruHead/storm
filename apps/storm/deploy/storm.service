@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/code/storm/apps/storm
+WorkingDirectory=%h/deploy/storm/apps/storm
 Environment=STORM_BACKEND=real
 Environment=STORM_PORT=4310
 Environment=STORM_HOST=127.0.0.1

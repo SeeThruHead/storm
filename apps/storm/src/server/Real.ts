@@ -40,7 +40,7 @@ const graphFrom = Effect.fn("Real.graphFrom")(function* (file: string) {
   return yield* Schema.decodeEffect(Schema.fromJsonString(Definition))(text)
 })
 
-const agentKinds = (agents: Option.Option<AgentSdk.Settings>) =>
+export const agentKinds = (agents: Option.Option<AgentSdk.Settings>) =>
   Option.match(agents, {
     onNone: () => NodeKinds.layer({ Agent: AgentKind.held }),
     onSome: (sdk) =>

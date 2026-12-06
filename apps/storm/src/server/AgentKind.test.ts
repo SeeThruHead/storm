@@ -1,9 +1,9 @@
 import { BunServices } from "@effect/platform-bun"
-import { SqliteClient } from "@effect/sql-sqlite-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { Definition, Processes } from "@storm/graph/Definition.ts"
 import type { Mapping } from "@storm/graph/Definition.ts"
 import { isFlow } from "@storm/graph/Flow.ts"
+import * as MailboxRepo from "@storm/graph/MailboxRepo.ts"
 import { Network } from "@storm/graph/Network.ts"
 import { NodeKinds } from "@storm/graph/NodeKind.ts"
 import type { Behaviour, Message } from "@storm/graph/NodeKind.ts"
@@ -17,9 +17,9 @@ import type { ClaudeCode } from "@storm/sessions/agent/ClaudeCode.ts"
 import * as Recorded from "@storm/sessions/agent/Recorded.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
 import { Duration, Effect, FileSystem, Layer, Ref, Schedule, Schema } from "effect"
-import { SingleRunner, TestRunner } from "effect/cluster"
+import { TestRunner } from "effect/cluster"
 import type { MessageStorage, Runners, Sharding } from "effect/cluster"
-import { Digest, SecureRandom } from "effect/crypto"
+import { SecureRandom } from "effect/crypto"
 import * as AgentKind from "./AgentKind.ts"
 
 const node = (name: string) => NodeName.make(name)
@@ -73,15 +73,6 @@ const kinds = (seen: Ref.Ref<ReadonlyArray<Message>>, claude: Layer.Layer<Claude
 
 const heldKinds = (seen: Ref.Ref<ReadonlyArray<Message>>) =>
   NodeKinds.layer({ Agent: AgentKind.held, Human: recording(seen) })
-
-const singleRunner = (filename: string) =>
-  SingleRunner.layer({
-    runnerStorage: "memory",
-    shardingConfig: {
-      entityMessagePollInterval: Duration.millis(50),
-      entityTerminationTimeout: Duration.millis(100)
-    }
-  }).pipe(Layer.provide(SqliteClient.layer({ filename })), Layer.provide(Digest.layerWebCrypto))
 
 const storm = <E>(
   behaviours: Layer.Layer<NodeKinds>,
@@ -203,11 +194,11 @@ describe("the agent node kind", () => {
         yield* until(sentCount, (sent) => sent >= 2)
         yield* until(workerUp, (up) => up)
         yield* Effect.sleep(ackWindow)
-      }).pipe(Effect.provide(storm(heldKinds(whileHeld), singleRunner(cluster), facts)))
+      }).pipe(Effect.provide(storm(heldKinds(whileHeld), MailboxRepo.sqlite(cluster), facts)))
 
       const heard = yield* Ref.get(whileHeld)
       const answers = yield* until(Ref.get(afterStart), (messages) => messages.length >= 2).pipe(
-        Effect.provide(storm(kinds(afterStart, claude.layer), singleRunner(cluster), facts))
+        Effect.provide(storm(kinds(afterStart, claude.layer), MailboxRepo.sqlite(cluster), facts))
       )
 
       assert.deepStrictEqual(heard, [])
