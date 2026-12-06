@@ -31,7 +31,8 @@ export default mergeConfig(
           oxc: { jsx: { runtime: "automatic", importSource: "spar" } },
           test: { name: "storm-client", environment: "happy-dom", include: ["src/client/**/*.test.{ts,tsx}"] }
         },
-        { extends: true, test: { name: "storm-server", include: ["src/server/**/*.test.ts"] } }
+        { extends: true, test: { name: "storm-server", include: ["src/server/**/*.test.ts"] } },
+        { extends: true, test: { name: "storm-e2e-support", include: ["e2e/*.test.ts"] } }
       ]
     }
   }

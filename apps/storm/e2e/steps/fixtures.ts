@@ -14,6 +14,7 @@ import type {
 import { Option, Schema } from "effect"
 import { test as base } from "playwright-bdd"
 import { notJudgedTag, timingsIn, timingsSaved } from "../budgets.ts"
+import { type StormOfItsOwn, secondStormRefused } from "../oneStorm.ts"
 import { type FreshStorm, type OwnStorm, freshStorm, ownStorm, sharedDataFor } from "../ownStorm.ts"
 import { realBackend } from "../realBackend.ts"
 
@@ -82,6 +83,14 @@ export const ownerTokenIn = (data: string): string =>
 
 export const loggedIn = (context: BrowserContext, data: string, url: string): Promise<void> =>
   context.addCookies([{ name: tokenCookie, value: ownerTokenIn(data), url, httpOnly: true, sameSite: "Strict" }])
+
+const loggedInto = new WeakMap<BrowserContext, StormOfItsOwn>()
+
+const onlyStormOfItsOwn = (context: BrowserContext, which: StormOfItsOwn, testInfo: TestInfo): void => {
+  const first = loggedInto.get(context)
+  if (first !== undefined) throw secondStormRefused(readFileSync(testInfo.file, "utf8"), testInfo.line, first, which)
+  loggedInto.set(context, which)
+}
 
 const sharedData = (baseURL: string | undefined): string => sharedDataFor(Number(new URL(baseURL ?? "").port))
 
@@ -171,6 +180,7 @@ export const test = base.extend<{
     await consoleKept(testInfo, [...said])
   },
   fresh: async ({ request, context, judged }, use, testInfo) => {
+    onlyStormOfItsOwn(context, "fresh", testInfo)
     const storm = await freshStorm(request)
     await loggedIn(context, storm.data, storm.url)
     await use(storm)
@@ -184,6 +194,7 @@ export const test = base.extend<{
     await stoppedWithSamples(storm, request, judged, testInfo)
   },
   own: async ({ request, context, judged }, use, testInfo) => {
+    onlyStormOfItsOwn(context, "own", testInfo)
     const storm = await ownStorm(request, "held")
     await loggedIn(context, storm.data, storm.url)
     await use(storm)
