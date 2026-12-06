@@ -1,7 +1,7 @@
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
-import { Bytes, Config, Effect, FileSystem, Layer, Option, Path, Schedule, Schema, Stream } from "effect"
+import { Bytes, Config, Effect, FileSystem, Layer, Option, Path, PlatformError, Schedule, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, HttpClient } from "effect/http"
 import type { TerminalChunk } from "../Terminal.ts"
@@ -22,7 +22,7 @@ class ProcessGone extends Schema.TaggedError<ProcessGone, { readonly brand: uniq
   pid: Schema.Int
 }) {}
 
-const keeperIn = Effect.fnUntraced(function* (directory: string) {
+const keeperOn = Effect.fnUntraced(function* (directory: string, services: Layer.Layer<BunServices.BunServices>) {
   const path = yield* Config.String("PATH")
 
   return TerminalKeeper.layer({
@@ -32,8 +32,20 @@ const keeperIn = Effect.fnUntraced(function* (directory: string) {
     shell: ["bash", "--norc", "--noprofile", "-i"],
     home,
     folderEvery: "100 millis"
-  }).pipe(Layer.provide(Layer.mergeAll(BunServices.layer, SecureRandom.layerWebCrypto)))
+  }).pipe(Layer.provide(Layer.mergeAll(services, SecureRandom.layerWebCrypto)))
 })
+
+const keeperIn = (directory: string) => keeperOn(directory, BunServices.layer)
+
+const noProc = (path: string) =>
+  PlatformError.systemError({ _tag: "NotFound", module: "FileSystem", method: "readLink", pathOrDescriptor: path })
+
+const withoutProc = Layer.effect(
+  FileSystem.FileSystem,
+  FileSystem.FileSystem.use((fs) =>
+    Effect.succeed(FileSystem.FileSystem.of({ ...fs, readLink: (path) => Effect.fail(noProc(path)) }))
+  )
+).pipe(Layer.provideMerge(BunServices.layer))
 
 const scrollbackDirectory = FileSystem.FileSystem.use((fs) => fs.makeTempDirectoryScoped())
 
@@ -477,6 +489,46 @@ describe("TerminalKeeper", () => {
 
         assert.include(after, `${moved}\r\n`)
       })
+    )
+  )
+
+  it.live("a shell that stays in its folder never has its record rewritten by the folder sample", () =>
+    withKeeper(
+      Effect.fnUntraced(function* (directory) {
+        const fs = yield* FileSystem.FileSystem
+        const terminal = yield* startIn(directory, undefined)
+        const record = `${directory}/${terminal.id}.json`
+        yield* attachUntil(terminal.id, "$ ")
+        const modified = fs.stat(record).pipe(Effect.map((info) => Option.map(info.mtime, (at) => at.getTime())))
+        const before = yield* modified
+        yield* Effect.sleep("1 second")
+        const after = yield* modified
+
+        assert.deepStrictEqual(after, before)
+      })
+    )
+  )
+
+  it.live("without /proc the folder is never sampled, and the shell keeps answering", () =>
+    scrollbackDirectory.pipe(
+      Effect.flatMap((directory) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const moved = `${directory}/moved`
+          yield* fs.makeDirectory(moved)
+          const terminal = yield* startIn(directory, undefined)
+          yield* type(terminal.id, "cd moved && echo cd-$((1 + 1))")
+          yield* attachUntil(terminal.id, "cd-2")
+          yield* Effect.sleep("1 second")
+          yield* type(terminal.id, "echo still-$((2 + 2))")
+          yield* attachUntil(terminal.id, "still-4")
+          const record = yield* fs.readFileString(`${directory}/${terminal.id}.json`)
+
+          assert.notInclude(record, moved)
+        }).pipe(Effect.provide(Layer.provideMerge(Layer.unwrap(keeperOn(directory, withoutProc)), withoutProc)))
+      ),
+      Effect.scoped,
+      Effect.provide(BunServices.layer)
     )
   )
 })
