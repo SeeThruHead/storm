@@ -5,6 +5,7 @@ import { FactLog } from "@storm/primitives/FactLog.ts"
 import type { FactLogUnavailable } from "@storm/primitives/FactLog.ts"
 import { Context, DateTime, Effect, HashMap, Layer, Option, Ref, Result, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
+import { GraphId, startingGraph } from "./Definition.ts"
 import type { Definition, Node } from "./Definition.ts"
 import { Edit, apply } from "./Edit.ts"
 import type { EditRefused } from "./Edit.ts"
@@ -35,7 +36,25 @@ const sameHop =
 const replay = (base: Definition, edits: ReadonlyArray<Edit>): Definition =>
   edits.reduce((definition, edit) => Result.getOrElse(apply(definition, edit), () => definition), base)
 
-const isEdit = (fact: StoredFact): boolean => fact.kind === editKind
+const EditedOn = Schema.Struct({ graph: Schema.optionalKey(GraphId) })
+
+const decodeEditedOn = Schema.decodeUnknownOption(Schema.toCodecJson(EditedOn))
+
+export const graphOf = (fact: StoredFact): GraphId =>
+  Option.getOrElse(
+    Option.flatMap(decodeEditedOn(fact.data), (edited) => Option.fromNullishOr(edited.graph)),
+    () => startingGraph
+  )
+
+const asJsonObject = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json))
+
+const editedOn = (data: Schema.Json, graph: GraphId): Schema.Json =>
+  Option.match(asJsonObject(data), { onNone: () => data, onSome: (object) => ({ ...object, graph }) })
+
+const isEditOf =
+  (graph: GraphId) =>
+  (fact: StoredFact): boolean =>
+    fact.kind === editKind && graphOf(fact) === graph
 
 const isTakeable = (hop: Hop, node: Node): boolean => hop.along === "takes" && node._tag === "Queue"
 
@@ -76,7 +95,8 @@ export class Network extends Context.Service<
         const decodeEdits = Schema.decodeUnknownEffect(Schema.Array(Schema.toCodecJson(Edit)))
 
         const past = yield* log.after(start, Number.MAX_SAFE_INTEGER)
-        const edits = yield* decodeEdits(past.filter(isEdit).map((fact) => fact.data))
+        const graph = base.id ?? startingGraph
+        const edits = yield* decodeEdits(past.filter(isEditOf(graph)).map((fact) => fact.data))
         const definition = yield* SubscriptionRef.make(replay(base, edits))
         const attempts = yield* Ref.make(HashMap.empty<MessageId, number>())
 
@@ -133,7 +153,7 @@ export class Network extends Context.Service<
             Effect.fnUntraced(function* (current: Definition) {
               const changed = yield* Effect.fromResult(apply(current, edit))
               const data = yield* encodeEdit(edit).pipe(Effect.orDie)
-              const entry = yield* fact(editKind, data)
+              const entry = yield* fact(editKind, editedOn(data, graph))
               yield* log.append([entry])
 
               return [changed, changed] as const

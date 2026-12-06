@@ -4,6 +4,7 @@ import type { Edge } from "@storm/graph/Definition.ts"
 import { Definition } from "@storm/graph/Definition.ts"
 import { team } from "@storm/graph/Preset.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
+import { Graph } from "@storm/graph/Graph.ts"
 import { Sessions } from "@storm/sessions/Sessions.ts"
 import { Effect, FileSystem, Option, Schema } from "effect"
 import * as Real from "./Real.ts"
@@ -100,6 +101,58 @@ describe("the real composition on the team graph", () => {
           ["storm-pm", "storm-lead", ...workers]
         )
         assert.isTrue(agents.every((status) => status.state === "asleep"))
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    { timeout: 30_000 }
+  )
+})
+
+const settingsOn = (directory: string, graph: string): Real.Settings => ({
+  data: `${directory}/data`,
+  graph,
+  home: directory,
+  shell: "/bin/bash",
+  path: "/usr/bin:/bin",
+  machine: "sthdev",
+  terminals: "in-process",
+  agents: Option.none()
+})
+
+const graphNow = (settings: Real.Settings) =>
+  Effect.flatMap(Effect.service(Graph), (graph) => graph.definition).pipe(Effect.provide(Real.layer(settings)))
+
+const today = new URL("../../graph.json", import.meta.url).pathname
+
+const theTeam = new URL("../../graph.team.json", import.meta.url).pathname
+
+const pmEdge: Edge = { kind: "talks", from: NodeName.make("storm-window"), to: NodeName.make("storm-pm") }
+
+describe("switching between today's graph and the team graph", () => {
+  it.live(
+    "replays only the edits made on the graph the server started from, so each graph comes back as it was left",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const directory = yield* fs.makeTempDirectoryScoped()
+        const teamGraph = yield* shipped("graph.team.json")
+
+        yield* Effect.flatMap(Effect.service(Graph), (graph) => graph.apply({ _tag: "Cut", edge: pmEdge })).pipe(
+          Effect.provide(Real.layer(settingsOn(directory, today)))
+        )
+        const onTheTeam = yield* graphNow(settingsOn(directory, theTeam))
+        yield* Effect.flatMap(Effect.service(Graph), (graph) =>
+          graph.apply({ _tag: "RemoveNode", name: NodeName.make("storm-worker-3") })
+        ).pipe(Effect.provide(Real.layer(settingsOn(directory, theTeam))))
+        const backToToday = yield* graphNow(settingsOn(directory, today))
+        const teamAgain = yield* graphNow(settingsOn(directory, theTeam))
+
+        assert.deepStrictEqual(onTheTeam, teamGraph)
+        assert.deepStrictEqual(backToToday.edges, [])
+        assert.sameMembers(Object.keys(backToToday.nodes), ["shane", "storm", "storm-window", "storm-pm"])
+        assert.notProperty(teamAgain.nodes, "storm-worker-3")
+        assert.deepStrictEqual(
+          teamAgain.edges.map(asText),
+          teamGraph.edges.filter((edge) => edge.from !== "storm-worker-3" && edge.to !== "storm-worker-3").map(asText)
+        )
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     { timeout: 30_000 }
   )

@@ -1,4 +1,5 @@
 {
+  "id": "storm-team",
   "nodes": {
     "shane": { "_tag": "Human", "display": "Shane" },
     "storm": { "_tag": "Group", "display": "Storm", "level": "slice", "boundary": "home" },

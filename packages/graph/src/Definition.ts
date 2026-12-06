@@ -81,7 +81,13 @@ export type Shown = typeof Shown.Type
 export const Edge = Schema.Struct({ kind: EdgeKind, from: NodeName, to: NodeName, shown: Schema.optionalKey(Shown) })
 export type Edge = typeof Edge.Type
 
+export const GraphId = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/)).pipe(Schema.brand("GraphId"))
+export type GraphId = typeof GraphId.Type
+
+export const startingGraph = GraphId.make("default")
+
 export const Definition = Schema.Struct({
+  id: Schema.optionalKey(GraphId),
   nodes: Schema.Record(NodeName, Node),
   edges: Schema.Array(Edge)
 })
@@ -158,7 +164,10 @@ export const slicesOf = (definition: Definition, processes: Processes): Readonly
 
 export const empty: Definition = { nodes: {}, edges: [] }
 
+const named = (id: GraphId | undefined) => (id === undefined ? {} : { id })
+
 export const merge = (left: Definition, right: Definition): Definition => ({
+  ...named(left.id ?? right.id),
   nodes: { ...left.nodes, ...right.nodes },
   edges: [...left.edges, ...right.edges]
 })

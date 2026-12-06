@@ -39,4 +39,4 @@ This is Shane's preset (`packages/graph/src/Preset.ts`). The only difference is 
 
 ## Going back
 
-Remove the drop-in (`systemctl --user revert storm`) and restart. Each start builds the graph from the file, then replays every graph edit in the fact log on top of it and skips any edit that no longer applies. So going back takes effect at once. Edits made while the team graph was live replay onto `graph.json` where they still fit, for example a cut edge between nodes that both still exist.
+Remove the drop-in (`systemctl --user revert storm`) and restart. Each graph edit in the fact log names the graph it was made on (`graph.team.json` has the id `storm-team`; `graph.json` has none, which reads as `default`, as do edits logged before edits were keyed). Each start builds the graph from the file and replays only that graph's edits. So going back brings `graph.json` back exactly as it was left, and switching to the team graph again brings back the team graph with its own edits.
