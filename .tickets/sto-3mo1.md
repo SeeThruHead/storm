@@ -1,6 +1,6 @@
 ---
 id: sto-3mo1
-status: in_progress
+status: closed
 deps: []
 links: []
 created: 2026-12-06T15:23:38Z

@@ -1,6 +1,6 @@
 ---
 id: sto-rhgh
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T12:31:37Z
