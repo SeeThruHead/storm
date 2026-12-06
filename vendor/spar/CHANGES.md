@@ -33,3 +33,8 @@ not as a themed Spar UI kit.
   the xterm.js terminal: the widget is built on attach and disposed on detach, and no view code touches the
   node. `test/whileAttached.test.tsx` shows a node attached, released when hidden, and attached again when
   shown. To go upstream.
+- **`0002-crash-test-waits-for-reports.patch`**: `test/crash.test.ts` "a value that cannot be shown and a
+  load that dies behind a placeholder are reported" slept a fixed 50 ms before reading the crash reports.
+  On a loaded CI runner the second report ("report never loaded") sometimes landed later, and the test
+  failed with only the first (Storm main run 4727, after both retries). It now waits until two reports
+  have arrived, checking every 5 ms for up to 2 seconds, and fails on timeout. Test only. To go upstream.
