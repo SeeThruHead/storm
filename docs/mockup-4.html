@@ -241,6 +241,65 @@ kbd { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-r
 @media (prefers-reduced-motion: reduce) { .rail-mark { transition: none; } }
 @container chat (max-width: 511px) { .rail, .rail-card { display: none; } }
 @container chat (min-width: 512px) { .tx.has-rail { padding-right: 48px; } }
+.board.hist { padding: 0; display: flex; flex-direction: column; gap: 0; overflow: hidden; }
+.hist-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); flex: none; }
+.hist-title { font-size: 12px; font-weight: 600; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist-search { margin: 8px 10px 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: var(--radius); border: 1px solid var(--border); background: color-mix(in srgb, var(--canvas) 50%, transparent); flex: none; }
+.hist-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.hist-search svg { width: 14px; height: 14px; color: var(--muted); flex: none; }
+.hist-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; outline: none; padding: 6px 0; }
+.hist-search input:focus-visible { outline: none; }
+.hist-search input::placeholder { color: var(--muted); }
+.hist-filters { display: grid; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); flex: none; }
+.seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--radius); border: 1px solid var(--border); background: color-mix(in srgb, var(--raised) 35%, transparent); }
+.seg button { height: 22px; padding: 0 8px; border-radius: 4px; font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.seg button:hover { color: var(--strong); background: var(--hover); }
+.seg button[aria-pressed="true"] { color: var(--strong); background: var(--selected); box-shadow: 0 0 0 1px var(--border); }
+.hist-strip { border-bottom: 1px solid var(--border); flex: none; }
+.hist-strip.open { background: color-mix(in srgb, var(--raised) 35%, transparent); }
+.hist-strip > button { display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; padding: 0 8px 0 12px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hist-strip > button:hover { background: color-mix(in srgb, var(--raised) 50%, transparent); }
+.hist-strip .chev { margin-left: 4px; }
+.hist-mrow { padding: 6px 12px; font-size: 12px; }
+.hist-mrow-top { display: flex; align-items: center; gap: 8px; height: 20px; }
+.hist-mrow-top .n { margin-left: auto; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hist-mrow-top .ok { color: var(--done); width: 14px; display: inline-grid; place-items: center; }
+.hist-mrow-top .ok svg { width: 13px; height: 13px; }
+.hist-bar { margin: 4px 0 0 15px; height: 4px; border-radius: 2px; background: var(--hover); overflow: hidden; }
+.hist-bar i { display: block; height: 100%; background: var(--accent); }
+.hist-list { flex: 1; min-height: 0; overflow-y: auto; }
+.hist-group { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--raised) 60%, transparent); font-size: 12px; font-weight: 600; color: var(--strong); position: sticky; top: 0; z-index: 1; }
+.hist-group .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist-group .lost { font-size: 11px; font-weight: 400; color: var(--blocked); white-space: nowrap; }
+.hist-count { padding: 2px 8px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; }
+.hist-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 4px; padding: 8px 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.hist-row:hover { background: color-mix(in srgb, var(--hover) 55%, transparent); }
+.hist-row[aria-selected="true"] { background: var(--selected); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.hist-row-title { font-size: 13px; font-weight: 500; line-height: 20px; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist-row-first, .hist-row-meta { grid-column: 1 / -1; }
+.hist-row-first { margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hist-row-first b { font-weight: 500; color: var(--text); }
+.hist-row-meta { margin-top: 4px; font-size: 11px; line-height: 16px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0 6px; }
+.hist-row-meta .sep { opacity: 0.55; }
+.hist-row .btn { height: 22px; padding: 0 8px; font-size: 11px; }
+.hist-mark { background: transparent; color: var(--accent); font-weight: 600; padding: 0; }
+.hist-empty { padding: 14px 12px; font-size: 12px; color: var(--muted); }
+.hist-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 8px 10px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); flex: none; }
+.hist-foot kbd { font-size: 10.5px; padding: 0 5px; }
+.session-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--accent-soft); font-size: 12.5px; }
+.session-bar.live { background: var(--done-soft); }
+.session-tag { font-weight: 600; color: var(--accent); display: inline-flex; gap: 6px; align-items: center; }
+.session-bar.live .session-tag { color: var(--done); }
+.session-tag svg { width: 13px; height: 13px; }
+.session-bar .btn { height: 26px; font-size: 12px; }
+.more-turns { margin-left: 44px; font-size: 12.5px; color: var(--muted); }
+.ab-head { display: flex; align-items: center; gap: 10px; margin: 2px 4px 8px; }
+.ab-head .grow { display: grid; min-width: 0; }
+.ab-sess { display: grid; gap: 1px; width: 100%; padding: 6px; border-radius: var(--radius); }
+.ab-sess:hover { background: var(--hover); }
+.ab-sess .t { font-size: 12.5px; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ab-sess .m { font-size: 11.5px; color: var(--muted); }
 .tx-inner { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .msg { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; }
 .who { font-size: 13px; font-weight: 600; color: var(--strong); }
@@ -579,7 +638,103 @@ const PRS = {
   "beacon-worker": [[0, { number: 1042, stage: "review", note: "waiting on beacon-lead" }]],
 };
 const prAt = (clock, id) => (PRS[id] ?? []).filter(([at]) => at <= clock).map(([, pr]) => pr).at(-1) ?? null;
-const serverAt = (clock, id) => Option.of(WORK[id]?.server).filter((sv) => sv.from <= clock)[0] ?? null;
+const HARNESSES = { claude: "Claude Code", codex: "Codex", pi: "Pi" };
+const SESSION_ROWS = {
+  "storm-pm": [
+    ["claude", "sthdev", 180, "Slice sidebar brief", "Write the brief for slices in the sidebar: slices only, the team as cards.", "Brief written to docs/brief.md: the sidebar lists slices, the strip holds the team, and the board shows who has what.", 14],
+    ["claude", "sthdev", 1500, "Primitives plan", "Plan the primitives package: event log, work queue, inbox, machine, ask slot, projection.", "Six tickets, ordered so the event log lands first and everything else builds on it.", 22],
+    ["codex", "mac-mini", 2900, "What to copy from Orca's chat", "Read Orca's native chat and tell me what we should copy.", "The message rail, the session history panel and the steady layout. Notes are in spike-chat.", 9],
+    ["pi", "sthdev", 4400, "Team roster for Storm", "Who should be on the Storm slice?", "A PM, a lead and a pool of three workers; the lead starts a worker per ticket.", 6],
+    ["claude", "sthdev", 8700, "Naming the slices", "Name the slices: Storm, Homelab, Media, and the work ones.", "Storm, Homelab, Media and Research at home; Atlas and Beacon at work.", 5],
+  ],
+  "storm-lead": [
+    ["claude", "sthdev", 60, "Reviewing PR 212", "Review PR 212, the event log.", "Two comments: replay must sort by id, and the projection update belongs in the same transaction. Otherwise good.", 11],
+    ["claude", "sthdev", 900, "Handing out the first primitives tickets", "Hand out the first four primitives tickets.", "storm-worker-1 has ST-131 and storm-worker-2 has ST-134; the other two wait for a free worker.", 8],
+    ["codex", "mac-mini", 1700, "Why the cast fixture misses generics", "Why does the no-casts fixture miss generic casts?", "The rule only looks at as-expressions; angle-bracket casts are a different node. That is ST-134.", 7],
+    ["claude", "sthdev", 3000, "Moon task inputs", "Make every task rerun when the lint config changes.", "Added an upstream file group to every moon.yml and listed it in each task's inputs.", 13],
+    ["pi", "sthdev", 5800, "CI on the sthdev runner", "Set up CI on Gitea for the repo.", "check.yml runs bun install --frozen-lockfile, then heavy bun run check, on the sthdev runner.", 10],
+  ],
+  "storm-worker-1": [
+    ["claude", "sthdev", 40, "ST-131 event log", "Take ST-131: the event log as a plain SQL table.", "Append-only table with unique ids, a replay in id order, and a property test for the ordering.", 19],
+    ["claude", "sthdev", 1300, "Event log replay order", "Replay returns rows out of order under load.", "Replay sorted by insertion time, and two rows in one millisecond swapped. It sorts by id now.", 9],
+    ["codex", "mac-mini", 2600, "Migrations only add", "Write the first migration for the event log.", "migrations.ts creates the events table; later migrations may only add columns or tables.", 6],
+    ["claude", "sthdev", 4300, "Branded ids in kernel", "Add branded UUIDv7 ids to kernel.", "EventId, TicketId and AgentId, each made through the Crypto service.", 8],
+  ],
+  "storm-worker-2": [
+    ["claude", "mac-mini", 30, "ST-134 no-casts fixture", "Take ST-134: the no-casts fixture misses generic casts.", "Added the angle-bracket case to the fixture; the rule now reports both forms.", 12],
+    ["claude", "mac-mini", 700, "Lint failed on PR 213", "PR 213's lint job failed.", "An unused import in the fixture file. Fixed and pushed; try 2 is running.", 5],
+    ["codex", "sthdev", 2200, "Loading the house rules plugin", "The house rules plugin doesn't load under plain oxlint.", "It needs the effect-tsgo wrapper; plain oxlint has no effecttsgo rules. Noted in AGENTS.md.", 7],
+    ["pi", "mac-mini", 5100, "Fixtures that fail loudly", "Make lint fixtures fail when a rule reports nothing.", "The fixture test now fails with NoReport when an expected report is missing.", 6],
+  ],
+  "storm-worker-3": [
+    ["claude", "sthdev", 10, "ST-140 slice sidebar", "Take ST-140: the slice sidebar in apps/storm.", "The sidebar renders slices from the mapping; the dev server is up on :5173.", 16],
+    ["claude", "sthdev", 1900, "Design tokens on Spar", "Port the mockup's colours into design-system tokens.", "Tokens for chrome, canvas, surface and text in both themes, in Spar's token format.", 9],
+    ["codex", "mac-mini", 3500, "xterm.js behind the terminal service", "Wrap xterm.js behind the terminal service interface.", "A terminal service with open, write and resize; xterm.js is the only implementation for now.", 11],
+    ["claude", "sthdev", 6000, "Stories for the team cards", "Set up stories for the team cards.", "A story for each status: working, churning, starting, asleep and unreachable.", 7],
+  ],
+  "homelab-keeper": [
+    ["claude", "sthdev", 20, "Rotating the Gitea runner token", "Rotate the Gitea runner token.", "The new token is in OpenBao at shared/gitea/runner-token; the runner picks it up on restart.", 8],
+    ["claude", "sthdev", 1400, "Media stack after the update", "Check the media stack after last night's update.", "Every container is up; Sonarr restarted twice during its migration.", 6],
+    ["codex", "homelab", 2800, "Nightly Gitea snapshots", "Snapshot Gitea's data every night.", "A nightly snapshot at 03:00 on Unraid, keeping seven.", 5],
+    ["claude", "sthdev", 4500, "Renovate for the stacks", "Turn on Renovate for the homelab repo.", "Renovate proposes digest bumps as PRs; nothing deploys without CI.", 9],
+    ["pi", "mac-mini", 7200, "Health checks for the router", "Add health checks for the MCP router.", "Gatus checks the router's health endpoint every minute and alerts after two failures.", 4],
+  ],
+  "homelab-worker": [
+    ["claude", "homelab", 50, "Pinning media digests", "Pin image digests for the media stack.", "Sonarr and Radarr are pinned to the running digests on sk/pin-media-digests, PR 88.", 10],
+    ["claude", "homelab", 1600, "Arr stack compose cleanup", "Tidy the arr stack's compose file.", "Shared settings moved to one anchor and the volumes named; nothing behaves differently.", 7],
+    ["codex", "homelab", 3100, "Pruning old snapshots", "Prune Unraid snapshots older than a month.", "Pruned; the nightly job now keeps seven daily and four weekly.", 4],
+    ["claude", "sthdev", 5000, "Plex transcodes on the GPU", "Make Plex use the GPU for transcodes.", "The device is passed through and hardware transcoding is on; a 4K stream now uses the GPU.", 8],
+  ],
+  "media-pm": [
+    ["claude", "mac-mini", 1500, "Weekend encodes", "Queue the weekend encodes.", "Perfect Blue, Ghost in the Shell and Akira are queued on AV1.", 6],
+    ["codex", "mac-mini", 9000, "AV1 settings for anime", "Pick AV1 settings for anime.", "crf 28 with film grain synthesis off keeps the line art clean.", 8],
+    ["claude", "sthdev", 20000, "Watch folder rules", "How should the watch folder work?", "Drop a file in and it is probed and queued; nothing is deleted until Plex has the encode.", 5],
+  ],
+  "media-encoder": [
+    ["claude", "homelab", 300, "Encoding Akira", "Encode Akira to AV1.", "Encoding at crf 28, 61% done.", 3],
+    ["claude", "homelab", 2000, "Ghost in the Shell encode", "Encode Ghost in the Shell.", "Done in 3h 10m, VMAF 95.4.", 3],
+  ],
+  "research-pm": [
+    ["claude", "sthdev", 5, "Terminal servers compared", "How do terminal servers keep sessions alive?", "Reading Zellij, tmux, herdr-core and reach; a section per server when done.", 7],
+    ["codex", "sthdev", 9500, "Agent apps survey", "Survey the agent apps: Orca, Conductor, Crystal.", "Report with screenshots in agent-apps; Orca has the most worth copying.", 12],
+  ],
+  "research-scout": [
+    ["claude", "homelab", 3, "Cloning herdr-core and reach", "Clone herdr-core and reach and find where sessions live.", "Both cloned; herdr-core keeps a SQLite registry, and reach maps addresses to terminals.", 4],
+    ["pi", "homelab", 11000, "Zellij session files", "Where does Zellij keep session state?", "Under its cache folder, one folder per session with a layout and scrollback.", 5],
+  ],
+  "wt-checkout-retry": [
+    ["claude", "work-mac", 120, "AT-311 checkout retry", "Retry a declined card once.", "Retries once on a soft decline with the same idempotency key; PR 4471.", 14],
+    ["codex", "work-mac", 2400, "Gateway decline codes", "List the gateway's soft decline codes.", "Issuer unavailable, do not honor, and try again later.", 5],
+    ["claude", "work-mac", 6000, "Declined test cards", "Add declined test cards to the fixtures.", "Soft and hard decline cards are in the checkout fixtures.", 4],
+  ],
+  "wt-search-facets": [
+    ["claude", "work-mac", 200, "AT-318 facet counts", "Add facet counts to search.", "Counts come from one aggregation query; draft PR 4478, tests still red.", 11],
+    ["pi", "work-mac", 3000, "Lowercase brand facets", "Why are brand facets lowercase?", "The index normalises brand; facets read the keyword field now.", 6],
+  ],
+  "wt-flaky-e2e": [
+    ["claude", "work-mac", 400, "AT-320 quarantine", "Quarantine the flaky checkout test.", "Tagged and skipped in CI with a tracking ticket; PR 4480, shard 3 timed out.", 9],
+    ["codex", "work-mac", 4000, "Why checkout e2e flakes", "Why does the checkout e2e test flake?", "It waits a fixed time for the payment frame; it should wait for the frame's ready message.", 8],
+  ],
+  "beacon-pm": [
+    ["claude", "work-mac", 500, "Invoice export plan", "Plan the invoice export.", "Three tickets: the CSV, a date filter, and an email when it is ready.", 7],
+    ["codex", "work-mac", 7000, "Sprint review notes", "Summarise last sprint for the review.", "Invoice list paging shipped behind a flag; the export starts this sprint.", 5],
+  ],
+  "beacon-lead": [
+    ["claude", "work-mac", 90, "Reviewing PR 1042", "Review PR 1042, the CSV export.", "Amounts are integer cents with a currency column; one nit on the header order.", 8],
+    ["pi", "work-mac", 3300, "Splitting the export", "Split the export into tickets.", "BC-77, BC-78, BC-79 and BC-81.", 4],
+  ],
+  "beacon-worker": [
+    ["claude", "work-mac", 150, "BC-77 CSV export", "Take BC-77: CSV export for invoices.", "Streams rows to CSV with integer cents; PR 1042 is in review.", 12],
+    ["codex", "work-mac", 2600, "Commas in customer names", "Customer names with commas break the CSV.", "Fields are quoted and inner quotes doubled, as RFC 4180 says.", 5],
+  ],
+};
+const sessionsOf = (agent) => (SESSION_ROWS[agent] ?? []).map(([harness, machine, age, title, first, reply, turns], k) => ({ id: `${agent}-s${k + 1}`, agent, harness, machine, age, title, first, reply, turns }));
+const sessionById = (agent, id) => sessionsOf(agent).find((r) => r.id === id) ?? null;
+const AGO = [[60, (m) => `${m}m ago`], [1440, (m) => `${Math.floor(m / 60)}h ago`], [2880, () => "yesterday"], [Infinity, (m) => `${Math.floor(m / 1440)}d ago`]];
+const ago = (mins) => AGO.find(([under]) => mins < under)[1](mins);
+const INDEXING = { sthdev: { total: 412, done: 412, rate: 0 }, "mac-mini": { total: 268, done: 268, rate: 0 }, homelab: { total: 190, done: 126, rate: 2 }, "work-mac": { total: 530, done: 530, rate: 0 } };
+const indexedAt = (clock, m) => Math.min(INDEXING[m].total, INDEXING[m].done + INDEXING[m].rate * clock);
+const serverAt = (clock, id) =>Option.of(WORK[id]?.server).filter((sv) => sv.from <= clock)[0] ?? null;
 
 const statusAt = (clock, id) => {
   const t = TIMELINES[id];
@@ -773,7 +928,16 @@ const HOME_TX = {
 };
 const offlineNotice = (s, id) => isOffline(s.offline, id) ? [{ type: "notice", id: "off", text: `${machineOf(id).name} is unreachable. This chat is as of ${dur(lastSeen(s.clock, s.offline, id))} ago; anything you send waits in the outbox until ${machineOf(id).name} is back.` }] : [];
 const blocksFor = (s, id) => [...(HOME_TX[id] ?? otherTx(s.clock, id)), ...offlineNotice(s, id), ...(s.sent[id] || [])];
-const imagesOf = (s) => blocksFor(s, s.chat).filter((b) => b.type === "image");
+const threadOf = (s) => s.session ? `${s.session.agent}#${s.session.id}${s.session.live ? "" : ":read"}` : s.chat;
+const sessionBlocks = (s) => Option.of(sessionById(s.session.agent, s.session.id)).map((r) => [
+  { type: "sessionBar", id: "bar", session: r, live: s.session.live },
+  { type: "text", id: `${r.id}-u`, who: "Shane", time: ago(r.age), text: r.first },
+  { type: "text", id: `${r.id}-r`, who: r.agent, time: ago(r.age), text: r.reply },
+  ...(r.turns > 1 ? [{ type: "more", id: "more", n: r.turns - 1 }] : []),
+  ...(s.session.live ? s.sent[threadOf(s)] ?? [] : []),
+])[0] ?? [];
+const chatBlocks = (s) => s.session ? sessionBlocks(s) : blocksFor(s, s.chat);
+const imagesOf = (s) => chatBlocks(s).filter((b) => b.type === "image");
 
 const shellFor = (clock, id, offline) => {
   const dir = `~/code/${WORK[id]?.tree ?? (sliceOf(graphAt(99), id) ?? "storm")}`;
@@ -826,6 +990,10 @@ const startState = {
   focusReq: { id: null, n: 0 },
   draft: { text: "", n: 0 },
   rail: { active: {}, pin: null, preview: null, focus: null, jump: 0 },
+  agentPicked: Boolean(initialAgent),
+  history: { open: flag("history"), q: "", harness: "all", machine: "all", sel: 0, indexOpen: true },
+  session: null,
+  pendingThread: null,
 };
 
 const screenOf = (s) => {
@@ -837,10 +1005,10 @@ const screenOf = (s) => {
 const initial = { ...startState, chat: startState.chat ?? homeAgent(screenOf(startState), startState.slice) };
 
 const focusOn = (s, id) => ({ ...s, focusReq: { id, n: s.focusReq.n + 1 } });
-const leaveSlice = (s, slice) => ({ ...s, rail: { ...s.rail, pin: null, preview: null, focus: null }, notice: null, term: s.term && sliceOf(screenOf(s).g, s.term) === slice ? s.term : null, focus: "chat", mode: null, viewer: null, drawer: false });
+const leaveSlice = (s, slice) => ({ ...s, rail: { ...s.rail, pin: null, preview: null, focus: null }, session: null, history: { ...s.history, sel: 0 }, notice: null, term: s.term && sliceOf(screenOf(s).g, s.term) === slice ? s.term : null, focus: "chat", mode: null, viewer: null, drawer: false });
 const visibleAgent = (s, id) => Boolean(id) && mayView(screenOf(s).g, s.at, ownerOf(id));
-const pickSlice = (s, slice) => !screenOf(s).view.sidebar.some((e) => e.id === slice) ? s : leaveSlice({ ...s, slice, chat: s.lastBySlice[slice] ?? homeAgent(screenOf(s), slice) }, slice);
-const pickAgent = (s, id) => !visibleAgent(s, id) ? s : leaveSlice({ ...s, chat: id, slice: sliceOf(screenOf(s).g, id), lastBySlice: { ...s.lastBySlice, [sliceOf(screenOf(s).g, id)]: id } }, sliceOf(screenOf(s).g, id));
+const pickSlice = (s, slice) => !screenOf(s).view.sidebar.some((e) => e.id === slice) ? s : leaveSlice({ ...s, agentPicked: false, slice, chat: s.lastBySlice[slice] ?? homeAgent(screenOf(s), slice) }, slice);
+const pickAgent = (s, id) => !visibleAgent(s, id) ? s : leaveSlice({ ...s, agentPicked: true, chat: id, slice: sliceOf(screenOf(s).g, id), lastBySlice: { ...s.lastBySlice, [sliceOf(screenOf(s).g, id)]: id } }, sliceOf(screenOf(s).g, id));
 const sliceAfterMove = (scr, slice) => {
   const entries = scr.view.sidebar;
   if (entries.some((e) => e.id === slice)) return slice;
@@ -869,7 +1037,7 @@ const stepSlice = (s) => pickSlice(s, slicesOf(s)[(slicesOf(s).indexOf(s.slice) 
 const nthSlice = (n) => (s) => pickSlice(s, slicesOf(s)[n - 1]);
 const split = (s) => s.term ? { ...s, focus: "term" } : { ...s, term: s.chat, focus: "term" };
 const closeTerm = (s) => ({ ...s, term: null, focus: "chat" });
-const blockKey = (s, type) => Option.of(blocksFor(s, s.chat).find((b) => b.type === type)).map((b) => `${s.chat}:${b.id}`)[0] ?? null;
+const blockKey = (s, type) => Option.of(chatBlocks(s).find((b) => b.type === type)).map((b) => `${s.chat}:${b.id}`)[0] ?? null;
 const answerMode = (s) => Option.of(blockKey(s, "question")).filter((k) => !s.answers[k]).map(() => ({ ...s, mode: "answer" }))[0] ?? s;
 const secretFocus = (s) => Option.of(blockKey(s, "secret")).filter((k) => !s.stored[k]).map((k) => focusOn(s, `secret-${k.split(":")[1]}`))[0] ?? s;
 const openViewer = (s) => imagesOf(s).length === 0 ? s : { ...s, viewer: imagesOf(s).length - 1 };
@@ -895,9 +1063,9 @@ const railItems = (blocks) => {
   const prompts = blocks.flatMap((b, at) => isPrompt(b) ? [{ id: b.id, at, text: b.text ?? "", hasImages: b.type === "image" }] : []);
   return prompts.map((p, k) => ({ ...p, reply: turnReply(blocks, p.at, prompts[k + 1]?.at ?? blocks.length) }));
 };
-const railOf = (s) => railItems(blocksFor(s, s.chat));
+const railOf = (s) => railItems(chatBlocks(s));
 const railLabel = (item) => item.text || (item.hasImages ? "Image attachment" : "Message");
-const railActive = (s, items) => s.rail.active[s.chat] ?? items.at(-1)?.id ?? null;
+const railActive = (s, items) => s.rail.active[threadOf(s)] ?? items.at(-1)?.id ?? null;
 const railSet = (s, patch) => ({ ...s, rail: { ...s.rail, ...patch } });
 const railSame = (s, next) => JSON.stringify(s.rail) === JSON.stringify(next.rail) ? s : next;
 const hasPrompt = (s, id) => railOf(s).some((p) => p.id === id);
@@ -915,8 +1083,8 @@ const railTicks = (items, keepIds) => {
   return picked.toSorted((a, b) => a - b).map((i) => items[i]);
 };
 const railJump = (s, id, by) => !hasPrompt(s, id) ? s : railSet(s, {
-  active: { ...s.rail.active, [s.chat]: id },
-  pin: { chat: s.chat, id, top: null },
+  active: { ...s.rail.active, [threadOf(s)]: id },
+  pin: { chat: threadOf(s), id, top: null },
   preview: by === "pointer" ? s.rail.preview : { id, by },
   jump: s.rail.jump + 1,
 });
@@ -928,7 +1096,7 @@ const railStep = (dir) => (s) => {
 const railStepSaying = (dir) => (s) => {
   const next = railStep(dir)(s);
   const items = railOf(next);
-  const at = items.findIndex((p) => p.id === next.rail.active[next.chat]);
+  const at = items.findIndex((p) => p.id === next.rail.active[threadOf(next)]);
   const edge = items.length === 0 ? "No prompts of yours in this chat" : RAIL_EDGE[dir];
   return next === s ? done(s, edge) : done(next, `Prompt ${at + 1} of ${items.length}: ${railLabel(items[at])}`);
 };
@@ -941,15 +1109,53 @@ const railWalk = (s, a) => {
 };
 const railRead = (s, a) => {
   const pin = s.rail.pin?.chat === a.chat ? s.rail.pin : null;
-  if (a.chat !== s.chat || !a.id) return s;
+  if (a.chat !== threadOf(s) || !a.id) return s;
   if (pin && pin.top === null) return railSet(s, { pin: { ...pin, top: a.top } });
   if (pin && Math.abs(a.top - pin.top) <= RAIL_ARRIVED_PX) return s;
-  return railSame(s, railSet(s, { pin: null, active: { ...s.rail.active, [s.chat]: a.id }, preview: s.rail.preview?.by === "key" ? null : s.rail.preview }));
+  return railSame(s, railSet(s, { pin: null, active: { ...s.rail.active, [threadOf(s)]: a.id }, preview: s.rail.preview?.by === "key" ? null : s.rail.preview }));
 };
 const railPreview = (s, a) => !hasPrompt(s, a.id) ? s : railSame(s, railSet(s, { preview: { id: a.id, by: a.by } }));
 const railUnpreview = (s, a) => s.rail.preview?.by !== a.by ? s : railSet(s, { preview: null });
 const railFocusIn = (s, a) => !hasPrompt(s, a.id) ? s : railSame(s, railSet(s, { focus: a.id, preview: { id: a.id, by: "focus" } }));
-const railBlur = (s) => railSame(s, railSet(s, { focus: null, preview: s.rail.preview?.by === "focus" ? null : s.rail.preview }));
+const MACHINE_ORDER = Object.keys(MACHINES);
+const seesMachine = (s, m) => VIEWPOINTS[s.at].sees.includes(MACHINES[m].boundary);
+const histMachines = (s) => MACHINE_ORDER.filter((m) => seesMachine(s, m));
+const histPool = (s, agent) => sessionsOf(agent).filter((r) => seesMachine(s, r.machine)).toSorted((a, b) => a.age - b.age);
+const histQ = (s) => s.history.q.trim().toLowerCase();
+const histMatches = (q, r) => !q || [r.title, r.first, r.reply].some((t) => t.toLowerCase().includes(q));
+const byMachineThenAge = (a, b) => MACHINE_ORDER.indexOf(a.machine) - MACHINE_ORDER.indexOf(b.machine) || a.age - b.age;
+const histResults = (s) => histPool(s, s.chat)
+  .filter((r) => s.history.harness === "all" || r.harness === s.history.harness)
+  .filter((r) => s.history.machine === "all" || r.machine === s.history.machine)
+  .filter((r) => histMatches(histQ(s), r))
+  .toSorted(byMachineThenAge);
+const histSel = (s, results) => results[Math.min(s.history.sel, results.length - 1)] ?? null;
+const histSet = (s, patch) => ({ ...s, history: { ...s.history, ...patch } });
+const openHistory = (s) => focusOn(histSet(s, { open: true }), "hist-q");
+const closeHistory = (s) => histSet(s, { open: false });
+const histQuery = (s, a) => s.history.q === a.q ? s : histSet(s, { q: a.q, sel: 0 });
+const histMove = (s, a) => {
+  const last = histResults(s).length - 1;
+  return last < 0 ? s : histSet(s, { sel: Math.max(0, Math.min(last, Math.min(s.history.sel, last) + a.dir)) });
+};
+const histFilter = (key) => (s, a) => histSet(s, { [key]: a.value, sel: 0 });
+const isLost = (s, m) => m in s.offline;
+const resumeRefusal = (r) => `${MACHINES[r.machine].name} is unreachable, so "${r.title}" can only be reopened read-only until it is back`;
+const openSession = (s, r, live) => {
+  if (!r) return s;
+  if (live && isLost(s, r.machine)) return done(s, resumeRefusal(r));
+  const opened = { ...s, session: { agent: r.agent, id: r.id, live }, rail: { ...s.rail, pin: null, preview: null, focus: null } };
+  return done(opened, live ? `Resumed "${r.title}" live in ${HARNESSES[r.harness]} on ${MACHINES[r.machine].name}` : `Reopened "${r.title}" read-only`);
+};
+const histOpen = (s, a) => openSession(s, histSel(s, histResults(s)), a.live);
+const histPick = (live) => (s, a) => {
+  const results = histResults(s);
+  const at = results.findIndex((r) => r.id === a.id);
+  return openSession(at < 0 ? s : histSet(s, { sel: at }), sessionById(s.chat, a.id), live);
+};
+const resumeSession = (s) => s.session && !s.session.live ? openSession(s, sessionById(s.session.agent, s.session.id), true) : done(s, "Nothing to resume here: reopen a past session first with Ctrl+A h");
+const leaveSession = (s) => !s.session ? s : done({ ...s, session: null, rail: { ...s.rail, pin: null, preview: null, focus: null } }, `Back to ${s.chat}'s live chat`);
+const railBlur = (s) =>railSame(s, railSet(s, { focus: null, preview: s.rail.preview?.by === "focus" ? null : s.rail.preview }));
 
 const WIDGET_WORDS = [
   ["team", ["team", "cards", "team cards", "agents"]],
@@ -984,14 +1190,35 @@ const COMMANDS = [
   [/^(open|go to|switch to|show) (.+)$/, (s, m) => OPEN_TARGETS.map((f) => f(s, m[2])).find(Boolean)],
   [/^view from (home|sthdev|work|work mac)$/, (s, m) => sitAt(s, /work/.test(m[1]) ? "work-mac" : "home")],
   [/^(mac mini|sthdev|homelab server) (offline|online)$/, (s, m) => setMachine(s, MACHINE_WORDS[m[1]], m[2] === "online")],
+  [/^((show|open) )?(session )?history$/, (s) => done(openHistory(s), `Showing ${s.chat}'s past sessions`)],
+  [/^(close|hide) (session )?history$/, (s) => done(closeHistory(s), "Closed the session history")],
+  [/^resume( session)?$/, resumeSession],
+  [/^(back|live chat|back to live chat)$/, leaveSession],
   [/^(previous|prev|next) (prompt|message)$/, (s, m) => railStepSaying(m[1] === "next" ? 1 : -1)(s)],
   [/^split( terminal)?$/, (s) => done(split(s), "Split a terminal beside the chat")],
   [/^close( terminal)?$/, (s) => done(closeTerm(s), "Closed the terminal")],
 ];
 const runCommand = (s, text) => COMMANDS.map(([re, f]) => Option.of(cleanCommand(text).match(re)).map((m) => f(s, m))[0]).find(Boolean) ?? null;
-const resolvePending = (s) => !s.pending ? s : isOffline(s.offline, s.pending) ? { ...s, pending: null } : {
-  ...s, pending: null, scrollTick: s.scrollTick + 1,
-  sent: { ...s.sent, [s.pending]: [...(s.sent[s.pending] || []), { type: "text", id: `r${s.clock}`, who: s.pending, time: "now", text: "Got it, folding that into what I'm doing." }] },
+const appendTo = (s, thread, block) => ({ ...s.sent, [thread]: [...(s.sent[thread] || []), block] });
+const resolvePending = (s) => {
+  if (!s.pending) return s;
+  if (isOffline(s.offline, s.pending)) return { ...s, pending: null, pendingThread: null };
+  const reply = { type: "text", id: `r${s.clock}-${(s.sent[s.pendingThread] || []).length}`, who: s.pending, time: "now", text: "Got it, folding that into what I'm doing." };
+  return { ...s, pending: null, pendingThread: null, scrollTick: s.scrollTick + 1, sent: appendTo(s, s.pendingThread, reply) };
+};
+const READ_ONLY_SAY = "This session is read-only. Type resume to continue it live, or back for the live chat.";
+const HOME_CANNOT_SAY = "Home can never send anything to the work Mac. Only the work Mac starts a conversation. Commands still work, such as view from work.";
+const sendText = (s, a) => {
+  const thread = a.thread || a.agent;
+  const typed = { type: "text", id: `u${s.clock}-${(s.sent[thread] || []).length}`, who: "Shane", time: isOffline(s.offline, a.agent) ? `in the outbox until ${machineOf(a.agent).name} is back` : "now", text: a.text.trim() };
+  return { ...s, pending: a.agent, pendingThread: thread, scrollTick: s.scrollTick + 1, sent: appendTo(s, thread, typed) };
+};
+const send = (s, a) => {
+  if (!a.text.trim()) return s;
+  const command = runCommand(s, a.text);
+  if (command) return command;
+  if (a.readonly) return done(s, READ_ONLY_SAY);
+  return a.agent ? sendText(s, a) : done(s, HOME_CANNOT_SAY);
 };
 
 const KEYS = [
@@ -1015,6 +1242,7 @@ const KEYS = [
     ["f", "Show or hide lead-to-worker messages", toggleFold],
     ["[ ]", "Previous or next prompt you sent: scrolls there, lights its tick on the right edge and shows its card", null],
     ["g", "Focus your prompts on the right edge: ↑ ↓ Home End walk them with their cards, Enter jumps, Esc closes the card", railFocusRail],
+    ["h", "This agent's past sessions on every machine: type to search, ↑ ↓ pick, Enter reopens read-only, Shift+Enter resumes live, Esc closes", openHistory],
   ]],
   ["Panes", [
     ["%", "Split: a terminal opens beside the chat", split],
@@ -1040,7 +1268,7 @@ const PREFIX = {
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), nthSlice(n)])),
 };
 
-const answerWith = (s, i) => Option.of(blocksFor(s, s.chat).find((b) => b.type === "question")).filter((b) => b.options[i]).map((b) => ({ ...s, mode: null, answers: { ...s.answers, [`${s.chat}:${b.id}`]: b.options[i] } }))[0] ?? { ...s, mode: null };
+const answerWith = (s, i) => Option.of(chatBlocks(s).find((b) => b.type === "question")).filter((b) => b.options[i]).map((b) => ({ ...s, mode: null, answers: { ...s.answers, [`${s.chat}:${b.id}`]: b.options[i] } }))[0] ?? { ...s, mode: null };
 const stepViewer = (dir) => (s) => ({ ...s, viewer: (s.viewer + dir + imagesOf(s).length) % imagesOf(s).length });
 
 const REDUCERS = {
@@ -1051,7 +1279,17 @@ const REDUCERS = {
   drawer: (s) => ({ ...s, drawer: !s.drawer }),
   theme: (s) => ({ ...s, theme: s.theme === "dark" ? "light" : "dark" }),
   help: (s) => ({ ...s, help: !s.help, prefix: false }),
-  escape: (s) => ({ ...s, help: false, prefix: false, drawer: false, mode: null, viewer: null, boardPop: false, rail: { ...s.rail, preview: null } }),
+  escape: (s, a) => ({ ...s, help: false, prefix: false, drawer: false, mode: null, viewer: null, boardPop: false, rail: { ...s.rail, preview: null }, history: { ...s.history, open: false }, agentPicked: a.fromCards ? false : s.agentPicked }),
+  histQuery,
+  histMove,
+  histOpen,
+  histPick: histPick(false),
+  histResume: histPick(true),
+  histHarness: histFilter("harness"),
+  histMachine: histFilter("machine"),
+  histIndex: (s) => histSet(s, { indexOpen: !s.history.indexOpen }),
+  resumeSession,
+  leaveSession,
   railJump: (s, a) => railJump(s, a.id, "pointer"),
   railRead,
   railPreview,
@@ -1071,10 +1309,7 @@ const REDUCERS = {
   toggle: (s, a) => ({ ...s, open: { ...s.open, [a.id]: !isOpen(s, a.id) } }),
   answer: (s, a) => ({ ...s, mode: null, answers: { ...s.answers, [a.id]: a.value } }),
   stored: (s, a) => ({ ...s, stored: { ...s.stored, [a.id]: true } }),
-  send: (s, a) => !a.text.trim() ? s : runCommand(s, a.text) ?? (!a.agent ? done(s, "Home can never send anything to the work Mac. Only the work Mac starts a conversation. Commands still work, such as view from work.") : {
-    ...s, pending: a.agent, scrollTick: s.scrollTick + 1,
-    sent: { ...s.sent, [a.agent]: [...(s.sent[a.agent] || []), { type: "text", id: `u${s.clock}-${(s.sent[a.agent] || []).length}`, who: "Shane", time: isOffline(s.offline, a.agent) ? `in the outbox until ${machineOf(a.agent).name} is back` : "now", text: a.text.trim() }] },
-  }),
+  send,
 };
 const reduce = (s, a) => (REDUCERS[a.type] || ((x) => x))(s, a);
 const isOpen = (s, key) => key in s.open ? s.open[key] : s.expandAll;
@@ -1089,6 +1324,8 @@ const ICONS = {
   inbound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4L8 16M8 8v8h8"/></svg>',
   outbound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20L16 8M8 8h8v8"/></svg>',
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
+  history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4M12 8v4l3 2"/></svg>',
 };
 
 const hlTs = (line) => line.replace(/("(?:[^"\\]|\\.)*")|\b(const|return|yield|function|export|import|from|type)\b|\b(\d+)\b|([A-Za-z_]\w*)(?=\()|([^"A-Za-z_\d]+|[A-Za-z_]\w*)/g,
@@ -1158,7 +1395,16 @@ const msg = (b) => `
   <div>${avatar(b.who, 32)}</div>
   <div><div class="who">${esc(b.who)}<time>${esc(b.time)}</time></div><div>${esc(b.text)}</div></div>
 </div>`;
+const sessionWhere = (r) => `${HARNESSES[r.harness]} on ${MACHINES[r.machine].name} · ${ago(r.age)}`;
 const BLOCKS = {
+  sessionBar: (s, b) => `
+<div class="${cx("session-bar", b.live && "live")}">
+  <span class="session-tag">${ICONS.history}${b.live ? "Resumed live" : "Reopened read-only"}</span>
+  <span class="grow"><b class="strong">${esc(b.session.title)}</b> <span class="muted">· ${esc(sessionWhere(b.session))}${isLost(s, b.session.machine) ? `, from the index as of ${dur(s.clock - s.offline[b.session.machine])} ago` : ""}</span></span>
+  ${b.live ? "" : `<button class="btn primary" ${act({ type: "resumeSession" })}>Resume live</button>`}
+  <button class="btn" ${act({ type: "leaveSession" })}>Back to the live chat</button>
+</div>`,
+  more: (s, b) => `<div class="more-turns">${b.n} more ${b.n === 1 ? "turn" : "turns"} in the original session</div>`,
   text: (s, b) => msg(b),
   notice: (s, b) => `<div class="notice-blk"><span class="dot st-unreachable"></span><span>${esc(b.text)}</span></div>`,
   fromWork: (s, b) => `
@@ -1227,23 +1473,32 @@ const messageRail = (s, items) => {
 <div class="${cx("rail", carded >= 0 && "open")}" data-rail role="toolbar" aria-label="Your messages" aria-orientation="vertical">${ticks.map((p, k) => railTick(s, p, items, lit, tabId, k === carded)).join("")}</div>
 ${carded >= 0 ? railCard(ticks[carded], carded, ticks.length) : ""}`;
 };
+const readOnly = (s) => Boolean(s.session) && !s.session.live;
+const COMPOSER_HINTS = [
+  [(s) => s.dictating, () => "Listening…"],
+  [(s, entry) => entry.withheld, () => "Commands only here, such as view from work"],
+  [readOnly, () => "Read-only. Type resume to continue it live, or back for the live chat"],
+  [(s) => s.session?.live, (s) => `Message ${s.chat} in the resumed session`],
+  [() => true, (s) => `Message ${s.chat}`],
+];
+const composerHint = (s, entry) => COMPOSER_HINTS.find(([when]) => when(s, entry))[1](s);
 const chatPane = (s, entry) => {
   const items = entry.withheld ? [] : railOf(s);
   return `
 <section class="${cx("pane", s.focus === "chat" && "focus")}" ${act({ type: "focus", pane: "chat" })}>
   <div class="chat-body">
-  <div class="${cx("tx", items.length > 0 && "has-rail")}" id="tx" data-scroll data-chat="${attr(s.chat)}">
+  <div class="${cx("tx", items.length > 0 && "has-rail")}" id="tx" data-scroll data-chat="${attr(threadOf(s))}">
     <div class="tx-inner">
-      ${entry.withheld ? withheldNote(entry) : blocksFor(s, s.chat).map((b) => BLOCKS[b.type](s, b, `${s.chat}:${b.id}`)).join("")}
-      ${s.pending === s.chat && !entry.withheld ? `<div class="typing">${esc(s.chat)} is typing…</div>` : ""}
+      ${entry.withheld ? withheldNote(entry) : chatBlocks(s).map((b) => BLOCKS[b.type](s, b, `${s.chat}:${b.id}`)).join("")}
+      ${s.pendingThread === threadOf(s) && !entry.withheld ? `<div class="typing">${esc(s.chat)} is typing…</div>` : ""}
     </div>
   </div>
   ${messageRail(s, items)}
   </div>
   <div class="composer"><div class="composer-box">
-    <textarea id="composer" data-keep data-scroll data-agent="${attr(entry.withheld ? "" : s.chat)}" rows="1" placeholder="${s.dictating ? "Listening…" : entry.withheld ? "Commands only here, such as view from work" : `Message ${attr(s.chat)}`}"></textarea>
+    <textarea id="composer" data-keep data-scroll data-agent="${attr(entry.withheld ? "" : s.chat)}" data-thread="${attr(threadOf(s))}" data-readonly="${readOnly(s) ? "1" : ""}" rows="1" placeholder="${attr(composerHint(s, entry))}"></textarea>
     <button class="${cx("icon-btn", s.dictating && "live")}" ${act({ type: "mic" })} title="Dictate (Ctrl+A m)" aria-label="${s.dictating ? "Stop dictation" : "Dictate"}" aria-pressed="${s.dictating}">${ICONS.mic}</button>
-    <button class="icon-btn send" ${act({ type: "sendFrom", input: "composer", agent: s.chat })} aria-label="Send">${ICONS.send}</button>
+    <button class="icon-btn send" ${act({ type: "sendFrom", input: "composer", agent: entry.withheld ? "" : s.chat, thread: threadOf(s), readonly: readOnly(s) })} aria-label="Send">${ICONS.send}</button>
   </div>${s.dictating ? '<div class="listening">● Listening through sth-dictate</div>' : ""}${s.notice && !s.dictating ? `<div class="did">${ICONS.check}<span>${esc(s.notice.text)}</span></div>` : ""}</div>
 </section>`;
 };
@@ -1294,7 +1549,7 @@ const prLine = (ctx, inst) => {
 const card = (ctx, inst) => {
   const st = ctx.live.status[inst];
   return `
-<button class="${cx("card", ctx.s.chat === inst && "on")}" ${act({ type: "agent", id: inst })}>
+<button id="card-${attr(inst)}" class="${cx("card", ctx.s.agentPicked && ctx.s.chat === inst && "on")}" ${act({ type: "agent", id: inst })}>
   ${boss(inst, 32)}
   <span class="card-top"><span class="card-name">${esc(inst)}</span><span class="card-time">${st && st.state !== "unreachable" ? dur(st.since) : ""}</span></span>
   <span class="card-on"><span class="dot st-${st ? st.state : "none"}"></span><span class="txt">${esc(st ? st.on : "Not started")}</span></span>
@@ -1310,7 +1565,7 @@ const boardRow = (ctx, inst) => {
   const pr = ctx.s.widgets.prs ? prAt(ctx.s.clock, inst) : null;
   const sv = serverAt(ctx.s.clock, inst);
   return `
-<div class="${cx("b-row", ctx.s.chat === inst && "on")}">
+<div class="${cx("b-row", ctx.s.agentPicked && ctx.s.chat === inst && "on")}">
   ${boss(inst, 32)}
   <div style="display:grid;gap:2px;min-width:0">
     <span class="b-name"><span class="dot st-${st ? st.state : "none"}"></span>${esc(inst)}${machTag(ctx, inst)}</span>
@@ -1329,9 +1584,116 @@ const BOARD_SECTIONS = {
   who: (ctx, team) => `<h3>${esc(processOf(ctx.g, ctx.s.slice).who)}</h3>${team.map((i) => boardRow(ctx, i)).join("")}`,
   queue: (ctx) => ctx.s.widgets.tickets ? (ctx.view.board[ctx.s.slice] ?? []).filter((id) => QUEUES[id]).map((id) => `<h3 style="margin-top:10px">${esc(QUEUES[id].title)}</h3>${QUEUES[id].items.map(([k, t]) => `<div class="next"><span class="mono">${esc(k)}</span><span>${esc(t)}</span></div>`).join("")}`).join("") : "",
 };
+const queueRows = (items) => items.map(([k, t]) => `<div class="next"><span class="mono">${esc(k)}</span><span>${esc(t)}</span></div>`).join("");
+const QUEUE_VERB = { PM: "Hands out", lead: "Hands out" };
+const agentQueue = (ctx, inst) => {
+  const ticket = WORK[inst]?.ticket;
+  const queues = ctx.s.widgets.tickets ? (ctx.view.board[ctx.s.slice] ?? []).filter((id) => QUEUES[id]) : [];
+  if (ticket) return `<h3 style="margin-top:10px">Has</h3>${queueRows([[ticket, TICKETS[ticket]]])}`;
+  if (queues.length === 0) return `<h3 style="margin-top:10px">Queue</h3><div class="next"><span>Nothing assigned</span></div>`;
+  return queues.map((id) => `<h3 style="margin-top:10px">${esc(QUEUE_VERB[roleIn(ctx.g, inst)] ?? "Takes from")}: ${esc(QUEUES[id].title.toLowerCase())}</h3>${queueRows(QUEUES[id].items)}`).join("");
+};
+const recentSessions = (ctx, inst) => {
+  const pool = histPool(ctx.s, inst);
+  return `<h3 style="margin-top:10px">Recent sessions</h3>${pool.slice(0, 3).map((r) => `<button class="ab-sess" ${act({ type: "histPick", id: r.id })}><span class="t">${esc(r.title)}</span><span class="m">${esc(sessionWhere(r))}</span></button>`).join("")}<button class="btn" style="margin:6px 4px 0;justify-self:start" ${act({ type: "prefixKey", key: "h" })}>All ${pool.length} sessions <kbd>^a h</kbd></button>`;
+};
+const agentBoard = (ctx, inst) => `
+<h3><span class="grow">${esc(inst)}</span><span style="font-weight:400">Esc on the cards shows the slice</span></h3>
+${boardRow(ctx, inst)}
+${WORK[inst] ? `<div class="b-line mono" style="padding:0 6px 4px 48px"><span class="txt">branch ${esc(WORK[inst].branch)}</span></div>` : ""}
+${agentQueue(ctx, inst)}
+${recentSessions(ctx, inst)}`;
+const boardSections = (ctx, entry, team) => {
+  if (entry.withheld) return '<h3>Work</h3><div class="next"><span>Nothing to show. Only the running count is here, because the work Mac pushes it.</span></div>';
+  if (ctx.s.agentPicked) return agentBoard(ctx, ctx.s.chat);
+  return processOf(ctx.g, ctx.s.slice).board.map((k) => BOARD_SECTIONS[k](ctx, team)).join("");
+};
+const HARNESS_CHOICES = [["all", "All"], ...Object.entries(HARNESSES)];
+const markMatch = (text, q) => {
+  const at = q ? text.toLowerCase().indexOf(q) : -1;
+  return at < 0 ? esc(text) : `${esc(text.slice(0, at))}<mark class="hist-mark">${esc(text.slice(at, at + q.length))}</mark>${esc(text.slice(at + q.length))}`;
+};
+const INDEX_STATE = {
+  lost: { dot: "st-unreachable", line: (s, m) => `unreachable, index as of ${dur(s.clock - s.offline[m])} ago` },
+  busy: { dot: "st-churning", line: (s, m) => `${indexedAt(s.clock, m)} / ${INDEXING[m].total}` },
+  done: { dot: "st-working", line: (s, m) => `${INDEXING[m].total} / ${INDEXING[m].total}` },
+};
+const indexState = (s, m) => {
+  if (isLost(s, m)) return "lost";
+  return indexedAt(s.clock, m) < INDEXING[m].total ? "busy" : "done";
+};
+const indexRow = (s, m) => {
+  const state = indexState(s, m);
+  return `
+<div class="hist-mrow" role="listitem">
+  <div class="hist-mrow-top"><span class="dot ${INDEX_STATE[state].dot}"></span><span>${esc(MACHINES[m].name)}</span><span class="n">${esc(INDEX_STATE[state].line(s, m))}</span><span class="ok">${state === "done" ? ICONS.check : ""}</span></div>
+  ${state === "busy" ? `<div class="hist-bar" role="progressbar" aria-label="${attr(`${MACHINES[m].name} indexed`)}" aria-valuenow="${indexedAt(s.clock, m)}" aria-valuemax="${INDEXING[m].total}"><i style="width:${Math.round((indexedAt(s.clock, m) / INDEXING[m].total) * 100)}%"></i></div>` : ""}
+</div>`;
+};
+const indexSummary = (s) => {
+  const ms = histMachines(s);
+  const busy = ms.filter((m) => indexState(s, m) === "busy");
+  const lost = ms.filter((m) => indexState(s, m) === "lost").length;
+  const head = busy.length > 0 ? `Indexing ${MACHINES[busy[0]].name}, ${indexedAt(s.clock, busy[0])} of ${INDEXING[busy[0]].total}` : "Every reachable machine indexed";
+  return `${head}${lost > 0 ? `, ${lost} unreachable` : ""}`;
+};
+const indexStrip = (s) => `
+<div class="${cx("hist-strip", s.history.indexOpen && "open")}">
+  <button type="button" ${act({ type: "histIndex" })} aria-expanded="${s.history.indexOpen}"><span class="grow">${esc(indexSummary(s))}</span><span>${histMachines(s).length} machines</span><span class="${cx("chev", s.history.indexOpen && "open")}">›</span></button>
+  ${s.history.indexOpen ? `<div role="list" style="padding:2px 0 6px">${histMachines(s).map((m) => indexRow(s, m)).join("")}</div>` : ""}
+</div>`;
+const histRow = (s, r, on) => `
+<div class="hist-row" role="option" id="hist-row-${attr(r.id)}" aria-selected="${on}" ${act({ type: "histPick", id: r.id })}>
+  <span class="hist-row-title">${markMatch(r.title, histQ(s))}</span>
+  <button type="button" class="btn" tabindex="-1" title="Resume live (Shift+Enter)" ${act({ type: "histResume", id: r.id })}>Resume</button>
+  <span class="hist-row-first"><b>You:</b> ${markMatch(r.first, histQ(s))}</span>
+  <span class="hist-row-meta"><span>${esc(r.agent)}</span><span class="sep">·</span><span>${esc(HARNESSES[r.harness])}</span><span class="sep">·</span><span>${esc(MACHINES[r.machine].name)}</span><span class="sep">·</span><span>${esc(ago(r.age))}</span><span class="sep">·</span><span>${r.turns} turns</span></span>
+</div>`;
+const histGroup = (s, m, rows, sel) => `
+<div class="hist-group" role="presentation"><span class="grow">${esc(MACHINES[m].name)}</span>${isLost(s, m) ? `<span class="lost"><span class="dot st-unreachable"></span> unreachable, as of ${dur(s.clock - s.offline[m])} ago</span>` : ""}<span class="hist-count">${rows.length}</span></div>
+${rows.map((r) => histRow(s, r, r.id === sel?.id)).join("")}`;
+const histEmpty = (s) => histPool(s, s.chat).length === 0 ? `No past sessions for ${s.chat} on the machines you can see from ${VIEWPOINTS[s.at].short}.` : "No sessions match the search and filters.";
+const histList = (s) => {
+  const results = histResults(s);
+  const sel = histSel(s, results);
+  const groups = histMachines(s).map((m) => [m, results.filter((r) => r.machine === m)]).filter(([, rows]) => rows.length > 0);
+  return results.length === 0 ? `<div class="hist-empty">${esc(histEmpty(s))}</div>` : groups.map(([m, rows]) => histGroup(s, m, rows, sel)).join("");
+};
+const segmented = (label, type, current, choices) => `<div class="seg" role="group" aria-label="${attr(label)}">${choices.map(([value, text]) => `<button type="button" aria-pressed="${current === value}" ${act({ type, value })}>${esc(text)}</button>`).join("")}</div>`;
+const historyPanel = (ctx, entry, pop) => {
+  const s = ctx.s;
+  const results = entry.withheld ? [] : histResults(s);
+  const sel = histSel(s, results);
+  const body = entry.withheld ? '<div class="hist-empty">Work sessions stay on the work Mac. From home there is nothing to search.</div>' : `
+  <div class="hist-search">${ICONS.search}<input id="hist-q" data-keep type="text" role="combobox" aria-expanded="true" aria-controls="hist-list" aria-autocomplete="list"${sel ? ` aria-activedescendant="hist-row-${attr(sel.id)}"` : ""} autocomplete="off" value="${attr(s.history.q)}" placeholder="${attr(`Search ${s.chat}'s sessions`)}" aria-label="${attr(`Search ${s.chat}'s sessions`)}"></div>
+  <div class="hist-filters">
+    ${segmented("Harness", "histHarness", s.history.harness, HARNESS_CHOICES)}
+    ${segmented("Machine", "histMachine", s.history.machine, [["all", "All machines"], ...histMachines(s).map((m) => [m, MACHINES[m].name])])}
+  </div>
+  ${indexStrip(s)}
+  <div class="hist-list" id="hist-list" role="listbox" aria-label="${attr(`${s.chat}'s sessions`)}" data-scroll>${histList(s)}</div>
+  <div class="hist-foot"><kbd>↑</kbd><kbd>↓</kbd> pick <kbd>Enter</kbd> reopen read-only <kbd>Shift</kbd><kbd>Enter</kbd> resume live <kbd>Esc</kbd> close</div>`;
+  return `
+<aside class="${cx("board hist", pop && "pop")}" id="hist" aria-label="Session history">
+  <div class="hist-head">
+    <div class="grow"><div class="hist-title">Session history</div><div class="hist-sub">${entry.withheld ? "Work" : `${esc(s.chat)}'s past sessions · ${histPool(s, s.chat).length} on ${uniq(histPool(s, s.chat).map((r) => r.machine)).length} machines`}</div></div>
+    <button class="icon-btn tiny" ${act({ type: "escape" })} title="Close (Esc)" aria-label="Close session history">${ICONS.close}</button>
+  </div>
+  ${body}
+</aside>`;
+};
+const rightPanels = (ctx, entry) => {
+  const s = ctx.s;
+  const popped = s.narrow || !s.widgets.board;
+  const boardInline = s.widgets.board ? board(ctx, entry, false) : "";
+  const inline = s.history.open && !popped ? historyPanel(ctx, entry, false) : boardInline;
+  const overlay = s.history.open && popped ? historyPanel(ctx, entry, true) : "";
+  const boardPop = !s.history.open && s.widgets.board && s.narrow && s.boardPop ? board(ctx, entry, true) : "";
+  return `${inline}${overlay}${boardPop}`;
+};
 const board = (ctx, entry, pop) => {
   const team = ctx.view.strip[ctx.s.slice] ?? [];
-  const sections = entry.withheld ? '<h3>Work</h3><div class="next"><span>Nothing to show. Only the running count is here, because the work Mac pushes it.</span></div>' : processOf(ctx.g, ctx.s.slice).board.map((k) => BOARD_SECTIONS[k](ctx, team)).join("");
+  const sections = boardSections(ctx, entry, team);
   return `
 <aside class="${cx("board", pop && "pop")}" id="${pop ? "board-pop" : "board"}" data-scroll aria-label="Board">
   ${pop ? `<div class="pop-head"><span class="grow">Board</span><kbd>Esc</kbd><button class="icon-btn tiny" ${act({ type: "escape" })} aria-label="Close the board">${ICONS.close}</button></div>` : ""}
@@ -1347,6 +1709,7 @@ const COMMAND_EXAMPLES = [
   ["hide the nightly chip", "Any widget: team cards, board, queue, PR lifecycle, nightly"],
   ["open the screenshot", "Full size; also \"open the sketch\", \"open the chart\""],
   ["previous prompt", "Jump to the prompt you sent before this one; \"next prompt\" goes forward"],
+  ["history", "This agent's past sessions; \"resume\" continues a reopened one live, \"back\" returns to the live chat"],
   ["split", "A terminal beside the chat; \"close terminal\" closes it"],
   ["open the board", "The board; below 1180px wide it opens over the chat"],
   ["view from home", "Sit at a home machine; \"view from work\" sits at the work Mac"],
@@ -1359,7 +1722,7 @@ const keysDialog = () => `
     <h2>Keys</h2>
     <p class="muted">Like tmux: <kbd>Ctrl</kbd> <kbd>a</kbd>, let go, then a key. Nothing here needs the mouse.</p>
     ${KEYS.map(([title, rows]) => `<h4>${esc(title)}</h4><dl>${rows.map(([k, d]) => `<dt>${k.split(" ").map((x) => `<kbd>${esc(x)}</kbd>`).join(" ")}</dt><dd>${esc(d)}</dd>`).join("")}</dl>`).join("")}
-    <h4>Anywhere</h4><dl><dt><kbd>Enter</kbd></dt><dd>Send, or store the secret</dd><dt><kbd>Esc</kbd></dt><dd>Close whatever is open</dd></dl>
+    <h4>Anywhere</h4><dl><dt><kbd>Enter</kbd></dt><dd>Send, or store the secret</dd><dt><kbd>Esc</kbd></dt><dd>Close whatever is open; on the team cards it also clears the agent, so the board shows the whole slice</dd></dl>
     <h4>Say it or type it in the composer</h4><dl class="say">${COMMAND_EXAMPLES.map(([c, d]) => `<dt class="mono">${esc(c)}</dt><dd>${esc(d)}</dd>`).join("")}</dl>
   </div>
 </div>`;
@@ -1397,8 +1760,7 @@ const view = (s) => {
     ${s.widgets.team ? `<div class="team" id="team" data-scroll data-axis="x" aria-label="Team">${entry.withheld ? withheldStrip() : team.map((i) => card(ctx, i)).join("")}</div>` : ""}
     <div class="body">
       <div class="${cx("panes", s.term && "split")}">${chatPane(s, entry)}${s.term ? termPane(s) : ""}</div>
-      ${s.widgets.board ? board(ctx, entry, false) : ""}
-      ${s.widgets.board && s.narrow && s.boardPop ? board(ctx, entry, true) : ""}
+      ${rightPanels(ctx, entry)}
     </div>
     ${s.prefix ? '<kbd class="prefix">^a</kbd>' : ""}
   </main>
@@ -1419,7 +1781,8 @@ const restore = (snap, s, prev) => {
   snap.values.forEach(([id, v]) => Option.of(byId(id)).forEach((el) => { el.value = v; }));
   Option.of(s.draft.n !== prev.draft.n && byId("composer")).forEach((el) => { el.value = s.draft.text; });
   snap.scrolls.forEach(([id, left, top]) => Option.of(byId(id)).forEach((el) => el.scrollTo(left, top)));
-  Option.of((s.scrollTick !== prev.scrollTick || s.chat !== prev.chat) && byId("tx")).forEach((el) => el.scrollTo(0, el.scrollHeight));
+  Option.of((s.scrollTick !== prev.scrollTick || threadOf(s) !== threadOf(prev)) && byId("tx")).forEach((el) => el.scrollTo(0, readOnly(s) && threadOf(s) !== threadOf(prev) ? 0 : el.scrollHeight));
+  Option.of((s.history.sel !== prev.history.sel || s.history.q !== prev.history.q) && document.querySelector('.hist-row[aria-selected="true"]')).forEach((el) => el.scrollIntoView({ block: "nearest" }));
   Option.of(s.chat !== prev.chat && document.querySelector(".card.on")).forEach((el) => el.scrollIntoView({ block: "nearest", inline: "nearest" }));
   Option.of(snap.focus && byId(snap.focus)).forEach((el) => el.focus({ preventScroll: true }));
   Option.of(s.focusReq.n !== prev.focusReq.n && byId(s.focusReq.id)).forEach((el) => {
@@ -1436,7 +1799,7 @@ const railReading = (tx) => {
   return { type: "railRead", chat: tx.dataset.chat, id: fold?.[0] ?? null, top: tx.scrollTop };
 };
 const landJump = (s) => (tx) => {
-  Option.of(tx.querySelector(`[data-rail-id="${CSS.escape(s.rail.active[s.chat])}"]`)).forEach((el) => tx.scrollTo(0, promptTop(tx, el)));
+  Option.of(tx.querySelector(`[data-rail-id="${CSS.escape(s.rail.active[threadOf(s)])}"]`)).forEach((el) => tx.scrollTo(0, promptTop(tx, el)));
   setTimeout(() => post(railReading(tx)), 0);
 };
 const readWhenSettled = (tx) => {
@@ -1447,7 +1810,8 @@ const inRail = (el) => el instanceof Element && Boolean(el.closest("[data-rail],
 const railHovered = () => Boolean(document.querySelector("[data-rail]:hover, [data-rail-card]:hover"));
 const tickOf = (el) => el instanceof Element ? el.closest("[data-rail-tick]") : null;
 const leftRail = (e) => e.pointerType !== "touch" && inRail(e.target) && !inRail(e.relatedTarget);
-const RAIL_EVENTS = {
+const DOM_EVENTS = {
+  input: (e) => Option.of(e.target.id === "hist-q" ? e.target : null).forEach((el) => post({ type: "histQuery", q: el.value })),
   scroll: (e) => Option.of(e.target.id === "tx" ? e.target : null).forEach(readWhenSettled),
   pointerover: (e) => Option.of(e.pointerType !== "touch" && tickOf(e.target)).forEach((el) => post({ type: "railPreview", id: el.dataset.railTick, by: "pointer" })),
   pointerout: (e) => Option.of(leftRail(e)).filter(Boolean).forEach(() => setTimeout(() => Option.of(!railHovered()).filter(Boolean).forEach(() => post({ type: "railUnpreview", by: "pointer" })), RAIL_CLOSE_MS)),
@@ -1461,10 +1825,19 @@ const takeValue = (id) => Option.of(byId(id)).map((el) => {
   return v;
 })[0] ?? "";
 const BOUNDARY = {
-  sendFrom: (a) => ({ type: "send", agent: a.agent, text: takeValue(a.input) }),
+  sendFrom: (a) => ({ type: "send", agent: a.agent, thread: a.thread, readonly: Boolean(a.readonly), text: takeValue(a.input) }),
   storeSecret: (a) => takeValue(a.input).length > 0 ? { type: "stored", id: a.id } : null,
+  histClear: () => {
+    takeValue("hist-q");
+    return { type: "histQuery", q: "" };
+  },
 };
 const translate = (a) => (BOUNDARY[a.type] || ((x) => x))(a);
+const HIST_KEYS = {
+  ArrowDown: () => ({ type: "histMove", dir: 1 }),
+  ArrowUp: () => ({ type: "histMove", dir: -1 }),
+  Enter: (e) => ({ type: "histOpen", live: e.shiftKey }),
+};
 const MODAL_KEYS = {
   ArrowLeft: () => ({ type: "viewerStep", dir: -1 }),
   ArrowRight: () => ({ type: "viewerStep", dir: 1 }),
@@ -1474,11 +1847,13 @@ const keyAction = (s, e) => {
   if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return null;
   if (e.ctrlKey && e.key === "a") return { type: "prefix" };
   if (s.prefix) return { type: "prefixKey", key: e.key };
-  if (e.key === "Escape") return { type: "escape" };
+  if (e.key === "Escape" && e.target.id === "hist-q" && e.target.value) return { type: "histClear" };
+  if (e.key === "Escape") return { type: "escape", fromCards: Boolean(e.target.closest?.(".team")) };
+  if (e.target.id === "hist-q" && HIST_KEYS[e.key]) return HIST_KEYS[e.key](e);
   if (s.viewer !== null && MODAL_KEYS[e.key]) return MODAL_KEYS[e.key]();
   if (s.mode === "answer" && /^[1-9]$/.test(e.key)) return { type: "answerKey", i: Number(e.key) - 1 };
   if (!inField && e.key === "?") return { type: "help" };
-  if (e.target.id === "composer" && e.key === "Enter" && !e.shiftKey) return { type: "sendFrom", input: "composer", agent: e.target.dataset.agent };
+  if (e.target.id === "composer" && e.key === "Enter" && !e.shiftKey) return { type: "sendFrom", input: "composer", agent: e.target.dataset.agent, thread: e.target.dataset.thread, readonly: e.target.dataset.readonly === "1" };
   if (e.target.type === "password" && e.key === "Enter") return { type: "storeSecret", id: e.target.dataset.key, input: e.target.id };
   if (e.target.dataset?.railTick && RAIL_WALK[e.key]) return { type: "railWalk", key: e.key };
   return null;
@@ -1498,7 +1873,7 @@ const mount = () => {
     });
   };
   window.matchMedia(NARROW).onchange = (e) => post({ type: "narrow", on: e.matches });
-  Object.entries(RAIL_EVENTS).forEach(([name, handle]) => document.addEventListener(name, handle, { capture: true, passive: true }));
+  Object.entries(DOM_EVENTS).forEach(([name, handle]) => document.addEventListener(name, handle, { capture: true, passive: true }));
   run(initial, { ...initial, scrollTick: -1 });
   setInterval(() => post({ type: "tick" }), 2000);
 };
