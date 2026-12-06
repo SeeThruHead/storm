@@ -29,7 +29,8 @@ import * as TerminalFacts from "./TerminalFacts.ts"
 
 const facts = FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(":memory:")))
 
-const timeline = SeededTimeline.layer(SeededTimeline.home).pipe(Layer.provideMerge(Graph.layer))
+const timelineSeeded = (seeds: SeededTimeline.SeedCount) =>
+  SeededTimeline.layer(SeededTimeline.home, seeds).pipe(Layer.provideMerge(Graph.layer))
 
 const typedBy = (message: typeof MessageSent.Type): string =>
   message.sender?._tag === "Node" ? ` (typed by ${message.sender.node})` : ""
@@ -58,12 +59,13 @@ const sessionsHearing = Layer.effect(SessionsService, Effect.service(SessionsSer
 
 const withTerminals = <E, R, PE, PR>(
   terminals: Layer.Layer<Terminals, E, R>,
-  principals: Layer.Layer<Principals | Logins, PE, PR>
+  principals: Layer.Layer<Principals | Logins, PE, PR>,
+  seeds: SeededTimeline.SeedCount = SeededTimeline.noSeeds
 ) =>
   principals.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
-        timeline,
+        timelineSeeded(seeds),
         Comms.layer,
         Work.layer,
         Artifacts.layer,
@@ -80,8 +82,9 @@ export const layer = withTerminals(TerminalsFake.layer, Tokens.layer.pipe(Layer.
   Layer.provide(SecureRandom.layerWebCrypto)
 )
 
-export const withKeeper = (settings: Keeper.Settings) =>
-  withTerminals(Keeper.layer(settings), Tokens.layer.pipe(Layer.provide(Vault.files(`${settings.data}/secrets`)))).pipe(
-    Layer.provide(BunServices.layer),
-    Layer.provide(SecureRandom.layerWebCrypto)
-  )
+export const withKeeper = (settings: Keeper.Settings, seeds: SeededTimeline.SeedCount = SeededTimeline.noSeeds) =>
+  withTerminals(
+    Keeper.layer(settings),
+    Tokens.layer.pipe(Layer.provide(Vault.files(`${settings.data}/secrets`))),
+    seeds
+  ).pipe(Layer.provide(BunServices.layer), Layer.provide(SecureRandom.layerWebCrypto))

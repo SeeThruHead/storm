@@ -1,4 +1,4 @@
-export type StormOfItsOwn = "fresh" | "own" | "real"
+export type StormOfItsOwn = "fresh" | "own" | "real" | "seeded"
 
 const stepCall = /^\s*await (\w+)\('((?:[^'\\]|\\.)*)', [^{]*\{([^}]*)\}\);\s*$/
 
