@@ -39,5 +39,23 @@ export const NodeAsleep = Schema.TaggedStruct("NodeAsleep", { ...at, node: NodeN
 
 export const NodeDown = Schema.TaggedStruct("NodeDown", { ...at, node: NodeName })
 
-export const Flow = Schema.Union([MessageSent, ItemEnqueued, ItemTaken, MachineChanged, NodeUp, NodeAsleep, NodeDown])
+export const MessageDeadLettered = Schema.TaggedStruct("MessageDeadLettered", {
+  ...at,
+  from: NodeName,
+  to: NodeName,
+  along: EdgeKind,
+  text: Schema.NonEmptyString,
+  attempts: Schema.Int
+})
+
+export const Flow = Schema.Union([
+  MessageSent,
+  ItemEnqueued,
+  ItemTaken,
+  MachineChanged,
+  NodeUp,
+  NodeAsleep,
+  NodeDown,
+  MessageDeadLettered
+])
 export type Flow = typeof Flow.Type

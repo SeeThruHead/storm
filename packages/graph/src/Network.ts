@@ -3,7 +3,7 @@ import { FactKind, start } from "@storm/primitives/Fact.ts"
 import type { StoredFact } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import type { FactLogUnavailable } from "@storm/primitives/FactLog.ts"
-import { Context, DateTime, Effect, Layer, Option, Result, Schema, Stream, SubscriptionRef } from "effect"
+import { Context, DateTime, Effect, HashMap, Layer, Option, Ref, Result, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { Definition } from "./Definition.ts"
 import { Edit, apply } from "./Edit.ts"
@@ -13,18 +13,24 @@ import { GraphNode } from "./Mailbox.ts"
 import { NoOutlet, Undelivered } from "./NodeKind.ts"
 import type { Message, NodeContext, Outlet } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
+import type { Hop } from "./Route.ts"
 
 export const flowKind = FactKind.make("graph.flow")
 
 export const editKind = FactKind.make("graph.edited")
 
-const outletsOf = (definition: Definition, name: NodeName): ReadonlyArray<Outlet> =>
-  hops(definition, name).flatMap((hop) =>
-    Option.toArray(Option.map(Option.fromNullishOr(definition.nodes[hop.to]), (node) => ({ ...hop, kind: node._tag })))
-  )
+export const maxAttempts = 3
+
+const sameOutlet = (left: Outlet, right: Outlet | undefined): boolean =>
+  left.to === right?.to && left.along === right.along
 
 const sameOutlets = (left: ReadonlyArray<Outlet>, right: ReadonlyArray<Outlet>): boolean =>
-  left.length === right.length && left.every((outlet, index) => outlet.to === right[index]?.to)
+  left.length === right.length && left.every((outlet, index) => sameOutlet(outlet, right[index]))
+
+const sameHop =
+  (hop: Hop) =>
+  (other: Hop): boolean =>
+    other.to === hop.to && other.along === hop.along
 
 const replay = (base: Definition, edits: ReadonlyArray<Edit>): Definition =>
   edits.reduce((definition, edit) => Result.getOrElse(apply(definition, edit), () => definition), base)
@@ -38,10 +44,11 @@ export class Network extends Context.Service<
   {
     readonly definition: SubscriptionRef.SubscriptionRef<Definition>
     readonly apply: (edit: Edit) => Effect.Effect<Definition, EditRefused | FactLogUnavailable>
-    readonly send: (from: NodeName, to: NodeName, text: string) => Effect.Effect<Message, NoOutlet | Undelivered>
     readonly record: (flow: Flow) => Effect.Effect<void>
     readonly wake: (name: NodeName) => Effect.Effect<void>
     readonly contextFor: (name: NodeName) => NodeContext
+    readonly attempt: (message: Message) => Effect.Effect<number>
+    readonly settle: (message: Message) => Effect.Effect<void>
   }
 >()("@storm/graph/Network") {
   static readonly layer = (base: Definition) =>
@@ -58,6 +65,7 @@ export class Network extends Context.Service<
         const past = yield* log.after(start, Number.MAX_SAFE_INTEGER)
         const edits = yield* decodeEdits(past.filter(isEdit).map((fact) => fact.data))
         const definition = yield* SubscriptionRef.make(replay(base, edits))
+        const attempts = yield* Ref.make(HashMap.empty<MessageId, number>())
 
         const newId = <A>(id: Schema.Codec<A, string>) =>
           generateId(id).pipe(Effect.provideService(SecureRandom.SecureRandom, random))
@@ -100,20 +108,32 @@ export class Network extends Context.Service<
           return next
         })
 
-        const send = Effect.fn("Network.send")(function* (from: NodeName, to: NodeName, text: string) {
+        const sendAlong = Effect.fn("Network.send")(function* (from: NodeName, hop: Hop, text: string) {
           const current = yield* SubscriptionRef.get(definition)
-          const hop = hops(current, from).find((candidate) => candidate.to === to)
-          if (hop === undefined) return yield* new NoOutlet({ from, to })
+          if (!hops(current, from).some(sameHop(hop))) {
+            return yield* new NoOutlet({ from, to: hop.to, along: hop.along })
+          }
           const id = yield* newId(MessageId)
           const at = yield* DateTime.now
-          const message: Message = { id, from, to, along: hop.along, at, text }
-          yield* clientFor(to)
+          const message: Message = { id, from, to: hop.to, along: hop.along, at, text }
+          yield* clientFor(hop.to)
             .Deliver(message, { discard: true })
-            .pipe(Effect.mapError((error) => new Undelivered({ to, reason: error._tag })))
-          yield* record({ _tag: "MessageSent", at, from, to, along: hop.along, text })
+            .pipe(Effect.mapError((error) => new Undelivered({ to: hop.to, reason: error._tag })))
+          yield* record({ _tag: "MessageSent", at, from, to: hop.to, along: hop.along, text })
 
           return message
         })
+
+        const outletsOf = (current: Definition, from: NodeName): ReadonlyArray<Outlet> =>
+          hops(current, from).flatMap((hop) =>
+            Option.toArray(
+              Option.map(Option.fromNullishOr(current.nodes[hop.to]), (node) => ({
+                ...hop,
+                kind: node._tag,
+                send: (text: string) => sendAlong(from, hop, text)
+              }))
+            )
+          )
 
         const contextFor = (name: NodeName): NodeContext => ({
           name,
@@ -122,11 +142,19 @@ export class Network extends Context.Service<
           outletChanges: SubscriptionRef.changes(definition).pipe(
             Stream.map((current) => outletsOf(current, name)),
             Stream.changesWith(sameOutlets)
-          ),
-          send: (to, text) => send(name, to, text)
+          )
         })
 
-        return Network.of({ definition, apply: applyEdit, send, record, wake, contextFor })
+        const attempt = (message: Message) =>
+          Ref.modify(attempts, (counts) => {
+            const count = Option.getOrElse(HashMap.get(counts, message.id), () => 0) + 1
+
+            return [count, HashMap.set(counts, message.id, count)] as const
+          })
+
+        const settle = (message: Message) => Ref.update(attempts, HashMap.remove(message.id))
+
+        return Network.of({ definition, apply: applyEdit, record, wake, contextFor, attempt, settle })
       })
     )
 }

@@ -28,6 +28,8 @@ const describeFlow = (flow: Flow): string => {
       return `${flow.node} asleep`
     case "NodeDown":
       return `${flow.node} down`
+    case "MessageDeadLettered":
+      return `${flow.to} gave up on a message from ${flow.from}`
   }
 }
 

@@ -5,14 +5,16 @@ import { NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
-import { Deferred, Duration, Effect, Exit, FileSystem, Layer, Ref, Schedule, Schema, Stream, Fiber } from "effect"
+import { Deferred, Duration, Effect, FileSystem, Layer, Option, Ref, Schedule, Schema, Stream, Fiber } from "effect"
 import { SingleRunner, TestRunner } from "effect/cluster"
 import type { MessageStorage, Runners, Sharding } from "effect/cluster"
 import { Digest, SecureRandom } from "effect/crypto"
 import { Definition, EdgeKind, Node, Processes } from "./Definition.ts"
 import type { Edge, Mapping, NodeKind } from "./Definition.ts"
+import type { Edit } from "./Edit.ts"
+import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
-import { Network, isFlow } from "./Network.ts"
+import { Network, isFlow, maxAttempts } from "./Network.ts"
 import { NodeKinds, room } from "./NodeKind.ts"
 import type { Behaviour, Message } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
@@ -117,46 +119,92 @@ const sentCount = Effect.gen(function* () {
   return facts.filter(isFlow).filter((fact) => Schema.is(Schema.TaggedStruct("MessageSent", {}))(fact.data)).length
 })
 
+const outletOf = Effect.fnUntraced(function* (from: string, to: string) {
+  const network = yield* Network
+  const outlets = yield* network.contextFor(node(from)).outlets
+
+  return yield* Effect.fromNullishOr(outlets.find((outlet) => outlet.to === node(to)))
+})
+
+const sendVia = (from: string, to: string, text: string) =>
+  Effect.flatMap(outletOf(from, to), (outlet) => outlet.send(text))
+
+const firstFlow = Effect.fnUntraced(function* (tag: Flow["_tag"]) {
+  const graph = yield* Graph
+  const watching = yield* graph.flow.pipe(
+    Stream.filter((flow) => flow._tag === tag),
+    Stream.take(1),
+    Stream.runCollect,
+    Effect.forkChild
+  )
+  yield* Effect.yieldNow
+
+  return watching
+})
+
 describe("Graph runtime", () => {
-  it.live("a message sent along an edge reaches the receiver with its sender and edge, and the flow records it", () =>
+  it.live(
+    "a message sent through an outlet reaches the receiver with its sender and edge, and the flow records it",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+        yield* Effect.gen(function* () {
+          const flowing = yield* firstFlow("MessageSent")
+          const sent = yield* sendVia("storm-window", "storm-pm", "plan the week")
+          const received = yield* until(Ref.get(seen), (messages) => messages.length > 0)
+          const flowed = yield* Fiber.join(flowing)
+
+          assert.deepStrictEqual(received, [sent])
+          assert.strictEqual(sent.along, "talks")
+          assert.deepStrictEqual(
+            Array.from(flowed).map((flow) => flow._tag === "MessageSent" && flow.to),
+            [node("storm-pm")]
+          )
+        }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+      })
+  )
+
+  it.live("hands back NoOutlet from an outlet whose edge was cut, and delivers nothing", () =>
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])
       yield* Effect.gen(function* () {
-        const network = yield* Network
         const graph = yield* Graph
-        const flowing = yield* graph.flow.pipe(
-          Stream.filter((flow) => flow._tag === "MessageSent"),
-          Stream.take(1),
-          Stream.runCollect,
-          Effect.forkChild
-        )
-        yield* Effect.yieldNow
-        const sent = yield* network.send(node("storm-window"), node("storm-pm"), "plan the week")
-        const received = yield* until(Ref.get(seen), (messages) => messages.length > 0)
-        const flowed = yield* Fiber.join(flowing)
+        const outlet = yield* outletOf("storm-window", "storm-pm")
+        yield* graph.apply({ _tag: "Cut", edge: { kind: "talks", from: node("storm-window"), to: node("storm-pm") } })
+        const refused = yield* Effect.flip(outlet.send("still there?"))
+        const sent = yield* sentCount
+        const outlets = yield* outletOf("storm-window", "storm-pm").pipe(Effect.option)
 
-        assert.deepStrictEqual(received, [sent])
-        assert.strictEqual(sent.along, "talks")
-        assert.deepStrictEqual(
-          Array.from(flowed).map((flow) => flow._tag === "MessageSent" && flow.to),
-          [node("storm-pm")]
-        )
+        assert.strictEqual(refused._tag, "NoOutlet")
+        assert.strictEqual(sent, 0)
+        assert.isTrue(Option.isNone(outlets))
       }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
     })
   )
 
-  it.live("refuses a send where no edge leads, and delivers nothing", () =>
+  it.live("gives up on a message after three failed attempts and records it in the flow", () =>
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      const tries = yield* Ref.make(0)
+      const breaking: Behaviour = {
+        receive: () =>
+          Effect.andThen(
+            Ref.update(tries, (count) => count + 1),
+            Effect.die("the session broke")
+          )
+      }
       yield* Effect.gen(function* () {
-        const network = yield* Network
-        const refused = yield* Effect.exit(network.send(node("storm-window"), node("storm-lead"), "skip the PM"))
+        const deadLetters = yield* firstFlow("MessageDeadLettered")
+        yield* sendVia("storm-window", "storm-pm", "this breaks every time")
+        const flowed = yield* Fiber.join(deadLetters).pipe(Effect.timeout(Duration.seconds(10)))
+        const attempted = yield* Ref.get(tries)
 
-        assert.isTrue(Exit.hasFails(refused))
-        const sent = yield* sentCount
-
-        assert.strictEqual(sent, 0)
-      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+        assert.strictEqual(attempted, maxAttempts)
+        assert.deepStrictEqual(
+          Array.from(flowed).map((flow) => flow._tag === "MessageDeadLettered" && flow.attempts),
+          [maxAttempts]
+        )
+      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen, { Agent: breaking }))))
     })
   )
 
@@ -164,8 +212,7 @@ describe("Graph runtime", () => {
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])
       yield* Effect.gen(function* () {
-        const network = yield* Network
-        yield* network.send(node("storm-pm"), node("storm-room"), "standup in five")
+        yield* sendVia("storm-pm", "storm-room", "standup in five")
         const received = yield* until(Ref.get(seen), (messages) => messages.length >= 3)
 
         assert.sameMembers(
@@ -180,8 +227,7 @@ describe("Graph runtime", () => {
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])
       yield* Effect.gen(function* () {
-        const network = yield* Network
-        yield* network.send(node("x"), node("r1"), "hello rooms")
+        yield* sendVia("x", "r1", "hello rooms")
         yield* until(Ref.get(seen), (messages) => messages.length >= 2)
         yield* Effect.sleep(Duration.millis(200))
         const received = yield* Ref.get(seen)
@@ -205,10 +251,9 @@ describe("Graph runtime", () => {
       const edge: Edge = { kind: "talks", from: node("storm-window"), to: node("storm-lead") }
 
       const sent = yield* Effect.gen(function* () {
-        const network = yield* Network
         const graph = yield* Graph
         yield* graph.apply({ _tag: "Connect", edge })
-        const message = yield* network.send(node("storm-window"), node("storm-lead"), "are you there")
+        const message = yield* sendVia("storm-window", "storm-lead", "are you there")
         yield* Deferred.await(holding)
 
         return message
@@ -240,13 +285,15 @@ describe("Graph runtime", () => {
   )
 })
 
-const Name = Schema.Literals(["a", "b", "c", "d", "e"])
+const pool = ["a", "b", "c", "d", "e"] as const
+const Name = Schema.Literals(pool)
 const Kind = Schema.Literals(["Agent", "Channel", "Queue", "Human"])
 const GenEdge = Schema.Struct({ kind: EdgeKind, from: Name, to: Name })
+const Pick = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 50 }))
 const Op = Schema.Union([
-  Schema.TaggedStruct("Send", { from: Name, to: Name }),
+  Schema.TaggedStruct("Send", { index: Pick, stale: Schema.Boolean }),
   Schema.TaggedStruct("Connect", { edge: GenEdge }),
-  Schema.TaggedStruct("Cut", { edge: GenEdge }),
+  Schema.TaggedStruct("CutOne", { index: Pick }),
   Schema.TaggedStruct("RemoveNode", { name: Name })
 ])
 
@@ -268,11 +315,8 @@ const sameEdge = (left: Edge, right: Edge): boolean =>
 
 const toEdge = (edge: typeof GenEdge.Type): Edge => ({ kind: edge.kind, from: node(edge.from), to: node(edge.to) })
 
-const generated = (
-  nodes: ReadonlyArray<{ readonly name: typeof Name.Type; readonly kind: typeof Kind.Type }>,
-  edges: ReadonlyArray<typeof GenEdge.Type>
-): Definition => {
-  const named = Object.fromEntries(nodes.map(({ name, kind }) => [name, nodeOf(kind)]))
+const generated = (picked: ReadonlyArray<typeof Kind.Type>, edges: ReadonlyArray<typeof GenEdge.Type>): Definition => {
+  const named = Object.fromEntries(picked.map((kind, index) => [pool[index] ?? "a", nodeOf(kind)]))
   const wired = edges.map(toEdge).filter((edge) => Object.hasOwn(named, edge.from) && Object.hasOwn(named, edge.to))
 
   return {
@@ -286,46 +330,84 @@ const allowedIn =
   (definition: Definition): boolean =>
     hops(definition, message.from).some((hop) => hop.to === message.to && hop.along === message.along)
 
+const pickAt = <A>(items: ReadonlyArray<A>, index: number): A | undefined => items[index % Math.max(items.length, 1)]
+
+const outletsAt = Effect.fnUntraced(function* (definition: Definition) {
+  const network = yield* Network
+  const names = Object.keys(definition.nodes).map(node)
+  const each = yield* Effect.forEach(names, (name) => network.contextFor(name).outlets)
+
+  return each.flat()
+})
+
+type EditOp = Exclude<typeof Op.Type, { readonly _tag: "Send" }>
+
+const changeFor = (op: EditOp, current: Definition): Edit | undefined => {
+  switch (op._tag) {
+    case "Connect":
+      return { _tag: "Connect", edge: toEdge(op.edge) }
+    case "RemoveNode":
+      return { _tag: "RemoveNode", name: node(op.name) }
+    case "CutOne": {
+      const edge = pickAt(current.edges, op.index)
+
+      return edge && { _tag: "Cut", edge }
+    }
+  }
+}
+
+type Sent = { readonly message: Message; readonly when: Definition }
+
 describe("Graph runtime law", () => {
   it.live.prop(
-    "no message reaches a node without an edge from its sender, through room fan-out and edits mid-run",
+    "no message reaches a node without an edge from its sender, through room fan-out, stale outlets and edits mid-run",
     {
-      nodes: Schema.Array(Schema.Struct({ name: Name, kind: Kind })),
-      edges: Schema.Array(GenEdge),
-      ops: Schema.Array(Op)
+      kinds: Schema.Tuple([Kind, Kind, Kind, Kind, Kind]),
+      edges: Schema.Array(GenEdge).check(Schema.isMinLength(4)),
+      ops: Schema.Array(Op).check(Schema.isMinLength(8))
     },
-    Effect.fnUntraced(function* ({ nodes, edges, ops }) {
+    Effect.fnUntraced(function* ({ kinds: picked, edges, ops }) {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])
-      const graph = generated(nodes, edges)
+      const graph = generated(picked, edges)
 
       yield* Effect.gen(function* () {
-        const network = yield* Network
         const live = yield* Graph
         const first = yield* live.definition
+        const stale = yield* outletsAt(first)
         const definitions = yield* Ref.make<ReadonlyArray<Definition>>([first])
+        const direct = yield* Ref.make<ReadonlyArray<Sent>>([])
 
-        yield* Effect.forEach(ops, (op) =>
-          op._tag === "Send"
-            ? Effect.ignore(network.send(node(op.from), node(op.to), "hello"))
-            : live
-                .apply(
-                  op._tag === "RemoveNode"
-                    ? { _tag: "RemoveNode", name: node(op.name) }
-                    : { _tag: op._tag, edge: toEdge(op.edge) }
-                )
-                .pipe(
-                  Effect.flatMap((definition) => Ref.update(definitions, (all) => [...all, definition])),
-                  Effect.ignore
-                )
-        )
+        const send = Effect.fnUntraced(function* (index: number, useStale: boolean) {
+          const when = yield* live.definition
+          const fresh = yield* outletsAt(when)
+          const outlet = pickAt(useStale ? stale : fresh, index)
+          if (outlet === undefined) return
+          const sent = yield* Effect.option(outlet.send("hello"))
+          yield* Ref.update(direct, (all) => [
+            ...all,
+            ...Option.toArray(Option.map(sent, (message) => ({ message, when })))
+          ])
+        })
 
-        const sent = yield* sentCount
-        const received = yield* until(Ref.get(seen), (messages) => messages.length >= sent)
+        const edit = Effect.fnUntraced(function* (op: EditOp) {
+          const current = yield* live.definition
+          const change = changeFor(op, current)
+          if (change === undefined) return
+          const next = yield* Effect.option(live.apply(change))
+          yield* Ref.update(definitions, (all) => [...all, ...Option.toArray(next)])
+        })
+
+        yield* Effect.forEach(ops, (op) => (op._tag === "Send" ? send(op.index, op.stale) : edit(op)))
+
+        const sentTotal = yield* sentCount
+        const received = yield* until(Ref.get(seen), (messages) => messages.length >= sentTotal)
         const history = yield* Ref.get(definitions)
+        const sentDirectly = yield* Ref.get(direct)
 
+        sentDirectly.forEach(({ message, when }) => assert.isTrue(allowedIn(message)(when)))
         received.forEach((message) => assert.isTrue(history.some(allowedIn(message))))
       }).pipe(Effect.provide(storm(graph, TestRunner.layer, ":memory:", everyKind(seen))))
     }),
-    { timeout: 60_000, arbitrary: { runs: 30 } }
+    { timeout: 60_000, arbitrary: { runs: 50 } }
   )
 })

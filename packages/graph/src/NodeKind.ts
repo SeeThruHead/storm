@@ -14,11 +14,10 @@ export const Message = Schema.Struct({
 })
 export type Message = typeof Message.Type
 
-export type Outlet = { readonly to: NodeName; readonly along: EdgeKind; readonly kind: NodeKind }
-
 export class NoOutlet extends Schema.TaggedError<NoOutlet, { readonly brand: unique symbol }>()("NoOutlet", {
   from: NodeName,
-  to: NodeName
+  to: NodeName,
+  along: EdgeKind
 }) {}
 
 export class Undelivered extends Schema.TaggedError<Undelivered, { readonly brand: unique symbol }>()("Undelivered", {
@@ -26,17 +25,23 @@ export class Undelivered extends Schema.TaggedError<Undelivered, { readonly bran
   reason: Schema.String
 }) {}
 
+export type Outlet = {
+  readonly to: NodeName
+  readonly along: EdgeKind
+  readonly kind: NodeKind
+  readonly send: (text: string) => Effect.Effect<Message, NoOutlet | Undelivered>
+}
+
 export type NodeContext = {
   readonly name: NodeName
   readonly node: Effect.Effect<Option.Option<Node>>
   readonly outlets: Effect.Effect<ReadonlyArray<Outlet>>
   readonly outletChanges: Stream.Stream<ReadonlyArray<Outlet>>
-  readonly send: (to: NodeName, text: string) => Effect.Effect<Message, NoOutlet | Undelivered>
 }
 
-export type Behaviour = {
-  readonly up?: (context: NodeContext) => Effect.Effect<void, never, Scope.Scope>
-  readonly receive: (context: NodeContext, message: Message) => Effect.Effect<void>
+export type Behaviour<R = never> = {
+  readonly up?: (context: NodeContext) => Effect.Effect<void, never, R | Scope.Scope>
+  readonly receive: (context: NodeContext, message: Message) => Effect.Effect<void, never, R>
 }
 
 export const quiet: Behaviour = { receive: () => Effect.void }
@@ -46,27 +51,47 @@ const isMember =
   (outlet: Outlet): boolean =>
     outlet.to !== message.from && outlet.kind !== "Channel"
 
-const memberNames = (outlets: ReadonlyArray<Outlet>, message: Message): ReadonlyArray<NodeName> => [
-  ...new Set(outlets.filter(isMember(message)).map((outlet) => outlet.to))
-]
+const oneEach = (outlets: ReadonlyArray<Outlet>): ReadonlyArray<Outlet> =>
+  outlets.filter((outlet, index) => outlets.findIndex((other) => other.to === outlet.to) === index)
 
 export const room: Behaviour = {
   receive: Effect.fnUntraced(function* (context: NodeContext, message: Message) {
     const outlets = yield* context.outlets
-    yield* Effect.forEach(memberNames(outlets, message), (member) =>
-      context
-        .send(member, message.text)
-        .pipe(Effect.catch((error) => Effect.logWarning("room post not passed on", error)))
+    yield* Effect.forEach(oneEach(outlets.filter(isMember(message))), (outlet) =>
+      outlet.send(message.text).pipe(Effect.catch((error) => Effect.logWarning("room post not passed on", error)))
     )
   })
 }
 
+const providing =
+  <R>(context: Context.Context<R>) =>
+  (behaviour: Behaviour<R>): Behaviour => {
+    const up = behaviour.up
+
+    return {
+      ...(up ? { up: (node: NodeContext) => Effect.provide(up(node), context) } : {}),
+      receive: (node, message) => Effect.provide(behaviour.receive(node, message), context)
+    }
+  }
+
 export class NodeKinds extends Context.Service<NodeKinds, { readonly of: (kind: NodeKind) => Behaviour }>()(
   "@storm/graph/NodeKinds"
 ) {
-  static readonly layer = (kinds: Partial<Record<NodeKind, Behaviour>>) => {
-    const known: Partial<Record<NodeKind, Behaviour>> = { Channel: room, ...kinds }
+  static readonly layer = <R = never>(kinds: Partial<Record<NodeKind, Behaviour<R>>>) =>
+    Layer.effect(
+      NodeKinds,
+      Effect.gen(function* () {
+        const context = yield* Effect.context<R>()
+        const known: Partial<Record<NodeKind, Behaviour<R>>> = { Channel: room, ...kinds }
+        const provide = providing(context)
 
-    return Layer.succeed(NodeKinds, NodeKinds.of({ of: (kind) => known[kind] ?? quiet }))
-  }
+        return NodeKinds.of({
+          of: (kind) => {
+            const behaviour = known[kind]
+
+            return behaviour === undefined ? quiet : provide(behaviour)
+          }
+        })
+      })
+    )
 }

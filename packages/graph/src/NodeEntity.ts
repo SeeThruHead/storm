@@ -1,8 +1,9 @@
 import { DateTime, Duration, Effect, Option } from "effect"
 import { Entity } from "effect/cluster"
 import { GraphNode } from "./Mailbox.ts"
-import { Network, nodeName } from "./Network.ts"
+import { Network, maxAttempts, nodeName } from "./Network.ts"
 import { NodeKinds, quiet } from "./NodeKind.ts"
+import type { Message } from "./NodeKind.ts"
 
 export const layer = GraphNode.toLayer(
   Effect.gen(function* () {
@@ -14,6 +15,20 @@ export const layer = GraphNode.toLayer(
     const node = yield* context.node
     const behaviour = Option.match(node, { onNone: () => quiet, onSome: (found) => kinds.of(found._tag) })
 
+    const deadLetter = Effect.fnUntraced(function* (message: Message, attempts: number) {
+      const at = yield* DateTime.now
+      const { from, to, along, text } = message
+      yield* network.record({ _tag: "MessageDeadLettered", at, from, to, along, text, attempts })
+      yield* network.settle(message)
+    })
+
+    const deliver = Effect.fn("GraphNode.deliver")(function* (message: Message) {
+      const attempts = yield* network.attempt(message)
+      if (attempts > maxAttempts) return yield* deadLetter(message, attempts - 1)
+      yield* behaviour.receive(context, message)
+      yield* network.settle(message)
+    })
+
     yield* behaviour.up?.(context) ?? Effect.void
     const upAt = yield* DateTime.now
     yield* network.record({ _tag: "NodeUp", at: upAt, node: name })
@@ -22,7 +37,7 @@ export const layer = GraphNode.toLayer(
     )
 
     return GraphNode.of({
-      Deliver: ({ payload }) => behaviour.receive(context, payload),
+      Deliver: ({ payload }) => deliver(payload),
       Wake: () => Effect.void
     })
   }),
