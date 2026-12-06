@@ -94,6 +94,56 @@ describe("what a component drawn inside another needs, checked at build time", (
     ).toEqual([])
   })
 
+  it("walks each component once per set of services around it, however many paths reach it", () => {
+    const levels = 24
+    const level = (at: number) =>
+      at === levels
+        ? `const A${at} = compose(withProps({}))((props) => <i><Leaf /></i>)\nconst B${at} = compose(withProps({}))((props) => <b><Leaf /></b>)`
+        : `const A${at} = compose(withProps({}))((props) => <i><A${at + 1} /><B${at + 1} /></i>)\nconst B${at} = compose(withProps({}))((props) => <b><A${at + 1} /><B${at + 1} /></b>)`
+    const graph = {
+      file: "/app/src/main.tsx",
+      source: [
+        `import { NotesStore } from "./Notes.ts"`,
+        `const Leaf = compose(withStore(NotesStore, (notes) => notes))((props) => <p />)`,
+        ...Array.from({ length: levels + 1 }, (_, at) => level(levels - at)),
+        `App.mount(A0, { target: document.body, layer: Layer.empty })`,
+      ].join("\n"),
+    }
+
+    expect(unprovided([store, graph]).map((found) => found.message.split(". ")[0])).toEqual([
+      `Leaf, drawn in A${levels}, needs NotesStore`,
+      `Leaf, drawn in B${levels}, needs NotesStore`,
+    ])
+  })
+
+  it("follows each declaration a layer is made of once, however many ways it is reached", () => {
+    const ladder = Array.from(
+      { length: 40 },
+      (_, step) => `const step${step + 1} = Layer.merge(step${step}, step${step})`,
+    ).join("\n")
+    const reached = (layer: string, declarations: string) =>
+      unprovided([
+        store,
+        label,
+        {
+          file: "/app/src/main.tsx",
+          source: `
+import { Label } from "./Label.tsx"
+const Page = compose(withHandlers(() => ({})))((props) => <main><Label /></main>)
+${declarations}
+App.mount(Page, { target: document.body, layer: ${layer} })
+`,
+        },
+      ]).map((found) => found.message.split(". ")[0])
+
+    expect(reached("step40", `const step0 = NotesStore.layer\n${ladder}`)).toEqual(
+      reached("NotesStore.layer", ""),
+    )
+    expect(reached("step40", `const step0 = NotesStore.layer\n${ladder}`)).toEqual([
+      "Label, drawn in Page, needs Router.Router",
+    ])
+  })
+
   it("follows a layer made in another file", () => {
     const layers = {
       file: "/app/src/layers.ts",

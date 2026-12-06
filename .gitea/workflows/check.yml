@@ -28,6 +28,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Install Chromium for the browser tests
         run: bun run --cwd apps/storm e2e:browsers
+      - name: The client builds within 2 minutes
+        run: heavy timeout 120 bun run moon run storm:build --force
       - name: Check every project
         run: heavy bun run check
       - name: End-to-end journeys against the built server

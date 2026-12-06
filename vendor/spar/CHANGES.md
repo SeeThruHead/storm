@@ -58,3 +58,20 @@ not as a themed Spar UI kit.
   seven test files assert exact `Timeline.Recorder` lists, and none can now see a slow-render note unless
   it asks for one. 0002 to 0004 stay until the refresh to upstream's main (sto-l7vv), which drops all
   four earlier patches. Already upstream.
+- **`0006-requirements-walk-each-state-once.patch`**: a backport of upstream Spar eb2d963 (Spar PR 160). The
+  build's whole-program check (`spar-jsx`'s `buildEnd`, `src/transform/requirements.ts`) kept its visited
+  set per path, so it walked a component again for every path that reached it. The walk now carries one
+  set of seen (component, services around it) states through a fold across every child and every mount,
+  and skips only the walk below a seen state: the check at each place a component is drawn still runs, so
+  a child two parents draw without a service is reported at both. Upstream's 24-level test is included,
+  written with `compose` for this copy's component API. Already upstream; dropped by the refresh.
+- **`0007-requirements-follow-each-declaration-once.patch`**: the same check works out which services the
+  layer given to `App.mount` provides by following every name in it through the declarations it refers to,
+  and that walk also kept its followed set per path. This is where Storm's time went: since Live.ts started
+  importing Thread.ts, the client's layer reached declarations along tens of millions of paths, and the
+  client build went from 1m40s to over 6 minutes (CI run 4860) and took a deploy down. With 0006 alone the
+  check still runs past 2 minutes on Storm's client. `providedBy` now threads one followed set through the
+  whole walk, so each declaration is followed once per mount; the result is the same union of names, and
+  the check over Storm's client takes under a second. `test/requirements.test.ts` adds a layer reachable in
+  2^40 ways that must give the same problems as the layer named directly; the old code never finishes it.
+  To go upstream: upstream main still follows declarations per path.

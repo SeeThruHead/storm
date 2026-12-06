@@ -225,30 +225,43 @@ const declaredNamed = (
         ),
   )
 
+type Following = { readonly names: ReadonlyArray<string>; readonly followed: ReadonlySet<string> }
+
+const following = (
+  world: World,
+  file: string,
+  layer: unknown,
+  start: ReadonlySet<string>,
+): Following =>
+  everyNode(layer).reduce<Following>(
+    (sofar, node) => {
+      if (!isName(node) || sofar.followed.has(`${file}#${node.name}`)) return sofar
+
+      const named = isCapital(node.name) ? [node.name] : []
+
+      return Option.match(declaredNamed(world, file, node.name), {
+        onNone: () => ({ ...sofar, names: [...sofar.names, ...named] }),
+        onSome: (found) => {
+          const inner = following(
+            world,
+            found.file,
+            found.init,
+            new Set([...sofar.followed, `${file}#${node.name}`, `${found.file}#${node.name}`]),
+          )
+
+          return { names: [...sofar.names, ...named, ...inner.names], followed: inner.followed }
+        },
+      })
+    },
+    { names: [], followed: start },
+  )
+
 const providedBy = (
   world: World,
   file: string,
   layer: unknown,
   followed: ReadonlySet<string>,
-): ReadonlyArray<string> =>
-  everyNode(layer).flatMap((node) => {
-    if (!isName(node) || followed.has(`${file}#${node.name}`)) return []
-
-    const named = isCapital(node.name) ? [node.name] : []
-
-    return Option.match(declaredNamed(world, file, node.name), {
-      onNone: () => named,
-      onSome: (found) => [
-        ...named,
-        ...providedBy(
-          world,
-          found.file,
-          found.init,
-          new Set([...followed, `${file}#${node.name}`, `${found.file}#${node.name}`]),
-        ),
-      ],
-    })
-  })
+): ReadonlyArray<string> => following(world, file, layer, followed).names
 
 const covered = (need: string, provided: ReadonlySet<string>): boolean =>
   provided.has(need) || [...provided].some((given) => need.startsWith(`${given}.`))
@@ -276,30 +289,52 @@ const reported = (
   }
 }
 
+type Walk = { readonly seen: ReadonlySet<string>; readonly found: ReadonlyArray<Unprovided> }
+
+const keyOf = (part: Part): string => `${part.file}#${part.name}`
+
+const stateOf = (part: Part, provided: ReadonlySet<string>): string =>
+  `${keyOf(part)}|${[...provided].toSorted().join(",")}`
+
 const walked = (
   world: World,
   part: Part,
   provided: ReadonlySet<string>,
   visited: ReadonlySet<string>,
-): ReadonlyArray<Unprovided> => {
+  seen: ReadonlySet<string>,
+): Walk => {
   const around = new Set([...provided, ...part.gives])
-
-  return Array.dedupeWith(
+  const children = Array.dedupeWith(
     part.uses.flatMap((use) =>
       Option.toArray(
         Option.map(partNamed(world, part.file, use.name), (child) => ({ use, child })),
       ),
     ),
     (left, right) => left.child === right.child,
-  ).flatMap(({ use, child }) => {
-    const key = `${child.file}#${child.name}`
-    if (visited.has(key)) return []
+  )
 
-    const missing = child.needs.filter((need) => !covered(need, around))
-    const here = missing.length === 0 ? [] : [reported(part, use, child, missing)]
+  return children.reduce<Walk>(
+    (walk, { use, child }) => {
+      if (visited.has(keyOf(child))) return walk
 
-    return [...here, ...walked(world, child, around, new Set([...visited, key]))]
-  })
+      const missing = child.needs.filter((need) => !covered(need, around))
+      const here = missing.length === 0 ? [] : [reported(part, use, child, missing)]
+      const state = stateOf(child, around)
+
+      if (walk.seen.has(state)) return { seen: walk.seen, found: [...walk.found, ...here] }
+
+      const below = walked(
+        world,
+        child,
+        around,
+        new Set([...visited, keyOf(child)]),
+        new Set([...walk.seen, state]),
+      )
+
+      return { seen: below.seen, found: [...walk.found, ...here, ...below.found] }
+    },
+    { seen, found: [] },
+  )
 }
 
 export const unprovided = (sources: ReadonlyArray<Source>): ReadonlyArray<Unprovided> => {
@@ -308,23 +343,27 @@ export const unprovided = (sources: ReadonlyArray<Source>): ReadonlyArray<Unprov
     sources.map((source) => [source.file, factsOf(source.file, source.source, known)] as const),
   )
 
-  const found = [...world.values()].flatMap((facts) =>
+  const tops = [...world.values()].flatMap((facts) =>
     facts.mounts.flatMap((mount) =>
-      Option.match(partNamed(world, facts.file, mount.name), {
-        onNone: () => [],
-        onSome: (top) =>
-          walked(
-            world,
-            top,
-            new Set(providedBy(world, facts.file, mount.layer, new Set())),
-            new Set([`${top.file}#${top.name}`]),
-          ),
-      }),
+      Option.toArray(
+        Option.map(partNamed(world, facts.file, mount.name), (top) => ({
+          top,
+          provided: new Set(providedBy(world, facts.file, mount.layer, new Set())),
+        })),
+      ),
     ),
+  )
+  const all = tops.reduce<Walk>(
+    (walk, { top, provided }) => {
+      const below = walked(world, top, provided, new Set([keyOf(top)]), walk.seen)
+
+      return { seen: below.seen, found: [...walk.found, ...below.found] }
+    },
+    { seen: new Set(), found: [] },
   )
 
   return Array.dedupeWith(
-    found,
+    all.found,
     (left, right) =>
       left.file === right.file && left.line === right.line && left.message === right.message,
   )

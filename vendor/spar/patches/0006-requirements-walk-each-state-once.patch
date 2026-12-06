@@ -1,0 +1,140 @@
+diff --git i/vendor/spar/packages/spar/src/transform/requirements.ts w/vendor/spar/packages/spar/src/transform/requirements.ts
+index e84cb38..2b4cbc8 100644
+--- i/vendor/spar/packages/spar/src/transform/requirements.ts
++++ w/vendor/spar/packages/spar/src/transform/requirements.ts
+@@ -276,30 +276,52 @@ const reported = (
+   }
+ }
+ 
++type Walk = { readonly seen: ReadonlySet<string>; readonly found: ReadonlyArray<Unprovided> }
++
++const keyOf = (part: Part): string => `${part.file}#${part.name}`
++
++const stateOf = (part: Part, provided: ReadonlySet<string>): string =>
++  `${keyOf(part)}|${[...provided].toSorted().join(",")}`
++
+ const walked = (
+   world: World,
+   part: Part,
+   provided: ReadonlySet<string>,
+   visited: ReadonlySet<string>,
+-): ReadonlyArray<Unprovided> => {
++  seen: ReadonlySet<string>,
++): Walk => {
+   const around = new Set([...provided, ...part.gives])
+-
+-  return Array.dedupeWith(
++  const children = Array.dedupeWith(
+     part.uses.flatMap((use) =>
+       Option.toArray(
+         Option.map(partNamed(world, part.file, use.name), (child) => ({ use, child })),
+       ),
+     ),
+     (left, right) => left.child === right.child,
+-  ).flatMap(({ use, child }) => {
+-    const key = `${child.file}#${child.name}`
+-    if (visited.has(key)) return []
++  )
+ 
+-    const missing = child.needs.filter((need) => !covered(need, around))
+-    const here = missing.length === 0 ? [] : [reported(part, use, child, missing)]
++  return children.reduce<Walk>(
++    (walk, { use, child }) => {
++      if (visited.has(keyOf(child))) return walk
+ 
+-    return [...here, ...walked(world, child, around, new Set([...visited, key]))]
+-  })
++      const missing = child.needs.filter((need) => !covered(need, around))
++      const here = missing.length === 0 ? [] : [reported(part, use, child, missing)]
++      const state = stateOf(child, around)
++
++      if (walk.seen.has(state)) return { seen: walk.seen, found: [...walk.found, ...here] }
++
++      const below = walked(
++        world,
++        child,
++        around,
++        new Set([...visited, keyOf(child)]),
++        new Set([...walk.seen, state]),
++      )
++
++      return { seen: below.seen, found: [...walk.found, ...here, ...below.found] }
++    },
++    { seen, found: [] },
++  )
+ }
+ 
+ export const unprovided = (sources: ReadonlyArray<Source>): ReadonlyArray<Unprovided> => {
+@@ -308,23 +330,27 @@ export const unprovided = (sources: ReadonlyArray<Source>): ReadonlyArray<Unprov
+     sources.map((source) => [source.file, factsOf(source.file, source.source, known)] as const),
+   )
+ 
+-  const found = [...world.values()].flatMap((facts) =>
++  const tops = [...world.values()].flatMap((facts) =>
+     facts.mounts.flatMap((mount) =>
+-      Option.match(partNamed(world, facts.file, mount.name), {
+-        onNone: () => [],
+-        onSome: (top) =>
+-          walked(
+-            world,
+-            top,
+-            new Set(providedBy(world, facts.file, mount.layer, new Set())),
+-            new Set([`${top.file}#${top.name}`]),
+-          ),
+-      }),
++      Option.toArray(
++        Option.map(partNamed(world, facts.file, mount.name), (top) => ({
++          top,
++          provided: new Set(providedBy(world, facts.file, mount.layer, new Set())),
++        })),
++      ),
+     ),
+   )
++  const all = tops.reduce<Walk>(
++    (walk, { top, provided }) => {
++      const below = walked(world, top, provided, new Set([keyOf(top)]), walk.seen)
++
++      return { seen: below.seen, found: [...walk.found, ...below.found] }
++    },
++    { seen: new Set(), found: [] },
++  )
+ 
+   return Array.dedupeWith(
+-    found,
++    all.found,
+     (left, right) =>
+       left.file === right.file && left.line === right.line && left.message === right.message,
+   )
+diff --git i/vendor/spar/packages/spar/test/requirements.test.ts w/vendor/spar/packages/spar/test/requirements.test.ts
+index bfbf42a..a8dcf34 100644
+--- i/vendor/spar/packages/spar/test/requirements.test.ts
++++ w/vendor/spar/packages/spar/test/requirements.test.ts
+@@ -94,6 +94,28 @@ describe("what a component drawn inside another needs, checked at build time", (
+     ).toEqual([])
+   })
+ 
++  it("walks each component once per set of services around it, however many paths reach it", () => {
++    const levels = 24
++    const level = (at: number) =>
++      at === levels
++        ? `const A${at} = compose(withProps({}))((props) => <i><Leaf /></i>)\nconst B${at} = compose(withProps({}))((props) => <b><Leaf /></b>)`
++        : `const A${at} = compose(withProps({}))((props) => <i><A${at + 1} /><B${at + 1} /></i>)\nconst B${at} = compose(withProps({}))((props) => <b><A${at + 1} /><B${at + 1} /></b>)`
++    const graph = {
++      file: "/app/src/main.tsx",
++      source: [
++        `import { NotesStore } from "./Notes.ts"`,
++        `const Leaf = compose(withStore(NotesStore, (notes) => notes))((props) => <p />)`,
++        ...Array.from({ length: levels + 1 }, (_, at) => level(levels - at)),
++        `App.mount(A0, { target: document.body, layer: Layer.empty })`,
++      ].join("\n"),
++    }
++
++    expect(unprovided([store, graph]).map((found) => found.message.split(". ")[0])).toEqual([
++      `Leaf, drawn in A${levels}, needs NotesStore`,
++      `Leaf, drawn in B${levels}, needs NotesStore`,
++    ])
++  })
++
+   it("follows a layer made in another file", () => {
+     const layers = {
+       file: "/app/src/layers.ts",
