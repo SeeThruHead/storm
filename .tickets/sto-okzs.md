@@ -1,6 +1,6 @@
 ---
 id: sto-okzs
-status: open
+status: closed
 deps: [sto-pw7m, sto-2vvu]
 links: []
 created: 2026-12-06T05:06:09Z
