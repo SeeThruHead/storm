@@ -26,3 +26,5 @@ Serve and use Effect RPC over a single WebSocket (RpcServer websocket protocol o
 
 An e2e journey that opens four terminal panes, the Timeline and the chat, then sends from the chat and types in the last pane, passes. On the HTTP protocol it hangs. The browser holds one connection to the server for all RPCs. A dropped socket reconnects and the views catch up without a reload.
 
+With the chat open in one tab and the live graph in a second tab of the same browser context, a message sent from the chat reaches storm-pm and its reply appears.
+
