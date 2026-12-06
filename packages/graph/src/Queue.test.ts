@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { DateTime, Option, Schema } from "effect"
 import type { Flow } from "./Flow.ts"
-import { entriesIn, next, step } from "./Queue.ts"
+import { entriesIn, gone, holdOf, next, step } from "./Queue.ts"
 import type { Queues } from "./Queue.ts"
 
 const queue = NodeName.make("tickets")
@@ -65,4 +65,135 @@ describe("Queue held items", () => {
 
     assert.deepStrictEqual(again, once)
   })
+})
+
+const released = (id: MessageId, holder: NodeName = worker): Flow => ({
+  _tag: "ItemReleased",
+  at,
+  queue,
+  holder,
+  by: holder,
+  item: `item ${id}`,
+  id
+})
+
+const pool = [
+  MessageId.make("01a24b5b-0000-7000-8000-000000000001"),
+  MessageId.make("01a24b5b-0000-7000-8000-000000000002"),
+  MessageId.make("01a24b5b-0000-7000-8000-000000000003")
+] as const
+
+const takers = [NodeName.make("worker-1"), NodeName.make("worker-2")] as const
+
+const idAt = (slot: 0 | 1 | 2): MessageId => pool[slot]
+
+const takerAt = (slot: 0 | 1): NodeName => takers[slot]
+
+const Slot = Schema.Literals([0, 1, 2])
+const Taker = Schema.Literals([0, 1])
+
+const Op = Schema.Union([
+  Schema.TaggedStruct("Enqueue", { item: Slot }),
+  Schema.TaggedStruct("Take", { by: Taker }),
+  Schema.TaggedStruct("Release", { item: Slot, by: Taker }),
+  Schema.TaggedStruct("Remove", { by: Taker })
+])
+type Op = typeof Op.Type
+
+type Run = {
+  readonly queues: Queues
+  readonly takes: Readonly<Record<string, number>>
+  readonly releases: Readonly<Record<string, number>>
+  readonly enqueued: ReadonlyArray<MessageId>
+  readonly takenWhileHeld: boolean
+}
+
+const counted = (counts: Readonly<Record<string, number>>, ids: ReadonlyArray<MessageId>) =>
+  ids.reduce((all, id) => ({ ...all, [id]: (all[id] ?? 0) + 1 }), counts)
+
+const heldIds = (queues: Queues, by: NodeName): ReadonlyArray<MessageId> =>
+  entriesIn(queues, queue).flatMap((entry) => (entry._tag === "Held" && entry.by === by ? [entry.item.id] : []))
+
+const isHeld = (queues: Queues, id: MessageId): boolean =>
+  entriesIn(queues, queue).some((entry) => entry._tag === "Held" && entry.item.id === id)
+
+const taking = (run: Run, by: NodeName): Run =>
+  Option.match(next(run.queues, queue), {
+    onNone: () => run,
+    onSome: (item) => ({
+      ...run,
+      queues: step(run.queues, { _tag: "ItemTaken", at, queue, by, item: item.text, id: item.id }),
+      takes: counted(run.takes, [item.id]),
+      takenWhileHeld: run.takenWhileHeld || isHeld(run.queues, item.id)
+    })
+  })
+
+const played = (run: Run, op: Op): Run => {
+  if (op._tag === "Enqueue") {
+    const id = idAt(op.item)
+    const known = run.enqueued.includes(id) ? run.enqueued : [...run.enqueued, id]
+    return { ...run, queues: step(run.queues, enqueued(id)), enqueued: known }
+  }
+  if (op._tag === "Take") return taking(run, takerAt(op.by))
+  if (op._tag === "Release") {
+    const id = idAt(op.item)
+    const by = takerAt(op.by)
+    const effective = Option.exists(holdOf(run.queues, queue, id), (hold) => hold.holder === by)
+    return {
+      ...run,
+      queues: step(run.queues, released(id, by)),
+      releases: counted(run.releases, effective ? [id] : [])
+    }
+  }
+  const by = takerAt(op.by)
+  return { ...run, queues: gone(run.queues, by), releases: counted(run.releases, heldIds(run.queues, by)) }
+}
+
+const fresh: Run = { queues: {}, takes: {}, releases: {}, enqueued: [], takenWhileHeld: false }
+
+const prefixes = (ops: ReadonlyArray<Op>): ReadonlyArray<Run> =>
+  ops.reduce<ReadonlyArray<Run>>((runs, op) => [...runs, played(runs.at(-1) ?? fresh, op)], [fresh])
+
+const keepsEveryItemOnce = (run: Run): boolean =>
+  run.enqueued.every((id) => entriesIn(run.queues, queue).filter((entry) => entry.item.id === id).length === 1)
+
+const handsEachHoldOutOnce = (run: Run): boolean =>
+  run.enqueued.every((id) => (run.takes[id] ?? 0) - (run.releases[id] ?? 0) === (isHeld(run.queues, id) ? 1 : 0))
+
+describe("Queue releases", () => {
+  it("a released item goes back to its place, ahead of items enqueued after it", () => {
+    const [first, second, third] = pool
+    const filled = [first, second, third].map(enqueued).reduce(step, {})
+    const backAgain = [taken(first), released(first)].reduce(step, filled)
+
+    assert.deepStrictEqual(drain(backAgain), [first, second, third])
+  })
+
+  it("a release naming anyone but the holder changes nothing", () => {
+    const [first] = pool
+    const held = [enqueued(first), taken(first)].reduce(step, {})
+    const after = step(held, released(first, NodeName.make("someone-else")))
+
+    assert.deepStrictEqual(after, held)
+  })
+
+  it("a node that is gone holds nothing: everything it held is waiting again, in place", () => {
+    const [first, second, third] = pool
+    const filled = [first, second, third].map(enqueued).reduce(step, {})
+    const held = [taken(first), taken(third)].reduce(step, filled)
+
+    assert.deepStrictEqual(drain(gone(held, worker)), [first, second, third])
+  })
+
+  it.prop(
+    "across any takes, releases and removals no item is lost, held twice, or handed out while held",
+    { ops: Schema.Array(Op) },
+    ({ ops }) => {
+      const runs = prefixes(ops)
+
+      assert.isTrue(runs.every(keepsEveryItemOnce))
+      assert.isTrue(runs.every(handsEachHoldOutOnce))
+      assert.isFalse(runs.some((run) => run.takenWhileHeld))
+    }
+  )
 })

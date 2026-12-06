@@ -76,6 +76,12 @@ const sentMessage = (flow: Extract<Flow, { readonly _tag: "MessageSent" }>): Sai
   }
 }
 
+const forced = (flow: Extract<Flow, { _tag: "ItemReleased" }>): string =>
+  flow.by === flow.holder ? "" : `, taking it from ${flow.holder}`
+
+const releasedText = (flow: Extract<Flow, { _tag: "ItemReleased" }>): string =>
+  `put ${flow.item} back in ${flow.queue}${forced(flow)}`
+
 const saidOfFlow = (flow: Flow): Said => {
   switch (flow._tag) {
     case "MessageSent":
@@ -84,6 +90,8 @@ const saidOfFlow = (flow: Flow): Said => {
       return byNode(flow.queue, "queue", `enqueued ${flow.item}`)
     case "ItemTaken":
       return byNode(flow.by, "queue", `took ${flow.item} from ${flow.queue}`)
+    case "ItemReleased":
+      return byNode(flow.by, "queue", releasedText(flow))
     case "MachineChanged":
       return byNode(flow.machine, "node", `${flow.subject}: ${flow.from} to ${flow.to}`)
     case "NodeUp":

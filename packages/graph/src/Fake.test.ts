@@ -21,6 +21,8 @@ const describeFlow = (flow: Flow): string => {
       return `${flow.item} into ${flow.queue}`
     case "ItemTaken":
       return `${flow.by} takes ${flow.item}`
+    case "ItemReleased":
+      return `${flow.by} puts ${flow.item} back`
     case "MachineChanged":
       return `${flow.machine} ${flow.from} to ${flow.to}`
     case "NodeUp":

@@ -445,6 +445,74 @@ describe("Graph runtime", () => {
     })
   )
 
+  const fedQueue = Effect.gen(function* () {
+    const feed = yield* outletOf("storm-lead", "storm-queue")
+    const fed = yield* Effect.forEach(["first", "second"], (text) => feed.send(text))
+    yield* until(flowCount("ItemEnqueued"), (count) => count >= fed.length)
+
+    return fed
+  })
+
+  const releasedFlows = Effect.gen(function* () {
+    const log = yield* FactLog
+    const facts = yield* log.after(start, Number.MAX_SAFE_INTEGER).pipe(Effect.orDie)
+
+    return facts
+      .filter(isFlow)
+      .flatMap((fact) => Option.toArray(flowOf(fact.data)))
+      .flatMap((flow) => (flow._tag === "ItemReleased" ? [[flow.holder, flow.by, flow.item]] : []))
+  })
+
+  const queueNode = node("storm-queue")
+
+  it.live("a holder puts its item back for the next taker, and anyone else but the owner is refused", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      yield* Effect.gen(function* () {
+        const network = yield* Network
+        const fed = yield* fedQueue
+        const held = yield* network.takeNext(queueNode, node("worker-1")).pipe(Effect.flatMap(Effect.fromOption))
+        const refused = yield* Effect.flip(network.release(queueNode, held.id, node("worker-2")))
+        yield* network.release(queueNode, held.id, node("worker-1"))
+        const again = yield* network.takeNext(queueNode, node("worker-2")).pipe(Effect.flatMap(Effect.fromOption))
+        yield* network.release(queueNode, again.id, node("shane"))
+        const third = yield* network.takeNext(queueNode, node("worker-1")).pipe(Effect.flatMap(Effect.fromOption))
+        const twice = yield* Effect.flip(
+          network
+            .release(queueNode, held.id, node("worker-1"))
+            .pipe(Effect.andThen(network.release(queueNode, held.id, node("worker-1"))))
+        )
+        const trail = yield* releasedFlows
+
+        assert.strictEqual(held.id, fed[0]?.id)
+        assert.strictEqual(refused._tag, "NotHolder")
+        assert.deepStrictEqual([again.id, third.id], [held.id, held.id])
+        assert.strictEqual(twice._tag, "NotHolder")
+        assert.deepStrictEqual(trail, [
+          ["worker-1", "worker-1", "first"],
+          ["worker-2", "shane", "first"],
+          ["worker-1", "worker-1", "first"]
+        ])
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
+    })
+  )
+
+  it.live("an item held by a node that is removed goes back to the queue for the next taker", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      yield* Effect.gen(function* () {
+        const network = yield* Network
+        const graph = yield* Graph
+        yield* fedQueue
+        const held = yield* network.takeNext(queueNode, node("storm-lead")).pipe(Effect.flatMap(Effect.fromOption))
+        yield* graph.apply({ _tag: "RemoveNode", name: node("storm-lead") }, owner)
+        const next = yield* network.takeNext(queueNode, node("worker-2")).pipe(Effect.flatMap(Effect.fromOption))
+
+        assert.strictEqual(next.id, held.id)
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
+    })
+  )
+
   it.live("keeps queued items across a restart, and an item taken before it does not come back", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

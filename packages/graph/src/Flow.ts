@@ -34,6 +34,15 @@ export const ItemTaken = Schema.TaggedStruct("ItemTaken", {
   id: Schema.optionalKey(MessageId)
 })
 
+export const ItemReleased = Schema.TaggedStruct("ItemReleased", {
+  ...at,
+  queue: NodeName,
+  holder: NodeName,
+  by: NodeName,
+  item: Schema.NonEmptyString,
+  id: MessageId
+})
+
 export const MachineChanged = Schema.TaggedStruct("MachineChanged", {
   ...at,
   machine: NodeName,
@@ -86,6 +95,7 @@ export const Flow = Schema.Union([
   MessageSent,
   ItemEnqueued,
   ItemTaken,
+  ItemReleased,
   MachineChanged,
   NodeUp,
   NodeAsleep,

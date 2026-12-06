@@ -16,7 +16,7 @@ import type { EditRefused } from "./Edit.ts"
 import { Flow, flowKind, isFlow } from "./Flow.ts"
 import { editMadeKind, editOf, encodeEditMade } from "./GraphFacts.ts"
 import { GraphNode } from "./Mailbox.ts"
-import { NoOutlet, NotParked, Undelivered, signedBy } from "./NodeKind.ts"
+import { NoOutlet, NotHolder, NotParked, Undelivered, signedBy } from "./NodeKind.ts"
 import type { Message, NodeContext, Outlet } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
 import type { Hop } from "./Route.ts"
@@ -61,6 +61,7 @@ const isParkingOf =
   (id: MessageId) =>
   (flow: Flow): flow is Parking =>
     (flow._tag === "MessageDeadLettered" || flow._tag === "MessageResent") && flow.id === id
+const mayRelease = (hold: Queue.Hold, by: NodeName, owner: NodeName): boolean => hold.holder === by || by === owner
 
 export class Network extends Context.Service<
   Network,
@@ -78,10 +79,15 @@ export class Network extends Context.Service<
     readonly park: (message: Message, attempts: number) => Effect.Effect<void>
     readonly enqueue: (queue: NodeName, message: Message) => Effect.Effect<void, FactLogUnavailable>
     readonly takeNext: (queue: NodeName, by: NodeName) => Effect.Effect<Option.Option<QueueItem>, FactLogUnavailable>
+    readonly release: (
+      queue: NodeName,
+      id: MessageId,
+      by: NodeName
+    ) => Effect.Effect<void, NotHolder | FactLogUnavailable>
     readonly resend: (id: MessageId) => Effect.Effect<Message, NotParked | NoOutlet | Undelivered | FactLogUnavailable>
   }
 >()("@storm/graph/Network") {
-  static readonly layer = (base: Definition) =>
+  static readonly layer = (base: Definition, owner: NodeName) =>
     Layer.effect(
       Network,
       Effect.gen(function* () {
@@ -133,6 +139,15 @@ export class Network extends Context.Service<
           yield* commit({ _tag: "ItemTaken", at, queue, by, item: text, id }, Option.none())
 
           return item
+        })
+
+        const release = Effect.fn("Network.release")(function* (queue: NodeName, id: MessageId, by: NodeName) {
+          const state = yield* log.state(Queue.queues)
+          const hold = Option.filter(Queue.holdOf(state, queue, id), (found) => mayRelease(found, by, owner))
+          if (Option.isNone(hold)) return yield* new NotHolder({ queue, id, by })
+          const at = yield* DateTime.now
+          const { item, holder } = hold.value
+          yield* commit({ _tag: "ItemReleased", at, queue, holder, by, item: item.text, id }, Option.none())
         })
 
         const wake = Effect.fn("Network.wake")(function* (name: NodeName) {
@@ -274,7 +289,8 @@ export class Network extends Context.Service<
           park,
           resend,
           enqueue,
-          takeNext
+          takeNext,
+          release
         })
       })
     )

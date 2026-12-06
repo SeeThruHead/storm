@@ -141,5 +141,5 @@ const live = (options: Options) =>
 export const layer = (options: Options) =>
   live(options).pipe(
     Layer.provide(NodeEntity.layer),
-    Layer.provideMerge(Network.layer(expand(options.graph, options.processes, options.owner)))
+    Layer.provideMerge(Network.layer(expand(options.graph, options.processes, options.owner), options.owner))
   )
