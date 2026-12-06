@@ -217,7 +217,8 @@ const numbered = (count: number): ReadonlyArray<string> =>
 
 const sentQuickly = async (page: Page, text: string): Promise<void> => {
   const box = page.getByRole("textbox", { name: "Message" })
-  await box.pressSequentially(text)
+  await box.focus()
+  await page.keyboard.insertText(text)
   await box.press("Enter")
   await expect(box).toHaveValue("")
 }
