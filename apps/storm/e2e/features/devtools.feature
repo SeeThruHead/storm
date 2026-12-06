@@ -18,7 +18,8 @@ Feature: Spar's devtools in the built Storm
     When I store "gitea-value-8c41f" as the "Gitea token"
     Then the secret request says the "Gitea token" is stored
     When I press Ctrl+A then "D"
-    Then "gitea-value-8c41f" is nowhere in the devtools
+    Then the devtools' history holds the "StoreSecret" call
+    And "gitea-value-8c41f" is nowhere in the devtools
     And the server's spans hold the "StoreSecret" call but not "gitea-value-8c41f"
 
   Scenario: A token sent to the server never reaches its spans

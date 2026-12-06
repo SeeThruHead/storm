@@ -42,6 +42,34 @@ Then(
   }
 )
 
+const tracedSends = (page: Page) =>
+  devtools(page)
+    .getByRole("region", { name: "Everything that happened" })
+    .locator("ol li")
+    .filter({ hasText: "socket /rpc/ws sent" })
+    .filter({ has: page.getByRole("button", { name: /^Trace / }) })
+
+const shows = (page: Page, span: string) =>
+  expect
+    .poll(() => bars(page), { timeout: 1000 })
+    .toContain(span)
+    .then(() => true)
+    .catch(() => false)
+
+const traceHolds = async (page: Page, span: string, at: number): Promise<boolean> => {
+  if (at < 0) return false
+  await tracedSends(page)
+    .nth(at)
+    .getByRole("button", { name: /^Trace / })
+    .click()
+  if (await shows(page, span)) return true
+  return traceHolds(page, span, at - 1)
+}
+
+Then("the devtools' history holds the {string} call", async ({ page }, name: string) => {
+  expect(await traceHolds(page, `page ${name}`, (await tracedSends(page).count()) - 1)).toBe(true)
+})
+
 Then("{string} is nowhere in the devtools", async ({ page }, value: string) => {
   await expect(devtools(page)).not.toContainText(value)
   expect(await page.locator("[data-spar-devtools]").innerHTML()).not.toContain(value)
