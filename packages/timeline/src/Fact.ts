@@ -1,0 +1,43 @@
+import { Actor } from "@storm/kernel/Actor.ts"
+import { FactId, NodeName } from "@storm/kernel/Ids.ts"
+import { Ref } from "@storm/kernel/Ref.ts"
+import { DateTime, Schema } from "effect"
+
+export const FactKind = Schema.Literals(["ticket", "room", "pr", "deploy", "doc"])
+export type FactKind = typeof FactKind.Type
+
+export const Fact = Schema.Struct({
+  id: FactId,
+  at: Schema.DateTimeUtc,
+  slice: NodeName,
+  actor: Actor,
+  kind: FactKind,
+  text: Schema.NonEmptyString,
+  ref: Ref
+})
+export type Fact = typeof Fact.Type
+
+export const FactFilter = Schema.Struct({
+  kinds: Schema.optionalKey(Schema.Array(FactKind)),
+  slice: Schema.optionalKey(NodeName),
+  actor: Schema.optionalKey(NodeName),
+  since: Schema.optionalKey(Schema.DateTimeUtc)
+})
+export type FactFilter = typeof FactFilter.Type
+
+const actedBy = (fact: Fact, actor: NodeName): boolean => fact.actor._tag === "Node" && fact.actor.node === actor
+
+const checks = (filter: FactFilter): ReadonlyArray<(fact: Fact) => boolean> => [
+  (fact) => filter.kinds === undefined || filter.kinds.includes(fact.kind),
+  (fact) => filter.slice === undefined || fact.slice === filter.slice,
+  (fact) => filter.actor === undefined || actedBy(fact, filter.actor),
+  (fact) => filter.since === undefined || DateTime.isGreaterThanOrEqualTo(fact.at, filter.since)
+]
+
+export const matches =
+  (filter: FactFilter) =>
+  (fact: Fact): boolean =>
+    checks(filter).every((check) => check(fact))
+
+export const newestFirst = (facts: ReadonlyArray<Fact>): ReadonlyArray<Fact> =>
+  facts.toSorted((left, right) => right.at.epochMilliseconds - left.at.epochMilliseconds)
