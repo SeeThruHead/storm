@@ -4,7 +4,9 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-const port = 4320
+const runner = process.send === undefined ? process.pid : process.ppid
+
+const port = 20_000 + (runner % 20_000)
 
 const data = mkdtempSync(join(tmpdir(), "storm-e2e-"))
 
