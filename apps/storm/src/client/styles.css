@@ -965,3 +965,7 @@ button.tl-row:hover {
     grid-template-columns: 1fr;
   }
 }
+
+[data-spar-devtools]:not(:has(> button[aria-expanded="true"])) {
+  display: none !important;
+}

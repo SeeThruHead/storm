@@ -5,6 +5,7 @@ import { shane } from "@storm/terminal/Look.ts"
 import * as Xterm from "@storm/terminal/Xterm.ts"
 import { Effect } from "effect"
 import { App } from "spar"
+import { install } from "spar/devtools/client"
 import { builtins } from "./builtins/index.ts"
 import * as Client from "./shell/Client.ts"
 import { isPrefix } from "./shell/Keys.ts"
@@ -23,4 +24,5 @@ const program = Effect.gen(function* () {
   return yield* App.mount(Shell, { target, layer })
 })
 
+install()
 Effect.runFork(program)

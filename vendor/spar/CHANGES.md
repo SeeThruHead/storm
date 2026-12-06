@@ -75,3 +75,8 @@ not as a themed Spar UI kit.
   the check over Storm's client takes under a second. `test/requirements.test.ts` adds a layer reachable in
   2^40 ways that must give the same problems as the layer named directly; the old code never finishes it.
   To go upstream: upstream main still follows declarations per path.
+- **`0008-devtools-alt-shift-d.patch`**: a backport of upstream Spar's keyboard toggle for the devtools.
+  `Tools` listens on the document for keydown with Alt and Shift held, and `KeyD` opens or closes the
+  panel (`isShortcut`, exported as upstream has it). Storm's Ctrl+A D dispatches that keydown, so Storm
+  needs no toggle API of its own (sto-164d). `test/tools.test.ts` shows Alt+Shift+D opening and closing the
+  panel and other keys leaving it alone. Already upstream; dropped by the refresh (sto-l7vv).

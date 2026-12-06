@@ -1,0 +1,56 @@
+diff --git i/vendor/spar/packages/spar/src/Devtools.ts w/vendor/spar/packages/spar/src/Devtools.ts
+index 6b679fa..f4b4978 100644
+--- i/vendor/spar/packages/spar/src/Devtools.ts
++++ w/vendor/spar/packages/spar/src/Devtools.ts
+@@ -956,12 +956,22 @@ export const TracePanel = compose(
+   }),
+ )(TraceView)
+ 
++export const isShortcut = (event: {
++  readonly altKey: boolean
++  readonly shiftKey: boolean
++}): boolean => event.altKey && event.shiftKey
++
+ export const Tools = compose(
+   Effect.fnUntraced(function* () {
+     const tracing = yield* UiState.make("tracing", Schema.String, "")
++    const open = yield* UiState.make("open", Schema.Boolean, false)
++
++    yield* Events.onDocument("keydown", (event) =>
++      isShortcut(event) && event.code === "KeyD" ? [UiState.update(open, (shown) => !shown)] : [],
++    )
+ 
+     return {
+-      open: yield* UiState.make("open", Schema.Boolean, false),
++      open,
+       inspector: yield* View.child(Inspector, {}),
+       timeline: yield* View.child(TimelinePanel, {
+         onTrace: (traceId) => UiState.set(tracing, traceId),
+diff --git i/vendor/spar/packages/spar/test/tools.test.ts w/vendor/spar/packages/spar/test/tools.test.ts
+index d6c9acb..ece1aec 100644
+--- i/vendor/spar/packages/spar/test/tools.test.ts
++++ w/vendor/spar/packages/spar/test/tools.test.ts
+@@ -399,6 +399,23 @@ describe("devtools an app did not ask for", () => {
+     ),
+   )
+ 
++  it.live("Alt+Shift+D opens the tools and closes them again", () =>
++    withTools(
++      Effect.gen(function* () {
++        yield* mounted
++        const tools = yield* Testing.find("button", "Devtools")
++        expect(tools.getAttribute("aria-expanded")).toBe("false")
++        fireEvent.keyDown(document, { code: "KeyD", altKey: true, shiftKey: true })
++        yield* Testing.eventually(() => expect(tools.getAttribute("aria-expanded")).toBe("true"))
++        fireEvent.keyDown(document, { code: "KeyD", altKey: true })
++        fireEvent.keyDown(document, { code: "KeyL", altKey: true, shiftKey: true })
++        expect(tools.getAttribute("aria-expanded")).toBe("true")
++        fireEvent.keyDown(document, { code: "KeyD", altKey: true, shiftKey: true })
++        yield* Testing.eventually(() => expect(tools.getAttribute("aria-expanded")).toBe("false"))
++      }),
++    ),
++  )
++
+   it.live("without the install an app has no tools at all", () =>
+     Effect.gen(function* () {
+       yield* mounted

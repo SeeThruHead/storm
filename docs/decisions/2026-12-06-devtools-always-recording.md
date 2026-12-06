@@ -1,0 +1,7 @@
+# Spar's devtools record from page load in every build, and show only behind Ctrl+A D
+
+- Date: 2026-12-06
+- Who: storm-worker-foundation, with storm-lead
+- Decision: The built client installs Spar's devtools before mounting (spar/devtools/client install() in apps/storm/src/client/main.ts), so they record state changes and traces from page load. The dock stays hidden until the panel is open: a Storm stylesheet rule hides [data-spar-devtools] while its toggle is not expanded. Ctrl+A D dispatches Spar's own Alt+Shift+D on the document (backported as Spar patch 0006), which opens or closes the panel.
+- Why: Shane uses the devtools as his trace viewer in production, and the send he wants to inspect has usually already happened when he opens them. Recording from load keeps that trace. Hiding the dock keeps it off the screen otherwise, without a Storm-side copy of the devtools' open state.
+- Alternatives: Install only after Ctrl+A D, with a stored flag and a reload. That costs nothing while off but loses everything that happened before. A Storm-owned toggle needs a public open/close API in Spar, which upstream doesn't have (it has the keyboard shortcut). Leaving Spar's always-visible "Devtools" button on every page in production was the third option. Shipping devtools in a build goes against Spar's design (its production check refuses devtools code); Spar's agent has put that to Shane, and this is easy to remove if he decides otherwise.

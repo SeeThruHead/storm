@@ -373,3 +373,11 @@ export const markEvent = define(
     )
   })
 )
+
+export const devtoolsShortcut: KeyboardEventInit = { code: "KeyD", altKey: true, shiftKey: true }
+
+export const toggleDevtools = define("devtools.toggle", Schema.Struct({}), () =>
+  Effect.sync(() => {
+    document.dispatchEvent(new KeyboardEvent("keydown", devtoolsShortcut))
+  })
+)

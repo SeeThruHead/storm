@@ -17,3 +17,9 @@ Today any connection without a token, which is any process that can reach 127.0.
 
 A connection with no credential is refused; Shane's browser is known by its credential; an e2e journey shows a tokenless request refused.
 
+
+## Notes
+
+**2026-12-06T10:28:19Z**
+
+The Spar devtools span routes (GET /@spar/backend/0/spans and /spans/:traceId, apps/storm/src/server/Traces.ts, sto-164d) are served on the server's own origin beside the API. They answer anyone who can reach the server, the same as the API today. When Storm asks who is connecting, put them behind the same check. They carry only redacted span snapshots (names, timings, an allowlist of attributes), never payloads, headers, cookies or queries.

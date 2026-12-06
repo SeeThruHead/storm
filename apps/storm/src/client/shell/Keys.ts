@@ -12,7 +12,8 @@ import {
   sliceAt,
   splitPane,
   stepAgent,
-  stepPrompt
+  stepPrompt,
+  toggleDevtools
 } from "./Commands.ts"
 import type { Live } from "./Live.ts"
 import { togglePerformance, toggleTheme } from "./PreferencesCommands.ts"
@@ -57,6 +58,7 @@ export const bindings: ReadonlyArray<Binding> = [
   bind("Widgets", "l", "light or dark", ["l"])(toggleTheme, () => ({})),
   bind("Widgets", "L", "next layout", ["L"])(nextScreen, () => ({})),
   bind("Widgets", "P", "performance numbers", ["P"])(togglePerformance, () => ({})),
+  bind("Widgets", "D", "Spar's devtools", ["D"])(toggleDevtools, () => ({})),
   bind("Panes", "%", "split into a shell", ["%"])(splitPane, () => ({})),
   bind("Panes", "x", "close the pane", ["x"])(closePane, () => ({})),
   bind("Panes", "t", "the agent's terminals", ["t"])(showTerminals, () => ({}))

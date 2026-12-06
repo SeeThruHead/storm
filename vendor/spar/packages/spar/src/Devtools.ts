@@ -956,12 +956,22 @@ export const TracePanel = compose(
   }),
 )(TraceView)
 
+export const isShortcut = (event: {
+  readonly altKey: boolean
+  readonly shiftKey: boolean
+}): boolean => event.altKey && event.shiftKey
+
 export const Tools = compose(
   Effect.fnUntraced(function* () {
     const tracing = yield* UiState.make("tracing", Schema.String, "")
+    const open = yield* UiState.make("open", Schema.Boolean, false)
+
+    yield* Events.onDocument("keydown", (event) =>
+      isShortcut(event) && event.code === "KeyD" ? [UiState.update(open, (shown) => !shown)] : [],
+    )
 
     return {
-      open: yield* UiState.make("open", Schema.Boolean, false),
+      open,
       inspector: yield* View.child(Inspector, {}),
       timeline: yield* View.child(TimelinePanel, {
         onTrace: (traceId) => UiState.set(tracing, traceId),

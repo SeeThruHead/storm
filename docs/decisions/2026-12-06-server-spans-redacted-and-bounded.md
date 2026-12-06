@@ -1,0 +1,7 @@
+# The server keeps its own span buffer, redacted by an allowlist and bounded by count and size
+
+- Date: 2026-12-06
+- Who: storm-worker-foundation, with storm-lead
+- Decision: apps/storm/src/server/Traces.ts wraps the server's tracer. When a span ends, it stores a snapshot in the shape the devtools read (Spar's Recorded), not the live span. A snapshot keeps the name, ids, timing, whether it failed, and only these attributes: rpc.system, rpc.service, rpc.method, http.request.method, http.response.status_code, http.route. Every name and value is cut to 200 characters, and only the newest 2000 spans are kept. One snapshot is at most about 2 KB as JSON, so the buffer and any span route answer stay under about 4 MB.
+- Why: The span routes are a new way for data to leave the server. RPC payloads (StoreSecret's value), tokens in headers, the storm_token cookie and query strings must never reach them. An allowlist fails safe when a library adds a new attribute, where a denylist leaks it. Snapshotting at the end bounds memory too, because a live span keeps every attribute it was given until it's evicted. Spar's own buffer keeps live spans by count only and records every attribute.
+- Alternatives: Spar's span layer as it is: no redaction, no size bound. A denylist of known-sensitive attribute names, which is open to anything new. Redacting at read time while keeping live spans, which leaves memory unbounded.

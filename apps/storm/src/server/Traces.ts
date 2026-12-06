@@ -1,0 +1,102 @@
+import { Context, Effect, Layer, MutableRef, Tracer } from "effect"
+import { HttpRouter, HttpServerResponse } from "effect/http"
+import { SpanBuffer, recordedOf } from "spar/devtools/spans"
+import type { Recorded } from "spar/devtools/spans"
+
+export const keep = 2000
+
+export const longest = 200
+
+export const shownAttributes: ReadonlySet<string> = new Set([
+  "rpc.system",
+  "rpc.service",
+  "rpc.method",
+  "http.request.method",
+  "http.response.status_code",
+  "http.route"
+])
+
+export const backendPath = "/@spar/backend/0"
+
+const cut = (text: string): string => text.slice(0, longest)
+
+export const shown = (span: Tracer.Span): Recorded => {
+  const recorded = recordedOf(span)
+
+  return {
+    ...recorded,
+    name: cut(recorded.name),
+    attributes: Object.fromEntries(
+      Object.entries(recorded.attributes)
+        .filter(([name]) => shownAttributes.has(name))
+        .map(([name, value]) => [name, cut(value)])
+    )
+  }
+}
+
+const added = (kept: MutableRef.MutableRef<ReadonlyArray<Recorded>>, span: Tracer.Span) =>
+  MutableRef.update(kept, (all) => [...all, shown(span)].slice(-keep))
+
+const recording = (inner: Tracer.Tracer, kept: MutableRef.MutableRef<ReadonlyArray<Recorded>>): Tracer.Tracer =>
+  Tracer.make({
+    span: (options) => {
+      const span = inner.span(options)
+
+      return {
+        _tag: "Span",
+        name: span.name,
+        spanId: span.spanId,
+        traceId: span.traceId,
+        parent: span.parent,
+        annotations: span.annotations,
+        get status() {
+          return span.status
+        },
+        get attributes() {
+          return span.attributes
+        },
+        get links() {
+          return span.links
+        },
+        sampled: span.sampled,
+        kind: span.kind,
+        end: (endTime, exit) => {
+          span.end(endTime, exit)
+          added(kept, span)
+        },
+        attribute: (key, value) => span.attribute(key, value),
+        event: (name, startTime, attributes) => span.event(name, startTime, attributes),
+        addLinks: (links) => span.addLinks(links)
+      }
+    },
+    ...(inner.context === undefined ? {} : { context: inner.context })
+  })
+
+export const layer: Layer.Layer<SpanBuffer> = Layer.effectContext(
+  Effect.map(Effect.tracer, (inner) => {
+    const kept = MutableRef.make<ReadonlyArray<Recorded>>([])
+
+    return Context.make(SpanBuffer, {
+      ofTrace: (traceId) => MutableRef.get(kept).filter((span) => span.traceId === traceId),
+      recent: () => MutableRef.get(kept)
+    }).pipe(Context.add(Tracer.Tracer, recording(inner, kept)))
+  })
+)
+
+export const routes = Layer.mergeAll(
+  HttpRouter.add(
+    "GET",
+    `${backendPath}/spans`,
+    SpanBuffer.use((buffer) => HttpServerResponse.json(buffer.recent()))
+  ),
+  HttpRouter.add(
+    "GET",
+    `${backendPath}/spans/:traceId`,
+    Effect.gen(function* () {
+      const params = yield* HttpRouter.params
+      const buffer = yield* SpanBuffer
+
+      return yield* HttpServerResponse.json(buffer.ofTrace(String(params["traceId"])))
+    })
+  )
+)

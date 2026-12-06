@@ -8,6 +8,7 @@ import * as Fakes from "./server/Fakes.ts"
 import * as Keeper from "./server/Keeper.ts"
 import * as Real from "./server/Real.ts"
 import * as Performance from "@storm/framework/Performance.ts"
+import * as Traces from "./server/Traces.ts"
 import * as AgentSdk from "@storm/sessions/agent/AgentSdk.ts"
 
 const here = (relative: string) => new URL(relative, import.meta.url).pathname
@@ -47,10 +48,11 @@ const web = Effect.gen(function* () {
   const claude = yield* agents
   const backing = backend === "real" ? Real.layer({ ...real, agents: claude }) : Fakes.withKeeper(real)
 
-  return HttpRouter.serve(Layer.mergeAll(Api.routes, Client.routes(dist))).pipe(
+  return HttpRouter.serve(Layer.mergeAll(Api.routes, Traces.routes, Client.routes(dist))).pipe(
     Layer.provide(backing),
     Layer.provide(BunHttpServer.layer({ port, hostname, gracefulShutdownTimeout: streamsCloseWithin })),
-    Layer.provide(Performance.layer)
+    Layer.provide(Performance.layer),
+    Layer.provide(Traces.layer)
   )
 })
 

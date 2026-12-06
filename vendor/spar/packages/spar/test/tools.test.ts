@@ -399,6 +399,23 @@ describe("devtools an app did not ask for", () => {
     ),
   )
 
+  it.live("Alt+Shift+D opens the tools and closes them again", () =>
+    withTools(
+      Effect.gen(function* () {
+        yield* mounted
+        const tools = yield* Testing.find("button", "Devtools")
+        expect(tools.getAttribute("aria-expanded")).toBe("false")
+        fireEvent.keyDown(document, { code: "KeyD", altKey: true, shiftKey: true })
+        yield* Testing.eventually(() => expect(tools.getAttribute("aria-expanded")).toBe("true"))
+        fireEvent.keyDown(document, { code: "KeyD", altKey: true })
+        fireEvent.keyDown(document, { code: "KeyL", altKey: true, shiftKey: true })
+        expect(tools.getAttribute("aria-expanded")).toBe("true")
+        fireEvent.keyDown(document, { code: "KeyD", altKey: true, shiftKey: true })
+        yield* Testing.eventually(() => expect(tools.getAttribute("aria-expanded")).toBe("false"))
+      }),
+    ),
+  )
+
   it.live("without the install an app has no tools at all", () =>
     Effect.gen(function* () {
       yield* mounted
