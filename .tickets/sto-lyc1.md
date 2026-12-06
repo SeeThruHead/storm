@@ -1,6 +1,6 @@
 ---
 id: sto-lyc1
-status: in_progress
+status: closed
 deps: []
 links: []
 created: 2026-12-06T04:44:28Z
@@ -18,3 +18,9 @@ Bring Spar (~/code/spar, private, Effect 4.1.4) into Storm as workspace packages
 
 bun run check passes with Spar on Effect 4.2; apps/storm opens in a browser; one Gherkin journey passes locally and in Gitea CI; branch protection on main requires the check.
 
+
+## Notes
+
+**2026-12-06T04:58:45Z**
+
+PR storm #2 (sk/client-foundation) green in Gitea CI: check (96 tasks) and the e2e journey. Branch protection on main requires 'check / check (pull_request)'. Waiting for storm-lead to review and merge.

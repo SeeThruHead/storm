@@ -1,6 +1,6 @@
 ---
 id: sto-k2yx
-status: open
+status: in_progress
 deps: [sto-lyc1]
 links: []
 created: 2026-12-06T04:44:28Z
