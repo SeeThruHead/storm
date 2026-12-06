@@ -1,7 +1,7 @@
 import * as Action from "@storm/framework/Action.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
-import { Definition, Mapping, Processes, Slice } from "./Definition.ts"
+import { Definition, Mapping, MappingUnsaved, Processes, Slice } from "./Definition.ts"
 import { Edit, EditRefused } from "./Edit.ts"
 import { Flow } from "./Flow.ts"
 import { Message, WindowRefused } from "./NodeKind.ts"
@@ -49,6 +49,28 @@ export const ApplyEdit = Action.command("ApplyEdit", {
   error: EditRefused
 })
 
+export const ApplyEdits = Action.command("ApplyEdits", {
+  description:
+    "Make several graph edits as one: all of them or none. Undo sends the inverse of an edit this way, so a removed node comes back with its edges.",
+  payload: Schema.Struct({ edits: Schema.NonEmptyArray(Edit) }),
+  success: Definition,
+  error: EditRefused
+})
+
+export const SetMapping = Action.command("SetMapping", {
+  description: "Replace the mapping that places each graph node on the screen. It is kept across restarts.",
+  payload: Schema.Struct({ mapping: Mapping }),
+  success: Mapping,
+  error: MappingUnsaved
+})
+
+export const WatchMapping = Action.stream("WatchMapping", {
+  description: "The mapping now and each time it changes.",
+  payload: Schema.Void,
+  success: Mapping,
+  error: Schema.Never
+})
+
 export const WatchFlow = Action.stream("WatchFlow", {
   description:
     "What moves through the graph as it happens: messages along edges, items enqueued and taken, machine states, nodes up, asleep and down.",
@@ -72,6 +94,9 @@ export const GraphActions = Action.group(
   GetMapping,
   ListProcesses,
   ApplyEdit,
+  ApplyEdits,
+  SetMapping,
+  WatchMapping,
   WatchFlow,
   SendFromWindow
 )

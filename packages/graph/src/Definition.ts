@@ -162,3 +162,8 @@ export const merge = (left: Definition, right: Definition): Definition => ({
   nodes: { ...left.nodes, ...right.nodes },
   edges: [...left.edges, ...right.edges]
 })
+
+export class MappingUnsaved extends Schema.TaggedError<MappingUnsaved, { readonly brand: unique symbol }>()(
+  "MappingUnsaved",
+  { message: Schema.String }
+) {}

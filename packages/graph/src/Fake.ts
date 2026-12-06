@@ -15,7 +15,8 @@ import {
 } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Definition, merge, slicesOf } from "./Definition.ts"
-import { apply } from "./Edit.ts"
+import type { Mapping } from "./Definition.ts"
+import { applyAll } from "./Edit.ts"
 import type { Edit, EditRefused } from "./Edit.ts"
 import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
@@ -172,6 +173,7 @@ const changeOf = (edit: Edit): ReadonlyArray<Moment> => {
       return [(at) => ({ _tag: "NodeDown", at, node: edit.name })]
     case "Connect":
     case "Cut":
+    case "ChangeNode":
       return []
   }
 }
@@ -274,28 +276,33 @@ export const layer = Layer.effect(
       return sent
     })
 
-    const rewire = Effect.fn("Graph.apply")(function* (edit: Edit) {
+    const rewireAll = Effect.fn("Graph.applyAll")(function* (edits: Arr.NonEmptyReadonlyArray<Edit>) {
       const applied = yield* SubscriptionRef.modify(
         current,
         (definition): readonly [Result.Result<Definition, EditRefused>, Definition] =>
-          Result.match(apply(definition, edit), {
+          Result.match(applyAll(definition, edits), {
             onFailure: (refused) => [Result.fail(refused), definition] as const,
             onSuccess: (next) => [Result.succeed(next), next] as const
           })
       )
       const next = yield* Effect.fromResult(applied)
-      yield* emit(changeOf(edit))
+      yield* emit(edits.flatMap(changeOf))
 
       return next
     })
 
+    const placed = yield* SubscriptionRef.make(placement)
+    const setMapping = (next: Mapping) => Effect.as(SubscriptionRef.set(placed, next), next)
     return Graph.of({
       definition: SubscriptionRef.get(current),
       definitionChanges: SubscriptionRef.changes(current),
       slices: Effect.map(SubscriptionRef.get(current), (definition) => slicesOf(definition, known)),
-      mapping: Effect.succeed(placement),
+      mapping: SubscriptionRef.get(placed),
+      mappingChanges: SubscriptionRef.changes(placed),
+      setMapping,
       processes: Effect.succeed(known),
-      apply: rewire,
+      apply: (edit: Edit) => rewireAll([edit]),
+      applyAll: rewireAll,
       flow: Stream.fromPubSub(moving),
       sendFromWindow,
       sendFromWindowTo

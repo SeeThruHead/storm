@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Result, Schema } from "effect"
-import { Definition, EdgeKind } from "./Definition.ts"
+import { Definition, EdgeKind, Node } from "./Definition.ts"
 import type { Edge } from "./Definition.ts"
-import { Edit, apply, isWired } from "./Edit.ts"
+import { Edit, apply, applyAll, inverse, isWired } from "./Edit.ts"
 
 const Wired = Definition.check(Schema.makeFilter(isWired))
 
@@ -60,4 +60,75 @@ describe("Edit.apply", () => {
 
     assert.isTrue(Result.isFailure(twice))
   })
+
+  it.prop(
+    "changing a node keeps its kind: another kind is refused, the same kind replaces it and keeps its edges",
+    { start: Wired, at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), node: Node },
+    ({ start, at, node }) => {
+      const names = Object.keys(start.nodes).map((key) => NodeName.make(key))
+      const name = names[at % Math.max(names.length, 1)]
+      if (name === undefined) return
+
+      const changed = apply(start, { _tag: "ChangeNode", name, node })
+
+      if (start.nodes[name]?._tag !== node._tag) return assert.isTrue(Result.isFailure(changed))
+      const after = Result.getOrThrow(changed)
+      assert.deepStrictEqual(after.nodes[name], node)
+      assert.deepStrictEqual(after.edges, start.edges)
+    }
+  )
+})
+
+const sorted = (definition: Definition) => ({
+  nodes: Object.entries(definition.nodes).toSorted(([left], [right]) => left.localeCompare(right)),
+  edges: definition.edges.map((edge) => `${edge.kind} ${edge.from} ${edge.to}`).toSorted()
+})
+
+const aimed = (start: Definition, at: number, aim: string, edit: Edit): Edit => {
+  const names = Object.keys(start.nodes).map((key) => NodeName.make(key))
+  const name = names[at % Math.max(names.length, 1)]
+  const edge = start.edges[at % Math.max(start.edges.length, 1)]
+  if (aim === "remove" && name !== undefined) return { _tag: "RemoveNode", name }
+  if (aim === "cut" && edge !== undefined) return { _tag: "Cut", edge }
+  if (aim === "change" && name !== undefined && start.nodes[name] !== undefined) {
+    return { _tag: "ChangeNode", name, node: start.nodes[name] }
+  }
+
+  return edit
+}
+
+describe("Edit.inverse", () => {
+  it.prop(
+    "applying an edit and then its inverse gives back the same nodes and edges",
+    {
+      start: Wired,
+      edit: Edit,
+      at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+      aim: Schema.Literals(["remove", "cut", "change", "any"])
+    },
+    ({ start, edit, at, aim }) => {
+      const made = aimed(start, at, aim, edit)
+      const after = apply(start, made)
+      if (Result.isFailure(after)) return
+
+      const undone = Result.getOrThrow(applyAll(after.success, inverse(start, made)))
+
+      assert.deepStrictEqual(sorted(undone), sorted(start))
+    }
+  )
+
+  it.prop(
+    "undoing a removed node brings back every edge that touched it",
+    { start: Wired, kind: EdgeKind },
+    ({ start, kind }) => {
+      const edge = freshEdge(start, kind)
+      if (edge === undefined) return
+      const wired = Result.getOrThrow(apply(start, { _tag: "Connect", edge }))
+      const removal: Edit = { _tag: "RemoveNode", name: edge.from }
+
+      const undone = Result.flatMap(apply(wired, removal), (removed) => applyAll(removed, inverse(wired, removal)))
+
+      assert.deepStrictEqual(sorted(Result.getOrThrow(undone)), sorted(wired))
+    }
+  )
 })
