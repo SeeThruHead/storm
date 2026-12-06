@@ -1,4 +1,3 @@
-import { SqliteClient } from "@effect/sql-sqlite-bun"
 import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
@@ -6,9 +5,9 @@ import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import { Deferred, Duration, Effect, FileSystem, Layer, Option, Ref, Schedule, Schema, Stream, Fiber } from "effect"
-import { SingleRunner, TestRunner } from "effect/cluster"
+import { TestRunner } from "effect/cluster"
 import type { MessageStorage, Runners, Sharding } from "effect/cluster"
-import { Digest, SecureRandom } from "effect/crypto"
+import { SecureRandom } from "effect/crypto"
 import { Definition, EdgeKind, Node, Processes } from "./Definition.ts"
 import type { Edge, Mapping, NodeKind } from "./Definition.ts"
 import type { Edit } from "./Edit.ts"
@@ -20,6 +19,7 @@ import { NodeKinds, room } from "./NodeKind.ts"
 import type { Behaviour, Message } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
 import * as Queue from "./Queue.ts"
+import * as MailboxRepo from "./MailboxRepo.ts"
 import * as Runtime from "./Runtime.ts"
 
 const node = (name: string) => NodeName.make(name)
@@ -85,15 +85,6 @@ const everyKind = (seen: Ref.Ref<ReadonlyArray<Message>>, overrides: Partial<Rec
   })
 
 const factsIn = (filename: string) => FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(filename)))
-
-const singleRunner = (filename: string) =>
-  SingleRunner.layer({
-    runnerStorage: "memory",
-    shardingConfig: {
-      entityMessagePollInterval: Duration.millis(50),
-      entityTerminationTimeout: Duration.millis(100)
-    }
-  }).pipe(Layer.provide(SqliteClient.layer({ filename })), Layer.provide(Digest.layerWebCrypto))
 
 const storm = <E>(
   graph: Definition,
@@ -320,7 +311,7 @@ describe("Graph runtime", () => {
         const claim = yield* take()
 
         return { fed, claim }
-      }).pipe(Effect.provide(storm(preset, singleRunner(cluster), facts, everyKind(seen))))
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.sqlite(cluster), facts, everyKind(seen))))
 
       const after = yield* Effect.gen(function* () {
         const pull = yield* outletOf("storm-workers", "storm-queue")
@@ -329,7 +320,7 @@ describe("Graph runtime", () => {
         const empty = yield* take()
 
         return { claim, empty }
-      }).pipe(Effect.provide(storm(preset, singleRunner(cluster), facts, everyKind(seen))))
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.sqlite(cluster), facts, everyKind(seen))))
 
       assert.deepStrictEqual(
         Option.map(first.claim, (item) => item.text),
@@ -364,7 +355,7 @@ describe("Graph runtime", () => {
         Effect.provide(
           storm(
             preset,
-            singleRunner(cluster),
+            MailboxRepo.sqlite(cluster),
             facts,
             everyKind(firstSeen, {
               Agent: { receive: (_, message) => Effect.andThen(Deferred.succeed(holding, message), Effect.never) }
@@ -380,7 +371,7 @@ describe("Graph runtime", () => {
         const definition = yield* graph.definition
 
         return { received, definition }
-      }).pipe(Effect.provide(storm(preset, singleRunner(cluster), facts, everyKind(secondSeen))))
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.sqlite(cluster), facts, everyKind(secondSeen))))
 
       assert.deepStrictEqual(after.received, [sent])
       assert.deepInclude(after.definition.edges, edge)

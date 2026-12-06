@@ -1,0 +1,18 @@
+[Unit]
+Description=Storm node (real composition) on port 4310
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/code/storm/apps/storm
+Environment=STORM_BACKEND=real
+Environment=STORM_PORT=4310
+Environment=STORM_HOST=127.0.0.1
+Environment=PATH=%h/.proto/shims:%h/.proto/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStartPre=%h/.proto/shims/bun run build
+ExecStart=%h/.proto/shims/bun run start
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

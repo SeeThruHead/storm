@@ -4,17 +4,32 @@ import { HttpRouter } from "effect/http"
 import * as Api from "./server/Api.ts"
 import * as Client from "./server/Client.ts"
 import * as Fakes from "./server/Fakes.ts"
+import * as Real from "./server/Real.ts"
+
+const here = (relative: string) => new URL(relative, import.meta.url).pathname
+
+const home = Config.String("HOME")
 
 const settings = Config.all({
   port: Config.Port("STORM_PORT").pipe(Config.withDefault(4310)),
   hostname: Config.String("STORM_HOST").pipe(Config.withDefault("127.0.0.1")),
-  dist: Config.String("STORM_CLIENT_DIR").pipe(Config.withDefault(new URL("../dist", import.meta.url).pathname))
+  dist: Config.String("STORM_CLIENT_DIR").pipe(Config.withDefault(here("../dist"))),
+  backend: Config.Literals(["fake", "real"], "STORM_BACKEND").pipe(Config.withDefault("fake")),
+  real: Config.all({
+    data: Config.String("STORM_DATA_DIR").pipe(
+      Config.orElse(() => Config.map(home, (dir) => `${dir}/.local/share/storm`))
+    ),
+    graph: Config.String("STORM_GRAPH").pipe(Config.withDefault(here("../graph.json"))),
+    home,
+    shell: Config.String("SHELL").pipe(Config.withDefault("/bin/bash")),
+    path: Config.String("PATH")
+  })
 })
 
 const server = Layer.unwrap(
-  Effect.map(settings, ({ port, hostname, dist }) =>
+  Effect.map(settings, ({ port, hostname, dist, backend, real }) =>
     HttpRouter.serve(Layer.mergeAll(Api.routes, Client.routes(dist))).pipe(
-      Layer.provide(Fakes.layer),
+      Layer.provide(backend === "real" ? Real.layer(real) : Fakes.layer),
       Layer.provide(BunHttpServer.layer({ port, hostname }))
     )
   )

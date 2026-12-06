@@ -1,0 +1,10 @@
+{
+  "nodes": {
+    "shane": { "_tag": "Human", "display": "Shane" },
+    "storm": { "_tag": "Group", "display": "Storm", "level": "slice", "boundary": "home" },
+    "homelab": { "_tag": "Group", "display": "Homelab", "level": "slice", "boundary": "home" },
+    "media": { "_tag": "Group", "display": "Media", "level": "slice", "boundary": "home" },
+    "research": { "_tag": "Group", "display": "Research", "level": "slice", "boundary": "home" }
+  },
+  "edges": []
+}

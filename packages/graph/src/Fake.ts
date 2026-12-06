@@ -1,11 +1,12 @@
 import * as Fake from "@storm/framework/Fake.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { DateTime, Duration, Effect, Layer, PubSub, Result, Schema, Stream, SubscriptionRef } from "effect"
-import { Definition, Mapping, Processes, merge, slicesOf } from "./Definition.ts"
+import { Definition, merge, slicesOf } from "./Definition.ts"
 import { apply } from "./Edit.ts"
 import type { Edit, EditRefused } from "./Edit.ts"
 import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
+import { mapping, processes } from "./Defaults.ts"
 
 const slice = (display: string, extra: object = {}) => ({
   _tag: "Group",
@@ -82,52 +83,6 @@ const research = {
   ]
 }
 
-const processes = {
-  fallback: "pm-preset",
-  known: {
-    "pm-preset": {
-      name: "pm-preset",
-      display: "PM preset",
-      roles: ["PM", "lead", "worker"],
-      chat: "PM",
-      board: ["prs", "who", "queue"],
-      who: "Who has what"
-    },
-    "lead-workers": {
-      name: "lead-workers",
-      display: "lead and workers",
-      roles: ["lead", "worker"],
-      chat: "lead",
-      board: ["who", "queue"],
-      who: "Who has what"
-    },
-    "chat-per-worktree": {
-      name: "chat-per-worktree",
-      display: "a chat per worktree",
-      roles: ["worktree"],
-      chat: "worktree",
-      board: ["prs", "who"],
-      who: "Worktrees"
-    }
-  }
-}
-
-const mapping = {
-  name: "Slices only",
-  rules: [
-    { when: { level: "slice" }, place: { sidebar: { as: "entry", rollup: "running" } } },
-    {
-      when: { under: "slice", kind: ["Agent", "Pool"] },
-      place: { sidebar: { as: "rollup" }, strip: { as: "card", size: "short" } }
-    },
-    { when: { kind: ["Queue", "Machine", "Schedule"] }, place: { sidebar: { as: "hidden" }, strip: { as: "board" } } },
-    { when: { kind: ["Human"] }, place: { sidebar: { as: "hidden" } } },
-    { when: { kind: ["Terminal"] }, place: { sidebar: { as: "hidden" }, strip: { as: "attached" } } },
-    { when: { kind: ["Window"] }, place: { sidebar: { as: "hidden" }, strip: { as: "hidden" } } },
-    { when: { kind: ["Channel"] }, place: { sidebar: { as: "hidden" }, strip: { as: "board" } } }
-  ]
-}
-
 export const researchArrives = Duration.seconds(16)
 
 export const flowPeriod = Duration.seconds(20)
@@ -187,8 +142,8 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const first = yield* Schema.decodeUnknownEffect(Definition)(start).pipe(Effect.orDie)
     const grown = yield* Schema.decodeUnknownEffect(Definition)(research).pipe(Effect.orDie)
-    const known = yield* Schema.decodeUnknownEffect(Processes)(processes).pipe(Effect.orDie)
-    const placement = yield* Schema.decodeUnknownEffect(Mapping)(mapping).pipe(Effect.orDie)
+    const known = processes
+    const placement = mapping
     const current = yield* SubscriptionRef.make(first)
     const moving = yield* PubSub.unbounded<Flow>()
 
