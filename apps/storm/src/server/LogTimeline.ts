@@ -9,8 +9,7 @@ import type { MessageId, TerminalId } from "@storm/kernel/Ids.ts"
 import type { Ref } from "@storm/kernel/Ref.ts"
 import { FactKind, Seq, start } from "@storm/primitives/Fact.ts"
 import type { NewFact, StoredFact } from "@storm/primitives/Fact.ts"
-import { FactLog, pageSize, register } from "@storm/primitives/FactLog.ts"
-import type { Registered } from "@storm/primitives/FactLog.ts"
+import { FactLog, pageSize } from "@storm/primitives/FactLog.ts"
 import * as Projection from "@storm/primitives/Projection.ts"
 import { LetterBegun, SessionStarted, letterBegun, sessionStarted } from "@storm/sessions/agent/FactLedger.ts"
 import { TimelineCursor } from "@storm/timeline/Actions.ts"
@@ -20,7 +19,7 @@ import { EventKindName, Fact, matches } from "@storm/timeline/Fact.ts"
 import type { EventDetail, FactFilter, MarkDetail, ShownKind } from "@storm/timeline/Fact.ts"
 import { countOf, unmarked } from "@storm/timeline/Paging.ts"
 import { Timeline } from "@storm/timeline/Timeline.ts"
-import { Effect, HashMap, Layer, Option, Ref as Cell, Schema, Stream } from "effect"
+import { Effect, HashMap, Layer, Option, PubSub, Ref as Cell, Schema, Stream } from "effect"
 import { asPerson, peopleIn } from "./People.ts"
 import {
   TerminalFact,
@@ -327,11 +326,6 @@ export const marksProjection = Projection.make({
     )
 })
 
-export const projections = (home: NodeName): ReadonlyArray<Registered> => [
-  register(countsProjection(home)),
-  register(marksProjection)
-]
-
 const cursorOf = (seq: Seq): TimelineCursor => TimelineCursor.make(seq)
 
 const seqOf = (before: Option.Option<TimelineCursor>): Seq =>
@@ -357,23 +351,43 @@ export const layer = (home: NodeName) =>
     Effect.gen(function* () {
       const log = yield* FactLog
       const graph = yield* Graph
+      const arrivals = yield* PubSub.unbounded<StoredFact>()
+      yield* log.appended.pipe(
+        Stream.runForEach((arrival) => PubSub.publish(arrivals, arrival)),
+        Effect.forkScoped({ startImmediately: true })
+      )
 
-      const shown = Effect.fnUntraced(function* (entries: ReadonlyArray<StoredFact>, filter: FactFilter) {
+      const caughtUp = Effect.all([log.state(countsProjection(home)), log.state(marksProjection)]).pipe(
+        Effect.catchCause((cause) => Effect.logWarning("The Timeline could not bring its counts up to date", cause))
+      )
+      yield* log.appended.pipe(
+        Stream.debounce("500 millis"),
+        Stream.runForEach(() => caughtUp),
+        Effect.forkScoped({ startImmediately: true })
+      )
+
+      const shown = Effect.fnUntraced(function* (entries: ReadonlyArray<NewFact>, filter: FactFilter) {
         const definition = yield* graph.definition
 
         return entries.map((entry) => factOf(definition, home, entry)).filter(matches(filter))
       })
 
-      const shownLive = (entries: Stream.Stream<StoredFact>, filter: FactFilter) =>
+      const shownLive = (entries: Stream.Stream<NewFact>, filter: FactFilter) =>
         entries.pipe(
           Stream.mapEffect((entry) => shown([entry], filter)),
           Stream.flattenIterable
         )
 
-      const everything = log.facts(start).pipe(Stream.orDie)
+      const shownPages = (pages: Stream.Stream<ReadonlyArray<NewFact>>, filter: FactFilter) =>
+        pages.pipe(
+          Stream.mapEffect((page) => shown(page, filter)),
+          Stream.flattenIterable
+        )
+
+      const everything = log.pages(start, pageSize).pipe(Stream.orDie)
 
       const facts = Effect.fn("LogTimeline.facts")(function* (filter: FactFilter) {
-        const all = yield* shownLive(everything, filter).pipe(Stream.runCollect)
+        const all = yield* shownPages(everything, filter).pipe(Stream.runCollect)
 
         return newestFirst(Array.from(all))
       })
@@ -381,14 +395,14 @@ export const layer = (home: NodeName) =>
       const factsLive = (filter: FactFilter) =>
         Stream.unwrap(
           Effect.gen(function* () {
-            const live = yield* log.watch
+            const subscription = yield* PubSub.subscribe(arrivals)
             const reached = yield* Cell.make(start)
-            const past = everything.pipe(Stream.tap((entry) => Cell.set(reached, entry.seq)))
-            const fresh = live.pipe(
+            const past = everything.pipe(Stream.tap((page) => Cell.update(reached, (seq) => page.at(-1)?.seq ?? seq)))
+            const fresh = Stream.fromSubscription(subscription).pipe(
               Stream.filterEffect((entry) => Effect.map(Cell.get(reached), (seq) => entry.seq > seq))
             )
 
-            return shownLive(Stream.concat(past, fresh), filter)
+            return Stream.concat(shownPages(past, filter), shownLive(fresh, filter))
           })
         )
 
@@ -436,7 +450,7 @@ export const layer = (home: NodeName) =>
       return Timeline.of({
         facts,
         factsLive,
-        factsFromNow: (filter) => shownLive(log.appended, filter),
+        factsFromNow: (filter) => shownLive(Stream.fromPubSub(arrivals), filter),
         page
       })
     })

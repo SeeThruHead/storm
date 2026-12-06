@@ -23,13 +23,10 @@ import { Effect, Layer, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as Keeper from "./Keeper.ts"
 import * as Tokens from "./Tokens.ts"
-import * as LogTimeline from "./LogTimeline.ts"
 import * as SeededTimeline from "./SeededTimeline.ts"
 import * as TerminalFacts from "./TerminalFacts.ts"
 
-const facts = FactLog.layer(LogTimeline.projections(SeededTimeline.home)).pipe(
-  Layer.provide(FactLogRepo.sqlite(":memory:"))
-)
+const facts = FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(":memory:")))
 
 const timeline = SeededTimeline.layer(SeededTimeline.home).pipe(Layer.provideMerge(Graph.layer))
 

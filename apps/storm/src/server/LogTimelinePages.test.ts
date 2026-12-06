@@ -67,7 +67,7 @@ const rowsRead = (read: Ref.Ref<number>) =>
 
 const storm = (read: Ref.Ref<number>) =>
   LogTimeline.layer(home).pipe(
-    Layer.provideMerge(FactLog.layer(LogTimeline.projections(home)).pipe(Layer.provide(rowsRead(read)))),
+    Layer.provideMerge(FactLog.layer([]).pipe(Layer.provide(rowsRead(read)))),
     Layer.provideMerge(GraphFake.layer),
     Layer.provideMerge(SecureRandom.layerWebCrypto)
   )
@@ -98,31 +98,34 @@ const tallyShape = (tally: HashMap.HashMap<Counts.CountKey, number>) =>
   Array.from(tally).toSorted(([left], [right]) => left.localeCompare(right))
 
 describe("the timeline in pages", () => {
-  it.effect("walking a log many pages long gives every row once, newest first, reading at most a page each time", () =>
-    Effect.gen(function* () {
-      const read = yield* Ref.make(0)
-      const count = pageSize * 2 + 37
-      const result = yield* Effect.gen(function* () {
-        const log = yield* FactLog
-        const facts = yield* Effect.forEach(
-          Array.from({ length: count }, (_, index) => index),
-          started
-        )
-        yield* log.append(facts).pipe(Effect.orDie)
-        const walk = yield* walked(read, Option.none(), { pages: [], reads: [] })
-        const whole = yield* Timeline.use((timeline) => timeline.facts({}))
+  it.live(
+    "walking a log many pages long gives every row once, newest first, reading at most a page each time once the counts have caught up in the background",
+    () =>
+      Effect.gen(function* () {
+        const read = yield* Ref.make(0)
+        const count = pageSize * 2 + 37
+        const result = yield* Effect.gen(function* () {
+          const log = yield* FactLog
+          const facts = yield* Effect.forEach(
+            Array.from({ length: count }, (_, index) => index),
+            started
+          )
+          yield* log.append(facts).pipe(Effect.orDie)
+          yield* Effect.sleep("1500 millis")
+          const walk = yield* walked(read, Option.none(), { pages: [], reads: [] })
+          const whole = yield* Timeline.use((timeline) => timeline.facts({}))
 
-        return { walk, whole }
-      }).pipe(Effect.provide(storm(read)))
-      const rows = result.walk.pages.flatMap((page) => page.facts)
+          return { walk, whole }
+        }).pipe(Effect.provide(storm(read)))
+        const rows = result.walk.pages.flatMap((page) => page.facts)
 
-      assert.deepStrictEqual(ids(rows), ids(result.whole))
-      assert.strictEqual(rows.length, count)
-      assert.strictEqual(result.walk.pages.length, 3)
-      assert.isTrue(result.walk.reads.every((rowsInRequest) => rowsInRequest <= pageSize))
-      assert.isDefined(result.walk.pages[0]?.counts)
-      assert.isTrue(result.walk.pages.slice(1).every((page) => page.counts === undefined))
-    })
+        assert.deepStrictEqual(ids(rows), ids(result.whole))
+        assert.strictEqual(rows.length, count)
+        assert.strictEqual(result.walk.pages.length, 3)
+        assert.isTrue(result.walk.reads.every((rowsInRequest) => rowsInRequest <= pageSize))
+        assert.isDefined(result.walk.pages[0]?.counts)
+        assert.isTrue(result.walk.pages.slice(1).every((page) => page.counts === undefined))
+      })
   )
 
   it.effect("the first page's counts equal counting every row by kind, actor and slice", () =>

@@ -58,9 +58,7 @@ const live = Effect.fn("Real.live")(function* (settings: Settings, claude: Optio
   const graph = yield* graphFrom(settings.graph)
   yield* Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeDirectory(settings.data, { recursive: true }))
 
-  const facts = FactLog.layer(LogTimeline.projections(owner)).pipe(
-    Layer.provide(FactLogRepo.sqlite(path.join(settings.data, "facts.db")))
-  )
+  const facts = FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(path.join(settings.data, "facts.db"))))
   const cluster = MailboxRepo.sqlite(path.join(settings.data, "cluster.db"))
   const keeper = TerminalFacts.over(Keeper.layer(settings)).pipe(Layer.provide(facts))
   const asks = Asks.layer.pipe(Layer.provide([Secrets.layer(path.join(settings.data, "secrets")), facts]))

@@ -1,4 +1,4 @@
-import { Context, Duration, Effect, Layer, Option, PubSub, Schedule, Schema, Scope, Stream } from "effect"
+import { Context, Duration, Effect, Layer, Option, PubSub, Schedule, Schema, Stream } from "effect"
 import { start } from "./Fact.ts"
 import type { NewFact, ReaderName, Seq, StoredFact } from "./Fact.ts"
 import { FactLogRepo } from "./FactLogRepo.ts"
@@ -75,7 +75,6 @@ export class FactLog extends Context.Service<
     readonly pages: (from: Seq, size: number) => Stream.Stream<ReadonlyArray<StoredFact>, FactLogUnavailable>
     readonly facts: (from: Seq) => Stream.Stream<StoredFact, FactLogUnavailable>
     readonly appended: Stream.Stream<StoredFact>
-    readonly watch: Effect.Effect<Stream.Stream<StoredFact>, never, Scope.Scope>
     readonly cursor: (reader: ReaderName) => Effect.Effect<Seq, FactLogUnavailable>
     readonly advance: (reader: ReaderName, seq: Seq) => Effect.Effect<void, FactLogUnavailable>
     readonly state: <S>(projection: Projection<S>) => Effect.Effect<S, FactLogUnavailable>
@@ -130,7 +129,6 @@ export class FactLog extends Context.Service<
           pages: (from, size) => pagesOf(repo, from, size).pipe(Stream.mapError(unavailable)),
           facts: (from) => pagesOf(repo, from, pageSize).pipe(Stream.flattenIterable, Stream.mapError(unavailable)),
           appended: Stream.fromPubSub(published),
-          watch: Effect.map(PubSub.subscribe(published), Stream.fromSubscription),
           cursor,
           advance,
           state
