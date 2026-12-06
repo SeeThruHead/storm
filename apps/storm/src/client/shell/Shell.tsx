@@ -4,13 +4,12 @@ import { Effect, Option } from "effect"
 import { Events, Reactive, Show, compose, withEffectProps, withProps } from "spar"
 import { currentScreen } from "./Derive.ts"
 import type { Screen } from "./Layout.ts"
-import { bindings, keyGroups, pressed } from "./Keys.ts"
+import { bindings, isPrefix, keyGroups, pressed } from "./Keys.ts"
 import { Live } from "./Live.ts"
 import { Mount } from "./Mount.tsx"
+import { StormApi } from "./StormApi.ts"
 
 const groups = Reactive.succeed(keyGroups(bindings))
-
-const isPrefix = (event: KeyboardEvent): boolean => event.ctrlKey && event.key.toLowerCase() === "a"
 
 const ignored = (key: string): boolean => key === "Shift" || key === "Control" || key === "Alt" || key === "Meta"
 
@@ -19,9 +18,13 @@ export const Shell = compose(
   withEffectProps(
     Effect.fnUntraced(function* () {
       const live = yield* Live
+      const api = yield* StormApi
       const prefix = Reactive.map(live.state, (state) => state.viewer.prefix)
       const run = (press: string) =>
-        Effect.andThen(live.commands.prefixSet(false), Effect.provideService(pressed(bindings, press), Live, live))
+        Effect.andThen(
+          live.commands.prefixSet(false),
+          pressed(bindings, press).pipe(Effect.provideService(Live, live), Effect.provideService(StormApi, api))
+        )
       const onKey = Effect.fnUntraced(function* (event: KeyboardEvent) {
         if (isPrefix(event)) {
           yield* Effect.sync(() => event.preventDefault())

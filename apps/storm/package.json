@@ -30,8 +30,10 @@
     "@storm/kernel": "workspace:*",
     "@storm/primitives": "workspace:*",
     "@storm/sessions": "workspace:*",
+    "@storm/terminal": "workspace:*",
     "@storm/timeline": "workspace:*",
     "@storm/work": "workspace:*",
+    "@xterm/xterm": "6.0.0",
     "effect": "4.2.0",
     "spar": "workspace:*"
   },

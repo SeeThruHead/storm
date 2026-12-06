@@ -1,15 +1,27 @@
 import type { KeyGroup } from "@storm/design-system/components/KeyPopup.tsx"
 import { Effect } from "effect"
 import type { Command } from "./Commands.ts"
-import { nextScreen, nextSlice, openPage, pickAgent, sliceAt, stepAgent, toggleTheme } from "./Commands.ts"
+import {
+  closePane,
+  nextScreen,
+  nextSlice,
+  openPage,
+  pickAgent,
+  showTerminals,
+  sliceAt,
+  splitPane,
+  stepAgent,
+  toggleTheme
+} from "./Commands.ts"
 import type { Live } from "./Live.ts"
+import type { StormApi } from "./StormApi.ts"
 
 export type Binding = {
   readonly group: string
   readonly shown: string
   readonly label: string
   readonly presses: ReadonlyArray<string>
-  readonly run: (press: string) => Effect.Effect<void, never, Live>
+  readonly run: (press: string) => Effect.Effect<void, never, Live | StormApi>
 }
 
 const bind =
@@ -37,7 +49,10 @@ export const bindings: ReadonlyArray<Binding> = [
   bind("Pages", ",", "settings", [","])(openPage, () => ({ page: "settings" as const })),
   bind("Pages", "/", "search", ["/"])(openPage, () => ({ page: "search" as const })),
   bind("Widgets", "l", "light or dark", ["l"])(toggleTheme, () => ({})),
-  bind("Widgets", "L", "next layout", ["L"])(nextScreen, () => ({}))
+  bind("Widgets", "L", "next layout", ["L"])(nextScreen, () => ({})),
+  bind("Panes", "%", "split into a shell", ["%"])(splitPane, () => ({})),
+  bind("Panes", "x", "close the pane", ["x"])(closePane, () => ({})),
+  bind("Panes", "t", "the agent's terminals", ["t"])(showTerminals, () => ({}))
 ]
 
 export const keyGroups = (all: ReadonlyArray<Binding>): ReadonlyArray<KeyGroup> =>
@@ -48,8 +63,9 @@ export const keyGroups = (all: ReadonlyArray<Binding>): ReadonlyArray<KeyGroup> 
       .map((binding) => ({ press: binding.presses[0] ?? binding.shown, keys: binding.shown, label: binding.label }))
   }))
 
-export const pressed = (all: ReadonlyArray<Binding>, press: string): Effect.Effect<boolean, never, Live> => {
+export const pressed = (all: ReadonlyArray<Binding>, press: string): Effect.Effect<boolean, never, Live | StormApi> => {
   const found = all.find((binding) => binding.presses.includes(press))
   if (found === undefined) return Effect.succeed(false)
   return Effect.as(found.run(press), true)
 }
+export const isPrefix = (event: KeyboardEvent): boolean => event.ctrlKey && event.key.toLowerCase() === "a"

@@ -6,7 +6,8 @@ import { Main } from "./Main.tsx"
 import { Pages } from "./Pages.tsx"
 import { Sidebar } from "./Sidebar.tsx"
 import { Strip } from "./Strip.tsx"
+import { TerminalPane } from "./TerminalPane.tsx"
 
-export const builtins: Registry = [ColumnsLayout, Sidebar, Pages, Header, Strip, Main, AgentPanel].map(
+export const builtins: Registry = [ColumnsLayout, Sidebar, Pages, Header, Strip, Main, AgentPanel, TerminalPane].map(
   (component) => component.registered
 )

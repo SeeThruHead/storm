@@ -4,9 +4,9 @@ import * as Testing from "spar/testing"
 import { builtins } from "../builtins/index.ts"
 import * as Client from "./Client.ts"
 import { Shell } from "./Shell.tsx"
-import { layerFake } from "./StormApi.testing.ts"
+import { layerFake, screensFake } from "./StormApi.testing.ts"
 
-const shell = Client.layer(builtins, layerFake)
+const shell = Client.layer(builtins, layerFake, screensFake)
 
 const ctrlA = Effect.sync(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", ctrlKey: true })))
 

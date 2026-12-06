@@ -18,5 +18,6 @@ export const layer = Layer.effectDiscard(
     yield* kept("WatchStatuses", Stream.runForEach(call("WatchStatuses", undefined), live.commands.statusChanged))
     yield* kept("GetMapping", Effect.flatMap(call("GetMapping", undefined), live.commands.mappingLoaded))
     yield* kept("ListProcesses", Effect.flatMap(call("ListProcesses", undefined), live.commands.processesLoaded))
+    yield* kept("ListTerminals", Effect.flatMap(call("ListTerminals", {}), live.commands.terminalsLoaded))
   })
 )

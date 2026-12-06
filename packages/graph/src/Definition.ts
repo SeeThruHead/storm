@@ -29,7 +29,8 @@ export type Group = typeof Group.Type
 export const Agent = Schema.TaggedStruct("Agent", {
   ...placed,
   role: Role,
-  brief: Schema.optionalKey(Schema.NonEmptyString)
+  brief: Schema.optionalKey(Schema.NonEmptyString),
+  workdir: Schema.optionalKey(Schema.NonEmptyString)
 })
 
 export const Pool = Schema.TaggedStruct("Pool", {

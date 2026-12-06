@@ -10,6 +10,8 @@ import type { Placement } from "./Layout.ts"
 import { Live } from "./Live.ts"
 import type { LiveState } from "./Live.ts"
 import { StormApi } from "./StormApi.ts"
+import { Screens } from "@storm/terminal/Screen.ts"
+import type { Screen } from "@storm/terminal/Screen.ts"
 
 export type Event = { readonly _tag: string }
 
@@ -46,6 +48,7 @@ export class Sdk extends Context.Service<
       ) => Effect.Effect<Reactive.Reactive<Option.Option<Extract<A, { readonly _tag: Tag }>>>, never, Scope.Scope>
     }
     readonly components: { readonly mount: Mount }
+    readonly screens: { readonly open: (host: HTMLElement) => Effect.Effect<Screen, never, Scope.Scope> }
   }
 >()("storm/client/Sdk") {}
 
@@ -71,6 +74,7 @@ export const layer = (mount: Mount) =>
       const api = yield* StormApi
       const live = yield* Live
       const bus = yield* PubSub.unbounded<Published>()
+      const screens = yield* Screens
 
       const publish = <A extends Event, I>(publisher: Publisher<A, I>, event: A) =>
         Schema.decodeUnknownEffect(publisher.publishes)(event).pipe(
@@ -108,10 +112,14 @@ export const layer = (mount: Mount) =>
 
       return Sdk.of({
         actions: { call: (action, payload) => api.call(action._tag, payload) },
-        commands: { run: (command, args) => Effect.provideService(command.run(args), Live, live) },
+        commands: {
+          run: (command, args) =>
+            command.run(args).pipe(Effect.provideService(Live, live), Effect.provideService(StormApi, api))
+        },
         live: { select: (selector) => Reactive.map(live.state, selector) },
         events: { publish, latest },
-        components: { mount }
+        components: { mount },
+        screens: { open: screens.open }
       })
     })
   )

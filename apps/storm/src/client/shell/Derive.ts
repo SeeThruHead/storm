@@ -3,6 +3,7 @@ import { slicesOf } from "@storm/graph/Definition.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import type { AgentState, Status } from "@storm/sessions/Session.ts"
 import { isRunning } from "@storm/sessions/Session.ts"
+import type { Terminal } from "@storm/sessions/Terminal.ts"
 import { Option } from "effect"
 import type { LiveState } from "./Live.ts"
 import type { Screen } from "./Layout.ts"
@@ -16,6 +17,7 @@ export type Card = {
   readonly slice: NodeName
   readonly state: AgentState | "none"
   readonly note: string
+  readonly terminals: number
 }
 
 export type Entry = {
@@ -98,8 +100,14 @@ const cardOf =
   (state: LiveState, slice: NodeName) =>
   (node: NodeName): Card =>
     Option.match(statusOf(state, node), {
-      onNone: () => ({ node, slice, state: "none", note: "Not started" }),
-      onSome: (status) => ({ node, slice, state: status.state, note: status.note })
+      onNone: () => ({ node, slice, state: "none", note: "Not started", terminals: running(state, node).length }),
+      onSome: (status) => ({
+        node,
+        slice,
+        state: status.state,
+        note: status.note,
+        terminals: running(state, node).length
+      })
     })
 
 export const cards = (state: LiveState): ReadonlyArray<Card> =>
@@ -129,4 +137,27 @@ export const chatAgent = (state: LiveState): Option.Option<NodeName> =>
           .find((name) => Option.contains(roleOf(state.graph.nodes[name]), slice.process.chat))
       )
     )
+  )
+
+const running = (state: LiveState, owner: NodeName): ReadonlyArray<Terminal> =>
+  state.terminals.filter((terminal) => terminal.owner === owner && terminal.state._tag === "Running")
+
+export const windowOwner = (state: LiveState): Option.Option<NodeName> =>
+  Option.fromNullishOr(names(state.graph).find((name) => state.graph.nodes[name]?._tag === "Human"))
+
+const isShown = (state: LiveState, owner: NodeName): boolean =>
+  Option.contains(windowOwner(state), owner) || state.viewer.shownTerminals.includes(owner)
+
+export const panes = (state: LiveState): ReadonlyArray<Terminal> =>
+  state.terminals.filter((terminal) => terminal.state._tag === "Running" && isShown(state, terminal.owner))
+
+const workdirOf = (node: Node | undefined): Option.Option<string> =>
+  node !== undefined && node._tag === "Agent" ? Option.fromNullishOr(node.workdir) : Option.none()
+
+export const paneFolder = (state: LiveState): Option.Option<string> =>
+  Option.flatMap(chatAgent(state), (agent) => workdirOf(state.graph.nodes[agent]))
+
+export const closing = (state: LiveState): Option.Option<Terminal> =>
+  Option.orElse(Option.fromNullishOr(panes(state).find((pane) => pane.id === state.viewer.pane)), () =>
+    Option.fromNullishOr(panes(state).at(-1))
   )

@@ -13,7 +13,7 @@ import { Live } from "./Live.ts"
 import { Mount } from "./Mount.tsx"
 import { Sdk, Storm } from "./Sdk.ts"
 import { Shell } from "./Shell.tsx"
-import { layerFake } from "./StormApi.testing.ts"
+import { layerFake, screensFake } from "./StormApi.testing.ts"
 
 const Note = Schema.Struct({ text: Schema.String })
 
@@ -96,7 +96,7 @@ const showing = Effect.fnUntraced(function* (root: unknown) {
   yield* Testing.mount(Shell)
 })
 
-const app = Client.layer(registry, layerFake)
+const app = Client.layer(registry, layerFake, screensFake)
 
 it.live("a screen whose root is one component shows only that component, filling the screen", () =>
   Effect.gen(function* () {
@@ -186,5 +186,5 @@ it.live("the shell publishes SlicePicked on the bus when the viewer moves to ano
     const live = yield* Live
     yield* live.commands.slicePicked(NodeName.make("media"))
     yield* Testing.eventually(() => expect(seen.textContent).toBe("media"))
-  }).pipe(Effect.scoped, Effect.provide(Client.layer([...registry, SliceWatcher.registered], layerFake)))
+  }).pipe(Effect.scoped, Effect.provide(Client.layer([...registry, SliceWatcher.registered], layerFake, screensFake)))
 )

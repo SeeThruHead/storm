@@ -1,18 +1,19 @@
-import { NodeName } from "@storm/kernel/Ids.ts"
+import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Effect, Option, Schema } from "effect"
-import { currentSlice, slices, cards } from "./Derive.ts"
+import { chatAgent, closing, currentSlice, slices, cards, paneFolder, windowOwner } from "./Derive.ts"
 import { Live, Page } from "./Live.ts"
+import { StormApi } from "./StormApi.ts"
 
 export type Command<A, I> = {
   readonly name: string
   readonly args: Schema.Codec<A, I>
-  readonly run: (args: A) => Effect.Effect<void, never, Live>
+  readonly run: (args: A) => Effect.Effect<void, never, Live | StormApi>
 }
 
 export const define = <A, I>(
   name: string,
   args: Schema.Codec<A, I>,
-  run: (args: A) => Effect.Effect<void, never, Live>
+  run: (args: A) => Effect.Effect<void, never, Live | StormApi>
 ): Command<A, I> => ({
   name,
   args,
@@ -89,4 +90,72 @@ export const nextScreen = define("screen.next", Schema.Struct({}), () =>
     if (target === undefined) return
     yield* live.commands.screenUsed(target.name)
   })
+)
+
+const startingSize = { cols: 80, rows: 24 }
+
+export const refreshTerminals = Effect.gen(function* () {
+  const { call } = yield* StormApi
+  const live = yield* Live
+  const terminals = yield* call("ListTerminals", {})
+  yield* live.commands.terminalsLoaded(terminals)
+}).pipe(
+  Effect.tapCause((cause) => Effect.logWarning("Could not list terminals", cause)),
+  Effect.ignore
+)
+
+export const splitPane = define("pane.split", Schema.Struct({}), () =>
+  Effect.gen(function* () {
+    const { call } = yield* StormApi
+    const live = yield* Live
+    const state = yield* live.state.get
+    const owner = windowOwner(state)
+    if (Option.isNone(owner)) return
+    const folder = paneFolder(state)
+    const title = Option.match(chatAgent(state), { onNone: () => "shell", onSome: (agent) => `shell for ${agent}` })
+    const started = yield* call("StartTerminal", {
+      owner: owner.value,
+      size: startingSize,
+      title,
+      ...Option.match(folder, { onNone: () => ({}), onSome: (cwd) => ({ cwd }) })
+    })
+    yield* refreshTerminals
+    yield* live.commands.panePicked(started.id)
+  }).pipe(
+    Effect.tapCause((cause) => Effect.logWarning("Could not split a pane", cause)),
+    Effect.ignore
+  )
+)
+
+export const closePane = define("pane.close", Schema.Struct({}), () =>
+  Effect.gen(function* () {
+    const { call } = yield* StormApi
+    const live = yield* Live
+    const state = yield* live.state.get
+    const pane = closing(state)
+    if (Option.isNone(pane)) return
+    yield* call("StopTerminal", { id: pane.value.id })
+    yield* refreshTerminals
+    yield* live.commands.panePicked(null)
+  }).pipe(
+    Effect.tapCause((cause) => Effect.logWarning("Could not close a pane", cause)),
+    Effect.ignore
+  )
+)
+
+export const showTerminals = define("terminals.show", Schema.Struct({}), () =>
+  Effect.gen(function* () {
+    const live = yield* Live
+    const state = yield* live.state.get
+    const agent = chatAgent(state)
+    if (Option.isNone(agent)) return
+    yield* live.commands.terminalsShown(agent.value)
+    yield* refreshTerminals
+  })
+)
+
+export const refreshTerminalList = define("terminals.refresh", Schema.Struct({}), () => refreshTerminals)
+
+export const pickPane = define("pane.pick", Schema.Struct({ pane: TerminalId }), ({ pane }) =>
+  Effect.flatMap(Effect.service(Live), (live) => live.commands.panePicked(pane))
 )

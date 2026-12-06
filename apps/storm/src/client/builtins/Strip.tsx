@@ -12,6 +12,12 @@ import { Sdk } from "../shell/Sdk.ts"
 
 const NoOptions = Schema.Struct({})
 
+const terminalCount = (count: number): string => {
+  if (count === 0) return ""
+  if (count === 1) return "1 terminal"
+  return `${count} terminals`
+}
+
 export const Strip = define({
   name: "storm/strip",
   options: NoOptions,
@@ -43,6 +49,7 @@ export const Strip = define({
             </CardDoing>
             <CardWork>
               <CardText>{Reactive.map(card, (now) => now.slice)}</CardText>
+              <CardText>{Reactive.map(card, (now) => terminalCount(now.terminals))}</CardText>
             </CardWork>
           </TeamCard>
         )}

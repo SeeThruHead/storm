@@ -1,4 +1,5 @@
 import { Layer } from "effect"
+import type { Screens } from "@storm/terminal/Screen.ts"
 import type { Registry } from "./Component.ts"
 import { mountFrom } from "./Component.ts"
 import * as Feed from "./Feed.ts"
@@ -6,8 +7,9 @@ import { Live } from "./Live.ts"
 import * as Sdk from "./Sdk.ts"
 import type { StormApi } from "./StormApi.ts"
 
-export const layer = <E>(registry: Registry, api: Layer.Layer<StormApi, E>) =>
+export const layer = <E>(registry: Registry, api: Layer.Layer<StormApi, E>, screens: Layer.Layer<Screens>) =>
   Layer.mergeAll(Sdk.layer(mountFrom(registry)), Feed.layer).pipe(
     Layer.provideMerge(Live.layer),
-    Layer.provideMerge(api)
+    Layer.provideMerge(api),
+    Layer.provide(screens)
   )

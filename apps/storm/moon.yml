@@ -18,6 +18,8 @@ fileGroups:
     - /packages/primitives/src/**/*
     - /packages/design-system/package.json
     - /packages/design-system/src/**/*
+    - /packages/terminal/package.json
+    - /packages/terminal/src/**/*
   contexts:
     - /packages/graph/package.json
     - /packages/graph/src/**/*

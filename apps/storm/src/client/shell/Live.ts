@@ -1,6 +1,7 @@
 import { Definition, Mapping, Processes, empty } from "@storm/graph/Definition.ts"
-import { NodeName } from "@storm/kernel/Ids.ts"
+import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Status } from "@storm/sessions/Session.ts"
+import { Terminal } from "@storm/sessions/Terminal.ts"
 import { Schema } from "effect"
 import { Store } from "spar"
 import { Screen, ScreenName } from "./Layout.ts"
@@ -18,7 +19,9 @@ export const Viewer = Schema.Struct({
   page: Schema.NullOr(Page),
   theme: Theme,
   prefix: Schema.Boolean,
-  screen: ScreenName
+  screen: ScreenName,
+  pane: Schema.NullOr(TerminalId),
+  shownTerminals: Schema.Array(NodeName)
 })
 export type Viewer = typeof Viewer.Type
 
@@ -28,6 +31,7 @@ export const LiveState = Schema.Struct({
   processes: Processes,
   statuses: Schema.Record(NodeName, Status),
   screens: Schema.Array(Screen),
+  terminals: Schema.Array(Terminal),
   viewer: Viewer
 })
 export type LiveState = typeof LiveState.Type
@@ -42,7 +46,17 @@ export const initialState: LiveState = {
   processes: noProcesses,
   statuses: {},
   screens,
-  viewer: { slice: null, agent: null, page: null, theme: "dark", prefix: false, screen: standard.name }
+  terminals: [],
+  viewer: {
+    slice: null,
+    agent: null,
+    page: null,
+    theme: "dark",
+    prefix: false,
+    screen: standard.name,
+    pane: null,
+    shownTerminals: []
+  }
 }
 
 const viewing = (state: LiveState, viewer: Partial<Viewer>): LiveState => ({
@@ -83,6 +97,20 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     ),
     screenUsed: Store.action(ScreenName, (state: LiveState, screen: ScreenName): LiveState =>
       viewing(state, { screen })
+    ),
+    terminalsLoaded: Store.action(
+      Schema.Array(Terminal),
+      (state: LiveState, terminals: ReadonlyArray<Terminal>): LiveState => ({ ...state, terminals })
+    ),
+    panePicked: Store.action(Schema.NullOr(TerminalId), (state: LiveState, pane: TerminalId | null): LiveState =>
+      viewing(state, { pane })
+    ),
+    terminalsShown: Store.action(NodeName, (state: LiveState, agent: NodeName): LiveState =>
+      viewing(state, {
+        shownTerminals: state.viewer.shownTerminals.includes(agent)
+          ? state.viewer.shownTerminals.filter((shown) => shown !== agent)
+          : [...state.viewer.shownTerminals, agent]
+      })
     )
   },
   selectors: {
