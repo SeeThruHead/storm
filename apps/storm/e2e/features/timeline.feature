@@ -68,3 +68,9 @@ Feature: Timeline
     Then the other window's Timeline offers new rows and shows no row about "Hold it back"
     When I jump to now in the other window's Timeline
     Then the other window's Timeline shows "through storm-window to storm-pm: Hold it back"
+
+  Scenario: A Timeline following live keeps the row I am reading in place when new rows arrive above it
+    Given the Timeline is open in another window
+    When I scroll the other window's Timeline down to an older row
+    And I send "Arrive above"
+    Then once "through storm-window to storm-pm: Arrive above" arrives, the row I was reading in the other window's Timeline has not moved

@@ -391,6 +391,7 @@ body,
 }
 
 .timeline {
+  overflow-anchor: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;

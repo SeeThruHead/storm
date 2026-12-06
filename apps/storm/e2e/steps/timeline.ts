@@ -117,3 +117,23 @@ When("I jump to now in the other window's Timeline", async ({ browser }) => {
 Then("the other window's Timeline shows {string}", async ({ browser }, text: string) => {
   await expect(otherRows(browser, text).first()).toBeVisible()
 })
+
+When("I scroll the other window's Timeline down to an older row", async ({ browser }) => {
+  const row = otherTimeline(browser).getByRole("list", { name: "Facts" }).locator(".tl-line").nth(8)
+  await row.evaluate((line) => {
+    line.scrollIntoView({ block: "start" })
+    line.setAttribute("data-reading", String(line.getBoundingClientRect().top))
+  })
+  await expect(otherTimeline(browser).getByRole("button", { name: "Pause" })).toBeVisible()
+})
+
+Then(
+  "once {string} arrives, the row I was reading in the other window's Timeline has not moved",
+  async ({ browser }, phrase: string) => {
+    await expect(otherRows(browser, phrase).first()).toBeAttached({ timeout: budgets.hop })
+    const moved = await otherTimeline(browser)
+      .locator("[data-reading]")
+      .evaluate((line) => Math.abs(line.getBoundingClientRect().top - Number(line.getAttribute("data-reading"))))
+    expect(moved).toBeLessThan(1)
+  }
+)
