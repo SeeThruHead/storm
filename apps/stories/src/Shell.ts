@@ -12,6 +12,7 @@ import { PanelStory } from "./pages/PanelStory.tsx"
 import { RailStory } from "./pages/RailStory.tsx"
 import { ScrollbarStory } from "./pages/ScrollbarStory.tsx"
 import { SliceEntryStory } from "./pages/SliceEntryStory.tsx"
+import { StatusDotStory } from "./pages/StatusDotStory.tsx"
 import { TeamCardStory } from "./pages/TeamCardStory.tsx"
 
 const pages: Readonly<Record<StoryPath, View.Mountable<{}>>> = {
@@ -24,7 +25,8 @@ const pages: Readonly<Record<StoryPath, View.Mountable<{}>>> = {
   "/scrollbar": ScrollbarStory,
   "/key-popup": KeyPopupStory,
   "/message-blocks": MessageBlocksStory,
-  "/message-rail": RailStory
+  "/message-rail": RailStory,
+  "/status-dot": StatusDotStory
 }
 
 export const page = Router.outlet({
