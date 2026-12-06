@@ -42,6 +42,8 @@
     "packages/artifacts": {
       "name": "@storm/artifacts",
       "dependencies": {
+        "@storm/framework": "workspace:*",
+        "@storm/kernel": "workspace:*",
         "effect": "4.2.0",
       },
       "devDependencies": {
@@ -96,6 +98,8 @@
     "packages/comms": {
       "name": "@storm/comms",
       "dependencies": {
+        "@storm/framework": "workspace:*",
+        "@storm/kernel": "workspace:*",
         "effect": "4.2.0",
       },
       "devDependencies": {
@@ -184,6 +188,26 @@
         "vitest": "5.1.2",
       },
     },
+    "packages/inbox": {
+      "name": "@storm/inbox",
+      "dependencies": {
+        "@storm/framework": "workspace:*",
+        "@storm/kernel": "workspace:*",
+        "effect": "4.2.0",
+      },
+      "devDependencies": {
+        "@effect/tsgo": "0.76.0",
+        "@effect/vitest": "4.2.0",
+        "@storm/lint": "workspace:*",
+        "@storm/testing": "workspace:*",
+        "@types/bun": "1.4.5",
+        "@vitest/coverage-istanbul": "5.1.2",
+        "oxfmt": "0.81.0",
+        "oxlint": "1.96.0",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2",
+      },
+    },
     "packages/kernel": {
       "name": "@storm/kernel",
       "dependencies": {
@@ -240,6 +264,8 @@
     "packages/sessions": {
       "name": "@storm/sessions",
       "dependencies": {
+        "@storm/framework": "workspace:*",
+        "@storm/kernel": "workspace:*",
         "effect": "4.2.0",
       },
       "devDependencies": {
@@ -289,6 +315,26 @@
         "typescript": "7.0.2",
       },
     },
+    "packages/timeline": {
+      "name": "@storm/timeline",
+      "dependencies": {
+        "@storm/framework": "workspace:*",
+        "@storm/kernel": "workspace:*",
+        "effect": "4.2.0",
+      },
+      "devDependencies": {
+        "@effect/tsgo": "0.76.0",
+        "@effect/vitest": "4.2.0",
+        "@storm/lint": "workspace:*",
+        "@storm/testing": "workspace:*",
+        "@types/bun": "1.4.5",
+        "@vitest/coverage-istanbul": "5.1.2",
+        "oxfmt": "0.81.0",
+        "oxlint": "1.96.0",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2",
+      },
+    },
     "packages/topology": {
       "name": "@storm/topology",
       "dependencies": {
@@ -312,6 +358,8 @@
     "packages/work": {
       "name": "@storm/work",
       "dependencies": {
+        "@storm/framework": "workspace:*",
+        "@storm/kernel": "workspace:*",
         "effect": "4.2.0",
       },
       "devDependencies": {
@@ -627,6 +675,8 @@
 
     "@storm/identity": ["@storm/identity@workspace:packages/identity"],
 
+    "@storm/inbox": ["@storm/inbox@workspace:packages/inbox"],
+
     "@storm/kernel": ["@storm/kernel@workspace:packages/kernel"],
 
     "@storm/lint": ["@storm/lint@workspace:packages/lint"],
@@ -640,6 +690,8 @@
     "@storm/terminal": ["@storm/terminal@workspace:packages/terminal"],
 
     "@storm/testing": ["@storm/testing@workspace:packages/testing"],
+
+    "@storm/timeline": ["@storm/timeline@workspace:packages/timeline"],
 
     "@storm/tools": ["@storm/tools@workspace:tools"],
 
