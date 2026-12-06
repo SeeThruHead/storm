@@ -1,7 +1,6 @@
 import { Placement } from "@storm/graph/Definition.ts"
 import type { Definition, Mapping, NodeKind } from "@storm/graph/Definition.ts"
 import { Option, Schema } from "effect"
-import { kindWords } from "./GraphEditing.ts"
 
 type Rule = Mapping["rules"][number]
 
@@ -27,7 +26,20 @@ export const asChoices = [
 
 const levelWords = (level: string): string => (level === "slice" ? "team" : level)
 
-const kindsText = (kinds: ReadonlyArray<NodeKind>): string => kinds.map((kind) => `${kindWords[kind]}s`).join(", ")
+const kindPlurals: Readonly<Record<NodeKind, string>> = {
+  Human: "people",
+  Group: "teams",
+  Agent: "agents",
+  Pool: "pools of agents",
+  Queue: "queues",
+  Machine: "state machines",
+  Schedule: "schedules",
+  Terminal: "terminals",
+  Window: "windows",
+  Channel: "channels"
+}
+
+const kindsText = (kinds: ReadonlyArray<NodeKind>): string => kinds.map((kind) => kindPlurals[kind]).join(", ")
 
 export const ruleText = (rule: Rule): string => {
   const kinds = rule.when.kind === undefined ? "Nodes" : kindsText(rule.when.kind)

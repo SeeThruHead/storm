@@ -51,5 +51,9 @@ describe("SettingsRows", () => {
       ruleText({ when: { kind: ["Agent", "Terminal"], under: Level.make("slice") }, place: {} }),
       "Agents, terminals inside a team"
     )
+    assert.strictEqual(
+      ruleText({ when: { kind: ["Human", "Pool"], under: Level.make("slice") }, place: {} }),
+      "People, pools of agents inside a team"
+    )
   })
 })
