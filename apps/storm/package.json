@@ -23,6 +23,7 @@
     "@effect/platform-bun": "4.2.0",
     "@storm/artifacts": "workspace:*",
     "@storm/comms": "workspace:*",
+    "@storm/design-system": "workspace:*",
     "@storm/framework": "workspace:*",
     "@storm/graph": "workspace:*",
     "@storm/inbox": "workspace:*",

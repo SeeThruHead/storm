@@ -1,0 +1,60 @@
+import { KeyPopup } from "@storm/design-system/components/KeyPopup.tsx"
+import { ThemeStyle } from "@storm/design-system/components/ThemeStyle.tsx"
+import { Effect, Option } from "effect"
+import { Events, Reactive, Show, compose, withEffectProps, withProps } from "spar"
+import { currentScreen } from "./Derive.ts"
+import type { Screen } from "./Layout.ts"
+import { bindings, keyGroups, pressed } from "./Keys.ts"
+import { Live } from "./Live.ts"
+import { Mount } from "./Mount.tsx"
+
+const groups = Reactive.succeed(keyGroups(bindings))
+
+const isPrefix = (event: KeyboardEvent): boolean => event.ctrlKey && event.key.toLowerCase() === "a"
+
+const ignored = (key: string): boolean => key === "Shift" || key === "Control" || key === "Alt" || key === "Meta"
+
+export const Shell = compose(
+  withProps({}),
+  withEffectProps(
+    Effect.fnUntraced(function* () {
+      const live = yield* Live
+      const prefix = Reactive.map(live.state, (state) => state.viewer.prefix)
+      const run = (press: string) =>
+        Effect.andThen(live.commands.prefixSet(false), Effect.provideService(pressed(bindings, press), Live, live))
+      const onKey = Effect.fnUntraced(function* (event: KeyboardEvent) {
+        if (isPrefix(event)) {
+          yield* Effect.sync(() => event.preventDefault())
+          return yield* live.commands.prefixSet(true)
+        }
+        const waiting = yield* prefix.get
+        if (!waiting || ignored(event.key)) return
+        yield* Effect.sync(() => event.preventDefault())
+        yield* run(event.key)
+      })
+      yield* Events.onDocument("keydown", onKey)
+      return {
+        prefix,
+        theme: Reactive.map(live.state, (state) => state.viewer.theme),
+        screen: yield* Reactive.mapBy(
+          (screen: Screen) => screen.name,
+          Mount,
+          (screen) => ({
+            placement: Reactive.map(screen, (now) => now.root)
+          })
+        )(Reactive.map(live.state, (state) => Option.toArray(currentScreen(state)))),
+        onPress: (press: string) => run(press)
+      }
+    })
+  )
+)((props) => (
+  <div class="storm" data-theme={props.theme}>
+    <ThemeStyle />
+    {props.screen}
+    <Show when={props.prefix}>
+      <div class="keys-layer">
+        <KeyPopup prefix="Ctrl+A" groups={groups} onKey={props.onPress} />
+      </div>
+    </Show>
+  </div>
+))

@@ -3,13 +3,14 @@ import * as Action from "@storm/framework/Action.ts"
 import { client, serve } from "@storm/framework/Server.testing.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Effect, Layer } from "effect"
+import { actions, groups } from "../contract.ts"
 import * as Api from "./Api.ts"
 import * as Fakes from "./Fakes.ts"
 
-layer(serve(Api.actions, Api.handlers.pipe(Layer.provide(Fakes.layer))))("the Storm API", (served) => {
+layer(serve(actions, Api.handlers.pipe(Layer.provide(Fakes.layer))))("the Storm API", (served) => {
   served.effect("serves every context's actions from one endpoint", () =>
     Effect.gen(function* () {
-      const storm = yield* client(Api.actions)
+      const storm = yield* client(actions)
       const slices = yield* storm.ListSlices()
       const rooms = yield* storm.ListRooms()
       const boards = yield* storm.ListBoards()
@@ -32,9 +33,9 @@ layer(serve(Api.actions, Api.handlers.pipe(Layer.provide(Fakes.layer))))("the St
 
   served.effect("keeps every action tag unique across contexts, so merging drops none", () =>
     Effect.sync(() => {
-      const perContext = Api.groups.map((group) => group.requests.size).reduce((total, size) => total + size, 0)
+      const perContext = groups.map((group) => group.requests.size).reduce((total, size) => total + size, 0)
 
-      assert.strictEqual(Action.catalogue(Api.actions).length, perContext)
+      assert.strictEqual(Action.catalogue(actions).length, perContext)
     })
   )
 })

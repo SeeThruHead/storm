@@ -1,0 +1,22 @@
+import { Effect, Layer, Schedule, Stream } from "effect"
+import { Live } from "./Live.ts"
+import { StormApi } from "./StormApi.ts"
+
+const kept = <A, E>(name: string, work: Effect.Effect<A, E>) =>
+  work.pipe(
+    Effect.tapCause((cause) => Effect.logWarning(`${name} stopped, trying again`, cause)),
+    Effect.retry(Schedule.spaced("2 seconds")),
+    Effect.forkScoped
+  )
+
+export const layer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const { call } = yield* StormApi
+    const live = yield* Live
+
+    yield* kept("WatchGraph", Stream.runForEach(call("WatchGraph", undefined), live.commands.graphChanged))
+    yield* kept("WatchStatuses", Stream.runForEach(call("WatchStatuses", undefined), live.commands.statusChanged))
+    yield* kept("GetMapping", Effect.flatMap(call("GetMapping", undefined), live.commands.mappingLoaded))
+    yield* kept("ListProcesses", Effect.flatMap(call("ListProcesses", undefined), live.commands.processesLoaded))
+  })
+)

@@ -1,0 +1,132 @@
+import type { Definition, Mapping, Node, Slice } from "@storm/graph/Definition.ts"
+import { slicesOf } from "@storm/graph/Definition.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
+import type { AgentState, Status } from "@storm/sessions/Session.ts"
+import { isRunning } from "@storm/sessions/Session.ts"
+import { Option } from "effect"
+import type { LiveState } from "./Live.ts"
+import type { Screen } from "./Layout.ts"
+
+type Rule = Mapping["rules"][number]
+
+type Area = "sidebar" | "strip"
+
+export type Card = {
+  readonly node: NodeName
+  readonly slice: NodeName
+  readonly state: AgentState | "none"
+  readonly note: string
+}
+
+export type Entry = {
+  readonly slice: Slice
+  readonly members: ReadonlyArray<NodeName>
+  readonly running: number
+  readonly unreachable: number
+}
+
+const parentOf = (graph: Definition, name: NodeName): Option.Option<NodeName> => {
+  const node = graph.nodes[name]
+  if (node === undefined) return Option.none()
+  if (node._tag === "Human") return Option.none()
+  return Option.fromNullishOr(node.in)
+}
+
+const ancestors = (graph: Definition, name: NodeName, seen: ReadonlyArray<NodeName> = []): ReadonlyArray<NodeName> =>
+  Option.match(parentOf(graph, name), {
+    onNone: () => seen,
+    onSome: (parent) => (seen.includes(parent) ? seen : ancestors(graph, parent, [...seen, parent]))
+  })
+
+const levelOf = (node: Node | undefined): Option.Option<string> =>
+  node !== undefined && node._tag === "Group" ? Option.some(node.level) : Option.none()
+
+const isUnder = (graph: Definition, name: NodeName, level: string): boolean =>
+  ancestors(graph, name).some((above) => Option.contains(levelOf(graph.nodes[above]), level))
+
+const fits = (graph: Definition, name: NodeName, node: Node, rule: Rule): boolean => {
+  if (rule.when.level !== undefined && !Option.contains(levelOf(node), rule.when.level)) return false
+  if (rule.when.under !== undefined && !isUnder(graph, name, rule.when.under)) return false
+  return rule.when.kind === undefined || rule.when.kind.includes(node._tag)
+}
+
+const placementIn = (state: LiveState, name: NodeName, area: Area) =>
+  Option.flatMap(Option.fromNullishOr(state.graph.nodes[name]), (node) =>
+    Option.flatMap(
+      Option.fromNullishOr(
+        state.mapping.rules.find((rule) => rule.place[area] !== undefined && fits(state.graph, name, node, rule))
+      ),
+      (rule) => Option.fromNullishOr(rule.place[area])
+    )
+  )
+
+const placedAs = (state: LiveState, name: NodeName, area: Area, as: string): boolean =>
+  Option.exists(placementIn(state, name, area), (placement) => placement.as === as)
+
+const names = (graph: Definition): ReadonlyArray<NodeName> =>
+  Object.keys(graph.nodes).map((name) => NodeName.make(name))
+
+const inSlice = (state: LiveState, slice: NodeName) => (name: NodeName) => ancestors(state.graph, name).includes(slice)
+
+const statusOf = (state: LiveState, name: NodeName): Option.Option<Status> => Option.fromNullishOr(state.statuses[name])
+
+export const slices = (state: LiveState): ReadonlyArray<Slice> =>
+  slicesOf(state.graph, state.processes).filter((slice) => placedAs(state, slice.node, "sidebar", "entry"))
+
+export const currentSlice = (state: LiveState): Option.Option<Slice> => {
+  const all = slices(state)
+  return Option.orElse(Option.fromNullishOr(all.find((slice) => slice.node === state.viewer.slice)), () =>
+    Option.fromNullishOr(all[0])
+  )
+}
+
+export const entries = (state: LiveState): ReadonlyArray<Entry> =>
+  slices(state).map((slice) => {
+    const members = names(state.graph)
+      .filter(inSlice(state, slice.node))
+      .filter((name) => placedAs(state, name, "sidebar", "rollup"))
+    const known = members.flatMap((name) => Option.toArray(statusOf(state, name)))
+    return {
+      slice,
+      members,
+      running: known.filter(isRunning).length,
+      unreachable: known.filter((status) => status.state === "unreachable").length
+    }
+  })
+
+const cardOf =
+  (state: LiveState, slice: NodeName) =>
+  (node: NodeName): Card =>
+    Option.match(statusOf(state, node), {
+      onNone: () => ({ node, slice, state: "none", note: "Not started" }),
+      onSome: (status) => ({ node, slice, state: status.state, note: status.note })
+    })
+
+export const cards = (state: LiveState): ReadonlyArray<Card> =>
+  Option.match(currentSlice(state), {
+    onNone: () => [],
+    onSome: (slice) =>
+      names(state.graph)
+        .filter(inSlice(state, slice.node))
+        .filter((name) => placedAs(state, name, "strip", "card"))
+        .map(cardOf(state, slice.node))
+  })
+
+export const currentScreen = (state: LiveState): Option.Option<Screen> =>
+  Option.orElse(Option.fromNullishOr(state.screens.find((screen) => screen.name === state.viewer.screen)), () =>
+    Option.fromNullishOr(state.screens[0])
+  )
+
+const roleOf = (node: Node | undefined): Option.Option<string> =>
+  node !== undefined && (node._tag === "Agent" || node._tag === "Pool") ? Option.some(node.role) : Option.none()
+
+export const chatAgent = (state: LiveState): Option.Option<NodeName> =>
+  Option.orElse(Option.fromNullishOr(state.viewer.agent), () =>
+    Option.flatMap(currentSlice(state), (slice) =>
+      Option.fromNullishOr(
+        names(state.graph)
+          .filter(inSlice(state, slice.node))
+          .find((name) => Option.contains(roleOf(state.graph.nodes[name]), slice.process.chat))
+      )
+    )
+  )
