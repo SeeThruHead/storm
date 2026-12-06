@@ -1,12 +1,14 @@
 import { BunServices } from "@effect/platform-bun"
+import { SqliteClient } from "@effect/sql-sqlite-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { Definition, Processes } from "@storm/graph/Definition.ts"
 import type { Mapping } from "@storm/graph/Definition.ts"
-import { Network } from "@storm/graph/Network.ts"
+import { Network, isFlow } from "@storm/graph/Network.ts"
 import { NodeKinds } from "@storm/graph/NodeKind.ts"
 import type { Behaviour, Message } from "@storm/graph/NodeKind.ts"
 import * as Runtime from "@storm/graph/Runtime.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
+import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import * as AgentSession from "@storm/sessions/agent/AgentSession.ts"
@@ -14,8 +16,9 @@ import type { ClaudeCode } from "@storm/sessions/agent/ClaudeCode.ts"
 import * as Recorded from "@storm/sessions/agent/Recorded.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
 import { Duration, Effect, FileSystem, Layer, Ref, Schedule, Schema } from "effect"
-import { TestRunner } from "effect/cluster"
-import { SecureRandom } from "effect/crypto"
+import { SingleRunner, TestRunner } from "effect/cluster"
+import type { MessageStorage, Runners, Sharding } from "effect/cluster"
+import { Digest, SecureRandom } from "effect/crypto"
 import * as AgentKind from "./AgentKind.ts"
 
 const node = (name: string) => NodeName.make(name)
@@ -54,31 +57,88 @@ const recording = (seen: Ref.Ref<ReadonlyArray<Message>>): Behaviour => ({
   receive: (_, message) => Ref.update(seen, (messages) => [...messages, message])
 })
 
-const kinds = (seen: Ref.Ref<ReadonlyArray<Message>>, claude: Layer.Layer<ClaudeCode>) =>
-  Layer.unwrap(Effect.map(AgentKind.make, (agent) => NodeKinds.layer({ Agent: agent, Human: recording(seen) }))).pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        claude,
-        AgentSession.memoryLedger,
-        TerminalsFake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
-        SecureRandom.layerWebCrypto
-      )
-    )
+const needs = (claude: Layer.Layer<ClaudeCode>) =>
+  Layer.mergeAll(
+    claude,
+    AgentSession.memoryLedger,
+    TerminalsFake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+    SecureRandom.layerWebCrypto
   )
 
-const storm = (behaviours: Layer.Layer<NodeKinds>) =>
+const kinds = (seen: Ref.Ref<ReadonlyArray<Message>>, claude: Layer.Layer<ClaudeCode>) =>
+  Layer.unwrap(Effect.map(AgentKind.make, (agent) => NodeKinds.layer({ Agent: agent, Human: recording(seen) }))).pipe(
+    Layer.provide(needs(claude))
+  )
+
+const heldKinds = (seen: Ref.Ref<ReadonlyArray<Message>>) =>
+  NodeKinds.layer({ Agent: AgentKind.held, Human: recording(seen) })
+
+const singleRunner = (filename: string) =>
+  SingleRunner.layer({
+    runnerStorage: "memory",
+    shardingConfig: {
+      entityMessagePollInterval: Duration.millis(50),
+      entityTerminationTimeout: Duration.millis(100)
+    }
+  }).pipe(Layer.provide(SqliteClient.layer({ filename })), Layer.provide(Digest.layerWebCrypto))
+
+const storm = <E>(
+  behaviours: Layer.Layer<NodeKinds>,
+  cluster: Layer.Layer<Sharding.Sharding | Runners.Runners | MessageStorage.MessageStorage, E>,
+  facts: string
+) =>
   Runtime.layer({ graph: team, owner: node("shane"), mapping, processes }).pipe(
     Layer.provide(behaviours),
-    Layer.provideMerge(TestRunner.layer),
-    Layer.provideMerge(FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(":memory:")))),
+    Layer.provideMerge(cluster),
+    Layer.provideMerge(FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(facts)))),
     Layer.provide(SecureRandom.layerWebCrypto)
   )
 
-const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) =>
+const inMemory = (behaviours: Layer.Layer<NodeKinds>) => storm(behaviours, TestRunner.layer, ":memory:")
+
+const until = <A, R>(read: Effect.Effect<A, never, R>, done: (value: A) => boolean) =>
   read.pipe(
     Effect.repeat({ until: done, schedule: Schedule.spaced(Duration.millis(10)) }),
     Effect.timeout(Duration.seconds(5))
   )
+
+const isSent = Schema.is(Schema.TaggedStruct("MessageSent", {}))
+
+const sentCount = FactLog.use((log) => log.after(start, Number.MAX_SAFE_INTEGER)).pipe(
+  Effect.orDie,
+  Effect.map((facts) => facts.filter(isFlow).filter((fact) => isSent(fact.data)).length)
+)
+
+const isWorkerUp = Schema.is(Schema.TaggedStruct("NodeUp", { node: Schema.Literal("worker") }))
+
+const workerUp = FactLog.use((log) => log.after(start, Number.MAX_SAFE_INTEGER)).pipe(
+  Effect.orDie,
+  Effect.map((facts) => facts.filter(isFlow).some((fact) => isWorkerUp(fact.data)))
+)
+
+const ackWindow = Duration.millis(300)
+
+const sendToWorker = Effect.fnUntraced(function* (text: string) {
+  const network = yield* Network
+  const outlets = yield* network.contextFor(node("lead")).outlets
+  const toWorker = yield* Effect.fromNullishOr(outlets.find((outlet) => outlet.to === node("worker")))
+
+  return yield* toWorker.send(text)
+})
+
+const answering = (prompt: string) => [
+  { type: "system", subtype: "init", session_id: "5a1e0c3d-7b2f-4e0a-9c61-0d4b8f2e7a90" },
+  {
+    type: "assistant",
+    parent_tool_use_id: null,
+    message: {
+      content: [
+        { type: "tool_use", name: "mcp__storm__tell_lead", input: { text: `answered: ${prompt.split("\n").at(-1)}` } }
+      ]
+    }
+  },
+  { type: "result", is_error: false }
+]
 
 const toolsOf = Effect.fnUntraced(function* (name: string) {
   const network = yield* Network
@@ -101,7 +161,7 @@ describe("the agent node kind", () => {
         yield* toWorker.send("Is step 2 done?")
 
         return yield* until(Ref.get(seen), (messages) => messages.length > 0)
-      }).pipe(Effect.provide(storm(kinds(seen, claude.layer))))
+      }).pipe(Effect.provide(inMemory(kinds(seen, claude.layer))))
 
       const answers = yield* sentAndAnswered
 
@@ -118,11 +178,42 @@ describe("the agent node kind", () => {
       const claude = yield* recorded
 
       const [worker, pm] = yield* Effect.all([toolsOf("worker"), toolsOf("pm")]).pipe(
-        Effect.provide(storm(kinds(seen, claude.layer)))
+        Effect.provide(inMemory(kinds(seen, claude.layer)))
       )
 
       assert.deepStrictEqual(worker, ["tell_lead"])
       assert.deepStrictEqual(pm, ["report_to_lead"])
     })
+  )
+
+  it.live("before auth, an agent holds its letters unacked; once it starts they are all delivered, in order", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const directory = yield* fs.makeTempDirectoryScoped()
+      const facts = `${directory}/facts.db`
+      const cluster = `${directory}/cluster.db`
+      const whileHeld = yield* Ref.make<ReadonlyArray<Message>>([])
+      const afterStart = yield* Ref.make<ReadonlyArray<Message>>([])
+      const claude = yield* Recorded.reflecting(answering)
+
+      yield* Effect.gen(function* () {
+        yield* sendToWorker("first")
+        yield* sendToWorker("second")
+        yield* until(sentCount, (sent) => sent >= 2)
+        yield* until(workerUp, (up) => up)
+        yield* Effect.sleep(ackWindow)
+      }).pipe(Effect.provide(storm(heldKinds(whileHeld), singleRunner(cluster), facts)))
+
+      const heard = yield* Ref.get(whileHeld)
+      const answers = yield* until(Ref.get(afterStart), (messages) => messages.length >= 2).pipe(
+        Effect.provide(storm(kinds(afterStart, claude.layer), singleRunner(cluster), facts))
+      )
+
+      assert.deepStrictEqual(heard, [])
+      assert.deepStrictEqual(
+        answers.map((answer) => answer.text),
+        ["answered: first", "answered: second"]
+      )
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
   )
 })

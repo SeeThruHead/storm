@@ -98,3 +98,5 @@ export const make = Effect.gen(function* () {
 
   return behaviour
 })
+
+export const held: Behaviour = { receive: () => Effect.never }

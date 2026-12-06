@@ -36,6 +36,7 @@
     "spar": "workspace:*"
   },
   "devDependencies": {
+    "@effect/sql-sqlite-bun": "4.2.0",
     "@effect/tsgo": "0.76.0",
     "@effect/vitest": "4.2.0",
     "@playwright/test": "1.65.1",

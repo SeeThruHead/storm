@@ -37,7 +37,9 @@ const replay = (client: Client, prefix: string, turn: ReadonlyArray<unknown>) =>
     Stream.tap(runTool(client, prefix))
   )
 
-export const make = Effect.fn("Recorded.make")(function* (recording: Recording) {
+export type TurnFor = (prompt: string, turn: number) => ReadonlyArray<unknown>
+
+export const reflecting = Effect.fn("Recorded.reflecting")(function* (turnFor: TurnFor) {
   const openings = yield* Ref.make<ReadonlyArray<Opening>>([])
 
   const open = (opening: Opening) =>
@@ -49,16 +51,13 @@ export const make = Effect.fn("Recorded.make")(function* (recording: Recording) 
 
         return opening.prompts.pipe(
           Stream.zipWithIndex,
-          Stream.flatMap(([, turn]) =>
-            replay(
-              client,
-              toolPrefix(opening),
-              Option.getOrElse(Arr.get(recording, turn), () => [])
-            )
-          )
+          Stream.flatMap(([prompt, turn]) => replay(client, toolPrefix(opening), turnFor(prompt, turn)))
         )
       })
     )
 
   return { openings, layer: Layer.succeed(ClaudeCode, ClaudeCode.of({ open })) }
 })
+
+export const make = (recording: Recording) =>
+  reflecting((_, turn) => Option.getOrElse(Arr.get(recording, turn), () => []))
