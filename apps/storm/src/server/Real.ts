@@ -7,10 +7,9 @@ import * as MailboxRepo from "@storm/graph/MailboxRepo.ts"
 import { NodeKinds } from "@storm/graph/NodeKind.ts"
 import * as Runtime from "@storm/graph/Runtime.ts"
 import * as Inbox from "@storm/inbox/Fake.ts"
-import { NodeName } from "@storm/kernel/Ids.ts"
+import { MachineName, NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
-import * as Sessions from "@storm/sessions/Fake.ts"
 import * as AgentSdk from "@storm/sessions/agent/AgentSdk.ts"
 import * as FactLedger from "@storm/sessions/agent/FactLedger.ts"
 import * as Timeline from "@storm/timeline/Fake.ts"
@@ -18,6 +17,7 @@ import * as Work from "@storm/work/Fake.ts"
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as AgentKind from "./AgentKind.ts"
+import * as AgentSessions from "./AgentSessions.ts"
 import * as Keeper from "./Keeper.ts"
 
 export type Settings = {
@@ -26,6 +26,7 @@ export type Settings = {
   readonly home: string
   readonly shell: string
   readonly path: string
+  readonly machine: string
   readonly agents: Option.Option<AgentSdk.Settings>
 }
 
@@ -61,7 +62,10 @@ const live = Effect.fn("Real.live")(function* (settings: Settings) {
     Layer.provideMerge(keeper)
   )
 
-  return Layer.mergeAll(nodes, Comms.layer, Work.layer, Artifacts.layer, Timeline.layer, Inbox.layer, Sessions.layer)
+  const machine = yield* Schema.decodeEffect(MachineName)(settings.machine)
+  const sessions = AgentSessions.layer({ home: settings.home, machine }).pipe(Layer.provide(nodes))
+
+  return Layer.mergeAll(nodes, sessions, Comms.layer, Work.layer, Artifacts.layer, Timeline.layer, Inbox.layer)
 })
 
 export const layer = (settings: Settings) =>

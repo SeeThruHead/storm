@@ -20,6 +20,7 @@ import { Terminals } from "../Terminals.ts"
 import { type Outlet, handledTools } from "./AgentTools.ts"
 import { ClaudeCode, type ClaudeSessionId, type HarnessEvent } from "./ClaudeCode.ts"
 import * as McpBridge from "./McpBridge.ts"
+import * as Turns from "./Turns.ts"
 
 export const LetterId = Schema.NonEmptyString.pipe(Schema.brand("LetterId"))
 export type LetterId = typeof LetterId.Type
@@ -81,13 +82,7 @@ type Pending = {
   readonly done: Deferred.Deferred<void, TurnFailed>
 }
 
-const toolServer = "storm"
-
 const keptEntries = 10_000
-
-const toolPrefix = `mcp__${toolServer}__`
-
-const againNote = "This message is being delivered again after an interruption; you may already have acted on it."
 
 const encodeJson = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))
 
@@ -98,32 +93,27 @@ const stamp = Effect.gen(function* () {
   return { id, at }
 })
 
-const sender = (letter: Letter, again: boolean) => (again ? `${letter.from} (again)` : letter.from)
-
 const userTurn = (letter: Letter, again: boolean) =>
   stamp.pipe(
     Effect.map((entry): TranscriptEntry => ({
       _tag: "UserTurn",
       ...entry,
-      text: `${sender(letter, again)}: ${letter.text}`
+      text: Turns.userText({ from: letter.from, text: letter.text, again })
     }))
   )
 
-const toolName = (tool: string) => (tool.startsWith(toolPrefix) ? tool.slice(toolPrefix.length) : tool)
-
 const toolCall = (tool: string, input: unknown) =>
   Effect.all([stamp, encodeJson(input).pipe(Effect.orDie)]).pipe(
-    Effect.map(([entry, summary]): TranscriptEntry => ({ _tag: "ToolCall", ...entry, tool: toolName(tool), summary }))
+    Effect.map(([entry, summary]): TranscriptEntry => ({
+      _tag: "ToolCall",
+      ...entry,
+      tool: Turns.toolName(tool),
+      summary
+    }))
   )
 
 const agentTurn = (text: string) =>
   stamp.pipe(Effect.map((entry): TranscriptEntry => ({ _tag: "AgentTurn", ...entry, text })))
-
-const prompt = (letter: Letter, again: boolean) => {
-  const message = `Message from ${letter.from}:\n\n${letter.text}`
-
-  return again ? `${againNote}\n\n${message}` : message
-}
 
 const endedBecause = (exit: Exit.Exit<void, unknown>) =>
   Exit.isSuccess(exit) ? "The Claude session ended." : Cause.pretty(exit.cause)
@@ -145,7 +135,7 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
     Stream.mapEffect((outlets) => handledTools(spec.name, outlets)),
     Stream.provideService(Terminals, terminals)
   )
-  const server = yield* McpBridge.serve(toolServer, firstTools, laterTools)
+  const server = yield* McpBridge.serve(Turns.toolServer, firstTools, laterTools)
 
   const publish = (entry: Effect.Effect<TranscriptEntry, never, SecureRandom.SecureRandom>) =>
     entry.pipe(Effect.flatMap((made) => PubSub.publish(transcript, made)))
@@ -176,7 +166,7 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
     yield* Queue.offer(inFlight, pending.done)
     yield* publish(userTurn(pending.letter, again))
 
-    return prompt(pending.letter, again)
+    return Turns.prompt({ from: pending.letter.from, text: pending.letter.text, again })
   })
 
   const prompts = Stream.fromQueue(letters).pipe(

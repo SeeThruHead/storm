@@ -1,4 +1,4 @@
-import { FactId, NodeName, generateId } from "@storm/kernel/Ids.ts"
+import { FactId, NodeName, SessionId, generateId } from "@storm/kernel/Ids.ts"
 import { FactKind } from "@storm/primitives/Fact.ts"
 import type { StoredFact } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
@@ -89,3 +89,25 @@ export const layer = Layer.effect(
     })
   })
 )
+
+export const Started = Schema.Struct({ agent: NodeName, claude: ClaudeSessionId, at: Schema.DateTimeUtc })
+export type Started = typeof Started.Type
+
+const StartedSessions = Schema.Record(SessionId, Started)
+type StartedSessions = typeof StartedSessions.Type
+
+const readSessionId = Schema.decodeUnknownOption(SessionId)
+
+const withStarted = (sessions: StartedSessions, fact: StoredFact): StartedSessions =>
+  Option.match(Option.all([readSessionId(fact.id), decodeSession(fact.data)]), {
+    onNone: () => sessions,
+    onSome: ([id, { agent, session }]) => ({ ...sessions, [id]: { agent, claude: session, at: fact.at } })
+  })
+
+export const startedSessions = Projection.make({
+  name: ProjectionName.make("agent-sessions-started"),
+  state: Schema.toCodecJson(StartedSessions),
+  initial: {},
+  step: (sessions: StartedSessions, fact: StoredFact) =>
+    fact.kind === sessionStarted ? withStarted(sessions, fact) : sessions
+})

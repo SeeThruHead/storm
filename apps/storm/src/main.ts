@@ -23,7 +23,8 @@ const settings = Config.all({
     graph: Config.String("STORM_GRAPH").pipe(Config.withDefault(here("../graph.json"))),
     home,
     shell: Config.String("SHELL").pipe(Config.withDefault("/bin/bash")),
-    path: Config.String("PATH")
+    path: Config.String("PATH"),
+    machine: Config.String("STORM_MACHINE").pipe(Config.withDefault("sthdev"))
   })
 })
 
