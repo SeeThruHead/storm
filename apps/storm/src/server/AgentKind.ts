@@ -9,7 +9,7 @@ import type { NodeName } from "@storm/kernel/Ids.ts"
 import * as AgentSession from "@storm/sessions/agent/AgentSession.ts"
 import { OutletName, OutletRefused } from "@storm/sessions/agent/AgentTools.ts"
 import type { Outlet as AgentOutlet } from "@storm/sessions/agent/AgentTools.ts"
-import { Effect, Option, Ref, Schema, type Scope, Stream } from "effect"
+import { DateTime, Effect, Option, Ref, Schema, type Scope, Stream } from "effect"
 import { AgentStates, reading, waiting } from "./AgentStates.ts"
 
 type Agent = Effect.Success<ReturnType<typeof AgentSession.start>>
@@ -129,6 +129,12 @@ export const make = Effect.gen(function* () {
       record: recorderFor(context)
     })
 
+    const upAt = yield* DateTime.now
+    yield* agent.transcript.pipe(
+      Stream.filter((entry) => DateTime.isGreaterThan(entry.at, upAt)),
+      Stream.runForEach(() => context.progressed),
+      Effect.forkScoped
+    )
     yield* Ref.update(open, (all) => new Map([...all, [context.name, agent]]))
     yield* states.set(context.name, "asleep", waiting)
     yield* Effect.addFinalizer(() => forget(context.name))

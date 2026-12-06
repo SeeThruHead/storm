@@ -13,6 +13,7 @@ import { encodeMappingSet, mappingOf, mappingSetKind } from "./GraphFacts.ts"
 import { Graph } from "./Graph.ts"
 import * as NodeEntity from "./NodeEntity.ts"
 import { Network, nodeName } from "./Network.ts"
+import { Leases } from "./Leases.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { NotAWindow, Unconnected } from "./NodeKind.ts"
 import { expand } from "./Preset.ts"
@@ -156,5 +157,6 @@ const live = (options: Options) =>
 export const layer = (options: Options) =>
   live(options).pipe(
     Layer.provide(NodeEntity.layer),
-    Layer.provideMerge(Network.layer(expand(options.graph, options.processes, options.owner), options.owner))
+    Layer.provideMerge(Network.layer(expand(options.graph, options.processes, options.owner), options.owner)),
+    Layer.provideMerge(Leases.layer)
   )

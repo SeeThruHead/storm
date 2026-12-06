@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { Definition, Processes, empty, merge, slicesOf } from "./Definition.ts"
 
 const processes = Schema.decodeSync(Processes)({
@@ -61,5 +61,23 @@ describe("Definition.slicesOf", () => {
         ["atlas", "own"]
       ]
     )
+  })
+})
+
+const queueWith = (lease: string) => ({ nodes: { tickets: { _tag: "Queue", display: "Tickets", lease } }, edges: [] })
+
+describe("a queue's lease", () => {
+  const decoded = Schema.decodeUnknownOption(Definition)
+
+  it("is read from the graph as a length of time", () => {
+    assert.isTrue(Option.isSome(decoded(queueWith("30 minutes"))))
+  })
+
+  it("refuses a lease of no time at all, which would take every item back at once", () => {
+    assert.isTrue(Option.isNone(decoded(queueWith("0 millis"))))
+  })
+
+  it("leaves a queue without one as it was: an item is held until it is released", () => {
+    assert.isTrue(Option.isSome(decoded({ nodes: { tickets: { _tag: "Queue", display: "Tickets" } }, edges: [] })))
   })
 })

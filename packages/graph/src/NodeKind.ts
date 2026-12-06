@@ -63,6 +63,7 @@ export type NodeContext = {
   readonly outlets: Effect.Effect<ReadonlyArray<Outlet>>
   readonly outletChanges: Stream.Stream<ReadonlyArray<Outlet>>
   readonly record: (event: NewEvent) => Effect.Effect<EventRecorded, EventRefused | FactUnrecorded>
+  readonly progressed: Effect.Effect<void>
 }
 
 export type Behaviour<R = never> = {

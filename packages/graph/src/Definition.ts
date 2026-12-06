@@ -1,6 +1,6 @@
 import { Events } from "./Events.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
-import { Option, Schema } from "effect"
+import { Duration, Option, Schema } from "effect"
 
 export const Role = Schema.NonEmptyString.pipe(Schema.brand("Role"))
 export type Role = typeof Role.Type
@@ -40,7 +40,14 @@ export const Pool = Schema.TaggedStruct("Pool", {
   size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
 })
 
-export const Queue = Schema.TaggedStruct("Queue", { ...placed, display: Schema.NonEmptyString })
+export const Lease = Schema.DurationFromString.check(Schema.makeFilter(Duration.isPositive)).pipe(Schema.brand("Lease"))
+export type Lease = typeof Lease.Type
+
+export const Queue = Schema.TaggedStruct("Queue", {
+  ...placed,
+  display: Schema.NonEmptyString,
+  lease: Schema.optionalKey(Lease)
+})
 
 export const Machine = Schema.TaggedStruct("Machine", { ...placed, display: Schema.NonEmptyString })
 

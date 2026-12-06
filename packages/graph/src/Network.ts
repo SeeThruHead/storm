@@ -8,7 +8,7 @@ import { FactLog, appendSurely } from "@storm/primitives/FactLog.ts"
 import type { FactLogUnavailable, FactUnrecorded } from "@storm/primitives/FactLog.ts"
 import { Context, DateTime, Effect, Layer, Option, Result, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
-import type { Definition, Node } from "./Definition.ts"
+import type { Definition, Lease, Node } from "./Definition.ts"
 import { applyAll } from "./Edit.ts"
 import type { Edit } from "./Edit.ts"
 import type { NewEvent } from "./Events.ts"
@@ -24,6 +24,7 @@ import type { Hop } from "./Route.ts"
 import * as Queue from "./Queue.ts"
 import type { QueueItem } from "./Queue.ts"
 import { DeliveryTries } from "./TriesRepo.ts"
+import { Leases } from "./Leases.ts"
 
 export { editKind } from "./GraphFacts.ts"
 
@@ -59,6 +60,19 @@ const isParkingOf =
   (flow: Flow): flow is Parking =>
     (flow._tag === "MessageDeadLettered" || flow._tag === "MessageResent") && flow.id === id
 const mayRelease = (hold: Queue.Hold, by: NodeName, owner: NodeName): boolean => hold.holder === by || by === owner
+
+const leaseOf = (definition: Definition, queue: NodeName): Option.Option<Lease> => {
+  const node = definition.nodes[queue]
+  if (node?._tag !== "Queue") return Option.none()
+
+  return Option.fromNullishOr(node.lease)
+}
+
+const untilFor = (definition: Definition, queue: NodeName, at: DateTime.Utc): { readonly until?: DateTime.Utc } =>
+  Option.match(leaseOf(definition, queue), {
+    onNone: () => ({}),
+    onSome: (lease) => ({ until: DateTime.addDuration(at, lease) })
+  })
 
 export class Network extends Context.Service<
   Network,
@@ -99,6 +113,7 @@ export class Network extends Context.Service<
         const replayedBase = yield* log.facts(start).pipe(Stream.runFold(() => base, replayed))
         const definition = yield* SubscriptionRef.make(replayedBase)
         const deliveryTries = yield* DeliveryTries
+        const leases = yield* Leases
 
         const newId = <A>(id: Schema.Codec<A, string>) =>
           generateId(id).pipe(Effect.provideService(SecureRandom.SecureRandom, random))
@@ -134,7 +149,9 @@ export class Network extends Context.Service<
           if (Option.isNone(item)) return item
           const at = yield* DateTime.now
           const { id, text } = item.value
-          yield* commit({ _tag: "ItemTaken", at, queue, by, item: text, id }, Option.none())
+          const current = yield* SubscriptionRef.get(definition)
+          const until = untilFor(current, queue, at)
+          yield* commit({ _tag: "ItemTaken", at, queue, by, item: text, id, ...until }, Option.none())
 
           return item
         })
@@ -233,6 +250,7 @@ export class Network extends Context.Service<
 
         const contextFor = (name: NodeName): NodeContext => ({
           name,
+          progressed: leases.progressed(name),
           node: Effect.map(SubscriptionRef.get(definition), (current) => Option.fromNullishOr(current.nodes[name])),
           outlets: Effect.map(SubscriptionRef.get(definition), (current) => outletsOf(current, name)),
           outletChanges: SubscriptionRef.changes(definition).pipe(

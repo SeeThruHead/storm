@@ -141,6 +141,7 @@ const asleep: NodeContext = {
   node: Effect.succeedNone,
   outlets: Effect.succeed([]),
   outletChanges: Stream.empty,
+  progressed: Effect.void,
   record: (event) => Effect.fail(new EventRefused({ node: lead, kind: event.kind, message: "asleep" }))
 }
 

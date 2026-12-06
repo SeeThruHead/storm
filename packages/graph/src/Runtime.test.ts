@@ -578,6 +578,8 @@ describe("Graph runtime", () => {
 
   const queueNode = node("storm-queue")
 
+  const shortLeaseQueue = Schema.decodeSync(Node)({ _tag: "Queue", display: "Queue", lease: "300 millis" })
+
   it.live("a holder puts its item back for the next taker, and anyone else but the owner is refused", () =>
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])
@@ -606,6 +608,28 @@ describe("Graph runtime", () => {
           ["worker-2", "shane", "first"],
           ["worker-1", "worker-1", "first"]
         ])
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
+    })
+  )
+
+  it.live("an item taken from a queue with a lease goes back to the next taker when its holder writes nothing", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      yield* Effect.gen(function* () {
+        const network = yield* Network
+        const graph = yield* Graph
+        const log = yield* FactLog
+        yield* graph.apply({ _tag: "ChangeNode", name: queueNode, node: shortLeaseQueue }, owner)
+        yield* fedQueue
+        const held = yield* network.takeNext(queueNode, node("worker-1")).pipe(Effect.flatMap(Effect.fromOption))
+        yield* until(log.state(Queue.queues).pipe(Effect.orDie), (state) =>
+          Option.isNone(Queue.holdOf(state, queueNode, held.id))
+        )
+        const next = yield* network.takeNext(queueNode, node("worker-2")).pipe(Effect.flatMap(Effect.fromOption))
+        const trail = yield* releasedFlows
+
+        assert.strictEqual(next.id, held.id)
+        assert.deepStrictEqual(trail, [["worker-1", "storm-queue", "first"]])
       }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
     })
   )

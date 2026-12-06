@@ -1,9 +1,9 @@
 import { Actor } from "@storm/kernel/Actor.ts"
-import { EventId, MarkId, MessageId, NodeName } from "@storm/kernel/Ids.ts"
+import { EventId, FactId, MarkId, MessageId, NodeName, generateId } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { FactKind } from "@storm/primitives/Fact.ts"
 import type { StoredFact } from "@storm/primitives/Fact.ts"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { EdgeKind } from "./Definition.ts"
 import { EventKind, NewEvent } from "./Events.ts"
 
@@ -31,7 +31,8 @@ export const ItemTaken = Schema.TaggedStruct("ItemTaken", {
   queue: NodeName,
   by: NodeName,
   item: Schema.NonEmptyString,
-  id: Schema.optionalKey(MessageId)
+  id: Schema.optionalKey(MessageId),
+  until: Schema.optionalKey(Schema.DateTimeUtc)
 })
 
 export const ItemReleased = Schema.TaggedStruct("ItemReleased", {
@@ -40,7 +41,17 @@ export const ItemReleased = Schema.TaggedStruct("ItemReleased", {
   holder: NodeName,
   by: NodeName,
   item: Schema.NonEmptyString,
-  id: MessageId
+  id: MessageId,
+  lapsed: Schema.optionalKey(Schema.DateTimeUtc)
+})
+
+export const ItemRenewed = Schema.TaggedStruct("ItemRenewed", {
+  ...at,
+  queue: NodeName,
+  holder: NodeName,
+  item: Schema.NonEmptyString,
+  id: MessageId,
+  until: Schema.DateTimeUtc
 })
 
 export const MachineChanged = Schema.TaggedStruct("MachineChanged", {
@@ -104,6 +115,7 @@ export const Flow = Schema.Union([
   ItemEnqueued,
   ItemTaken,
   ItemReleased,
+  ItemRenewed,
   MachineChanged,
   NodeUp,
   NodeAsleep,
@@ -120,3 +132,12 @@ export type Flow = typeof Flow.Type
 export const flowKind = FactKind.make("graph.flow")
 
 export const isFlow = (fact: StoredFact): boolean => fact.kind === flowKind
+
+const encodeFlow = Schema.encodeEffect(Schema.toCodecJson(Flow))
+
+export const flowFact = Effect.fn("Flow.fact")(function* (flow: Flow) {
+  const id = yield* generateId(FactId)
+  const data = yield* encodeFlow(flow).pipe(Effect.orDie)
+
+  return { id, at: flow.at, kind: flowKind, data }
+})

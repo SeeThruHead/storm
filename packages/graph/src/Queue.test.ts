@@ -3,7 +3,10 @@ import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { DateTime, Option, Schema } from "effect"
 import type { Flow } from "./Flow.ts"
 import { entriesIn, gone, holdOf, next, step } from "./Queue.ts"
-import type { Queues } from "./Queue.ts"
+import type { LeaseTerm } from "./Queue.ts"
+import { Queues } from "./Queue.ts"
+
+const sameQueues = Schema.toEquivalence(Queues)
 
 const queue = NodeName.make("tickets")
 const worker = NodeName.make("worker")
@@ -96,7 +99,9 @@ const Op = Schema.Union([
   Schema.TaggedStruct("Enqueue", { item: Slot }),
   Schema.TaggedStruct("Take", { by: Taker }),
   Schema.TaggedStruct("Release", { item: Slot, by: Taker }),
-  Schema.TaggedStruct("Remove", { by: Taker })
+  Schema.TaggedStruct("Remove", { by: Taker }),
+  Schema.TaggedStruct("Renew", { item: Slot, by: Taker }),
+  Schema.TaggedStruct("Lapse", { item: Slot, stale: Schema.Boolean })
 ])
 type Op = typeof Op.Type
 
@@ -106,6 +111,7 @@ type Run = {
   readonly releases: Readonly<Record<string, number>>
   readonly enqueued: ReadonlyArray<MessageId>
   readonly takenWhileHeld: boolean
+  readonly staleLapseChanged: boolean
 }
 
 const counted = (counts: Readonly<Record<string, number>>, ids: ReadonlyArray<MessageId>) =>
@@ -122,10 +128,59 @@ const taking = (run: Run, by: NodeName): Run =>
     onNone: () => run,
     onSome: (item) => ({
       ...run,
-      queues: step(run.queues, { _tag: "ItemTaken", at, queue, by, item: item.text, id: item.id }),
+      queues: step(run.queues, { _tag: "ItemTaken", at, queue, by, item: item.text, id: item.id, until: later }),
       takes: counted(run.takes, [item.id]),
       takenWhileHeld: run.takenWhileHeld || isHeld(run.queues, item.id)
     })
+  })
+
+const later = DateTime.makeUnsafe(60_000)
+
+const termOf = (queues: Queues, id: MessageId): Option.Option<LeaseTerm> =>
+  Option.fromNullishOr(
+    entriesIn(queues, queue).flatMap((entry) =>
+      entry._tag === "Held" && entry.item.id === id && entry.lease ? [entry.lease] : []
+    )[0]
+  )
+
+const renewing = (run: Run, id: MessageId, by: NodeName): Run => {
+  const until = DateTime.add(
+    Option.getOrElse(
+      Option.map(termOf(run.queues, id), (term) => term.until),
+      () => later
+    ),
+    { minutes: 1 }
+  )
+
+  return {
+    ...run,
+    queues: step(run.queues, { _tag: "ItemRenewed", at, queue, holder: by, item: `item ${id}`, id, until })
+  }
+}
+
+const lapsing = (run: Run, id: MessageId, stale: boolean): Run =>
+  Option.match(Option.all([holdOf(run.queues, queue, id), termOf(run.queues, id)]), {
+    onNone: () => run,
+    onSome: ([hold, term]) => {
+      const lapsed = stale ? DateTime.subtract(term.until, { minutes: 1 }) : term.until
+      const after = step(run.queues, {
+        _tag: "ItemReleased",
+        at,
+        queue,
+        holder: hold.holder,
+        by: queue,
+        item: hold.item.text,
+        id,
+        lapsed
+      })
+
+      return {
+        ...run,
+        queues: after,
+        releases: counted(run.releases, stale ? [] : [id]),
+        staleLapseChanged: run.staleLapseChanged || (stale && !sameQueues(after, run.queues))
+      }
+    }
   })
 
 const played = (run: Run, op: Op): Run => {
@@ -135,6 +190,8 @@ const played = (run: Run, op: Op): Run => {
     return { ...run, queues: step(run.queues, enqueued(id)), enqueued: known }
   }
   if (op._tag === "Take") return taking(run, takerAt(op.by))
+  if (op._tag === "Renew") return renewing(run, idAt(op.item), takerAt(op.by))
+  if (op._tag === "Lapse") return lapsing(run, idAt(op.item), op.stale)
   if (op._tag === "Release") {
     const id = idAt(op.item)
     const by = takerAt(op.by)
@@ -149,7 +206,14 @@ const played = (run: Run, op: Op): Run => {
   return { ...run, queues: gone(run.queues, by), releases: counted(run.releases, heldIds(run.queues, by)) }
 }
 
-const fresh: Run = { queues: {}, takes: {}, releases: {}, enqueued: [], takenWhileHeld: false }
+const fresh: Run = {
+  queues: {},
+  takes: {},
+  releases: {},
+  enqueued: [],
+  takenWhileHeld: false,
+  staleLapseChanged: false
+}
 
 const prefixes = (ops: ReadonlyArray<Op>): ReadonlyArray<Run> =>
   ops.reduce<ReadonlyArray<Run>>((runs, op) => [...runs, played(runs.at(-1) ?? fresh, op)], [fresh])
@@ -186,7 +250,7 @@ describe("Queue releases", () => {
   })
 
   it.prop(
-    "across any takes, releases and removals no item is lost, held twice, or handed out while held",
+    "across any takes, releases, removals, renewals and lapses no item is lost, held twice, or handed out while held, and a stale lapse changes nothing",
     { ops: Schema.Array(Op) },
     ({ ops }) => {
       const runs = prefixes(ops)
@@ -194,6 +258,7 @@ describe("Queue releases", () => {
       assert.isTrue(runs.every(keepsEveryItemOnce))
       assert.isTrue(runs.every(handsEachHoldOutOnce))
       assert.isFalse(runs.some((run) => run.takenWhileHeld))
+      assert.isFalse(runs.some((run) => run.staleLapseChanged))
     }
   )
 })

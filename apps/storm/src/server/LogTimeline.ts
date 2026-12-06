@@ -82,8 +82,11 @@ const sentMessage = (flow: Extract<Flow, { readonly _tag: "MessageSent" }>): Sai
 const forced = (flow: Extract<Flow, { _tag: "ItemReleased" }>): string =>
   flow.by === flow.holder ? "" : `, taking it from ${flow.holder}`
 
+const lapsedWhy = (flow: Extract<Flow, { _tag: "ItemReleased" }>): string =>
+  flow.lapsed === undefined ? "" : ", whose lease ran out with no progress"
+
 const releasedText = (flow: Extract<Flow, { _tag: "ItemReleased" }>): string =>
-  `put ${flow.item} back in ${flow.queue}${forced(flow)}`
+  `put ${flow.item} back in ${flow.queue}${forced(flow)}${lapsedWhy(flow)}`
 
 const saidOfFlow = (flow: Flow): Said => {
   switch (flow._tag) {
@@ -95,6 +98,8 @@ const saidOfFlow = (flow: Flow): Said => {
       return byNode(flow.by, "queue", `took ${flow.item} from ${flow.queue}`)
     case "ItemReleased":
       return byNode(flow.by, "queue", releasedText(flow))
+    case "ItemRenewed":
+      return byNode(flow.holder, "queue", `kept ${flow.item} from ${flow.queue}, still working on it`)
     case "MachineChanged":
       return byNode(flow.machine, "node", `${flow.subject}: ${flow.from} to ${flow.to}`)
     case "NodeUp":

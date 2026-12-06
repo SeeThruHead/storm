@@ -6,9 +6,10 @@ import { EventRecorded, isFlow } from "@storm/graph/Flow.ts"
 import * as MailboxRepo from "@storm/graph/MailboxRepo.ts"
 import { Network } from "@storm/graph/Network.ts"
 import { NodeKinds } from "@storm/graph/NodeKind.ts"
-import type { Behaviour, Message } from "@storm/graph/NodeKind.ts"
+import type { Behaviour, Message, NodeContext } from "@storm/graph/NodeKind.ts"
+import { EventRefused } from "@storm/graph/Events.ts"
 import * as Runtime from "@storm/graph/Runtime.ts"
-import { NodeName } from "@storm/kernel/Ids.ts"
+import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
@@ -17,7 +18,7 @@ import type { ClaudeCode } from "@storm/sessions/agent/ClaudeCode.ts"
 import * as Recorded from "@storm/sessions/agent/Recorded.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
 import * as Asks from "@storm/sessions/agent/Asks.ts"
-import { Duration, Effect, FileSystem, Layer, Option, Ref, Schedule, Schema, Stream } from "effect"
+import { DateTime, Duration, Effect, FileSystem, Layer, Option, Ref, Schedule, Schema, Stream } from "effect"
 import type { DeliveryTries } from "@storm/graph/TriesRepo.ts"
 import type { MessageStorage, Runners, Sharding } from "effect/cluster"
 import { SecureRandom } from "effect/crypto"
@@ -301,6 +302,53 @@ describe("the agent node kind", () => {
       assert.deepStrictEqual<ReadonlyArray<ReadonlyArray<unknown>>>(decisions, [
         ["worker", "decision", "Poll the holder socket", "It is cheap", ["inotify"]]
       ])
+    })
+  )
+})
+
+const saying = () => [
+  { type: "system", subtype: "init", session_id: "5a1e0c3d-7b2f-4e0a-9c61-0d4b8f2e7a90" },
+  { type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text: "Working on it." }] } },
+  { type: "result", is_error: false }
+]
+
+const watched = (progress: Ref.Ref<number>): NodeContext => ({
+  name: node("worker"),
+  node: Effect.succeedNone,
+  outlets: Effect.succeed([]),
+  outletChanges: Stream.empty,
+  progressed: Ref.update(progress, (count) => count + 1),
+  record: (event) => Effect.fail(new EventRefused({ node: node("worker"), kind: event.kind, message: "not here" }))
+})
+
+const letterToWorker: Message = {
+  id: MessageId.make("01937f6e-8c00-7000-8000-000000000002"),
+  from: node("lead"),
+  to: node("worker"),
+  along: "talks",
+  at: DateTime.makeUnsafe(0),
+  text: "Take the next ticket"
+}
+
+describe("AgentKind progress", () => {
+  it.live("what an agent writes to its transcript counts as progress, so its leases are renewed", () =>
+    Effect.gen(function* () {
+      const progress = yield* Ref.make(0)
+      const claude = yield* Recorded.reflecting(saying)
+      const context = watched(progress)
+
+      const counts = yield* Effect.gen(function* () {
+        const agent = yield* AgentKind.make
+        yield* agent.up?.(context) ?? Effect.void
+        const beforeTheTurn = yield* Ref.get(progress)
+        yield* agent.receive(context, letterToWorker)
+        const afterTheTurn = yield* until(Ref.get(progress), (count) => count > beforeTheTurn)
+
+        return [beforeTheTurn, afterTheTurn]
+      }).pipe(Effect.scoped, Effect.provide(needs(claude.layer)))
+
+      assert.strictEqual(counts[0], 0)
+      assert.isAbove(counts[1] ?? 0, 0)
     })
   )
 })
