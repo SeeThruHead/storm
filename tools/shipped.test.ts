@@ -3,32 +3,42 @@ import { assert, describe, it } from "@effect/vitest"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Effect, FileSystem, Layer } from "effect"
 import { Sha } from "./releases.ts"
-import { changeBetween, git } from "./shipped.ts"
+import { changeBetween, git, gitWith } from "./shipped.ts"
+
+const identity = ["-c", "user.name=Storm test", "-c", "user.email=test@storm.invalid"]
+
+const fixtureGit = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const home = yield* fs.makeTempDirectoryScoped()
+
+  return gitWith({ HOME: home, GIT_CONFIG_NOSYSTEM: "1" }, identity)
+})
+
+type FixtureGit = Effect.Success<typeof fixtureGit>
 
 const ticket = (status: string) => `---\nid: sto-abcd\nstatus: ${status}\n---\n# Pages for the Timeline\n`
 
-const committed = Effect.fn("test.committed")(function* (directory: string, message: string) {
-  yield* git(directory, "add", "--all")
-  yield* git(directory, "commit", "--quiet", "--message", message)
+const committed = Effect.fn("test.committed")(function* (fixture: FixtureGit, directory: string, message: string) {
+  yield* fixture(directory, "add", "--all")
+  yield* fixture(directory, "commit", "--quiet", "--message", message)
 
-  const sha = yield* git(directory, "rev-parse", "--short", "HEAD")
+  const sha = yield* fixture(directory, "rev-parse", "--short", "HEAD")
 
   return Sha.make(sha)
 })
 
 const repo = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
+  const fixture = yield* fixtureGit
   const directory = yield* fs.makeTempDirectoryScoped()
-  yield* git(directory, "init", "--quiet")
-  yield* git(directory, "config", "user.email", "test@storm.invalid")
-  yield* git(directory, "config", "user.name", "Storm test")
+  yield* fixture(directory, "init", "--quiet")
   yield* fs.makeDirectory(`${directory}/.tickets`)
   yield* fs.writeFileString(`${directory}/.tickets/sto-abcd.md`, ticket("open"))
-  const opened = yield* committed(directory, "Open the ticket")
+  const opened = yield* committed(fixture, directory, "Open the ticket")
   yield* fs.writeFileString(`${directory}/notes.txt`, "a change\n")
-  const changed = yield* committed(directory, "Add the notes")
+  const changed = yield* committed(fixture, directory, "Add the notes")
   yield* fs.writeFileString(`${directory}/.tickets/sto-abcd.md`, ticket("closed"))
-  const closed = yield* committed(directory, "Close the ticket")
+  const closed = yield* committed(fixture, directory, "Close the ticket")
 
   return { directory, opened, changed, closed }
 })
@@ -37,7 +47,12 @@ const hooked = (decoy: string, command: ChildProcess.Command): ChildProcess.Comm
   command._tag === "StandardCommand"
     ? ChildProcess.make(command.command, command.args, {
         ...command.options,
-        env: { GIT_DIR: `${decoy}/.git`, GIT_INDEX_FILE: `${decoy}/.git/index`, ...command.options.env },
+        env: {
+          GIT_DIR: `${decoy}/.git`,
+          GIT_INDEX_FILE: `${decoy}/.git/index`,
+          GIT_COMMON_DIR: `${decoy}/.git`,
+          ...command.options.env
+        },
         extendEnv: true
       })
     : command
@@ -52,14 +67,22 @@ const insideAHook = (decoy: string) =>
 
 const decoyRepo = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
+  const fixture = yield* fixtureGit
   const decoy = yield* fs.makeTempDirectoryScoped()
-  yield* git(decoy, "init", "--quiet")
-  yield* git(decoy, "config", "user.email", "test@storm.invalid")
-  yield* git(decoy, "config", "user.name", "Storm test")
+  yield* fixture(decoy, "init", "--quiet")
   yield* fs.writeFileString(`${decoy}/branch.txt`, "the branch being pushed\n")
-  yield* committed(decoy, "The branch being pushed")
+  yield* committed(fixture, decoy, "The branch being pushed")
 
   return decoy
+})
+
+const stateOf = Effect.fn("test.stateOf")(function* (decoy: string) {
+  const fs = yield* FileSystem.FileSystem
+  const config = yield* fs.readFileString(`${decoy}/.git/config`)
+  const refs = yield* git(decoy, "for-each-ref", "--format=%(refname) %(objectname)")
+  const index = yield* fs.readFile(`${decoy}/.git/index`)
+
+  return { config, refs, index: Buffer.from(index).toString("base64") }
 })
 
 describe("what a deploy ships, read from git", () => {
@@ -96,15 +119,15 @@ describe("what a deploy ships, read from git", () => {
 })
 
 describe("what a deploy ships, read inside a git hook", () => {
-  it.effect("a hook's GIT_DIR and GIT_INDEX_FILE never send the fixture's commits into the hook's repository", () =>
+  it.effect("a hook's repository variables leave the hook's repository untouched: its refs, index and config", () =>
     Effect.gen(function* () {
       const decoy = yield* decoyRepo
-      const before = yield* git(decoy, "log", "--format=%s")
+      const before = yield* stateOf(decoy)
       const { directory, opened, closed } = yield* repo.pipe(Effect.provide(insideAHook(decoy)))
       const change = yield* changeBetween(directory, opened, closed).pipe(Effect.provide(insideAHook(decoy)))
-      const after = yield* git(decoy, "log", "--format=%s")
+      const after = yield* stateOf(decoy)
 
-      assert.strictEqual(after, before)
+      assert.deepStrictEqual(after, before)
       assert.strictEqual(change.commits.length, 2)
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
   )

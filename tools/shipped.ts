@@ -3,25 +3,29 @@ import { Effect, Option } from "effect"
 import { commitsIn, moved } from "./releases.ts"
 import type { Change, Sha } from "./releases.ts"
 
-const ownRepository = {
-  env: {
-    GIT_DIR: undefined,
-    GIT_WORK_TREE: undefined,
-    GIT_INDEX_FILE: undefined,
-    GIT_COMMON_DIR: undefined,
-    GIT_OBJECT_DIRECTORY: undefined,
-    GIT_PREFIX: undefined
-  },
-  extendEnv: true
+const repositoryUnset = {
+  GIT_DIR: undefined,
+  GIT_WORK_TREE: undefined,
+  GIT_INDEX_FILE: undefined,
+  GIT_COMMON_DIR: undefined,
+  GIT_OBJECT_DIRECTORY: undefined,
+  GIT_PREFIX: undefined
 }
 
-export const gitCommand = (directory: string, args: ReadonlyArray<string>) =>
-  ChildProcess.make("git", ["-C", directory, ...args], ownRepository)
+export const gitCommand = (
+  directory: string,
+  args: ReadonlyArray<string>,
+  env: Readonly<Record<string, string>> = {}
+) => ChildProcess.make("git", ["-C", directory, ...args], { env: { ...repositoryUnset, ...env }, extendEnv: true })
 
-export const git = (directory: string, ...args: ReadonlyArray<string>) =>
-  ChildProcessSpawner.ChildProcessSpawner.use((spawner) => spawner.string(gitCommand(directory, args))).pipe(
-    Effect.map((output) => output.trim())
-  )
+export const gitWith =
+  (env: Readonly<Record<string, string>>, options: ReadonlyArray<string> = []) =>
+  (directory: string, ...args: ReadonlyArray<string>) =>
+    ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
+      spawner.string(gitCommand(directory, [...options, ...args], env))
+    ).pipe(Effect.map((output) => output.trim()))
+
+export const git = gitWith({})
 
 const textAt = (source: string, sha: Sha, file: string) =>
   git(source, "show", `${sha}:${file}`).pipe(
