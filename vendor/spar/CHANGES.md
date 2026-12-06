@@ -50,3 +50,11 @@ not as a themed Spar UI kit.
   `waited SignupView` first and the test saw three (Storm main run 4821, after both retries; the same
   test as sto-s50m). The test now sets `View.SlowAfter` to infinity, as 0003 does, because it is about
   the form's log, not render timing. Test only. To go upstream.
+- **`0005-testing-mount-ignores-slow-renders.patch`**: a backport of upstream Spar 28cdeaa ("spar/testing's
+  mount reports no slow component unless a test sets the limit", merged in b3254cf). `Testing.mount`, and
+  so `Testing.render`, starts from `View.SlowAfter` set to infinity, and a limit the test provides still
+  wins. `test/waited.test.ts`, the test of the slow note, sets 16 ms itself, and a new case proves a slow
+  component under the plain mount notes nothing. This closes the class behind 0003 and 0004 (sto-onya):
+  seven test files assert exact `Timeline.Recorder` lists, and none can now see a slow-render note unless
+  it asks for one. 0002 to 0004 stay until the refresh to upstream's main (sto-l7vv), which drops all
+  four earlier patches. Already upstream.

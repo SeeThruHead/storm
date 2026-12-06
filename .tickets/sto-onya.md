@@ -1,6 +1,6 @@
 ---
 id: sto-onya
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T08:56:37Z
@@ -17,3 +17,9 @@ Three vendored Spar tests have failed main or a PR under CI load for one reason:
 
 No vendored Spar test can see a slow-render note unless it sets View.SlowAfter itself; waited.test.ts still proves the note; 20 forced parallel runs of spar-spar:test under heavy load pass.
 
+
+## Notes
+
+**2026-12-06T09:46:45Z**
+
+Patch 0005 backports upstream 28cdeaa. Under load (20 runs of spar-spar:test, five at a time on STHDEV, own coverage folders) no slow-render note reached a test. 18 passed; the 2 failures were both test/hydrate.test.ts 'the server's nodes are kept...', a different class: settledHtml reads the page after a fixed 30 ms sleep, and the fresh mount was still showing 'Loading the report'. Upstream b3254cf has the same sleep.

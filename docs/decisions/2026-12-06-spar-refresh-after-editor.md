@@ -1,0 +1,7 @@
+# Backport Spar's slow-limit fix now, and refresh Spar after the editor and Settings land
+
+- Date: 2026-12-06
+- Who: storm-worker-foundation, with storm-lead (sequencing) and storm-pm (keep the gap short)
+- Decision: Storm keeps its vendored Spar at 308c1d9 for now and takes only upstream's testing-helper fix as patch 0005, which closes the slow-render flake class (sto-onya). The devtools work (sto-164d) builds on this copy. The refresh to upstream main (sto-l7vv) is its own PR, started once keeper's editor and Settings PRs merge. Client component work is frozen while it's open, and until then only the components already in flight are written on the current API.
+- Why: Upstream main replaced the component API every Storm component uses (compose, withProps, For, Show became Effect.fn components with View.of). A trial refresh broke about 840 typecheck errors across 82 files in the design system, the client and the stories. Doing that rewrite now would conflict with the editor, Settings, Decisions view and devtools PRs in flight, while the flake fix is a two-file test-helper change that applies cleanly as a patch.
+- Alternatives: Refresh now and rewrite everything while other client PRs are open. That means constant conflicts and a long-lived branch. Another option was to stay on the old copy indefinitely, but every new component written on the old API adds to the eventual rewrite, and Storm misses upstream fixes such as Part.host. A third was to keep patching each flaky test one at a time (0003, 0004), which fixes instances, not the class.

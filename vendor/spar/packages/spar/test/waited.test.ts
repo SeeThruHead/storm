@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Option, Ref, Schema } from "effect"
-import { Reactive, Timeline, compose } from "spar"
+import { Reactive, Timeline, View, compose } from "spar"
 import * as Testing from "spar/testing"
 import { check } from "spar/transform/app"
 import { OrdersView } from "./units.tsx"
@@ -28,6 +28,7 @@ describe("a component that makes everything below it wait", () => {
 
       yield* Testing.mount(page(Effect.sleep("30 millis"))).pipe(
         Effect.provideService(Timeline.Recorder, recording(noted)),
+        Effect.provideService(View.SlowAfter, 16),
       )
       yield* Testing.findText("shown")
 
@@ -51,6 +52,20 @@ describe("a component that makes everything below it wait", () => {
       yield* Testing.findText("shown")
       expect(yield* Ref.get(noted)).toEqual([])
     }),
+  )
+
+  it.live(
+    "spar/testing's mount notes none unless the test sets a limit, so a slow machine adds none",
+    () =>
+      Effect.gen(function* () {
+        const noted = yield* Ref.make<ReadonlyArray<Timeline.Noted>>([])
+
+        yield* Testing.mount(page(Effect.sleep("30 millis"))).pipe(
+          Effect.provideService(Timeline.Recorder, recording(noted)),
+        )
+        yield* Testing.findText("shown")
+        expect(yield* Ref.get(noted)).toEqual([])
+      }),
   )
 
   it("the build refuses a wait written straight into a component's Effect", () => {
