@@ -15,5 +15,5 @@ A queue item held by a worker that died or let go stays held. Releasing it (by i
 
 ## Acceptance Criteria
 
-Tests: a release by the holder, a release after the holder's session ends, and a property test that an item is never taken twice nor lost across holds and releases.
+Tests: a release by the holder, a release when the holder is removed or by the graph's owner, and a property test that an item is never taken twice nor lost across holds and releases.
 
