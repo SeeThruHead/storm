@@ -36,7 +36,7 @@ Each component is made of small pieces that take children. A caller adds a piece
 | Message blocks | `Block`, `BlockHead`, `Pill`, `ToolCard` with `TermLines`, `DiffBlock`, `PlanBlock`, `QuestionBlock`, `SecretBlock`, `ImageBlock` |
 | Message rail   | `MessageRail`, at most 20 ticks (`rail/ticks.ts` keeps the first, the latest and the current), a card on hover or focus           |
 
-Pieces that hold a list (`FilterChips`, `KeyPopup`, `TermLines`, `DiffBlock`, `PlanBlock`, `QuestionBlock`, `MessageRail`) are composed components, because Spar draws `For` only inside one. Everything else is a pure `View.make`.
+Every piece is a plain view made with `Props.view`, whose props are plain values, and lists are `.map` with a `key`. The one exception is `Dialog`, an `Effect.fn` component, because it opens an overlay.
 
 The character sets in `avatars/` are the per-slice pixel art from mockup-4. They are private to this package's use in Storm.
 
@@ -47,6 +47,38 @@ Nothing. The dialog uses Spar core's `Overlay.modal` and `View.portal`.
 ## Stories
 
 `apps/stories` has a story for each component and state, using the sample data in `samples.ts` that the unit tests use too. `bun run stories` builds it and plays every story in Chromium at 390 and 1440 wide, in dark and light, with an axe audit (WCAG 2.2 AA) and a check that nothing scrolls sideways.
+
+## Side by side with mockup-4
+
+Compared on 2026-12-06 at 1440 by 900, in dark and light. One side is `docs/mockup-4.html` as it opens (and with `#light`). The other is Storm on the fake backend, plus the sidebar entry and team card stories.
+
+**What matches:**
+
+- the graphite palette in both themes, apart from the AA moves in the table above
+- the three columns: sidebar, centre and right panel
+- the sidebar entry: sprite, name, a roll-up line with a status dot, and a machine line
+- the 70px team card: sprite, monospace name, time, doing line with dot, and a work line with machine, chip and PR
+- the question and secret blocks, with the primary button in the accent colour
+- the page list with its Ctrl+A keys
+
+The stories show every card and entry piece drawn as in the mockup.
+
+**What differs, and why:**
+
+| Where                          | Mockup-4                                                         | Storm                                                    | Why                                                                                                                                                           |
+| ------------------------------ | ---------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sidebar entry in the app       | Team name, member sprites at the right, "N agents on M machines" | Leader's name, no member sprites, "N agents"             | The default mapping ("Slices only") names an entry by its leader, and graph nodes have no machine yet. `SliceHeads` exists and the client doesn't use it yet. |
+| Team card in the app           | Time, machine, chip and PR in the work line                      | No time; the work line holds the team and terminal count | Agent nodes carry no machine or PR yet. Each status has a `since`, but the client doesn't pass it to `CardTop` yet.                                           |
+| Unreachable in a sidebar entry | A red ring after "1 unreachable"                                 | The roll-up dot only                                     | `SliceRoll` takes one state. The ring was not carried over.                                                                                                   |
+| Page list                      | An icon beside each page; the Inbox count in a box               | No icons; "10 unread" as a chip                          | The icons are not built yet.                                                                                                                                  |
+| Bottom of the sidebar          | "Viewing from work Mac" and a theme button                       | Not there; Ctrl+A l switches theme                       | The work/home boundary (`packages/cluster`) is not built.                                                                                                     |
+| Header                         | The next automation as a chip ("nightly check")                  | Not there                                                | Automations are not built.                                                                                                                                    |
+| Right panel                    | The board: PR lifecycle, who has what, up next                   | The agent panel: status and sessions                     | The board is not built; the panel shows the picked agent.                                                                                                     |
+| Composer                       | Mic and send icons inside the field                              | A text field and a Send button                           | Voice input is not built.                                                                                                                                     |
+| Work-Mac messages              | "From the work Mac" and "Sent back" blocks                       | Not there                                                | The work/home boundary is not built.                                                                                                                          |
+| Question choices               | Plain buttons                                                    | Numbered 1, 2, … buttons                                 | `QuestionBlock` numbers its choices, and nothing records why. No key picks a choice by its number yet, so the number is only a label.                         |
+| Sidebar width                  | 272px                                                            | 248px (220px on the Focus screen)                        | The screen layout gives this width in `Screens.ts`. It is data, so it can change without touching a component.                                                |
+| Rail ticks                     | 11px apart                                                       | 24px tall                                                | The 24px touch-target rule (see below).                                                                                                                       |
 
 ## House rules
 
