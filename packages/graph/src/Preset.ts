@@ -1,6 +1,9 @@
 import { NodeName } from "@storm/kernel/Ids.ts"
+import { Mark } from "@storm/kernel/Mark.ts"
 import { ProcessName, Role, merge } from "./Definition.ts"
 import type { Definition, Edge, EdgeKind, Node, Processes } from "./Definition.ts"
+import { decisionKind } from "./Events.ts"
+import type { Events } from "./Events.ts"
 
 export const processName = ProcessName.make("pm-preset")
 
@@ -12,6 +15,15 @@ type Part = (typeof parts)[number]
 const partOf = (slice: NodeName, part: Part): NodeName => NodeName.make(`${slice}-${part}`)
 
 const edge = (kind: EdgeKind, from: NodeName, to: NodeName): Edge => ({ kind, from, to })
+
+export const events: Events = {
+  [decisionKind]: {
+    label: "Decision",
+    description: "A design or technical choice an agent made: what, why, and what else it considered.",
+    emittedBy: ["Agent"],
+    marks: [Mark.make("fine"), Mark.make("question"), Mark.make("terrible")]
+  }
+}
 
 export const team = (slice: NodeName, owner: NodeName): Definition => {
   const at = (part: Part) => partOf(slice, part)
@@ -36,7 +48,8 @@ export const team = (slice: NodeName, owner: NodeName): Definition => {
       edge("talks", at("lead"), at("room")),
       edge("talks", at("workers"), at("room")),
       edge("reports", at("workers"), at("lead"))
-    ]
+    ],
+    events
   }
 }
 
@@ -54,9 +67,15 @@ const isBare = (definition: Definition, slice: NodeName): boolean => {
   return parts.every((part) => !Object.hasOwn(definition.nodes, partOf(slice, part)))
 }
 
+const ownEventsWin = (definition: Definition, grown: Definition): Definition =>
+  definition.events === undefined ? grown : { ...grown, events: { ...grown.events, ...definition.events } }
+
 export const expand = (definition: Definition, processes: Processes, owner: NodeName): Definition =>
-  Object.entries(definition.nodes)
-    .filter(([, node]) => runsPreset(processes, node))
-    .map(([name]) => NodeName.make(name))
-    .filter((slice) => isBare(definition, slice))
-    .reduce((grown, slice) => merge(grown, team(slice, owner)), definition)
+  ownEventsWin(
+    definition,
+    Object.entries(definition.nodes)
+      .filter(([, node]) => runsPreset(processes, node))
+      .map(([name]) => NodeName.make(name))
+      .filter((slice) => isBare(definition, slice))
+      .reduce((grown, slice) => merge(grown, team(slice, owner)), definition)
+  )

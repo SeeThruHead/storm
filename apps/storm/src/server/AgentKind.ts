@@ -8,7 +8,7 @@ import type { NodeName } from "@storm/kernel/Ids.ts"
 import * as AgentSession from "@storm/sessions/agent/AgentSession.ts"
 import { OutletName, OutletRefused } from "@storm/sessions/agent/AgentTools.ts"
 import type { Outlet as AgentOutlet } from "@storm/sessions/agent/AgentTools.ts"
-import { Effect, Option, Ref, type Scope, Stream } from "effect"
+import { Effect, Option, Ref, Schema, type Scope, Stream } from "effect"
 import { AgentStates, reading, waiting } from "./AgentStates.ts"
 
 type Agent = Effect.Success<ReturnType<typeof AgentSession.start>>
@@ -80,12 +80,22 @@ const workdirOf = (node: Option.Option<Node>) =>
 const typist = (message: Message): { readonly by?: NodeName } =>
   message.sender?._tag === "Node" ? { by: message.sender.node } : {}
 
+const kindOf = Schema.decodeUnknownEffect(EventKind)
+
+const notAKind = (kind: string) =>
+  new NotRecorded({ message: `"${kind}" is not a kind of event the graph can declare.` })
+
 const recorderFor =
   (context: NodeContext): Recorder =>
   (made) =>
-    context.record({ ...made, kind: EventKind.make(made.kind) }).pipe(
-      Effect.asVoid,
-      Effect.mapError((refused) => new NotRecorded({ message: refused.message }))
+    kindOf(made.kind).pipe(
+      Effect.mapError(() => notAKind(made.kind)),
+      Effect.flatMap((kind) =>
+        context
+          .record({ ...made, kind })
+          .pipe(Effect.mapError((refused) => new NotRecorded({ message: refused.message })))
+      ),
+      Effect.asVoid
     )
 
 const letterOf = (message: Message): AgentSession.Letter => ({

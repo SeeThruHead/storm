@@ -2,9 +2,10 @@ import type { KindEntry } from "@storm/graph/Events.ts"
 import { EventKindName } from "@storm/timeline/Fact.ts"
 import type { Fact, FactKind, MarkDetail } from "@storm/timeline/Fact.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
+import { timelineCategories } from "@storm/kernel/ShownKinds.ts"
 import { Array as Arr, DateTime, Duration, Option, Schema } from "effect"
 
-export const BuiltIn = Schema.Literals(["message", "tool", "code", "ci", "ask", "error", "deploy", "plan"])
+export const BuiltIn = Schema.Literals(timelineCategories)
 export type BuiltIn = typeof BuiltIn.Type
 
 export const Category = Schema.Union([BuiltIn, EventKindName])

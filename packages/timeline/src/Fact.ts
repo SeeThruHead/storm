@@ -2,23 +2,10 @@ import { Actor } from "@storm/kernel/Actor.ts"
 import { EventId, FactId, NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { Ref } from "@storm/kernel/Ref.ts"
+import { factKinds } from "@storm/kernel/ShownKinds.ts"
 import { DateTime, Schema } from "effect"
 
-export const FactKind = Schema.Literals([
-  "ticket",
-  "room",
-  "pr",
-  "deploy",
-  "doc",
-  "message",
-  "queue",
-  "node",
-  "error",
-  "session",
-  "terminal",
-  "mark",
-  "other"
-])
+export const FactKind = Schema.Literals(factKinds)
 export type FactKind = typeof FactKind.Type
 
 export const EventKindName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/)).pipe(

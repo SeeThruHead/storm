@@ -2,11 +2,13 @@ import { assert, describe, it } from "@effect/vitest"
 import { NodeActor } from "@storm/kernel/Actor.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
-import { Effect, Fiber, Schema, Stream } from "effect"
+import { Effect, Exit, Fiber, Schema, Stream } from "effect"
 import { Definition } from "./Definition.ts"
 import { EventKind, decisionKind } from "./Events.ts"
 import * as Fake from "./Fake.ts"
 import { Graph } from "./Graph.ts"
+import * as Defaults from "./Defaults.ts"
+import { expand } from "./Preset.ts"
 import { marksOf, mayEmit, taxonomyOf } from "./Taxonomy.ts"
 
 const graphOf = Schema.decodeUnknownSync(Definition)
@@ -32,6 +34,21 @@ const team = graphOf({
 
 const name = NodeName.make
 
+const storm = graphOf({
+  nodes: {
+    shane: { _tag: "Human", display: "Shane" },
+    storm: { _tag: "Group", level: "slice", display: "Storm", boundary: "home" }
+  },
+  edges: []
+})
+
+const declaring = (kind: string) =>
+  Schema.decodeExit(Definition)({
+    nodes: {},
+    edges: [],
+    events: { [kind]: { label: kind, description: "", emittedBy: ["Agent"] } }
+  })
+
 const kinds = (definition: Definition) => taxonomyOf(definition).map((entry) => entry.kind)
 
 const eventNames = Schema.Array(EventKind.check(Schema.isMaxLength(12)))
@@ -54,11 +71,35 @@ describe("the event taxonomy", () => {
     }
   )
 
-  it("gives each kind the marks it declares: a decision fine, question or terrible, a custom kind its own, and none when it declares none", () => {
-    assert.deepStrictEqual<ReadonlyArray<string>>(marksOf(team, decisionKind), ["fine", "question", "terrible"])
+  it("gives a decision no marks in code, a custom kind its own, and none to a kind that declares none", () => {
+    assert.deepStrictEqual(marksOf(team, decisionKind), [])
     assert.deepStrictEqual<ReadonlyArray<string>>(marksOf(team, EventKind.make("shipped")), ["verified", "rolled-back"])
-    assert.deepStrictEqual<ReadonlyArray<string>>(marksOf(team, EventKind.make("risk")), [])
-    assert.deepStrictEqual<ReadonlyArray<string>>(marksOf(team, EventKind.make("unknown")), [])
+    assert.deepStrictEqual(marksOf(team, EventKind.make("risk")), [])
+    assert.deepStrictEqual(marksOf(team, EventKind.make("unknown")), [])
+  })
+
+  it("takes a decision's fine, question and terrible from the default preset, and a graph's own decision marks win", () => {
+    const withPreset = expand(storm, Defaults.processes, name("shane"))
+    const ownMarks = expand(
+      {
+        ...storm,
+        events: { [decisionKind]: { label: "Call", description: "", emittedBy: ["Agent"], marks: [Mark.make("ok")] } }
+      },
+      Defaults.processes,
+      name("shane")
+    )
+
+    assert.deepStrictEqual(marksOf(storm, decisionKind), [])
+    assert.deepStrictEqual<ReadonlyArray<string>>(marksOf(withPreset, decisionKind), ["fine", "question", "terrible"])
+    assert.deepStrictEqual<ReadonlyArray<string>>(marksOf(ownMarks, decisionKind), ["ok"])
+  })
+
+  it("refuses a custom kind named like one of the Timeline's own kinds, so their filters can't merge", () => {
+    assert.isTrue(Exit.isFailure(declaring("message")))
+    assert.isTrue(Exit.isFailure(declaring("error")))
+    assert.isTrue(Exit.isFailure(declaring("plan")))
+    assert.isTrue(Exit.isFailure(declaring("Not A Slug")))
+    assert.isTrue(Exit.isSuccess(declaring("risk")))
   })
 
   it("lets a node record a kind its node kind has built in, or one the graph gives its kind or its name", () => {

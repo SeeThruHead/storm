@@ -1,7 +1,7 @@
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { EventId, generateId } from "@storm/kernel/Ids.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
-import { Mark } from "@storm/kernel/Mark.ts"
+import type { Mark } from "@storm/kernel/Mark.ts"
 import { DateTime, Effect } from "effect"
 import type { Definition, NodeKind } from "./Definition.ts"
 import { EventKind, EventRefused, MarkRefused, decisionKind } from "./Events.ts"
@@ -14,7 +14,7 @@ export const builtIn: Readonly<Partial<Record<NodeKind, ReadonlyArray<KindEntry>
       kind: decisionKind,
       label: "Decision",
       description: "A design or technical choice an agent made: what, why, and what else it considered.",
-      marks: [Mark.make("fine"), Mark.make("question"), Mark.make("terrible")]
+      marks: []
     }
   ]
 }

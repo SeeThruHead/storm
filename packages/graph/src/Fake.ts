@@ -26,6 +26,7 @@ import type { Actor } from "@storm/kernel/Actor.ts"
 import { NotAWindow, Unconnected, signedBy } from "./NodeKind.ts"
 import { markedEvent, recordedEvent, taxonomyOf } from "./Taxonomy.ts"
 import { EventKind, decisionKind } from "./Events.ts"
+import * as Preset from "./Preset.ts"
 import type { NewEvent } from "./Events.ts"
 import type { Message } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
@@ -115,6 +116,7 @@ const start = {
     { kind: "opens", from: "beacon-worker", to: "beacon-pr" }
   ],
   events: {
+    ...Preset.events,
     risk: {
       label: "Risk",
       description: "Something an agent thinks could go wrong, raised before it does.",

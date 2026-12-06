@@ -1,8 +1,11 @@
 import { EventId, NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
+import { isReservedKind } from "@storm/kernel/ShownKinds.ts"
 import { Schema } from "effect"
 
-export const EventKind = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/)).pipe(Schema.brand("EventKind"))
+export const EventKind = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/))
+  .check(Schema.makeFilter((name: string) => !isReservedKind(name)))
+  .pipe(Schema.brand("EventKind"))
 export type EventKind = typeof EventKind.Type
 
 export const decisionKind = EventKind.make("decision")
@@ -15,7 +18,11 @@ export const EventSpec = Schema.Struct({
 })
 export type EventSpec = typeof EventSpec.Type
 
-export const Events = Schema.Record(EventKind, EventSpec)
+const isEventKind = Schema.is(EventKind)
+
+export const Events = Schema.Record(Schema.String, EventSpec).check(
+  Schema.makeFilter((events) => Object.keys(events).every(isEventKind))
+)
 export type Events = typeof Events.Type
 
 export const KindEntry = Schema.Struct({
