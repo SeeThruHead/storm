@@ -47,7 +47,8 @@ const started = Effect.fn(function* (told: Ref.Ref<ReadonlyArray<string>>) {
     name: worker,
     brief: "You are storm-worker-3.",
     outlets: Effect.succeed([tellLead]),
-    outletChanges: Stream.never
+    outletChanges: Stream.never,
+    record: () => Effect.void
   })
 })
 

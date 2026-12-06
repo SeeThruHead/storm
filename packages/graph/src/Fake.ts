@@ -7,6 +7,7 @@ import {
   Duration,
   Effect,
   Layer,
+  Option,
   PubSub,
   Ref,
   Result,
@@ -23,11 +24,26 @@ import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { NotAWindow, Unconnected, signedBy } from "./NodeKind.ts"
+import { markedEvent, recordedEvent, taxonomyOf } from "./Taxonomy.ts"
+import { EventKind, decisionKind } from "./Events.ts"
+import type { NewEvent } from "./Events.ts"
 import type { Message } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
 import * as Waiting from "./Waiting.ts"
 import type { Hop } from "./Route.ts"
 import { mapping, processes } from "./Defaults.ts"
+
+const riskKind = EventKind.make("risk")
+
+const eventsAbout = (message: Message): ReadonlyArray<NewEvent> => [
+  {
+    kind: decisionKind,
+    text: `Answer "${message.text}" in the chat before passing it on`,
+    why: "Shane is waiting in the window",
+    alternatives: ["Pass it straight to the lead and answer later"]
+  },
+  ...(/risk/i.test(message.text) ? [{ kind: riskKind, text: `This could slip: ${message.text}` }] : [])
+]
 
 const slice = (display: string, extra: object = {}) => ({
   _tag: "Group",
@@ -97,7 +113,15 @@ const start = {
     { kind: "talks", from: "beacon-pm", to: "beacon-lead" },
     { kind: "spawns", from: "beacon-lead", to: "beacon-worker" },
     { kind: "opens", from: "beacon-worker", to: "beacon-pr" }
-  ]
+  ],
+  events: {
+    risk: {
+      label: "Risk",
+      description: "Something an agent thinks could go wrong, raised before it does.",
+      emittedBy: ["Agent"],
+      marks: ["watching", "handled"]
+    }
+  }
 }
 
 const research = {
@@ -243,7 +267,19 @@ export const layer = Layer.effect(
       return message
     })
 
+    const decideOn = Effect.fnUntraced(function* (definition: Definition, message: Message) {
+      if (definition.nodes[message.from]?._tag !== "Window") return
+      const recorded = yield* Effect.forEach(eventsAbout(message), (event) =>
+        recordedEvent(definition, message.to, event).pipe(
+          Effect.provideService(SecureRandom.SecureRandom, random),
+          Effect.option
+        )
+      )
+      yield* Effect.forEach(recorded.flatMap(Option.toArray), (event) => PubSub.publish(moving, event))
+    })
+
     const passOn = Effect.fnUntraced(function* (definition: Definition, message: Message) {
+      yield* decideOn(definition, message)
       yield* Performance.since("hop", `${message.from} to ${message.to}`, message.at)
       const at = yield* DateTime.now
       yield* PubSub.publish(moving, { _tag: "LetterOpened", at, id: message.id, node: message.to })
@@ -327,7 +363,19 @@ export const layer = Layer.effect(
       flow: Stream.fromPubSub(moving),
       waitingAt: (name: NodeName) => Effect.map(Ref.get(waiting), (now) => Waiting.at(now, name)),
       sendFromWindow,
-      sendFromWindowTo
+      sendFromWindowTo,
+      taxonomy: Effect.map(SubscriptionRef.get(current), taxonomyOf),
+      record: (emitter, event) =>
+        SubscriptionRef.get(current).pipe(
+          Effect.flatMap((definition) => recordedEvent(definition, emitter, event)),
+          Effect.provideService(SecureRandom.SecureRandom, random),
+          Effect.tap((recorded) => PubSub.publish(moving, recorded))
+        ),
+      mark: (request, by) =>
+        SubscriptionRef.get(current).pipe(
+          Effect.flatMap((definition) => markedEvent(definition, request, by)),
+          Effect.tap((marked) => PubSub.publish(moving, marked))
+        )
     })
   })
 ).pipe(Layer.provide(SecureRandom.layerWebCrypto))

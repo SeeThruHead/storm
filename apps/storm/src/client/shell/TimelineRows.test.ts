@@ -1,8 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
-import { FactId, NodeName } from "@storm/kernel/Ids.ts"
+import type { KindEntry } from "@storm/graph/Events.ts"
+import { EventKind } from "@storm/graph/Events.ts"
+import { EventId, FactId, NodeName } from "@storm/kernel/Ids.ts"
+import { Mark } from "@storm/kernel/Mark.ts"
+import { EventKindName } from "@storm/timeline/Fact.ts"
 import type { Fact, FactKind } from "@storm/timeline/Fact.ts"
 import { DateTime } from "effect"
-import { counts, everything, kept, lines, waiting } from "./TimelineRows.ts"
+import { counts, decisions, everything, kept, lines, markChoices, waiting } from "./TimelineRows.ts"
 import type { Reading } from "./TimelineRows.ts"
 
 const ids = [
@@ -33,7 +37,7 @@ const texts = (shown: ReadonlyArray<{ readonly fact: Fact }>) => shown.map((line
 
 describe("timeline rows", () => {
   it("shows every fact newest first, with a day heading where the day changes", () => {
-    const shown = lines(everything, facts)
+    const shown = lines(everything, facts, [])
     assert.deepStrictEqual(texts(shown), [
       "storm-pm error 3",
       "storm-lead message 2",
@@ -48,9 +52,9 @@ describe("timeline rows", () => {
 
   it("narrows to the picked kinds and agent, and counts kinds within the agent and time", () => {
     const reading = { ...everything, kinds: ["message" as const], agent: "storm-pm" }
-    assert.deepStrictEqual(texts(lines(reading, facts)), ["storm-pm message 0"])
+    assert.deepStrictEqual(texts(lines(reading, facts, [])), ["storm-pm message 0"])
     assert.deepStrictEqual(
-      counts(reading, facts)
+      counts(reading, facts, [])
         .filter((count) => count.label.endsWith(" 1"))
         .map((count) => count.category),
       ["message", "error"]
@@ -58,16 +62,16 @@ describe("timeline rows", () => {
   })
 
   it("keeps the window measured from the newest fact", () => {
-    assert.deepStrictEqual(texts(lines({ ...everything, since: "hour" }, facts)), [
+    assert.deepStrictEqual(texts(lines({ ...everything, since: "hour" }, facts, [])), [
       "storm-pm error 3",
       "storm-lead message 2"
     ])
-    assert.strictEqual(lines({ ...everything, since: "today" }, facts).length, 3)
+    assert.strictEqual(lines({ ...everything, since: "today" }, facts, []).length, 3)
   })
 
   it("holds facts that arrive while paused behind a count, until caught up", () => {
     const paused = { ...everything, seen: 2 }
-    assert.deepStrictEqual(texts(lines(paused, facts)), ["storm-queue queue 1", "storm-pm message 0"])
+    assert.deepStrictEqual(texts(lines(paused, facts, [])), ["storm-queue queue 1", "storm-pm message 0"])
     assert.strictEqual(waiting(paused, facts), 2)
     assert.strictEqual(waiting({ ...paused, agent: "storm-lead" }, facts), 1)
     assert.strictEqual(waiting(everything, facts), 0)
@@ -77,6 +81,74 @@ describe("timeline rows", () => {
     const again = fact(3, "error", "storm-pm", "2026-12-06T10:15:00Z")
     const twice = kept(kept(facts, again), again)
     assert.strictEqual(twice.length, facts.length)
+  })
+
+  const taxonomy: ReadonlyArray<KindEntry> = [
+    {
+      kind: EventKind.make("decision"),
+      label: "Decision",
+      description: "",
+      marks: [Mark.make("fine"), Mark.make("question"), Mark.make("terrible")]
+    },
+    {
+      kind: EventKind.make("risk"),
+      label: "Risk",
+      description: "",
+      marks: [Mark.make("watching"), Mark.make("handled")]
+    }
+  ]
+
+  const eventIds = ["018f0000-0000-7000-8000-0000000000e1", "018f0000-0000-7000-8000-0000000000e2"]
+
+  const event = (index: number, kind: string, at: string): Fact => ({
+    ...fact(index, "other", "storm-pm", at),
+    kind: EventKindName.make(kind),
+    text: `${kind} ${index}`,
+    event: { id: EventId.make(eventIds[index] ?? ""), why: "because" }
+  })
+
+  const mark = (index: number, on: number, kind: string, chosen: string, at: string): Fact => ({
+    ...fact(index, "mark", "shane", at),
+    kind: "mark",
+    text: `marked ${chosen}`,
+    marked: { event: EventId.make(eventIds[on] ?? ""), kind: EventKindName.make(kind), mark: Mark.make(chosen) }
+  })
+
+  const decided = [
+    event(0, "decision", "2026-12-06T09:00:00Z"),
+    event(1, "risk", "2026-12-06T09:01:00Z"),
+    mark(2, 0, "decision", "fine", "2026-12-06T09:02:00Z"),
+    mark(3, 0, "decision", "terrible", "2026-12-06T09:03:00Z")
+  ]
+
+  it("gives every kind in the graph's taxonomy its own filter, with its label, after the built-in ones", () => {
+    const shown = counts(everything, decided, taxonomy)
+    assert.deepStrictEqual(
+      shown.slice(-2).map((count) => count.label),
+      ["Decision 3", "Risk 1"]
+    )
+    assert.deepStrictEqual(texts(lines({ ...everything, kinds: [EventKindName.make("risk")] }, decided, taxonomy)), [
+      "risk 1"
+    ])
+  })
+
+  it("shows an event's latest mark and the marks its own kind declares", () => {
+    const shown = lines(everything, decided, taxonomy)
+    const decision = shown.find((line) => line.fact.text === "decision 0")
+    const risk = shown.find((line) => line.fact.text === "risk 1")
+
+    assert.strictEqual(decision?.mark, "terrible")
+    assert.deepStrictEqual(decision?.marks, ["fine", "question", "terrible"])
+    assert.strictEqual(risk?.mark, "unmarked")
+    assert.deepStrictEqual(risk?.marks, ["watching", "handled"])
+  })
+
+  it("lists in the Decisions preset only decisions that are unmarked, questioned or terrible, by their latest mark", () => {
+    const fineLast = [...decided, mark(3, 0, "decision", "fine", "2026-12-06T09:04:00Z")]
+
+    assert.deepStrictEqual(texts(lines(decisions, decided, taxonomy)), ["decision 0"])
+    assert.deepStrictEqual(lines(decisions, fineLast, taxonomy), [])
+    assert.deepStrictEqual(markChoices(decisions, taxonomy), ["unmarked", "fine", "question", "terrible"])
   })
 })
 
@@ -92,7 +164,7 @@ describe("timeline levels", () => {
   )
 
   it("everything shows every fact, one group only that group's, one agent only what that agent did", () => {
-    const shownAt = (level: Reading["level"]) => lines({ ...everything, level }, many).map((line) => line.fact)
+    const shownAt = (level: Reading["level"]) => lines({ ...everything, level }, many, []).map((line) => line.fact)
 
     assert.strictEqual(shownAt({ _tag: "Everything" }).length, many.length)
     assert.isTrue(

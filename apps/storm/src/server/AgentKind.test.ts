@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { Definition, Processes } from "@storm/graph/Definition.ts"
 import type { Mapping } from "@storm/graph/Definition.ts"
-import { isFlow } from "@storm/graph/Flow.ts"
+import { EventRecorded, isFlow } from "@storm/graph/Flow.ts"
 import * as MailboxRepo from "@storm/graph/MailboxRepo.ts"
 import { Network } from "@storm/graph/Network.ts"
 import { NodeKinds } from "@storm/graph/NodeKind.ts"
@@ -143,6 +143,36 @@ const answering = (prompt: string) => [
   { type: "result", is_error: false }
 ]
 
+const deciding = () => [
+  { type: "system", subtype: "init", session_id: "5a1e0c3d-7b2f-4e0a-9c61-0d4b8f2e7a90" },
+  {
+    type: "assistant",
+    parent_tool_use_id: null,
+    message: {
+      content: [
+        {
+          type: "tool_use",
+          name: "mcp__storm__record_decision",
+          input: { what: "Poll the holder socket", why: "It is cheap", alternatives: ["inotify"] }
+        }
+      ]
+    }
+  },
+  { type: "result", is_error: false }
+]
+
+const recordedOf = Schema.decodeUnknownOption(Schema.toCodecJson(EventRecorded))
+
+const decided = FactLog.use((log) => log.after(start, Number.MAX_SAFE_INTEGER)).pipe(
+  Effect.orDie,
+  Effect.map((facts) =>
+    facts
+      .filter(isFlow)
+      .flatMap((fact) => Option.toArray(recordedOf(fact.data)))
+      .map((event) => [event.node, event.kind, event.text, event.why, event.alternatives])
+  )
+)
+
 const toolsOf = Effect.fnUntraced(function* (name: string) {
   const network = yield* Network
   const outlets = yield* network.contextFor(node(name)).outlets
@@ -256,5 +286,21 @@ describe("the agent node kind", () => {
         ["answered: first", "answered: second"]
       )
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+  )
+
+  it.live("one record_decision call from an agent lands in the fact log as that agent's decision", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      const claude = yield* Recorded.reflecting(deciding)
+
+      const decisions = yield* Effect.gen(function* () {
+        yield* sendToWorker("Should the holder poll?")
+        return yield* until(decided, (found) => found.length > 0)
+      }).pipe(Effect.provide(inMemory(kinds(seen, claude.layer))))
+
+      assert.deepStrictEqual<ReadonlyArray<ReadonlyArray<unknown>>>(decisions, [
+        ["worker", "decision", "Poll the holder socket", "It is cheap", ["inotify"]]
+      ])
+    })
   )
 })

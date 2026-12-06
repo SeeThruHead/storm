@@ -1,4 +1,6 @@
-import { FactId, NodeName, TerminalId } from "@storm/kernel/Ids.ts"
+import { EventKind } from "@storm/graph/Events.ts"
+import { EventId, FactId, NodeName, TerminalId } from "@storm/kernel/Ids.ts"
+import { Mark } from "@storm/kernel/Mark.ts"
 import { Fact } from "@storm/timeline/Fact.ts"
 import { Effect, Option, Schema } from "effect"
 import type { Message } from "@storm/graph/NodeKind.ts"
@@ -367,4 +369,23 @@ const levelPicked = Effect.fn("Commands.levelPicked")(function* (pick: LevelPick
 
 export const pickTimelineLevel = define("timeline.level-pick", Schema.Struct({ pick: LevelPick }), ({ pick }) =>
   levelPicked(pick)
+)
+export const showDecisions = define("timeline.decisions", Schema.Struct({ shown: Schema.Boolean }), ({ shown }) =>
+  Effect.flatMap(Effect.service(Live), (live) => live.commands.timelineDecisionsShown(shown))
+)
+
+export const toggleTimelineMark = define("timeline.mark-filter", Schema.Struct({ mark: Schema.String }), ({ mark }) =>
+  Effect.flatMap(Effect.service(Live), (live) => live.commands.timelineMarkToggled(mark))
+)
+
+export const markEvent = define(
+  "timeline.mark",
+  Schema.Struct({ event: EventId, kind: EventKind, mark: Mark }),
+  Effect.fn("Commands.markEvent")(function* (request) {
+    const { call } = yield* StormApi
+    yield* call("MarkEvent", request).pipe(
+      Effect.tapCause((cause) => Effect.logWarning("The mark was not saved", cause)),
+      Effect.ignore
+    )
+  })
 )

@@ -32,6 +32,7 @@ const touches =
     edge.from === name || edge.to === name
 
 const withoutNode = (definition: Definition, name: NodeName): Definition => ({
+  ...definition,
   nodes: Object.fromEntries(Object.entries(definition.nodes).filter(([key]) => key !== name)),
   edges: definition.edges.filter((edge) => !touches(name)(edge))
 })

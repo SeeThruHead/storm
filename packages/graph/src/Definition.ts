@@ -1,3 +1,4 @@
+import { Events } from "./Events.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Option, Schema } from "effect"
 
@@ -83,7 +84,8 @@ export type Edge = typeof Edge.Type
 
 export const Definition = Schema.Struct({
   nodes: Schema.Record(NodeName, Node),
-  edges: Schema.Array(Edge)
+  edges: Schema.Array(Edge),
+  events: Schema.optionalKey(Events)
 })
 export type Definition = typeof Definition.Type
 
@@ -158,9 +160,13 @@ export const slicesOf = (definition: Definition, processes: Processes): Readonly
 
 export const empty: Definition = { nodes: {}, edges: [] }
 
+const eventsOf = (left: Definition, right: Definition): { readonly events?: Events } =>
+  left.events === undefined && right.events === undefined ? {} : { events: { ...left.events, ...right.events } }
+
 export const merge = (left: Definition, right: Definition): Definition => ({
   nodes: { ...left.nodes, ...right.nodes },
-  edges: [...left.edges, ...right.edges]
+  edges: [...left.edges, ...right.edges],
+  ...eventsOf(left, right)
 })
 
 export class MappingUnsaved extends Schema.TaggedError<MappingUnsaved, { readonly brand: unique symbol }>()(

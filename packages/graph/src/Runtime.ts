@@ -20,6 +20,7 @@ import { expand } from "./Preset.ts"
 import * as Waiting from "./Waiting.ts"
 
 const decodeFlowOption = Schema.decodeUnknownOption(Schema.toCodecJson(Flow))
+import { markedEvent, taxonomyOf } from "./Taxonomy.ts"
 
 export type Options = {
   readonly graph: Definition
@@ -127,7 +128,14 @@ const live = (options: Options) =>
         ),
         waitingAt,
         sendFromWindow,
-        sendFromWindowTo
+        sendFromWindowTo,
+        taxonomy: Effect.map(SubscriptionRef.get(network.definition), taxonomyOf),
+        record: (node, event) => network.contextFor(node).record(event),
+        mark: (request, marker) =>
+          SubscriptionRef.get(network.definition).pipe(
+            Effect.flatMap((definition) => markedEvent(definition, request, marker)),
+            Effect.tap(network.record)
+          )
       })
     })
   )

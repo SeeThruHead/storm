@@ -8,6 +8,8 @@ import { SecureRandom } from "effect/crypto"
 import { Terminals } from "../Terminals.ts"
 import * as TerminalsFake from "../TerminalsFake.ts"
 import * as Asks from "./Asks.ts"
+import { NotRecorded, decision } from "./Records.ts"
+import type { Record } from "./Records.ts"
 import { type Outlet, OutletName, OutletRefused, handledTools } from "./AgentTools.ts"
 import * as McpBridge from "./McpBridge.ts"
 
@@ -23,11 +25,16 @@ const connected = Effect.fn(function* () {
     description: "Send a message to storm-lead.",
     send: (text: string) => Ref.update(told, (all) => [...all, text])
   }
+  const recorded = yield* Ref.make<ReadonlyArray<Record>>([])
+  const record = (made: Record) =>
+    made.kind === decision
+      ? Ref.update(recorded, (all) => [...all, made])
+      : Effect.fail(new NotRecorded({ message: `No "${made.kind}" event for storm-worker-3.` }))
   const rewired = yield* Queue.unbounded<ReadonlyArray<Outlet>>()
   const toolNeeds = yield* Effect.context<Terminals | Asks.Asks>()
-  const first = yield* handledTools(worker, [tellLead])
+  const first = yield* handledTools(worker, [tellLead], record)
   const changes = Stream.fromQueue(rewired).pipe(
-    Stream.mapEffect((outlets) => handledTools(worker, outlets)),
+    Stream.mapEffect((outlets) => handledTools(worker, outlets, record)),
     Stream.provideContext(toolNeeds)
   )
   const config = yield* McpBridge.serve("storm", first, changes)
@@ -46,6 +53,7 @@ const connected = Effect.fn(function* () {
   return {
     client,
     told,
+    recorded,
     rewire: (outlets: ReadonlyArray<Outlet>) => Queue.offer(rewired, outlets),
     listChanged: Deferred.await(changed)
   }
@@ -61,7 +69,7 @@ const firstText = (result: object) => JSON.stringify(result)
 
 describe("an agent's tools over MCP", () => {
   it.live(
-    "lists one tool per outlet, the four terminal tools and the two asks, and nothing for nodes it has no edge to",
+    "lists one tool per outlet, the four terminal tools, the two asks and the two records, and nothing for nodes it has no edge to",
     () =>
       Effect.gen(function* () {
         const { client } = yield* connected()
@@ -69,7 +77,17 @@ describe("an agent's tools over MCP", () => {
 
         assert.deepStrictEqual(
           listed.tools.map((tool) => tool.name),
-          ["tell_lead", "start_terminal", "write_terminal", "read_terminal", "stop_terminal", "ask", "ask_secret"]
+          [
+            "tell_lead",
+            "start_terminal",
+            "write_terminal",
+            "read_terminal",
+            "stop_terminal",
+            "ask",
+            "ask_secret",
+            "record_decision",
+            "record_event"
+          ]
         )
         assert.deepStrictEqual(listed.tools[0]?.inputSchema.required, ["text"])
       }).pipe(Effect.scoped, Effect.provide(terminals))
@@ -86,6 +104,29 @@ describe("an agent's tools over MCP", () => {
       const sent = yield* Ref.get(told)
 
       assert.deepStrictEqual(sent, ["sto-lknt step 2 is pushed"])
+    }).pipe(Effect.scoped, Effect.provide(terminals))
+  )
+
+  it.live("one record_decision call records the decision, and a kind the graph refuses comes back as an error", () =>
+    Effect.gen(function* () {
+      const { client, recorded } = yield* connected()
+      const decided = yield* Effect.promise(() =>
+        client.callTool({
+          name: "record_decision",
+          arguments: { what: "Poll the holder socket", why: "It is cheap", alternatives: ["inotify"] }
+        })
+      )
+      const refused = yield* Effect.promise(() =>
+        client.callTool({ name: "record_event", arguments: { kind: "shipped", text: "It went out" } })
+      )
+      const kept = yield* Ref.get(recorded)
+
+      assert.strictEqual(decided.isError, false)
+      assert.deepStrictEqual(kept, [
+        { kind: decision, text: "Poll the holder socket", why: "It is cheap", alternatives: ["inotify"] }
+      ])
+      assert.strictEqual(refused.isError, true)
+      assert.include(firstText(refused), "NotRecorded")
     }).pipe(Effect.scoped, Effect.provide(terminals))
   )
 
@@ -145,7 +186,17 @@ describe("an agent's tools over MCP", () => {
 
       assert.deepStrictEqual(
         listed.tools.map((tool) => tool.name),
-        ["tell_storm_pm", "start_terminal", "write_terminal", "read_terminal", "stop_terminal", "ask", "ask_secret"]
+        [
+          "tell_storm_pm",
+          "start_terminal",
+          "write_terminal",
+          "read_terminal",
+          "stop_terminal",
+          "ask",
+          "ask_secret",
+          "record_decision",
+          "record_event"
+        ]
       )
     }).pipe(Effect.scoped, Effect.provide(terminals))
   )

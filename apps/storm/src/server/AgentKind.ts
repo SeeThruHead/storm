@@ -1,3 +1,6 @@
+import { EventKind } from "@storm/graph/Events.ts"
+import { NotRecorded } from "@storm/sessions/agent/Records.ts"
+import type { Recorder } from "@storm/sessions/agent/Records.ts"
 import * as Performance from "@storm/framework/Performance.ts"
 import type { EdgeKind, Node } from "@storm/graph/Definition.ts"
 import type { Behaviour, Message, NodeContext, Outlet } from "@storm/graph/NodeKind.ts"
@@ -77,6 +80,14 @@ const workdirOf = (node: Option.Option<Node>) =>
 const typist = (message: Message): { readonly by?: NodeName } =>
   message.sender?._tag === "Node" ? { by: message.sender.node } : {}
 
+const recorderFor =
+  (context: NodeContext): Recorder =>
+  (made) =>
+    context.record({ ...made, kind: EventKind.make(made.kind) }).pipe(
+      Effect.asVoid,
+      Effect.mapError((refused) => new NotRecorded({ message: refused.message }))
+    )
+
 const letterOf = (message: Message): AgentSession.Letter => ({
   id: AgentSession.LetterId.make(message.id),
   from: message.from,
@@ -97,7 +108,8 @@ export const make = Effect.gen(function* () {
       brief: briefOf(context.name, node),
       ...workdirOf(node),
       outlets: context.outlets.pipe(Effect.map((outlets) => outlets.map(agentOutlet))),
-      outletChanges: context.outletChanges.pipe(Stream.map((outlets) => outlets.map(agentOutlet)))
+      outletChanges: context.outletChanges.pipe(Stream.map((outlets) => outlets.map(agentOutlet))),
+      record: recorderFor(context)
     })
 
     yield* Ref.update(open, (all) => new Map([...all, [context.name, agent]]))

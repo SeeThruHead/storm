@@ -1,3 +1,7 @@
+import { EventId } from "@storm/kernel/Ids.ts"
+import { Mark } from "@storm/kernel/Mark.ts"
+import { EventKind, KindEntry, MarkRefused } from "./Events.ts"
+import { EventMarked } from "./Flow.ts"
 import { Identified } from "@storm/framework/Identity.ts"
 import * as Action from "@storm/framework/Action.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
@@ -97,6 +101,27 @@ export const SendFromWindow = Action.command("SendFromWindow", {
   error: WindowRefused
 })
 
+export const GetTaxonomy = Action.query("GetTaxonomy", {
+  description:
+    "The kinds of event the graph knows: built in for the node kinds it holds, and its own shared and custom ones.",
+  payload: Schema.Void,
+  success: Schema.Array(KindEntry),
+  error: Schema.Never
+})
+
+export const MarkEvent = Action.command("MarkEvent", {
+  description:
+    "Mark a recorded event with one of the marks its kind declares in the graph's taxonomy (a decision: fine, question or terrible), with an optional note. Marking again replaces the mark.",
+  payload: Schema.Struct({
+    event: EventId,
+    kind: EventKind,
+    mark: Mark,
+    note: Schema.optionalKey(Schema.NonEmptyString)
+  }),
+  success: EventMarked,
+  error: MarkRefused
+})
+
 export const GraphActions = Action.group(
   GetGraph,
   WatchGraph,
@@ -109,5 +134,7 @@ export const GraphActions = Action.group(
   WatchMapping,
   GetWaiting,
   WatchFlow,
-  SendFromWindow
+  SendFromWindow,
+  GetTaxonomy,
+  MarkEvent
 ).middleware(Identified)

@@ -4,6 +4,8 @@ import { Effect, Layer, Option, Schema } from "effect"
 import { Recent, Terminal, TerminalExited, TerminalNotFound, TerminalStartFailed } from "../Terminal.ts"
 import { Terminals } from "../Terminals.ts"
 import { Asks, SecretName } from "./Asks.ts"
+import { NotRecorded, RecordedKind, decision } from "./Records.ts"
+import type { Recorder } from "./Records.ts"
 
 export const OutletName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]*$/)).pipe(Schema.brand("OutletName"))
 export type OutletName = typeof OutletName.Type
@@ -89,6 +91,44 @@ const askHandlers = (agent: NodeName) =>
     )
   )
 
+export const RecordDecision = Action.command("record_decision", {
+  description:
+    "Record a design or technical decision you made, as you make it: what you chose, why, and the alternatives you considered. It goes to Shane's Timeline, not to any agent, so he can review your work by its decisions.",
+  payload: Schema.Struct({
+    what: Schema.NonEmptyString,
+    why: Schema.NonEmptyString,
+    alternatives: Schema.optionalKey(Schema.Array(Schema.NonEmptyString))
+  }),
+  success: Schema.Void,
+  error: NotRecorded
+})
+
+export const RecordEvent = Action.command("record_event", {
+  description:
+    "Record an event of a kind your graph declares for you (its taxonomy), such as a risk. It goes to Shane's Timeline, not to any agent.",
+  payload: Schema.Struct({ kind: RecordedKind, text: Schema.NonEmptyString }),
+  success: Schema.Void,
+  error: NotRecorded
+})
+
+export const RecordTools = Action.group(RecordDecision, RecordEvent)
+
+const recordHandlers = (record: Recorder) =>
+  RecordTools.toLayer(
+    Effect.succeed(
+      RecordTools.of({
+        record_decision: ({ what, why, alternatives }) =>
+          record({
+            kind: decision,
+            text: what,
+            why,
+            ...(alternatives === undefined ? {} : { alternatives })
+          }),
+        record_event: ({ kind, text }) => record({ kind, text })
+      })
+    )
+  )
+
 const defaultReadBytes = 16_384
 
 const notYours = (terminal: TerminalId) =>
@@ -127,9 +167,9 @@ const outletAction = (outlet: Outlet) =>
     error: OutletRefused
   })
 
-export const agentTools = (agent: NodeName, outlets: ReadonlyArray<Outlet>) => {
+export const agentTools = (agent: NodeName, outlets: ReadonlyArray<Outlet>, record: Recorder) => {
   const outletGroup = Action.group(...outlets.map(outletAction))
-  const group = outletGroup.merge(TerminalTools).merge(AskTools)
+  const group = outletGroup.merge(TerminalTools).merge(AskTools).merge(RecordTools)
   const outletHandlers = outletGroup.toLayer(
     Object.fromEntries(outlets.map((outlet) => [outlet.name, ({ text }: typeof Letter.Type) => outlet.send(text)]))
   )
@@ -137,13 +177,13 @@ export const agentTools = (agent: NodeName, outlets: ReadonlyArray<Outlet>) => {
   return {
     toolkit: Action.tools(group),
     handlers: Action.toolHandlers(group).pipe(
-      Layer.provide(Layer.mergeAll(outletHandlers, terminalHandlers(agent), askHandlers(agent)))
+      Layer.provide(Layer.mergeAll(outletHandlers, terminalHandlers(agent), askHandlers(agent), recordHandlers(record)))
     )
   }
 }
 
-export const handledTools = (agent: NodeName, outlets: ReadonlyArray<Outlet>) => {
-  const tools = agentTools(agent, outlets)
+export const handledTools = (agent: NodeName, outlets: ReadonlyArray<Outlet>, record: Recorder) => {
+  const tools = agentTools(agent, outlets, record)
 
   return Effect.provide(tools.toolkit, tools.handlers)
 }

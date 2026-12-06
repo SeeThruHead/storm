@@ -1,4 +1,5 @@
 import type { Actor } from "@storm/kernel/Actor.ts"
+import { EventRefused } from "@storm/graph/Events.ts"
 import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { client, serve } from "@storm/framework/Server.testing.ts"
@@ -139,7 +140,8 @@ const asleep: NodeContext = {
   name: lead,
   node: Effect.succeedNone,
   outlets: Effect.succeed([]),
-  outletChanges: Stream.empty
+  outletChanges: Stream.empty,
+  record: (event) => Effect.fail(new EventRefused({ node: lead, kind: event.kind, message: "asleep" }))
 }
 
 const letter: Message = {

@@ -20,7 +20,9 @@ export const handlers = GraphActions.toLayer(
       GetWaiting: ({ node }) => graph.waitingAt(node),
       WatchFlow: () => graph.flow,
       SendFromWindow: ({ window, text }) =>
-        Effect.flatMap(Effect.service(CurrentActor), (sender) => graph.sendFromWindow(window, text, sender))
+        Effect.flatMap(Effect.service(CurrentActor), (sender) => graph.sendFromWindow(window, text, sender)),
+      GetTaxonomy: () => graph.taxonomy,
+      MarkEvent: (request) => Effect.flatMap(Effect.service(CurrentActor), (by) => graph.mark(request, by))
     })
   })
 )

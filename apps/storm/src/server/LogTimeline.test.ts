@@ -3,7 +3,10 @@ import * as GraphFake from "@storm/graph/Fake.ts"
 import { Flow, flowKind } from "@storm/graph/Flow.ts"
 import { Graph } from "@storm/graph/Graph.ts"
 import { editKind } from "@storm/graph/Network.ts"
+import { decisionKind } from "@storm/graph/Events.ts"
+import { owner } from "@storm/kernel/Actor.testing.ts"
 import { FactId, MessageId, NodeName, generateId } from "@storm/kernel/Ids.ts"
+import { Mark } from "@storm/kernel/Mark.ts"
 import { FactKind } from "@storm/primitives/Fact.ts"
 import type { NewFact } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
@@ -56,6 +59,13 @@ const read = Effect.fnUntraced(function* (made: NewFact) {
   const definition = yield* Graph.use((graph) => graph.definition)
   return LogTimeline.factOf(definition, home, made)
 })
+
+const readFlow = (flow: Flow) =>
+  encodeFlow(flow).pipe(
+    Effect.orDie,
+    Effect.flatMap((data) => entry(flowKind, data)),
+    Effect.flatMap(read)
+  )
 
 const services = Layer.mergeAll(
   FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(":memory:"))),
@@ -148,5 +158,42 @@ describe("the timeline over the fact log", () => {
 
       assert.deepStrictEqual(texts(watched), ["to storm-pm: first", "to storm-pm: second", "to storm-pm: third"])
     }).pipe(Effect.provide(services), Effect.scoped)
+  )
+
+  it.effect("shows a recorded decision under its own kind with why and alternatives, and a mark as Shane's", () =>
+    Effect.gen(function* () {
+      const graph = yield* Graph
+      const decided = yield* graph.record(node("storm-pm"), {
+        kind: decisionKind,
+        text: "Keep the composer at the bottom",
+        why: "Thumbs reach it",
+        alternatives: ["A floating button"]
+      })
+      const marked = yield* graph.mark(
+        { event: decided.id, kind: decisionKind, mark: Mark.make("question"), note: "Why not both?" },
+        owner
+      )
+      const decision = yield* readFlow(decided)
+      const mark = yield* readFlow(marked)
+
+      assert.deepStrictEqual(
+        [decision.actor, decision.kind, decision.text, decision.event],
+        [
+          { _tag: "Node", node: node("storm-pm") },
+          "decision",
+          "Keep the composer at the bottom",
+          { id: decided.id, why: "Thumbs reach it", alternatives: ["A floating button"] }
+        ]
+      )
+      assert.deepStrictEqual(
+        [mark.actor, mark.kind, mark.text, mark.marked],
+        [
+          owner,
+          "mark",
+          "marked question: Why not both?",
+          { event: decided.id, kind: "decision", mark: "question", note: "Why not both?" }
+        ]
+      )
+    }).pipe(Effect.provide(services))
   )
 })

@@ -18,6 +18,8 @@ import { SecureRandom } from "effect/crypto"
 import type { TranscriptEntry } from "../Session.ts"
 import type { Terminals } from "../Terminals.ts"
 import type { Asks } from "./Asks.ts"
+import { withGuidance } from "./Records.ts"
+import type { Recorder } from "./Records.ts"
 import { type Outlet, handledTools } from "./AgentTools.ts"
 import { ClaudeCode, type ClaudeSessionId, type HarnessEvent } from "./ClaudeCode.ts"
 import * as McpBridge from "./McpBridge.ts"
@@ -39,6 +41,7 @@ export type AgentSpec = {
   readonly workdir?: string
   readonly outlets: Effect.Effect<ReadonlyArray<Outlet>>
   readonly outletChanges: Stream.Stream<ReadonlyArray<Outlet>>
+  readonly record: Recorder
 }
 
 export class TurnFailed extends Schema.TaggedError<TurnFailed, { readonly brand: unique symbol }>()("TurnFailed", {
@@ -139,9 +142,11 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
   const inFlight = yield* Queue.unbounded<Deferred.Deferred<void, TurnFailed>>()
   const ended = yield* Deferred.make<void, TurnFailed>()
   const resume = yield* ledger.session(spec.name)
-  const firstTools = yield* spec.outlets.pipe(Effect.flatMap((outlets) => handledTools(spec.name, outlets)))
+  const firstTools = yield* spec.outlets.pipe(
+    Effect.flatMap((outlets) => handledTools(spec.name, outlets, spec.record))
+  )
   const laterTools = spec.outletChanges.pipe(
-    Stream.mapEffect((outlets) => handledTools(spec.name, outlets)),
+    Stream.mapEffect((outlets) => handledTools(spec.name, outlets, spec.record)),
     Stream.provideContext(toolNeeds)
   )
   const server = yield* McpBridge.serve(Turns.toolServer, firstTools, laterTools)
@@ -183,7 +188,7 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
     Stream.provideService(SecureRandom.SecureRandom, random)
   )
 
-  yield* claude.open({ resume, brief: spec.brief, tools: server, prompts, ...workdirOf(spec) }).pipe(
+  yield* claude.open({ resume, brief: withGuidance(spec.brief), tools: server, prompts, ...workdirOf(spec) }).pipe(
     Stream.runForEach(record),
     Effect.exit,
     Effect.flatMap((exit) => Deferred.fail(ended, new TurnFailed({ agent: spec.name, message: endedBecause(exit) }))),

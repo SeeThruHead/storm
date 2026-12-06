@@ -52,7 +52,8 @@ const oneRun = Effect.gen(function* () {
     name: worker,
     brief: "You are storm-worker-3.",
     outlets: Effect.succeed([tellLead]),
-    outletChanges: Stream.never
+    outletChanges: Stream.never,
+    record: () => Effect.void
   })
 
   yield* agent.take({ id: LetterId.make("m-1"), from: lead, text: "Is step 2 done?" })

@@ -10,6 +10,8 @@ import { SecureRandom } from "effect/crypto"
 import type { Definition, Node } from "./Definition.ts"
 import { applyAll } from "./Edit.ts"
 import type { Edit } from "./Edit.ts"
+import type { NewEvent } from "./Events.ts"
+import { recordedEvent } from "./Taxonomy.ts"
 import type { EditRefused } from "./Edit.ts"
 import { Flow, flowKind, isFlow } from "./Flow.ts"
 import { editMadeKind, editOf, encodeEditMade } from "./GraphFacts.ts"
@@ -210,7 +212,13 @@ export class Network extends Context.Service<
           outletChanges: SubscriptionRef.changes(definition).pipe(
             Stream.map((current) => outletsOf(current, name)),
             Stream.changesWith(sameOutlets)
-          )
+          ),
+          record: (event: NewEvent) =>
+            SubscriptionRef.get(definition).pipe(
+              Effect.flatMap((current) => recordedEvent(current, name, event)),
+              Effect.provideService(SecureRandom.SecureRandom, random),
+              Effect.tap(record)
+            )
         })
 
         const attempt = (message: Message) =>

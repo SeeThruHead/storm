@@ -14,7 +14,7 @@ import { Editor, idle } from "./GraphEditing.ts"
 import { InboxReading, openTab } from "./InboxRows.ts"
 import { Outgoing, Transcript, messageKey, noTranscript } from "./Thread.ts"
 import type { MessageSent as Sent } from "./Thread.ts"
-import { Category, Level, Reading, Since, everything, kept, toggled } from "./TimelineRows.ts"
+import { Category, Level, Reading, Since, decisions, everything, kept, toggled } from "./TimelineRows.ts"
 
 export const Page = Schema.Literals(["inbox", "timeline", "graph", "settings", "search"])
 export type Page = typeof Page.Type
@@ -227,6 +227,12 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     timelineSinceSet: Store.action(Since, (state: LiveState, since: Since): LiveState => reading(state, { since })),
     timelinePaused: Store.action(Schema.Boolean, (state: LiveState, paused: boolean): LiveState =>
       reading(state, { seen: paused ? state.facts.length : null })
+    ),
+    timelineDecisionsShown: Store.action(Schema.Boolean, (state: LiveState, shown: boolean): LiveState =>
+      reading(state, shown ? { kinds: decisions.kinds, marks: decisions.marks } : { kinds: [], marks: null })
+    ),
+    timelineMarkToggled: Store.action(Schema.String, (state: LiveState, mark: string): LiveState =>
+      reading(state, { marks: toggled(state.viewer.timeline.marks ?? [], mark) })
     ),
     timelineCaughtUp: Store.action(Schema.Struct({}), (state: LiveState): LiveState =>
       reading(state, { seen: state.viewer.timeline.seen === null ? null : state.facts.length })

@@ -12,6 +12,9 @@ export type TicketId = typeof TicketId.Type
 export const CommentId = Uuid7.pipe(Schema.brand("CommentId"))
 export type CommentId = typeof CommentId.Type
 
+export const EventId = Uuid7.pipe(Schema.brand("EventId"))
+export type EventId = typeof EventId.Type
+
 export const BoardId = Uuid7.pipe(Schema.brand("BoardId"))
 export type BoardId = typeof BoardId.Type
 

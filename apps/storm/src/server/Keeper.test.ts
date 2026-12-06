@@ -40,7 +40,7 @@ const shows = (text: string) =>
   }).pipe(Effect.retry(Schedule.spaced("100 millis")), Effect.timeout("10 seconds"))
 
 const startedByAgent = Effect.gen(function* () {
-  const tools = yield* handledTools(agent, [])
+  const tools = yield* handledTools(agent, [], () => Effect.void)
   yield* Effect.flatMap(
     tools.handle("start_terminal", { command: ["/bin/bash", "--norc"], title: "agent scratch" }),
     Stream.runDrain

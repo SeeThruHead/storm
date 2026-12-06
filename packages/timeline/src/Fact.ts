@@ -1,5 +1,6 @@
 import { Actor } from "@storm/kernel/Actor.ts"
-import { FactId, NodeName } from "@storm/kernel/Ids.ts"
+import { EventId, FactId, NodeName } from "@storm/kernel/Ids.ts"
+import { Mark } from "@storm/kernel/Mark.ts"
 import { Ref } from "@storm/kernel/Ref.ts"
 import { DateTime, Schema } from "effect"
 
@@ -15,23 +16,49 @@ export const FactKind = Schema.Literals([
   "error",
   "session",
   "terminal",
+  "mark",
   "other"
 ])
 export type FactKind = typeof FactKind.Type
+
+export const EventKindName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/)).pipe(
+  Schema.brand("EventKindName")
+)
+export type EventKindName = typeof EventKindName.Type
+
+export const ShownKind = Schema.Union([FactKind, EventKindName])
+export type ShownKind = typeof ShownKind.Type
+
+export const EventDetail = Schema.Struct({
+  id: EventId,
+  why: Schema.optionalKey(Schema.NonEmptyString),
+  alternatives: Schema.optionalKey(Schema.Array(Schema.NonEmptyString))
+})
+export type EventDetail = typeof EventDetail.Type
+
+export const MarkDetail = Schema.Struct({
+  event: EventId,
+  kind: EventKindName,
+  mark: Mark,
+  note: Schema.optionalKey(Schema.NonEmptyString)
+})
+export type MarkDetail = typeof MarkDetail.Type
 
 export const Fact = Schema.Struct({
   id: FactId,
   at: Schema.DateTimeUtc,
   slice: NodeName,
   actor: Actor,
-  kind: FactKind,
+  kind: ShownKind,
   text: Schema.NonEmptyString,
-  ref: Ref
+  ref: Ref,
+  event: Schema.optionalKey(EventDetail),
+  marked: Schema.optionalKey(MarkDetail)
 })
 export type Fact = typeof Fact.Type
 
 export const FactFilter = Schema.Struct({
-  kinds: Schema.optionalKey(Schema.Array(FactKind)),
+  kinds: Schema.optionalKey(Schema.Array(ShownKind)),
   slice: Schema.optionalKey(NodeName),
   actor: Schema.optionalKey(NodeName),
   since: Schema.optionalKey(Schema.DateTimeUtc)

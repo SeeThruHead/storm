@@ -1,25 +1,31 @@
 import { FilterChips } from "@storm/design-system/components/FilterChips.tsx"
-import { FactId } from "@storm/kernel/Ids.ts"
+import { EventKind } from "@storm/graph/Events.ts"
+import { taxonomyOf } from "@storm/graph/Taxonomy.ts"
+import { EventId, FactId } from "@storm/kernel/Ids.ts"
+import { Mark } from "@storm/kernel/Mark.ts"
 import { WatchFacts } from "@storm/timeline/Actions.ts"
 import { Effect, Option, Schema, Stream } from "effect"
 import { For, Reactive, Show, View, compose, withEffect, withEffectProps, withProps } from "spar"
 import {
   catchUpTimeline,
   LevelPick,
+  markEvent,
   openFact,
   pickTimelineLevel,
   pauseTimeline,
   recordFact,
   setTimelineAgent,
   setTimelineSince,
-  toggleTimelineKind
+  showDecisions,
+  toggleTimelineKind,
+  toggleTimelineMark
 } from "../shell/Commands.ts"
 import { define, noEvents } from "../shell/Component.ts"
 import { currentSlice, entries } from "../shell/Derive.ts"
 import type { LiveState } from "../shell/Live.ts"
 import { reconnecting } from "../shell/Reconnect.ts"
 import { Sdk } from "../shell/Sdk.ts"
-import { Category, Since, agents, categoryOf, counts, labels, lines, waiting } from "../shell/TimelineRows.ts"
+import { Category, Since, agents, categoryOf, counts, lines, markChoices, waiting } from "../shell/TimelineRows.ts"
 import type { Count, Level, Line } from "../shell/TimelineRows.ts"
 
 const NoOptions = Schema.Struct({})
@@ -45,12 +51,21 @@ const sinceChoices = [
 const clickable = (line: Line): boolean => line.fact.ref._tag !== "TicketRef" && line.fact.ref._tag !== "DocRef"
 
 const lineKey = (line: Line): string =>
-  `${categoryOf(line.fact)} ${clickable(line) ? "opens" : "stays"} ${line.fact.id}`
+  `${categoryOf(line.fact)} ${clickable(line) ? "opens" : "stays"} ${line.fact.id} ${line.fact.event?.id ?? "-"}`
 
-const keyParts = (key: string): { readonly category: Category; readonly opens: boolean; readonly id: string } => {
-  const [category = "", opens = "", id = ""] = key.split(" ")
-  return { category: Schema.decodeUnknownSync(Category)(category), opens: opens === "opens", id }
+type KeyParts = {
+  readonly category: Category
+  readonly opens: boolean
+  readonly id: string
+  readonly event: string
 }
+
+const keyParts = (key: string): KeyParts => {
+  const [category = "", opens = "", id = "", event = "-"] = key.split(" ")
+  return { category: Schema.decodeSync(Category)(category), opens: opens === "opens", id, event }
+}
+
+const considered = (line: Line): string => `Considered: ${(line.fact.event?.alternatives ?? []).join("; ")}`
 
 const Shape = View.make("TimelineShape", { category: Category }, ({ category }) => {
   if (category === "message") return <path d="M4 5h16v11H10l-6 4z" />
@@ -108,7 +123,7 @@ const Row = View.make(
       <time class="tl-time">{Reactive.map(line, (now) => now.time)}</time>
       <Icon category={category} />
       <span class="tl-actor">{Reactive.map(line, actorText)}</span>
-      <span class="tl-kind">{labels[category]}</span>
+      <span class="tl-kind">{Reactive.map(line, (now) => now.label)}</span>
       <span class="tl-text">{Reactive.map(line, (now) => now.fact.text)}</span>
     </>
   )
@@ -157,9 +172,21 @@ export const Timeline = define({
       Effect.fnUntraced(function* () {
         const sdk = yield* Sdk
         return {
-          lines: sdk.live.select((state) => lines(state.viewer.timeline, state.facts)),
-          counts: sdk.live.select((state) => counts(state.viewer.timeline, state.facts)),
+          lines: sdk.live.select((state) => lines(state.viewer.timeline, state.facts, taxonomyOf(state.graph))),
+          counts: sdk.live.select((state) => counts(state.viewer.timeline, state.facts, taxonomyOf(state.graph))),
           kinds: sdk.live.select((state) => state.viewer.timeline.kinds),
+          deciding: sdk.live.select((state) => state.viewer.timeline.marks !== null),
+          browsing: sdk.live.select((state) => state.viewer.timeline.marks === null),
+          markChoices: sdk.live.select((state) => markChoices(state.viewer.timeline, taxonomyOf(state.graph))),
+          markFilter: sdk.live.select((state) => state.viewer.timeline.marks ?? []),
+          onDecisions: (shown: boolean) => sdk.commands.run(showDecisions, { shown }),
+          onMarkFilter: (mark: string) => sdk.commands.run(toggleTimelineMark, { mark }),
+          onMark: (event: string, kind: string, mark: string) =>
+            sdk.commands.run(markEvent, {
+              event: EventId.make(event),
+              kind: EventKind.make(kind),
+              mark: Mark.make(mark)
+            }),
           agentChoices: sdk.live.select(agentChoices),
           levelChoices: sdk.live.select(levelChoices),
           level: sdk.live.select((state) => levelPicked(state.viewer.timeline.level)),
@@ -171,7 +198,9 @@ export const Timeline = define({
           following: sdk.live.select((state) => state.viewer.timeline.seen === null),
           held: sdk.live.select((state) => waiting(state.viewer.timeline, state.facts) > 0),
           waitingLabel: sdk.live.select(waitingLabel),
-          empty: sdk.live.select((state) => lines(state.viewer.timeline, state.facts).length === 0),
+          empty: sdk.live.select(
+            (state) => lines(state.viewer.timeline, state.facts, taxonomyOf(state.graph)).length === 0
+          ),
           onKind: (kind: Category) => sdk.commands.run(toggleTimelineKind, { kind }),
           onAgent: (agent: string) => sdk.commands.run(setTimelineAgent, { agent: agent === everyone ? null : agent }),
           onSince: (since: string) =>
@@ -195,16 +224,42 @@ export const Timeline = define({
                 class="tl-chip"
                 data-kind={key}
                 aria-pressed={Reactive.map(props.kinds, (now) =>
-                  String(now.includes(Schema.decodeUnknownSync(Category)(key)))
+                  String(now.includes(Schema.decodeSync(Category)(key)))
                 )}
-                onClick={props.onKind(Schema.decodeUnknownSync(Category)(key))}
+                onClick={props.onKind(Schema.decodeSync(Category)(key))}
               >
-                <Icon category={Schema.decodeUnknownSync(Category)(key)} />
+                <Icon category={Schema.decodeSync(Category)(key)} />
                 {Reactive.map(count, (now) => now.label)}
               </button>
             )}
           </For>
         </div>
+        <Show when={props.browsing}>
+          <button type="button" class="tl-chip" aria-pressed="false" onClick={props.onDecisions(true)}>
+            Decisions
+          </button>
+        </Show>
+        <Show when={props.deciding}>
+          <>
+            <button type="button" class="tl-chip" aria-pressed="true" onClick={props.onDecisions(false)}>
+              Decisions
+            </button>
+            <div class="tl-kinds" role="group" aria-label="Marks">
+              <For each={props.markChoices} by={(mark: string) => mark}>
+                {(_mark, key) => (
+                  <button
+                    type="button"
+                    class="tl-chip"
+                    aria-pressed={Reactive.map(props.markFilter, (now) => String(now.includes(key)))}
+                    onClick={props.onMarkFilter(key)}
+                  >
+                    {key}
+                  </button>
+                )}
+              </For>
+            </div>
+          </>
+        </Show>
         <FilterChips label="Agent" choices={props.agentChoices} current={props.agent} onPick={props.onAgent} />
         <FilterChips
           label="Time"
@@ -246,6 +301,30 @@ export const Timeline = define({
               <Show when={Reactive.succeed(!keyParts(key).opens)}>
                 <div class="tl-row">
                   <Row category={keyParts(key).category} line={line} />
+                </div>
+              </Show>
+              <Show when={Reactive.succeed(keyParts(key).event !== "-")}>
+                <div class="tl-event">
+                  <Show when={Reactive.map(line, (now) => now.fact.event?.why !== undefined)}>
+                    <p class="tl-why">{Reactive.map(line, (now) => `Why: ${now.fact.event?.why ?? ""}`)}</p>
+                  </Show>
+                  <Show when={Reactive.map(line, (now) => (now.fact.event?.alternatives ?? []).length > 0)}>
+                    <p class="tl-why">{Reactive.map(line, considered)}</p>
+                  </Show>
+                  <div class="tl-marks" role="group" aria-label={`Mark ${keyParts(key).category}`}>
+                    <For each={Reactive.map(line, (now) => now.marks)} by={(mark: string) => mark}>
+                      {(_mark, mark) => (
+                        <button
+                          type="button"
+                          class="tl-chip"
+                          aria-pressed={Reactive.map(line, (now) => String(now.mark === mark))}
+                          onClick={props.onMark(keyParts(key).event, keyParts(key).category, mark)}
+                        >
+                          {mark}
+                        </button>
+                      )}
+                    </For>
+                  </div>
                 </div>
               </Show>
             </li>

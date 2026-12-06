@@ -12,7 +12,8 @@ import type { NewFact } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { LetterBegun, SessionStarted, letterBegun, sessionStarted } from "@storm/sessions/agent/FactLedger.ts"
 import { matches } from "@storm/timeline/Fact.ts"
-import type { Fact, FactFilter, FactKind } from "@storm/timeline/Fact.ts"
+import { EventKindName } from "@storm/timeline/Fact.ts"
+import type { EventDetail, Fact, FactFilter, MarkDetail, ShownKind } from "@storm/timeline/Fact.ts"
 import { Timeline } from "@storm/timeline/Timeline.ts"
 import { Chunk, Context, Effect, HashSet, Layer, Option, PubSub, Ref as Cell, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -45,12 +46,14 @@ export const sliceOf = (definition: Definition, name: NodeName, seen: ReadonlyAr
 type Said = {
   readonly actor: Actor
   readonly about: Option.Option<NodeName>
-  readonly kind: FactKind
+  readonly kind: ShownKind
   readonly text: string
   readonly ref: Option.Option<Ref>
+  readonly event?: EventDetail
+  readonly marked?: MarkDetail
 }
 
-const byNode = (node: NodeName, kind: FactKind, text: string, ref: Option.Option<Ref> = Option.none()): Said => ({
+const byNode = (node: NodeName, kind: ShownKind, text: string, ref: Option.Option<Ref> = Option.none()): Said => ({
   actor: { _tag: "Node", node },
   about: Option.some(node),
   kind,
@@ -94,6 +97,29 @@ const saidOfFlow = (flow: Flow): Said => {
         `gave up on a message from ${flow.from} after ${flow.attempts} tries: ${flow.text}`,
         message(flow.id, flow.from, flow.to)
       )
+    case "EventRecorded":
+      return {
+        ...byNode(flow.node, EventKindName.make(flow.kind), flow.text),
+        event: {
+          id: flow.id,
+          ...(flow.why === undefined ? {} : { why: flow.why }),
+          ...(flow.alternatives === undefined ? {} : { alternatives: flow.alternatives })
+        }
+      }
+    case "EventMarked":
+      return {
+        actor: flow.by,
+        about: Option.none(),
+        kind: "mark",
+        text: flow.note === undefined ? `marked ${flow.mark}` : `marked ${flow.mark}: ${flow.note}`,
+        ref: Option.none(),
+        marked: {
+          event: flow.event,
+          kind: EventKindName.make(flow.kind),
+          mark: flow.mark,
+          ...(flow.note === undefined ? {} : { note: flow.note })
+        }
+      }
     case "MessageResent":
       return byNode(flow.to, "message", "a parked message was sent again")
     case "LetterOpened":
@@ -183,7 +209,7 @@ const saidOf = (entry: NewFact): Said =>
   )
 
 export const factOf = (definition: Definition, home: NodeName, entry: NewFact): Fact => {
-  const { actor, about, kind, text, ref } = saidOf(entry)
+  const { actor, about, kind, text, ref, event, marked } = saidOf(entry)
   const slice = sliceOf(
     definition,
     Option.getOrElse(about, () => home)
@@ -196,7 +222,9 @@ export const factOf = (definition: Definition, home: NodeName, entry: NewFact): 
     actor,
     kind,
     text,
-    ref: Option.getOrElse(ref, (): Ref => ({ _tag: "RoomRef", slice }))
+    ref: Option.getOrElse(ref, (): Ref => ({ _tag: "RoomRef", slice })),
+    ...(event === undefined ? {} : { event }),
+    ...(marked === undefined ? {} : { marked })
   }
 }
 

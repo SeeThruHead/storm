@@ -1,9 +1,11 @@
 import { Actor } from "@storm/kernel/Actor.ts"
-import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
+import { EventId, MessageId, NodeName } from "@storm/kernel/Ids.ts"
+import { Mark } from "@storm/kernel/Mark.ts"
 import { FactKind } from "@storm/primitives/Fact.ts"
 import type { StoredFact } from "@storm/primitives/Fact.ts"
 import { Schema } from "effect"
 import { EdgeKind } from "./Definition.ts"
+import { EventKind, NewEvent } from "./Events.ts"
 
 const at = { at: Schema.DateTimeUtc }
 
@@ -61,6 +63,25 @@ export const MessageResent = Schema.TaggedStruct("MessageResent", { ...at, id: M
 
 export const LetterOpened = Schema.TaggedStruct("LetterOpened", { ...at, id: MessageId, node: NodeName })
 
+export const EventRecorded = Schema.TaggedStruct("EventRecorded", {
+  ...at,
+  id: EventId,
+  node: NodeName,
+  ...NewEvent.fields
+})
+
+export type EventRecorded = typeof EventRecorded.Type
+
+export const EventMarked = Schema.TaggedStruct("EventMarked", {
+  ...at,
+  event: EventId,
+  kind: EventKind,
+  mark: Mark,
+  note: Schema.optionalKey(Schema.NonEmptyString),
+  by: Actor
+})
+export type EventMarked = typeof EventMarked.Type
+
 export const Flow = Schema.Union([
   MessageSent,
   ItemEnqueued,
@@ -71,7 +92,9 @@ export const Flow = Schema.Union([
   NodeDown,
   MessageDeadLettered,
   MessageResent,
-  LetterOpened
+  LetterOpened,
+  EventRecorded,
+  EventMarked
 ])
 export type Flow = typeof Flow.Type
 

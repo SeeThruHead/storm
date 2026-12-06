@@ -1,10 +1,13 @@
 import type { Actor } from "@storm/kernel/Actor.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
+
 import { Context } from "effect"
 import type { Array, Effect, Stream } from "effect"
 import type { Definition, Mapping, MappingUnsaved, Processes, Slice } from "./Definition.ts"
 import type { Edit, EditRefused } from "./Edit.ts"
-import type { Flow } from "./Flow.ts"
+import type { EventMarked, EventRecorded, Flow } from "./Flow.ts"
+import type { EventRefused, KindEntry, MarkRefused, NewEvent } from "./Events.ts"
+import type { MarkRequest } from "./Taxonomy.ts"
 import type { Message, WindowRefused } from "./NodeKind.ts"
 import type { WaitingAt } from "./Waiting.ts"
 
@@ -33,5 +36,8 @@ export class Graph extends Context.Service<
       text: string,
       sender: Actor
     ) => Effect.Effect<Message, WindowRefused>
+    readonly taxonomy: Effect.Effect<ReadonlyArray<KindEntry>>
+    readonly record: (node: NodeName, event: NewEvent) => Effect.Effect<EventRecorded, EventRefused>
+    readonly mark: (request: MarkRequest, by: Actor) => Effect.Effect<EventMarked, MarkRefused>
   }
 >()("@storm/graph/Graph") {}

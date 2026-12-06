@@ -3,6 +3,8 @@ import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { Option, Scope, Stream } from "effect"
 import { EdgeKind } from "./Definition.ts"
+import type { EventRefused, NewEvent } from "./Events.ts"
+import type { EventRecorded } from "./Flow.ts"
 import type { Node, NodeKind } from "./Definition.ts"
 import type { QueueItem } from "./Queue.ts"
 
@@ -55,6 +57,7 @@ export type NodeContext = {
   readonly node: Effect.Effect<Option.Option<Node>>
   readonly outlets: Effect.Effect<ReadonlyArray<Outlet>>
   readonly outletChanges: Stream.Stream<ReadonlyArray<Outlet>>
+  readonly record: (event: NewEvent) => Effect.Effect<EventRecorded, EventRefused>
 }
 
 export type Behaviour<R = never> = {

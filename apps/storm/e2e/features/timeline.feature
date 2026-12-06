@@ -12,6 +12,7 @@ Feature: Timeline
       | storm-queue  | Plan    | enqueued Ship the timeline                 |
       | storm-pm     | Message | to storm-lead: Ship the timeline           |
       | storm-pm     | Message | to storm-window: Got it: Ship the timeline |
+      | storm-pm     | Decision | Answer "Ship the timeline" in the chat before passing it on |
       | Shane        | Message | through storm-window to storm-pm: Ship the timeline |
     When I show only the "Plan" kind
     Then the rows about "Ship the timeline" are, newest first:
@@ -33,3 +34,21 @@ Feature: Timeline
     When I pick the "Everything" level
     Then the timeline level is "Everything"
     And the timeline has rows about "Scope the timeline"
+
+  Scenario: An agent's decision waits under Decisions until Shane marks it, and the mark is kept
+    When I send "Plan the risk review"
+    And I open the Timeline
+    And I show the Decisions
+    Then the decision about "Plan the risk review" shows "Why: Shane is waiting in the window"
+    And the decision about "Plan the risk review" offers the marks "fine, question, terrible"
+    When I mark the decision about "Plan the risk review" "terrible"
+    Then the decision about "Plan the risk review" is marked "terrible"
+    When I reload the browser
+    And I open the Timeline
+    And I show the Decisions
+    Then the decision about "Plan the risk review" is marked "terrible"
+    When I mark the decision about "Plan the risk review" "fine"
+    Then no decision about "Plan the risk review" is listed
+    When I leave the Decisions
+    And I show only the "Risk" kind
+    Then the risk about "Plan the risk review" offers the marks "watching, handled"
