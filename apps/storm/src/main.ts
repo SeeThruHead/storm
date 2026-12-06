@@ -14,6 +14,8 @@ const here = (relative: string) => new URL(relative, import.meta.url).pathname
 
 const home = Config.String("HOME")
 
+const streamsCloseWithin = "2 seconds"
+
 const settings = Config.all({
   role: Config.Literals(["server", "holder"], "STORM_ROLE").pipe(Config.withDefault("server")),
   port: Config.Port("STORM_PORT").pipe(Config.withDefault(4310)),
@@ -47,7 +49,7 @@ const web = Effect.gen(function* () {
 
   return HttpRouter.serve(Layer.mergeAll(Api.routes, Client.routes(dist))).pipe(
     Layer.provide(backing),
-    Layer.provide(BunHttpServer.layer({ port, hostname })),
+    Layer.provide(BunHttpServer.layer({ port, hostname, gracefulShutdownTimeout: streamsCloseWithin })),
     Layer.provide(Performance.layer)
   )
 })
