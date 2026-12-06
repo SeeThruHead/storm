@@ -1,3 +1,4 @@
+import * as Performance from "@storm/framework/Performance.ts"
 import type { EdgeKind, Node } from "@storm/graph/Definition.ts"
 import type { Behaviour, Message, NodeContext, Outlet } from "@storm/graph/NodeKind.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
@@ -107,7 +108,11 @@ export const make = Effect.gen(function* () {
     yield* states.set(context.name, "working", reading(message.from))
     yield* agent
       .take(letterOf(message))
-      .pipe(Effect.orDie, Effect.ensuring(states.set(context.name, "asleep", waiting)))
+      .pipe(
+        Performance.timed("turn", context.name),
+        Effect.orDie,
+        Effect.ensuring(states.set(context.name, "asleep", waiting))
+      )
   })
 
   const behaviour: Behaviour<Needs> = { up, receive }

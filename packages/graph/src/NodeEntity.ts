@@ -1,6 +1,7 @@
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import { DateTime, Duration, Effect, Option } from "effect"
 import { Entity } from "effect/cluster"
+import * as Performance from "@storm/framework/Performance.ts"
 import type { Node } from "./Definition.ts"
 import { GraphNode } from "./Mailbox.ts"
 import { Network, maxAttempts, nodeName } from "./Network.ts"
@@ -29,6 +30,12 @@ export const layer = GraphNode.toLayer(
     const deliver = Effect.fn("GraphNode.deliver")(function* (message: Message) {
       const attempts = yield* network.attempt(message)
       if (attempts > maxAttempts) return yield* network.park(message, attempts - 1)
+      const now = yield* DateTime.now
+      yield* Performance.record({
+        kind: "hop",
+        name: `${message.from} to ${message.to}`,
+        millis: Math.max(0, Duration.toMillis(DateTime.distance(message.at, now)))
+      })
       yield* behaviour.receive(context, message)
       yield* network.settle(message)
     })

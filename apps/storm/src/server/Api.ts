@@ -1,5 +1,6 @@
 import * as Artifacts from "@storm/artifacts/Handlers.ts"
 import * as Comms from "@storm/comms/Handlers.ts"
+import * as Performance from "@storm/framework/Performance.ts"
 import * as Server from "@storm/framework/Server.ts"
 import * as Graph from "@storm/graph/Handlers.ts"
 import * as Inbox from "@storm/inbox/Handlers.ts"
@@ -18,7 +19,8 @@ export const handlers = Layer.mergeAll(
   Timeline.handlers,
   Inbox.handlers,
   Sessions.handlers,
-  Terminals.handlers
+  Terminals.handlers,
+  Performance.handlers
 )
 
 export const routes = Server.layer(actions).pipe(Layer.provide(handlers))

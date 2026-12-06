@@ -1,5 +1,6 @@
 import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
+import * as Performance from "@storm/framework/Performance.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
@@ -30,6 +31,8 @@ const processes = Schema.decodeSync(Processes)({
 })
 
 const mapping: Mapping = { name: "none", rules: [] }
+
+const slowness = Duration.millis(300)
 
 const preset = Schema.decodeSync(Definition)({
   nodes: {
@@ -533,5 +536,36 @@ describe("Graph runtime law", () => {
       }).pipe(Effect.provide(storm(graph, TestRunner.layer, ":memory:", everyKind(seen))))
     }),
     { timeout: 60_000, arbitrary: { runs: 50 } }
+  )
+
+  it.live(
+    "measures how long each message waits before its node takes it, so a slow node shows in its edge's figure",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+        const slowAgent: Behaviour = {
+          receive: (context, message) =>
+            Effect.andThen(Effect.sleep(slowness), recording(seen).receive(context, message))
+        }
+
+        const figures = yield* Effect.gen(function* () {
+          yield* sendVia("storm-window", "storm-pm", "first")
+          yield* sendVia("storm-window", "storm-pm", "second")
+          yield* until(Ref.get(seen), (messages) => messages.length >= 2)
+          const recorder = yield* Effect.service(Performance.Performance)
+
+          return yield* recorder.figures
+        }).pipe(
+          Effect.provide(
+            storm(preset, TestRunner.layer, ":memory:", everyKind(seen, { Agent: slowAgent })).pipe(
+              Layer.provideMerge(Performance.layer)
+            )
+          )
+        )
+        const hop = figures.find((figure) => figure.kind === "hop" && figure.name === "storm-window to storm-pm")
+
+        assert.strictEqual(hop?.count, 2)
+        assert.isTrue((hop?.max ?? 0) >= Duration.toMillis(slowness))
+      })
   )
 })

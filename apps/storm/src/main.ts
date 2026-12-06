@@ -5,6 +5,7 @@ import * as Api from "./server/Api.ts"
 import * as Client from "./server/Client.ts"
 import * as Fakes from "./server/Fakes.ts"
 import * as Real from "./server/Real.ts"
+import * as Performance from "@storm/framework/Performance.ts"
 import * as AgentSdk from "@storm/sessions/agent/AgentSdk.ts"
 
 const here = (relative: string) => new URL(relative, import.meta.url).pathname
@@ -40,7 +41,8 @@ const server = Layer.unwrap(
 
     return HttpRouter.serve(Layer.mergeAll(Api.routes, Client.routes(dist))).pipe(
       Layer.provide(backing),
-      Layer.provide(BunHttpServer.layer({ port, hostname }))
+      Layer.provide(BunHttpServer.layer({ port, hostname })),
+      Layer.provide(Performance.layer)
     )
   })
 )

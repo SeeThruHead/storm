@@ -6,6 +6,7 @@ import { SessionsActions } from "@storm/sessions/Actions.ts"
 import { TerminalActions } from "@storm/sessions/TerminalActions.ts"
 import { TimelineActions } from "@storm/timeline/Actions.ts"
 import { WorkActions } from "@storm/work/Actions.ts"
+import { PerformanceActions } from "@storm/framework/Performance.ts"
 import type { RpcGroup } from "effect/rpc"
 
 export const groups = [
@@ -16,7 +17,8 @@ export const groups = [
   TimelineActions,
   InboxActions,
   SessionsActions,
-  TerminalActions
+  TerminalActions,
+  PerformanceActions
 ] as const
 
 export const actions = GraphActions.merge(
@@ -26,7 +28,8 @@ export const actions = GraphActions.merge(
   TimelineActions,
   InboxActions,
   SessionsActions,
-  TerminalActions
+  TerminalActions,
+  PerformanceActions
 )
 
 export type Actions = RpcGroup.Rpcs<typeof actions>
