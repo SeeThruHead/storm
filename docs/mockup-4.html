@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Storm, round 5: slices, the team, the PM's chat, by keyboard and voice</title>
+<title>Storm, round 6: steady layout, work and home, a process per slice</title>
 <link rel="icon" href="data:,">
 <style>
 :root {
@@ -119,7 +119,7 @@ kbd { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-r
 .slice { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 11px; align-items: center; width: 100%; padding: 9px 9px; border-radius: var(--radius-lg); }
 .slice:hover { background: var(--hover); }
 .slice.on { background: var(--selected); }
-.slice .boss { grid-row: span 3; align-self: start; margin-top: 2px; }
+.slice .boss, .slice .tile { grid-row: span 3; align-self: start; margin-top: 2px; }
 .sl-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sl-num { font-family: var(--font-mono); font-size: 11px; color: var(--faint); }
 .sl-name { font-weight: 600; color: var(--strong); font-size: 14px; white-space: nowrap; }
@@ -131,16 +131,31 @@ kbd { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-r
 .side-foot { display: flex; align-items: center; gap: 4px; padding: 8px 10px 12px; }
 
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
-.head { display: flex; align-items: center; gap: 10px; padding: 12px var(--pad-x) 0 6px; min-height: 46px; }
-.head .boss { margin-left: 4px; }
+.head { display: flex; align-items: center; gap: 10px; padding: 8px var(--pad-x) 0 6px; height: 46px; flex: none; min-width: 0; }
+.head .boss, .head .tile { margin-left: 4px; }
 .head-name { color: var(--strong); font-size: 15px; font-weight: 600; white-space: nowrap; }
-.head-roll { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head-roll { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.board-hint { flex: none; display: none; height: 26px; padding: 0 10px; font-size: 12px; }
 .mob { display: none; }
-.team { display: flex; gap: 8px; padding: 10px var(--pad-x) 8px 6px; flex-wrap: wrap; }
-.card { flex: 1 1 170px; max-width: 270px; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 1px 10px; align-items: center; padding: 8px 10px; border-radius: var(--radius-lg); background: var(--surface); min-width: 0; }
+.team { display: flex; gap: 8px; padding: 10px var(--pad-x) 0 6px; height: 92px; flex: none; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; align-items: flex-start; }
+.card { flex: 1 0 168px; max-width: 280px; height: 70px; display: grid; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: repeat(3, 18px); gap: 1px 10px; align-items: center; align-content: center; padding: 8px 10px; border-radius: var(--radius-lg); background: var(--surface); min-width: 0; }
+.card.withheld { max-width: none; flex: 1 1 auto; display: flex; gap: 12px; color: var(--muted); cursor: default; }
+.card.withheld:hover { background: var(--surface); }
+.mach { font-family: var(--font-sans); font-size: 11px; color: var(--faint); flex: none; }
+.mach.off { color: var(--blocked); }
+.b-name .mach { margin-left: auto; font-weight: 400; }
+.tile { display: inline-grid; place-items: center; border-radius: 4px; background: var(--raised); color: var(--accent); font-family: var(--font-mono); font-weight: 700; flex: none; line-height: 1; }
+.tile svg { width: 55%; height: 55%; }
+.st-unreachable { background: transparent; box-shadow: inset 0 0 0 1.5px var(--blocked); }
+.notice-blk { margin-left: 44px; display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--blocked-soft); color: var(--text); font-size: 13px; }
+.withheld-note { max-width: 520px; margin: 48px auto 0; display: grid; gap: 10px; justify-items: start; }
+.withheld-note h3 { margin: 0; font-size: 15px; color: var(--strong); }
+.withheld-note p { margin: 0; }
+.view-at { font-size: 12px; color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; }
+.view-at b { color: var(--strong); font-weight: 600; white-space: nowrap; }
 .card:hover { background: var(--hover); }
 .card.on { background: var(--selected); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.card .boss { grid-row: span 3; align-self: start; }
+.card .boss, .card .tile { grid-row: span 3; align-self: start; }
 .card-top { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .card-name { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-time { margin-left: auto; font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
@@ -154,7 +169,9 @@ kbd { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-r
 .stage.merged { background: var(--done-soft); color: var(--done); }
 .srv { color: var(--done); flex: none; }
 
-.body { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 0 12px 12px 6px; }
+.body { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 0 12px 12px 6px; position: relative; }
+.board.pop { position: absolute; top: 0; right: 12px; bottom: 12px; width: min(360px, calc(100% - 18px)); z-index: 8; box-shadow: var(--shadow), 0 0 0 1.5px var(--accent); }
+.pop-head { display: flex; align-items: center; gap: 8px; margin: 0 4px 4px; font-size: 12px; color: var(--muted); }
 .panes { flex: 1; min-width: 0; min-height: 0; display: flex; gap: 10px; }
 .pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--border); overflow: hidden; }
 .panes.split .pane.focus { box-shadow: 0 0 0 1px var(--accent); }
@@ -170,6 +187,7 @@ kbd { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-r
 .board { width: clamp(260px, 27vw, 330px); flex: none; min-width: 0; overflow-x: hidden; overflow-y: auto; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--border); padding: 12px 12px 14px; display: grid; gap: 4px; align-content: start; }
 .board h3 { margin: 4px 4px 6px; font-size: 12px; font-weight: 600; color: var(--muted); display: flex; gap: 8px; }
 .b-row { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 2px 10px; padding: 8px 6px; border-radius: var(--radius); align-items: start; }
+.b-row .tile { margin-top: 2px; }
 .b-row.on { background: var(--selected); }
 .b-name { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--strong); display: flex; gap: 6px; align-items: center; }
 .b-line { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; min-width: 0; }
@@ -186,8 +204,9 @@ kbd { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-r
 .steps i.past { background: var(--done); }
 .steps i.now { background: var(--accent); }
 .steps i.failed { background: var(--blocked); }
-.next { display: flex; gap: 10px; padding: 4px 6px; font-size: 12.5px; color: var(--text); }
-.next .mono { color: var(--faint); font-size: 11.5px; }
+.next { display: flex; align-items: baseline; gap: 10px; padding: 4px 6px; font-size: 12.5px; color: var(--text); min-width: 0; }
+.next .mono { color: var(--faint); font-size: 11.5px; flex: 0 0 6.5ch; white-space: nowrap; overflow: hidden; }
+.next > span:last-child { min-width: 0; }
 
 .tx { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 14px 12px; }
 .tx-inner { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
@@ -262,7 +281,8 @@ button.blk-head:hover { background: var(--hover); }
 .scrim { display: none; }
 
 @media (max-width: 1180px) {
-  .board { display: none; }
+  .board:not(.pop) { display: none; }
+  .board-hint { display: inline-flex; }
 }
 @media (max-width: 760px) {
   :root { --pad-x: 12px; }
@@ -271,10 +291,11 @@ button.blk-head:hover { background: var(--hover); }
   .side.open { transform: none; }
   .scrim { display: block; position: fixed; inset: 0; background: var(--scrim); z-index: 15; }
   .mob { display: grid; }
-  .head { padding: 8px var(--pad-x) 0 6px; }
-  .team { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 8px 8px 6px; }
-  .card { max-width: none; padding: 7px 8px; grid-template-columns: 24px minmax(0, 1fr); gap: 1px 8px; }
-  .card .boss { width: 24px; height: 24px; }
+  .head { padding: 6px var(--pad-x) 0 6px; gap: 8px; }
+  .board-hint kbd, .head .chip-n { display: none; }
+  .team { gap: 6px; padding: 8px 8px 0; height: 82px; }
+  .card { flex: 1 0 158px; max-width: none; height: 64px; padding: 6px 8px; grid-template-columns: 24px minmax(0, 1fr); grid-template-rows: repeat(3, 17px); gap: 0 8px; }
+  .card .boss, .card .tile { width: 24px; height: 24px; }
   .body { padding: 0 6px 8px; }
   .panes.split { flex-direction: column; }
   .tx { padding: 12px 10px; }
@@ -299,16 +320,24 @@ const BASE_GRAPH = {
     tickets: { kind: "queue", in: "storm", name: "tickets" },
     pr: { kind: "machine", in: "storm", name: "PR lifecycle" },
     nightly: { kind: "schedule", in: "storm", name: "nightly check", cron: "every day 07:00" },
-    homelab: { kind: "group", level: "slice", name: "Homelab" },
+    homelab: { kind: "group", level: "slice", name: "Homelab", process: "lead-workers" },
     "homelab-keeper": { kind: "agent", in: "homelab", role: "lead" },
     "homelab-worker": { kind: "agent", in: "homelab", role: "worker" },
     "homelab-queue": { kind: "queue", in: "homelab", name: "stack tasks" },
     media: { kind: "group", level: "slice", name: "Media" },
-    "media-lead": { kind: "agent", in: "media", role: "lead" },
+    "media-pm": { kind: "agent", in: "media", role: "PM" },
     "media-encoder": { kind: "agent", in: "media", role: "worker" },
     "encode-queue": { kind: "queue", in: "media", name: "encode queue" },
-    trm: { kind: "group", level: "slice", name: "TRM", boundary: "work" },
-    "trm-pm": { kind: "agent", in: "trm", role: "PM", boundary: "work" },
+    atlas: { kind: "group", level: "slice", name: "Atlas", boundary: "work", process: "chat-per-worktree" },
+    "wt-checkout-retry": { kind: "agent", in: "atlas", role: "worktree" },
+    "wt-search-facets": { kind: "agent", in: "atlas", role: "worktree" },
+    "wt-flaky-e2e": { kind: "agent", in: "atlas", role: "worktree" },
+    beacon: { kind: "group", level: "slice", name: "Beacon", boundary: "work" },
+    "beacon-pm": { kind: "agent", in: "beacon", role: "PM" },
+    "beacon-lead": { kind: "agent", in: "beacon", role: "lead" },
+    "beacon-worker": { kind: "agent", in: "beacon", role: "worker" },
+    "beacon-tickets": { kind: "queue", in: "beacon", name: "tickets" },
+    "beacon-pr": { kind: "machine", in: "beacon", name: "PR lifecycle" },
   },
   edges: [
     { kind: "talks", from: "shane", to: "storm-pm" },
@@ -319,15 +348,51 @@ const BASE_GRAPH = {
     { kind: "wakes", from: "nightly", to: "storm-lead" },
     { kind: "talks", from: "shane", to: "homelab-keeper" },
     { kind: "spawns", from: "homelab-keeper", to: "homelab-worker" },
-    { kind: "talks", from: "shane", to: "media-lead" },
-    { kind: "spawns", from: "media-lead", to: "media-encoder" },
-    { kind: "talks", from: "trm-pm", to: "shane" },
+    { kind: "talks", from: "shane", to: "media-pm" },
+    { kind: "spawns", from: "media-pm", to: "media-encoder" },
+    { kind: "talks", from: "shane", to: "wt-checkout-retry" },
+    { kind: "talks", from: "shane", to: "wt-search-facets" },
+    { kind: "talks", from: "shane", to: "wt-flaky-e2e" },
+    { kind: "talks", from: "shane", to: "beacon-pm" },
+    { kind: "talks", from: "beacon-pm", to: "beacon-lead" },
+    { kind: "spawns", from: "beacon-lead", to: "beacon-worker" },
+    { kind: "opens", from: "beacon-worker", to: "beacon-pr" },
   ],
 };
 
+const DEFAULT_PROCESS = "pm-preset";
+const PROCESSES = {
+  "pm-preset": { name: "PM preset", roles: ["PM", "lead", "worker"], chat: "PM", board: ["prs", "who", "queue"], who: "Who has what" },
+  "lead-workers": { name: "lead and workers", roles: ["lead", "worker"], chat: "lead", board: ["who", "queue"], who: "Who has what" },
+  "chat-per-worktree": { name: "a chat per worktree", roles: ["worktree"], chat: "worktree", board: ["prs", "who"], who: "Worktrees" },
+};
+const processKeyOf = (g, slice) => g.nodes[slice]?.process ?? DEFAULT_PROCESS;
+const processOf = (g, slice) => PROCESSES[processKeyOf(g, slice)];
+
+const MACHINES = {
+  sthdev: { name: "STHDEV", host: "STHDEV", boundary: "home" },
+  "mac-mini": { name: "Mac mini", host: "mac-mini", boundary: "home" },
+  homelab: { name: "homelab server", host: "ubuntu-docker", boundary: "home" },
+  "work-mac": { name: "work Mac", host: "work-mac", boundary: "work" },
+};
+const RUNS_ON = {
+  "storm-pm": "sthdev", "storm-lead": "sthdev", "storm-worker-1": "sthdev", "storm-worker-2": "mac-mini", "storm-worker-3": "sthdev",
+  "homelab-keeper": "sthdev", "homelab-worker": "homelab",
+  "media-pm": "mac-mini", "media-encoder": "homelab",
+  "research-pm": "sthdev", "research-scout": "homelab",
+  "wt-checkout-retry": "work-mac", "wt-search-facets": "work-mac", "wt-flaky-e2e": "work-mac",
+  "beacon-pm": "work-mac", "beacon-lead": "work-mac", "beacon-worker": "work-mac",
+};
+const machineOf = (id) => MACHINES[RUNS_ON[id]];
+const VIEWPOINTS = {
+  "work-mac": { name: "the work Mac", short: "work Mac", sees: ["home", "work"] },
+  home: { name: "a home machine (STHDEV)", short: "home (STHDEV)", sees: ["home"] },
+};
+const WITHHELD_LABEL = { work: "Work" };
+
 const GROWTH = [
-  { at: 16, nodes: { research: { kind: "group", level: "slice", name: "Research" }, "research-lead": { kind: "agent", in: "research", role: "lead" }, "research-scout": { kind: "agent", in: "research", role: "worker" }, "research-questions": { kind: "queue", in: "research", name: "open questions" } },
-    edges: [{ kind: "talks", from: "shane", to: "research-lead" }, { kind: "spawns", from: "research-lead", to: "research-scout" }] },
+  { at: 16, nodes: { research: { kind: "group", level: "slice", name: "Research" }, "research-pm": { kind: "agent", in: "research", role: "PM" }, "research-scout": { kind: "agent", in: "research", role: "worker" }, "research-questions": { kind: "queue", in: "research", name: "open questions" } },
+    edges: [{ kind: "talks", from: "shane", to: "research-pm" }, { kind: "spawns", from: "research-pm", to: "research-scout" }] },
 ];
 const graphAt = (clock) => GROWTH.filter((g) => g.at <= clock).reduce((acc, g) => ({ nodes: { ...acc.nodes, ...g.nodes }, edges: [...acc.edges, ...g.edges] }), BASE_GRAPH);
 
@@ -356,8 +421,8 @@ const hashValue = (key) => (hashParts.find((p) => p.startsWith(`${key}=`)) ?? ""
 const ancestors = (g, id) => g.nodes[id].in ? [g.nodes[id].in, ...ancestors(g, g.nodes[id].in)] : [];
 const groupOf = (g, id) => ancestors(g, id).find((a) => g.nodes[a].kind === "group") ?? null;
 const labelOf = (g, id) => g.nodes[id]?.name ?? id;
-const crossesBoundary = (g, viewer, id) => [id, ...ancestors(g, id)].some((x) => g.nodes[x].boundary !== undefined && g.nodes[x].boundary !== g.nodes[viewer].boundary);
-const mayView = (g, viewer, id) => id in g.nodes && !crossesBoundary(g, viewer, id);
+const boundaryOf = (g, id) => !(id in g.nodes) ? null : [id, ...ancestors(g, id)].map((x) => g.nodes[x].boundary).find(Boolean) ?? "home";
+const mayView = (g, at, id) => id in g.nodes && VIEWPOINTS[at].sees.includes(boundaryOf(g, id));
 const RUNNABLE = ["agent", "pool"];
 
 const MATCH = {
@@ -372,11 +437,19 @@ const placeNode = (ctx, rules, id) => Object.fromEntries(SLOTS.flatMap((slot) =>
 
 const POOLS = { "storm-workers": ["storm-worker-1", "storm-worker-2", "storm-worker-3"] };
 const instancesOf = (g, live, id) => g.nodes[id].kind === "pool" ? live.pools[id] ?? [] : [id];
-const isRunning = (live, inst) => Boolean(live.status[inst]) && live.status[inst].state !== "asleep";
+const isRunning = (live, inst) => Boolean(live.status[inst]) && !["asleep", "unreachable"].includes(live.status[inst].state);
+const roleIn = (g, inst) => g.nodes[ownerOf(inst)]?.role ?? "";
+const byProcess = (g, slice) => (a, b) => processOf(g, slice).roles.indexOf(roleIn(g, a)) - processOf(g, slice).roles.indexOf(roleIn(g, b));
 
-const derive = (g, mapping, live, viewer) => {
-  const ctx = { g, viewer };
-  const ids = Object.keys(g.nodes).filter((id) => mayView(g, viewer, id));
+const withheldEntries = (g, live, at) => {
+  const hiddenSlices = Object.keys(g.nodes).filter((id) => g.nodes[id].level === "slice" && !mayView(g, at, id));
+  const agentsOf = (b) => Object.keys(g.nodes).filter((id) => RUNNABLE.includes(g.nodes[id].kind) && hiddenSlices.includes(groupOf(g, id)) && boundaryOf(g, id) === b).flatMap((id) => instancesOf(g, live, id));
+  return uniq(hiddenSlices.map((id) => boundaryOf(g, id))).map((b) => ({ id: b, withheld: true, instances: [], running: agentsOf(b).filter((i) => isRunning(live, i)).length }));
+};
+
+const derive = (g, mapping, live, at) => {
+  const ctx = { g, at };
+  const ids = Object.keys(g.nodes).filter((id) => mayView(g, at, id));
   const placed = Object.fromEntries(ids.map((id) => [id, placeNode(ctx, mapping.rules, id)]));
   const entries = ids.filter((id) => placed[id].sidebar?.as === "entry");
   const rolled = ids.filter((id) => placed[id].sidebar?.as === "rollup").map((id) => ({ id, into: ancestors(g, id).find((a) => entries.includes(a)) ?? null }));
@@ -384,8 +457,11 @@ const derive = (g, mapping, live, viewer) => {
   const instances = (id) => membersOf(id).flatMap((m) => instancesOf(g, live, m));
   const inSlot = (as, id) => ids.filter((x) => placed[x].strip?.as === as && groupOf(g, x) === id);
   return {
-    sidebar: entries.map((id) => ({ id, instances: instances(id), running: instances(id).filter((i) => isRunning(live, i)).length })),
-    strip: Object.fromEntries(entries.map((id) => [id, inSlot("card", id).flatMap((x) => instancesOf(g, live, x))])),
+    sidebar: [
+      ...entries.map((id) => ({ id, instances: instances(id), running: instances(id).filter((i) => isRunning(live, i)).length })),
+      ...withheldEntries(g, live, at),
+    ],
+    strip: Object.fromEntries(entries.map((id) => [id, inSlot("card", id).flatMap((x) => instancesOf(g, live, x)).toSorted(byProcess(g, id))])),
     board: Object.fromEntries(entries.map((id) => [id, inSlot("board", id)])),
     rolled,
     hidden: ids.filter((id) => SLOTS.some((slot) => placed[id][slot]?.as === "hidden")),
@@ -393,24 +469,28 @@ const derive = (g, mapping, live, viewer) => {
   };
 };
 
-const checkView = (g, view, viewer) => {
-  const shown = [...view.sidebar.map((e) => e.id), ...Object.values(view.strip).flat().map((i) => ownerOf(i)), ...Object.values(view.board).flat()];
-  const visible = Object.keys(g.nodes).filter((id) => mayView(g, viewer, id));
+const checkView = (g, view, at) => {
+  const shown = [...view.sidebar.filter((e) => !e.withheld).map((e) => e.id), ...Object.values(view.strip).flat().map((i) => ownerOf(i)), ...Object.values(view.board).flat()];
+  const visible = Object.keys(g.nodes).filter((id) => mayView(g, at, id));
   const counted = view.rolled.filter((r) => r.into !== null).map((r) => r.id);
   const unplaced = visible.filter((id) => !shown.includes(id) && !counted.includes(id) && !view.hidden.includes(id)).map((id) => `${id} is not placed and no rule hides it`);
-  const leaks = uniq(shown).filter((id) => !mayView(g, viewer, id)).map((id) => `${id} appears, but authority hides it`);
-  return { ok: unplaced.length + leaks.length === 0, failures: [...unplaced, ...leaks] };
+  const leaks = uniq(shown).filter((id) => !mayView(g, at, id)).map((id) => `${id} appears, but authority hides it`);
+  const offProcess = visible.filter((id) => RUNNABLE.includes(g.nodes[id].kind) && !processOf(g, groupOf(g, id)).roles.includes(g.nodes[id].role)).map((id) => `${id} is a ${g.nodes[id].role}, which its slice's process has no place for`);
+  const failures = [...unplaced, ...leaks, ...offProcess];
+  return { ok: failures.length === 0, failures };
 };
 
 const BOSS = {
   storm: "flash", homelab: "heat", media: "wood", research: "magnet",
   "storm-pm": "cut", "storm-lead": "guts", "storm-worker-1": "ice", "storm-worker-2": "bomb", "storm-worker-3": "fire",
-  "homelab-keeper": "elec", "homelab-worker": "metal", "media-lead": "air", "media-encoder": "bubble",
-  "research-lead": "quick", "research-scout": "crash",
+  "homelab-keeper": "elec", "homelab-worker": "metal", "media-pm": "air", "media-encoder": "bubble",
+  "research-pm": "quick", "research-scout": "crash",
 };
 const bossName = (id) => `${BOSS[id][0].toUpperCase()}${BOSS[id].slice(1)} Man`;
-const boss = (id, px) => `<img class="boss" src="${BOSS_ART[BOSS[id]] ?? ""}" width="${px}" height="${px}" alt="${attr(bossName(id))}" title="${attr(`${id}, ${bossName(id)}`)}">`;
-const avatar = (who, px) => BOSS[who] ? boss(who, px) : `<span class="me" style="width:${px}px;height:${px}px">S</span>`;
+const initials = (id) => id.replace(/^wt-/, "").split("-").slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+const tile = (id, px, inner) => `<span class="tile" style="width:${px}px;height:${px}px;font-size:${Math.round(px * 0.38)}px" title="${attr(id)}">${inner ?? esc(initials(id))}</span>`;
+const boss = (id, px) => BOSS[id] ? `<img class="boss" src="${BOSS_ART[BOSS[id]]}" width="${px}" height="${px}" alt="${attr(bossName(id))}" title="${attr(`${id}, ${bossName(id)}`)}">` : tile(id, px);
+const avatar = (who, px) => who === "Shane" ? `<span class="me" style="width:${px}px;height:${px}px">S</span>` : boss(who, px);
 
 const TIMELINES = {
   "storm-pm": { base: 1260, steps: [[0, "working", "Keeping the primitives work moving"]] },
@@ -420,26 +500,39 @@ const TIMELINES = {
   "storm-worker-3": { base: 0, steps: [[8, "starting", "Starting in a fresh worktree"], [11, "working", ""]] },
   "homelab-keeper": { base: 330, steps: [[0, "working", "Rotating the Gitea runner token"]] },
   "homelab-worker": { base: 1220, steps: [[0, "churning", "Pinning image digests for media"]] },
-  "media-lead": { base: 9100, steps: [[0, "asleep", "Nothing queued since Sunday's encodes"]] },
+  "media-pm": { base: 9100, steps: [[0, "asleep", "Nothing queued since Sunday's encodes"]] },
   "media-encoder": { base: 2710, steps: [[0, "working", "Encoding Akira to AV1, 61%"]] },
-  "research-lead": { base: 0, steps: [[16, "starting", "Starting: compare terminal servers"], [18, "working", "Reading how Zellij keeps sessions alive"]] },
+  "research-pm": { base: 0, steps: [[16, "starting", "Starting: compare terminal servers"], [18, "working", "Reading how Zellij keeps sessions alive"]] },
   "research-scout": { base: 0, steps: [[20, "starting", "Starting in ~/code/storm"], [22, "working", "Cloning herdr-core and reach"]] },
+  "wt-checkout-retry": { base: 2400, steps: [[0, "working", ""]] },
+  "wt-search-facets": { base: 640, steps: [[0, "churning", ""]] },
+  "wt-flaky-e2e": { base: 5200, steps: [[0, "asleep", "Waiting for CI on the quarantine PR"]] },
+  "beacon-pm": { base: 3300, steps: [[0, "working", "Planning the invoice export for this sprint"]] },
+  "beacon-lead": { base: 980, steps: [[0, "working", "Reviewing PR 1042, CSV export"]] },
+  "beacon-worker": { base: 1710, steps: [[0, "working", ""]] },
 };
 const TICKETS = {
   "ST-131": "Event log as a plain SQL table", "ST-134": "no-casts lint fixture", "ST-140": "Slice sidebar in apps/storm",
   "ST-136": "Gitea CI workflow", "ST-137": "Work queue dead letter", "ST-138": "Topic fan-out for channels",
+  "AT-311": "Retry a declined card once", "AT-318": "Facet counts in search", "AT-320": "Quarantine the flaky checkout test",
+  "BC-77": "CSV export for invoices",
 };
 const QUEUES = {
   tickets: { title: "Up next", items: [["ST-136", "Gitea CI workflow"], ["ST-137", "Work queue dead letter"], ["ST-138", "Topic fan-out for channels"]] },
   "homelab-queue": { title: "Stack tasks", items: [["HL-41", "Restart the Gitea runner with the new token"], ["HL-42", "Pin image digests for the arr stack"], ["HL-43", "Prune old Unraid snapshots"]] },
   "encode-queue": { title: "Encode queue", items: [["61%", "Akira (1988), AV1"], ["next", "Nothing waiting in the watch folder"]] },
   "research-questions": { title: "Open questions", items: [["Q1", "Where does Zellij keep session state?"], ["Q2", "Does tmux survive a server upgrade?"], ["Q3", "How does reach find an agent after a restart?"]] },
+  "beacon-tickets": { title: "Up next", items: [["BC-78", "Date range filter on the export"], ["BC-79", "Email the export when it is ready"], ["BC-81", "Paginate the invoice list"]] },
 };
 const WORK = {
   "storm-worker-1": { ticket: "ST-131", branch: "sk/st-131-event-log", tree: "storm/.wt/st-131" },
   "storm-worker-2": { ticket: "ST-134", branch: "sk/st-134-no-casts", tree: "storm/.wt/st-134" },
   "storm-worker-3": { ticket: "ST-140", branch: "sk/st-140-slice-sidebar", tree: "storm/.wt/st-140", server: { port: 5173, name: "storm web", from: 14 } },
   "homelab-worker": { ticket: null, branch: "sk/pin-media-digests", tree: "homelab/.wt/pin-media" },
+  "wt-checkout-retry": { ticket: "AT-311", branch: "sk/at-311-checkout-retry", tree: "atlas/.wt/checkout-retry", server: { port: 3000, name: "atlas web", from: 0 } },
+  "wt-search-facets": { ticket: "AT-318", branch: "sk/at-318-search-facets", tree: "atlas/.wt/search-facets" },
+  "wt-flaky-e2e": { ticket: "AT-320", branch: "sk/at-320-quarantine", tree: "atlas/.wt/flaky-e2e" },
+  "beacon-worker": { ticket: "BC-77", branch: "sk/bc-77-csv-export", tree: "beacon/.wt/bc-77" },
 };
 const PR_STAGES = ["opened", "checks", "review", "merged"];
 const PRS = {
@@ -447,6 +540,10 @@ const PRS = {
   "storm-worker-2": [[0, { number: 213, stage: "checks", failed: true, note: "lint failed, fixing" }], [24, { number: 213, stage: "checks", note: "try 2 running" }], [30, { number: 213, stage: "review", note: "waiting on storm-lead" }]],
   "storm-worker-3": [[20, { number: 214, stage: "opened", note: "checks queued" }]],
   "homelab-worker": [[0, { number: 88, stage: "checks", note: "renovate dry run" }]],
+  "wt-checkout-retry": [[0, { number: 4471, stage: "review", note: "waiting on a teammate's review" }]],
+  "wt-search-facets": [[0, { number: 4478, stage: "opened", note: "draft, tests still red" }]],
+  "wt-flaky-e2e": [[0, { number: 4480, stage: "checks", failed: true, note: "e2e shard 3 timed out" }]],
+  "beacon-worker": [[0, { number: 1042, stage: "review", note: "waiting on beacon-lead" }]],
 };
 const prAt = (clock, id) => (PRS[id] ?? []).filter(([at]) => at <= clock).map(([, pr]) => pr).at(-1) ?? null;
 const serverAt = (clock, id) => Option.of(WORK[id]?.server).filter((sv) => sv.from <= clock)[0] ?? null;
@@ -462,13 +559,26 @@ const statusAt = (clock, id) => {
     fresh: t.steps[0][0] > 0 && clock - t.steps[0][0] < 6,
   }))[0] ?? null;
 };
-const liveOf = (clock) => ({
-  status: Object.fromEntries(Object.keys(TIMELINES).map((id) => [id, statusAt(clock, id)])),
+const lastSeen = (clock, offline, id) => clock - offline[RUNS_ON[id]];
+const isOffline = (offline, id) => RUNS_ON[id] in offline;
+const reachable = (clock, offline, id) => Option.of(statusAt(clock, id)).map((st) => !isOffline(offline, id) ? st : {
+  ...st, state: "unreachable", on: `Unreachable, last seen ${dur(lastSeen(clock, offline, id))} ago`, since: lastSeen(clock, offline, id),
+})[0] ?? null;
+const liveOf = (clock, offline) => ({
+  status: Object.fromEntries(Object.keys(TIMELINES).map((id) => [id, reachable(clock, offline, id)])),
   pools: Object.fromEntries(Object.entries(POOLS).map(([pool, ids]) => [pool, ids.filter((id) => statusAt(clock, id))])),
 });
 const ownerOf = (id) => Object.keys(POOLS).find((p) => POOLS[p].includes(id)) ?? id;
-const sliceOf = (g, id) => groupOf(g, ownerOf(id));
-const homeAgent = (g, slice, view) => (view.strip[slice] ?? []).find((i) => g.edges.some((e) => e.kind === "talks" && e.from === "shane" && e.to === ownerOf(i))) ?? (view.strip[slice] ?? [])[0];
+const sliceOf = (g, id) => id && ownerOf(id) in g.nodes ? groupOf(g, ownerOf(id)) : null;
+const homeAgent = (scr, slice) => {
+  const team = scr.view.strip[slice] ?? [];
+  return team.find((i) => roleIn(scr.g, i) === processOf(scr.g, slice).chat) ?? team[0] ?? null;
+};
+const machinesLine = (ids) => {
+  const ms = uniq(ids.map((i) => RUNS_ON[i]));
+  return ids.length === 0 ? "No agents yet" : ms.length > 1 ? `${ids.length} agents on ${ms.length} machines` : `${ids.length} ${ids.length === 1 ? "agent" : "agents"} on ${MACHINES[ms[0]].name}`;
+};
+const countOf = (live, ids, state) => ids.filter((i) => live.status[i]?.state === state).length;
 
 const FOLDED = [
   ["storm-lead", "storm-worker-1", "Take ST-131: the event log as a plain SQL table, append-only, ids unique."],
@@ -535,24 +645,42 @@ const HOME_TX = {
     ] },
     { type: "question", id: "hq", who: "homelab-keeper", text: "Restart the Gitea runner now, or at 02:00 when nothing is queued?", options: ["Now", "At 02:00", "Ask me later"] },
   ],
-  "media-lead": [
+  "media-pm": [
     { type: "text", id: "md1", who: "Shane", time: "Sun 21:10", text: "Anything left in the encode queue?" },
-    { type: "text", id: "md2", who: "media-lead", time: "Sun 21:11", text: "Only Akira. media-encoder has it on AV1 at 61%; I'm asleep until something new lands in the watch folder." },
+    { type: "text", id: "md2", who: "media-pm", time: "Sun 21:11", text: "Only Akira. media-encoder has it on AV1 at 61%; I'm asleep until something new lands in the watch folder." },
     { type: "tool", id: "md3", tool: "Bash", summary: "sth-encode status", output: [["t-dim", "$ sth-encode status"], ["", "  Akira (1988)   AV1 crf 28   61%   eta 1h 40m"], ["t-dim", "  queue: empty"]] },
     { type: "todo", id: "md4", title: "Weekend encodes", items: [[true, "Perfect Blue"], [true, "Ghost in the Shell"], [false, "Akira"]] },
   ],
-  "research-lead": [
+  "research-pm": [
     { type: "text", id: "r1", who: "Shane", time: "now", text: "How do the terminal servers keep sessions alive across client restarts? herdr-core, reach, tmux, Zellij." },
-    { type: "text", id: "r2", who: "research-lead", time: "now", text: "On it. research-scout is cloning herdr-core and reach; I'm reading Zellij's session server first." },
+    { type: "text", id: "r2", who: "research-pm", time: "now", text: "On it. research-scout is cloning herdr-core and reach on the homelab server; I'm reading Zellij's session server first." },
     { type: "todo", id: "r3", title: "Terminal servers", items: [[false, "Zellij: server process and session files"], [false, "tmux: the server socket"], [false, "herdr-core: hc and the registry"], [false, "reach: stable addresses"]] },
   ],
+  "wt-checkout-retry": [
+    { type: "text", id: "w1", who: "Shane", time: "10:12", text: "Where is the retry at?" },
+    { type: "text", id: "w2", who: "wt-checkout-retry", time: "10:13", text: "The charge call now retries once, only on a soft decline. PR 4471 is waiting on review; atlas web is up on :3000 in this worktree if you want to try a declined test card." },
+    { type: "diff", id: "w3", file: "src/checkout/charge.ts", add: 3, del: 1, lines: [
+      ["hunk", "@@ -40,6 +40,8 @@ export const charge"],
+      ["del", "  return gateway.charge(card, amount)"],
+      ["add", "  const first = await gateway.charge(card, amount)"],
+      ["add", "  if (first.decline !== \"soft\") return first"],
+      ["add", "  return gateway.charge(card, amount)"],
+    ] },
+    { type: "tool", id: "w4", tool: "Bash", summary: "pnpm --filter checkout run test", output: [["t-ok", "  pass  retries once on a soft decline"], ["t-ok", "  pass  never retries a hard decline"], ["", "  Tests 14 passed   3.2s"]] },
+  ],
+  "beacon-pm": [
+    { type: "text", id: "b1", who: "Shane", time: "09:05", text: "What's the plan for the invoice export?" },
+    { type: "text", id: "b2", who: "beacon-pm", time: "09:06", text: "beacon-lead split it in three. beacon-worker has the CSV export (BC-77) in review as PR 1042; the date filter and the email go next." },
+    { type: "todo", id: "b3", title: "Invoice export", items: [[true, "CSV export for invoices"], [false, "Date range filter"], [false, "Email the export when ready"]] },
+  ],
 };
-const blocksFor = (s, id) => [...(HOME_TX[id] ?? otherTx(s.clock, id)), ...(s.sent[id] || [])];
+const offlineNotice = (s, id) => isOffline(s.offline, id) ? [{ type: "notice", id: "off", text: `${machineOf(id).name} is unreachable. This chat is as of ${dur(lastSeen(s.clock, s.offline, id))} ago; anything you send waits in the outbox until ${machineOf(id).name} is back.` }] : [];
+const blocksFor = (s, id) => [...(HOME_TX[id] ?? otherTx(s.clock, id)), ...offlineNotice(s, id), ...(s.sent[id] || [])];
 const imagesOf = (s) => blocksFor(s, s.chat).filter((b) => b.type === "image");
 
-const shellFor = (clock, id) => {
+const shellFor = (clock, id, offline) => {
   const dir = `~/code/${WORK[id]?.tree ?? (sliceOf(graphAt(99), id) ?? "storm")}`;
-  const prompt = (cmd) => [["t-ok", "sth@STHDEV"], ["t-dim", ` ${dir} `], ["t-acc", "% "], ["", cmd]];
+  const prompt = (cmd) => [["t-ok", `sth@${machineOf(id)?.host ?? "STHDEV"}`], ["t-dim", ` ${dir} `], ["t-acc", "% "], ["", cmd]];
   const sv = serverAt(clock, id);
   return [
     [["t-dim", `zsh in ${id}'s worktree${WORK[id] ? `, branch ${WORK[id].branch}` : ""}`]],
@@ -564,17 +692,22 @@ const shellFor = (clock, id) => {
     [["t-ok", "  pass "], ["", "typecheck  lint  test"]],
     [["t-dim", "  Tasks 3 completed, 2 cached   2.1s"]],
     ...(sv ? [[["t-blue", `  ${sv.name} dev server on http://localhost:${sv.port}`]]] : []),
-    prompt(""),
+    ...(offline && isOffline(offline, id) ? [[["t-bad", `  connection to ${machineOf(id).name} lost; reconnects when it is back`]]] : [prompt("")]),
   ];
 };
 
 const DICTATED = "hide the nightly chip";
 const initialAgent = hashValue("agent");
-const initial = {
+const NARROW = "(max-width: 1180px)";
+const startState = {
   theme: flag("light") ? "light" : "dark",
   clock: flag("later") ? 30 : 0,
+  at: flag("home") ? "home" : "work-mac",
+  offline: flag("online") ? {} : { "mac-mini": -840 },
+  narrow: window.matchMedia(NARROW).matches,
+  boardPop: flag("board"),
   slice: initialAgent ? sliceOf(graphAt(99), initialAgent) : hashValue("slice") ?? "storm",
-  chat: initialAgent ?? ({ homelab: "homelab-keeper", media: "media-lead", research: "research-lead" })[hashValue("slice")] ?? "storm-pm",
+  chat: initialAgent,
   term: flag("split") ? initialAgent ?? "storm-pm" : null,
   focus: flag("split") ? "term" : "chat",
   widgets: { team: !flag("noteam"), board: !flag("noboard"), tickets: true, prs: true, nightly: true },
@@ -599,15 +732,36 @@ const initial = {
 
 const screenOf = (s) => {
   const g = graphAt(s.clock);
-  const live = liveOf(s.clock);
-  const view = derive(g, MAPPING, live, "shane");
-  return { g, live, view, law: checkView(g, view, "shane") };
+  const live = liveOf(s.clock, s.offline);
+  const view = derive(g, MAPPING, live, s.at);
+  return { g, live, view, law: checkView(g, view, s.at) };
 };
+const initial = { ...startState, chat: startState.chat ?? homeAgent(screenOf(startState), startState.slice) };
 
 const focusOn = (s, id) => ({ ...s, focusReq: { id, n: s.focusReq.n + 1 } });
 const leaveSlice = (s, slice) => ({ ...s, notice: null, term: s.term && sliceOf(screenOf(s).g, s.term) === slice ? s.term : null, focus: "chat", mode: null, viewer: null, drawer: false });
-const pickSlice = (s, slice) => !slice ? s : leaveSlice({ ...s, slice, chat: s.lastBySlice[slice] ?? homeAgent(screenOf(s).g, slice, screenOf(s).view) }, slice);
-const pickAgent = (s, id) => !id ? s : leaveSlice({ ...s, chat: id, slice: sliceOf(screenOf(s).g, id), lastBySlice: { ...s.lastBySlice, [sliceOf(screenOf(s).g, id)]: id } }, sliceOf(screenOf(s).g, id));
+const visibleAgent = (s, id) => Boolean(id) && mayView(screenOf(s).g, s.at, ownerOf(id));
+const pickSlice = (s, slice) => !slice ? s : leaveSlice({ ...s, slice, chat: s.lastBySlice[slice] ?? homeAgent(screenOf(s), slice) }, slice);
+const pickAgent = (s, id) => !visibleAgent(s, id) ? s : leaveSlice({ ...s, chat: id, slice: sliceOf(screenOf(s).g, id), lastBySlice: { ...s.lastBySlice, [sliceOf(screenOf(s).g, id)]: id } }, sliceOf(screenOf(s).g, id));
+const sliceAfterMove = (scr, slice) => {
+  const entries = scr.view.sidebar;
+  if (entries.some((e) => e.id === slice)) return slice;
+  return (entries.find((e) => e.withheld) ?? entries.find((e) => boundaryOf(scr.g, e.id) === slice) ?? entries[0]).id;
+};
+const sitAt = (s, at) => {
+  const moved = { ...s, at, lastBySlice: {} };
+  const scr = screenOf(moved);
+  const slice = sliceAfterMove(scr, s.slice);
+  const chat = visibleAgent(moved, s.chat) && sliceOf(scr.g, s.chat) === slice ? s.chat : homeAgent(scr, slice);
+  return done(leaveSlice({ ...moved, slice, chat, term: visibleAgent(moved, s.term) ? s.term : null }, slice), `Viewing from ${VIEWPOINTS[at].name}`);
+};
+const toggleSeat = (s) => sitAt(s, s.at === "home" ? "work-mac" : "home");
+const setMachine = (s, m, online) => done({
+  ...s, offline: online ? Object.fromEntries(Object.entries(s.offline).filter(([k]) => k !== m)) : { ...s.offline, [m]: s.offline[m] ?? s.clock },
+}, `${MACHINES[m].name} is ${online ? "back online" : "offline"}`);
+const toggleMachine = (m) => (s) => setMachine(s, m, m in s.offline);
+const toggleBoard = (s) => s.narrow ? { ...s, boardPop: !s.boardPop, widgets: { ...s.widgets, board: true } } :{ ...s, widgets: { ...s.widgets, board: !s.widgets.board } };
+const openBoard = (s) => ({ ...s, boardPop: s.narrow, widgets: { ...s.widgets, board: true } });
 const stepAgent = (dir) => (s) => {
   const team = screenOf(s).view.strip[s.slice] ?? [];
   return team.length === 0 ? s : pickAgent(s, team[(team.indexOf(s.chat) + dir + team.length) % team.length]);
@@ -637,7 +791,8 @@ const ART_WORDS = { screenshot: "screen", screen: "screen", sketch: "sketch", ch
 const widgetOf = (word) => WIDGET_WORDS.find(([, ws]) => ws.includes(word))?.[0] ?? null;
 const cleanCommand = (t) => t.toLowerCase().replace(/[.!?,]+/g, " ").replace(/\b(the|please|my|a)\b/g, " ").replace(/\b(chip|widget)s?\b/g, " ").replace(/\s+/g, " ").trim();
 const done = (s, text) => ({ ...s, notice: { text, n: (s.notice?.n ?? 0) + 1 } });
-const setWidget = (s, w, on) => ({ ...s, widgets: { ...s.widgets, [w]: on, ...(on && (w === "tickets" || w === "prs") ? { board: true } : {}) } });
+const setWidget = (s, w, on) => w === "board" && on ? openBoard(s) : ({ ...s, ...(w === "board" ? { boardPop: false } : {}), widgets: { ...s.widgets, [w]: on, ...(on && (w === "tickets" || w === "prs") ? { board: true } : {}) } });
+const MACHINE_WORDS = { "mac mini": "mac-mini", sthdev: "sthdev", "homelab server": "homelab" };
 const allAgents = (s) => Object.values(screenOf(s).view.strip).flat();
 const roleOf = (s, id) => screenOf(s).g.nodes[ownerOf(id)]?.role?.toLowerCase() ?? "";
 const agentFor = (s, word) => allAgents(s).find((id) => id === word || id === word.replace(/\s+/g, "-"))
@@ -646,6 +801,7 @@ const agentFor = (s, word) => allAgents(s).find((id) => id === word || id === wo
 const sliceFor = (s, word) => screenOf(s).view.sidebar.map((e) => e.id).find((id) => labelOf(screenOf(s).g, id).toLowerCase() === word) ?? null;
 const imageFor = (s, word) => word === "image" || word === "picture" ? imagesOf(s).length - 1 : imagesOf(s).findIndex((b) => b.art === ART_WORDS[word]);
 const OPEN_TARGETS = [
+  (s, w) => w === "board" ? done(openBoard(s), "Opened the board") : undefined,
   (s, w) => Option.of(agentFor(s, w)).map((id) => done(pickAgent(s, id), `Opened ${id}'s chat`))[0],
   (s, w) => Option.of(sliceFor(s, w)).map((id) => done(pickSlice(s, id), `Switched to ${labelOf(screenOf(s).g, id)}`))[0],
   (s, w) => Option.of(imageFor(s, w)).filter((i) => i >= 0).map((i) => done({ ...s, viewer: i }, `Opened ${imagesOf(s)[i].caption}`))[0],
@@ -654,11 +810,13 @@ const OPEN_TARGETS = [
 const COMMANDS = [
   [/^(hide|turn off|show|turn on) (.+)$/, (s, m) => Option.of(widgetOf(m[2])).map((w) => done(setWidget(s, w, !/hide|off/.test(m[1])), `${/hide|off/.test(m[1]) ? "Hid" : "Showing"} the ${WIDGET_LABEL[w]}`))[0]],
   [/^(open|go to|switch to|show) (.+)$/, (s, m) => OPEN_TARGETS.map((f) => f(s, m[2])).find(Boolean)],
+  [/^view from (home|sthdev|work|work mac)$/, (s, m) => sitAt(s, /work/.test(m[1]) ? "work-mac" : "home")],
+  [/^(mac mini|sthdev|homelab server) (offline|online)$/, (s, m) => setMachine(s, MACHINE_WORDS[m[1]], m[2] === "online")],
   [/^split( terminal)?$/, (s) => done(split(s), "Split a terminal beside the chat")],
   [/^close( terminal)?$/, (s) => done(closeTerm(s), "Closed the terminal")],
 ];
 const runCommand = (s, text) => COMMANDS.map(([re, f]) => Option.of(cleanCommand(text).match(re)).map((m) => f(s, m))[0]).find(Boolean) ?? null;
-const resolvePending = (s) => !s.pending ? s : {
+const resolvePending = (s) => !s.pending ? s : isOffline(s.offline, s.pending) ? { ...s, pending: null } : {
   ...s, pending: null, scrollTick: s.scrollTick + 1,
   sent: { ...s.sent, [s.pending]: [...(s.sent[s.pending] || []), { type: "text", id: `r${s.clock}`, who: s.pending, time: "now", text: "Got it, folding that into what I'm doing." }] },
 };
@@ -668,7 +826,11 @@ const KEYS = [
     ["s", "Next slice", stepSlice],
     ["1-9", "Jump to slice 1 to 9", null],
     ["n p", "Next or previous agent's chat in this slice", null],
-    ["0", "Back to the slice's PM", (s) => pickAgent(s, homeAgent(screenOf(s).g, s.slice, screenOf(s).view))],
+    ["0", "Back to the slice's default chat (its process says whose)", (s) => pickAgent(s, homeAgent(screenOf(s), s.slice))],
+  ]],
+  ["Where you sit (mockup switches)", [
+    ["v", "View from the work Mac (work and home) or from home (work as a count)", toggleSeat],
+    ["z", "Take the Mac mini offline or bring it back", toggleMachine("mac-mini")],
   ]],
   ["In the chat", [
     ["c", "Type in the composer", (s) => focusOn(s, "composer")],
@@ -686,7 +848,7 @@ const KEYS = [
   ]],
   ["Widgets", [
     ["t", "Team cards on or off", toggleWidget("team")],
-    ["b", "Board on or off", toggleWidget("board")],
+    ["b", "Board on or off; below 1180px wide it opens over the chat, Esc closes it", toggleBoard],
     ["u", "The slice's queue (tickets, tasks, encodes) on or off", toggleWidget("tickets")],
     ["r", "PR lifecycle on or off", toggleWidget("prs")],
     ["y", "Nightly chip on or off", toggleWidget("nightly")],
@@ -712,7 +874,8 @@ const REDUCERS = {
   drawer: (s) => ({ ...s, drawer: !s.drawer }),
   theme: (s) => ({ ...s, theme: s.theme === "dark" ? "light" : "dark" }),
   help: (s) => ({ ...s, help: !s.help, prefix: false }),
-  escape: (s) => ({ ...s, help: false, prefix: false, drawer: false, mode: null, viewer: null }),
+  escape: (s) => ({ ...s, help: false, prefix: false, drawer: false, mode: null, viewer: null, boardPop: false }),
+  narrow: (s, a) => ({ ...s, narrow: a.on, boardPop: a.on && s.boardPop }),
   prefix: (s) => ({ ...s, prefix: true }),
   prefixKey: (s, a) => (PREFIX[a.key] || ((x) => x))({ ...s, prefix: false }),
   answerKey: (s, a) => answerWith(s, a.i),
@@ -724,10 +887,10 @@ const REDUCERS = {
   toggle: (s, a) => ({ ...s, open: { ...s.open, [a.id]: !isOpen(s, a.id) } }),
   answer: (s, a) => ({ ...s, mode: null, answers: { ...s.answers, [a.id]: a.value } }),
   stored: (s, a) => ({ ...s, stored: { ...s.stored, [a.id]: true } }),
-  send: (s, a) => !a.text.trim() ? s : runCommand(s, a.text) ?? {
+  send: (s, a) => !a.text.trim() ? s : runCommand(s, a.text) ?? (!a.agent ? done(s, "Work agents can't be messaged from home. Try a command, such as view from work.") : {
     ...s, pending: a.agent, scrollTick: s.scrollTick + 1,
-    sent: { ...s.sent, [a.agent]: [...(s.sent[a.agent] || []), { type: "text", id: `u${s.clock}-${(s.sent[a.agent] || []).length}`, who: "Shane", time: "now", text: a.text.trim() }] },
-  },
+    sent: { ...s.sent, [a.agent]: [...(s.sent[a.agent] || []), { type: "text", id: `u${s.clock}-${(s.sent[a.agent] || []).length}`, who: "Shane", time: isOffline(s.offline, a.agent) ? `in the outbox until ${machineOf(a.agent).name} is back` : "now", text: a.text.trim() }] },
+  }),
 };
 const reduce = (s, a) => (REDUCERS[a.type] || ((x) => x))(s, a);
 const isOpen = (s, key) => key in s.open ? s.open[key] : s.expandAll;
@@ -811,6 +974,7 @@ const msg = (b) => `
 </div>`;
 const BLOCKS = {
   text: (s, b) => msg(b),
+  notice: (s, b) => `<div class="notice-blk"><span class="dot st-unreachable"></span><span>${esc(b.text)}</span></div>`,
   tool: (s, b, key) => `
 <div class="blk">
   <button class="blk-head" ${act({ type: "toggle", id: key })}><span class="${cx("chev", isOpen(s, key) && "open")}">›</span><span class="pill">${esc(b.tool)}</span><span class="grow mono">${esc(b.summary)}</span><span class="ok-word">done</span></button>
@@ -843,16 +1007,23 @@ const BLOCKS = {
 ${s.open[key] ? `<div class="fold-list">${b.items.map(([f, t, m]) => `<div class="fold-row">${avatar(f, 16)}<span class="mono muted">${esc(f)} to ${esc(t)}</span><span>${esc(m)}</span></div>`).join("")}</div>` : ""}`,
 };
 
-const chatPane = (s) => `
+const withheldNote = (entry) => `
+<div class="withheld-note">
+  ${tile("work", 40, ICONS.lock)}
+  <h3>Work stays on the work Mac</h3>
+  <p>From a home machine Storm shows only that ${entry.running} work ${entry.running === 1 ? "agent is" : "agents are"} running. Chats, names, tickets and branches never leave the work Mac's own cluster, so there is nothing here to open.</p>
+  <p class="muted">At the work Mac this slice opens like any other. In this mockup, <kbd>Ctrl</kbd> <kbd>a</kbd> <kbd>v</kbd> or "view from work" switches where you are sitting.</p>
+</div>`;
+const chatPane = (s, entry) => `
 <section class="${cx("pane", s.focus === "chat" && "focus")}" ${act({ type: "focus", pane: "chat" })}>
   <div class="tx" id="tx" data-scroll>
     <div class="tx-inner">
-      ${blocksFor(s, s.chat).map((b) => BLOCKS[b.type](s, b, `${s.chat}:${b.id}`)).join("")}
-      ${s.pending === s.chat ? `<div class="typing">${esc(s.chat)} is typing…</div>` : ""}
+      ${entry.withheld ? withheldNote(entry) : blocksFor(s, s.chat).map((b) => BLOCKS[b.type](s, b, `${s.chat}:${b.id}`)).join("")}
+      ${s.pending === s.chat && !entry.withheld ? `<div class="typing">${esc(s.chat)} is typing…</div>` : ""}
     </div>
   </div>
   <div class="composer"><div class="composer-box">
-    <textarea id="composer" data-keep data-agent="${attr(s.chat)}" rows="1" placeholder="${s.dictating ? "Listening…" : `Message ${attr(s.chat)}`}"></textarea>
+    <textarea id="composer" data-keep data-agent="${attr(entry.withheld ? "" : s.chat)}" rows="1" placeholder="${s.dictating ? "Listening…" : entry.withheld ? "Commands only here, such as view from work" : `Message ${attr(s.chat)}`}"></textarea>
     <button class="${cx("icon-btn", s.dictating && "live")}" ${act({ type: "mic" })} title="Dictate (Ctrl+A m)" aria-label="${s.dictating ? "Stop dictation" : "Dictate"}" aria-pressed="${s.dictating}">${ICONS.mic}</button>
     <button class="icon-btn send" ${act({ type: "sendFrom", input: "composer", agent: s.chat })} aria-label="Send">${ICONS.send}</button>
   </div>${s.dictating ? '<div class="listening">● Listening through sth-dictate</div>' : ""}${s.notice && !s.dictating ? `<div class="did">${ICONS.check}<span>${esc(s.notice.text)}</span></div>` : ""}</div>
@@ -860,45 +1031,58 @@ const chatPane = (s) => `
 const termPane = (s) => `
 <section class="${cx("pane term-pane", s.focus === "term" && "focus")}" ${act({ type: "focus", pane: "term" })}>
   <div class="pane-head">${avatar(s.term, 16)}<b>zsh</b><span class="grow">${esc(s.term)}</span><button class="icon-btn tiny" ${act({ type: "closeTerm" })} title="Close (Ctrl+A x)" aria-label="Close terminal">${ICONS.close}</button></div>
-  <div class="term" id="term" data-scroll>${shellFor(s.clock, s.term).map(termLine).join("\n")}<span class="cursor"></span></div>
+  <div class="term" id="term" data-scroll>${shellFor(s.clock, s.term, s.offline).map(termLine).join("\n")}${isOffline(s.offline, s.term) ? "" : '<span class="cursor"></span>'}</div>
 </section>`;
 
-const slice = (ctx, e, i) => {
-  const lead = e.instances.map((x) => ctx.live.status[x]).find((st) => st && st.state !== "asleep") ?? ctx.live.status[e.instances[0]];
+const rollLine = (ctx, ids, running) => {
+  const lost = countOf(ctx.live, ids, "unreachable");
+  return `${running} running${lost ? `, ${lost} unreachable` : ""}`;
+};
+const withheldSlice = (ctx, e) => `
+<button class="${cx("slice", ctx.s.slice === e.id && "on")}" ${act({ type: "slice", id: e.id })}>
+  ${tile(e.id, 32, ICONS.lock)}
+  <span class="sl-top"><span class="sl-name">${esc(WITHHELD_LABEL[e.id] ?? e.id)}</span></span>
+  <span class="sl-roll"><span class="dot ${e.running ? "st-working" : "st-asleep"}"></span>${e.running} ${e.running === 1 ? "agent" : "agents"} running</span>
+  <span class="sl-now">Only the count reaches home</span>
+</button>`;
+const slice = (ctx, e) => {
   const fresh = GROWTH.some((g) => e.id in g.nodes && ctx.s.clock - g.at < 10);
-  return `
+  const lost = countOf(ctx.live, e.instances, "unreachable");
+  return e.withheld ? withheldSlice(ctx, e) : `
 <button class="${cx("slice", ctx.s.slice === e.id && "on")}" ${act({ type: "slice", id: e.id })}>
   ${boss(e.id, 32)}
   <span class="sl-top"><span class="sl-name">${esc(labelOf(ctx.g, e.id))}</span>${fresh ? '<span class="sl-new">new</span>' : ""}<span class="sl-heads">${e.instances.map((x) => `<span style="opacity:${isRunning(ctx.live, x) ? 1 : 0.35}">${boss(x, 16)}</span>`).join("")}</span></span>
-  <span class="sl-roll"><span class="dot ${e.running ? "st-working" : "st-asleep"}"></span>${e.running} ${e.running === 1 ? "agent" : "agents"} running</span>
-  <span class="sl-now">${esc(lead ? lead.on : "Nothing running")}</span>
+  <span class="sl-roll"><span class="dot ${e.running ? "st-working" : "st-asleep"}"></span>${rollLine(ctx, e.instances, e.running)}${lost ? ' <span class="dot st-unreachable"></span>' : ""}</span>
+  <span class="sl-now">${esc(machinesLine(e.instances))}</span>
 </button>`;
 };
 const sidebar = (ctx) => `
 <aside class="${cx("side", ctx.s.drawer && "open")}">
-  <div class="side-top"><span class="brand">Storm</span><span class="grow"></span><span class="mono muted" style="font-size:11.5px">STHDEV</span></div>
-  <nav class="slices" id="slices" data-scroll aria-label="Slices">${ctx.view.sidebar.map((e, i) => slice(ctx, e, i)).join("")}</nav>
-  <div class="side-foot"><button class="icon-btn" ${act({ type: "theme" })} title="Light or dark (Ctrl+A d)" aria-label="Light or dark">${ICONS.moon}</button></div>
+  <div class="side-top"><span class="brand">Storm</span></div>
+  <nav class="slices" id="slices" data-scroll aria-label="Slices">${ctx.view.sidebar.map((e) => slice(ctx, e)).join("")}</nav>
+  <div class="side-foot"><button class="icon-btn" ${act({ type: "theme" })} title="Light or dark (Ctrl+A d)" aria-label="Light or dark">${ICONS.moon}</button><span class="view-at grow">Viewing from <b>${esc(VIEWPOINTS[ctx.s.at].short)}</b></span><kbd title="Ctrl+A v switches">^a v</kbd></div>
 </aside>
 ${ctx.s.drawer ? `<div class="scrim" ${act({ type: "drawer" })}></div>` : ""}`;
 
 const stageChip = (pr) => `<span class="${cx("stage", pr.failed && "failed", pr.stage === "merged" && "merged")}">${esc(pr.failed ? `${pr.stage} failed` : pr.stage)}</span>`;
-const prLine = (clock, inst, showPr) => {
+const machTag = (ctx, inst) => `<span class="${cx("mach", isOffline(ctx.s.offline, inst) && "off")}">${esc(machineOf(inst).name)}</span>`;
+const prLine = (ctx, inst) => {
   const work = WORK[inst];
-  const pr = showPr ? prAt(clock, inst) : null;
-  const sv = serverAt(clock, inst);
-  return work ? `<span class="card-pr">${pr ? `<span>PR ${pr.number}</span>${stageChip(pr)}` : ""}${sv ? `<span class="srv">:${sv.port}</span>` : ""}<span class="txt">${esc(work.branch)}</span></span>` : "";
+  const pr = ctx.s.widgets.prs ? prAt(ctx.s.clock, inst) : null;
+  const sv = serverAt(ctx.s.clock, inst);
+  return `<span class="card-pr">${machTag(ctx, inst)}${pr ? stageChip(pr) : ""}${sv ? `<span class="srv">:${sv.port}</span>` : ""}<span class="txt">${[pr ? `PR ${pr.number}` : "", work ? work.branch : ""].filter(Boolean).map(esc).join(" ")}</span></span>`;
 };
 const card = (ctx, inst) => {
   const st = ctx.live.status[inst];
   return `
 <button class="${cx("card", ctx.s.chat === inst && "on")}" ${act({ type: "agent", id: inst })}>
   ${boss(inst, 32)}
-  <span class="card-top"><span class="card-name">${esc(inst)}</span><span class="card-time">${st ? dur(st.since) : ""}</span></span>
+  <span class="card-top"><span class="card-name">${esc(inst)}</span><span class="card-time">${st && st.state !== "unreachable" ? dur(st.since) : ""}</span></span>
   <span class="card-on"><span class="dot st-${st ? st.state : "none"}"></span><span class="txt">${esc(st ? st.on : "Not started")}</span></span>
-  ${prLine(ctx.s.clock, inst, ctx.s.widgets.prs)}
+  ${prLine(ctx, inst)}
 </button>`;
 };
+const withheldStrip = () => `<div class="card withheld">${tile("work", 32, ICONS.lock)}<span>Work content stays on the work Mac. Only the running count reaches home.</span></div>`;
 
 const steps = (pr) => `<span class="steps">${PR_STAGES.map((k, i) => `<i class="${cx(i < PR_STAGES.indexOf(pr.stage) && "past", k === pr.stage && (pr.failed ? "failed" : "now"))}"></i>`).join("")}</span>`;
 const boardRow = (ctx, inst) => {
@@ -910,7 +1094,7 @@ const boardRow = (ctx, inst) => {
 <div class="${cx("b-row", ctx.s.chat === inst && "on")}">
   ${boss(inst, 32)}
   <div style="display:grid;gap:2px;min-width:0">
-    <span class="b-name"><span class="dot st-${st ? st.state : "none"}"></span>${esc(inst)}</span>
+    <span class="b-name"><span class="dot st-${st ? st.state : "none"}"></span>${esc(inst)}${machTag(ctx, inst)}</span>
     <span class="b-line"><span class="txt">${esc(st ? st.on : "Not started")}</span></span>
     ${work ? `<span class="b-line mono"><span class="txt">~/code/${esc(work.tree)}</span></span>` : ""}
     ${pr ? `<span class="b-line">${steps(pr)}<span class="mono">PR ${pr.number}</span>${stageChip(pr)}</span><span class="b-line"><span class="txt">${esc(pr.note)}</span></span>` : work && ctx.s.widgets.prs ? '<span class="b-line"><span class="txt">No PR yet</span></span>' : ""}
@@ -918,16 +1102,21 @@ const boardRow = (ctx, inst) => {
   </div>
 </div>`;
 };
-const board = (ctx) => {
+const BOARD_SECTIONS = {
+  prs: (ctx, team) => {
+    const prs = team.flatMap((i) => Option.of(prAt(ctx.s.clock, i)));
+    return ctx.s.widgets.prs && prs.length > 0 ? `<h3>PR lifecycle</h3><div class="pr-sum">${PR_STAGES.map((k) => `<span><b>${prs.filter((p) => p.stage === k).length}</b> ${k}</span>`).join("")}</div>` : "";
+  },
+  who: (ctx, team) => `<h3>${esc(processOf(ctx.g, ctx.s.slice).who)}</h3>${team.map((i) => boardRow(ctx, i)).join("")}`,
+  queue: (ctx) => ctx.s.widgets.tickets ? (ctx.view.board[ctx.s.slice] ?? []).filter((id) => QUEUES[id]).map((id) => `<h3 style="margin-top:10px">${esc(QUEUES[id].title)}</h3>${QUEUES[id].items.map(([k, t]) => `<div class="next"><span class="mono">${esc(k)}</span><span>${esc(t)}</span></div>`).join("")}`).join("") : "",
+};
+const board = (ctx, entry, pop) => {
   const team = ctx.view.strip[ctx.s.slice] ?? [];
-  const has = (kind) => sliceWidget(ctx, kind);
-  const prs = team.flatMap((i) => Option.of(prAt(ctx.s.clock, i)));
+  const sections = entry.withheld ? '<h3>Work</h3><div class="next"><span>Nothing from work is shown at home.</span></div>' : processOf(ctx.g, ctx.s.slice).board.map((k) => BOARD_SECTIONS[k](ctx, team)).join("");
   return `
-<aside class="board" id="board" data-scroll aria-label="Board">
-  ${has("machine") && ctx.s.widgets.prs ? `<h3>PR lifecycle</h3><div class="pr-sum">${PR_STAGES.map((k) => `<span><b>${prs.filter((p) => p.stage === k).length}</b> ${k}</span>`).join("")}</div>` : ""}
-  <h3>Who has what</h3>
-  ${team.map((i) => boardRow(ctx, i)).join("")}
-  ${ctx.s.widgets.tickets ? (ctx.view.board[ctx.s.slice] ?? []).filter((id) => QUEUES[id]).map((id) => `<h3 style="margin-top:10px">${esc(QUEUES[id].title)}</h3>${QUEUES[id].items.map(([k, t]) => `<div class="next"><span class="mono">${esc(k)}</span><span>${esc(t)}</span></div>`).join("")}`).join("") : ""}
+<aside class="${cx("board", pop && "pop")}" id="${pop ? "board-pop" : "board"}" data-scroll aria-label="Board">
+  ${pop ? `<div class="pop-head"><span class="grow">Board</span><kbd>Esc</kbd><button class="icon-btn tiny" ${act({ type: "escape" })} aria-label="Close the board">${ICONS.close}</button></div>` : ""}
+  ${sections}
 </aside>`;
 };
 const sliceWidget = (ctx, kind) => Option.of((ctx.view.board[ctx.s.slice] ?? []).find((id) => ctx.g.nodes[id].kind === kind)).map((id) => ctx.g.nodes[id])[0] ?? null;
@@ -939,6 +1128,9 @@ const COMMAND_EXAMPLES = [
   ["hide the nightly chip", "Any widget: team cards, board, queue, PR lifecycle, nightly"],
   ["open the screenshot", "Full size; also \"open the sketch\", \"open the chart\""],
   ["split", "A terminal beside the chat; \"close terminal\" closes it"],
+  ["open the board", "The board; below 1180px wide it opens over the chat"],
+  ["view from home", "Sit at a home machine; \"view from work\" sits at the work Mac"],
+  ["mac mini offline", "Or \"mac mini online\"; also sthdev and homelab server"],
 ];
 
 const keysDialog = () => `
@@ -963,25 +1155,30 @@ const viewerDialog = (s) => {
 </div>`;
 };
 
+const headRoll = (ctx, entry) => entry.withheld
+  ? `${entry.running} ${entry.running === 1 ? "agent" : "agents"} running on the work Mac's cluster`
+  : `${rollLine(ctx, entry.instances, entry.running)} · ${machinesLine(entry.instances)} · ${processOf(ctx.g, ctx.s.slice).name}${processKeyOf(ctx.g, ctx.s.slice) === DEFAULT_PROCESS ? ", shared" : ", its own"}`;
 const view = (s) => {
   const ctx = { s, ...screenOf(s) };
   const entry = ctx.view.sidebar.find((e) => e.id === s.slice) ?? { running: 0, instances: [] };
   const team = ctx.view.strip[s.slice] ?? [];
   return `
-<div class="app" data-mapping="${MAPPING.key}" data-law="${ctx.law.ok ? "holds" : attr(ctx.law.failures.join("; "))}">
+<div class="app" data-mapping="${MAPPING.key}" data-at="${s.at}" data-law="${ctx.law.ok ? "holds" : attr(ctx.law.failures.join("; "))}">
   ${sidebar(ctx)}
   <main class="main">
     <div class="head">
       <button class="icon-btn mob" ${act({ type: "drawer" })} aria-label="Slices">${ICONS.menu}</button>
-      ${boss(s.slice, 24)}
-      <span class="head-name">${esc(labelOf(ctx.g, s.slice))}</span>
-      <span class="head-roll">${entry.running} of ${entry.instances.length} agents running</span>
-      ${nightlyChip(ctx)}
+      ${entry.withheld ? tile(s.slice, 24, ICONS.lock) : boss(s.slice, 24)}
+      <span class="head-name">${esc(entry.withheld ? WITHHELD_LABEL[s.slice] ?? s.slice : labelOf(ctx.g, s.slice))}</span>
+      <span class="head-roll">${esc(headRoll(ctx, entry))}</span>
+      ${entry.withheld ? "" : nightlyChip(ctx)}
+      ${s.widgets.board ? `<button class="btn board-hint" ${act({ type: "prefixKey", key: "b" })}>Board <kbd>^a b</kbd></button>` : ""}
     </div>
-    ${s.widgets.team ? `<div class="team" aria-label="Team">${team.map((i) => card(ctx, i)).join("")}</div>` : ""}
+    ${s.widgets.team ? `<div class="team" id="team" data-scroll aria-label="Team">${entry.withheld ? withheldStrip() : team.map((i) => card(ctx, i)).join("")}</div>` : ""}
     <div class="body">
-      <div class="${cx("panes", s.term && "split")}">${chatPane(s)}${s.term ? termPane(s) : ""}</div>
-      ${s.widgets.board ? board(ctx) : ""}
+      <div class="${cx("panes", s.term && "split")}">${chatPane(s, entry)}${s.term ? termPane(s) : ""}</div>
+      ${s.widgets.board ? board(ctx, entry, false) : ""}
+      ${s.widgets.board && s.narrow && s.boardPop ? board(ctx, entry, true) : ""}
     </div>
     ${s.prefix ? '<kbd class="prefix">^a</kbd>' : ""}
   </main>
@@ -1003,6 +1200,7 @@ const restore = (snap, s, prev) => {
   Option.of(s.draft.n !== prev.draft.n && byId("composer")).forEach((el) => { el.value = s.draft.text; });
   snap.scrolls.forEach(([id, top]) => Option.of(byId(id)).forEach((el) => el.scrollTo(0, top)));
   Option.of((s.scrollTick !== prev.scrollTick || s.chat !== prev.chat) && byId("tx")).forEach((el) => el.scrollTo(0, el.scrollHeight));
+  Option.of(s.chat !== prev.chat && document.querySelector(".card.on")).forEach((el) => el.scrollIntoView({ block: "nearest", inline: "nearest" }));
   Option.of(snap.focus && byId(snap.focus)).forEach((el) => el.focus({ preventScroll: true }));
   Option.of(s.focusReq.n !== prev.focusReq.n && byId(s.focusReq.id)).forEach((el) => {
     el.focus();
@@ -1050,6 +1248,7 @@ const mount = () => {
       Option.of(translate(a)).forEach(post);
     });
   };
+  window.matchMedia(NARROW).onchange = (e) => post({ type: "narrow", on: e.matches });
   run(initial, { ...initial, scrollTick: -1 });
   setInterval(() => post({ type: "tick" }), 2000);
 };
