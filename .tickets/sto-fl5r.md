@@ -7,8 +7,8 @@ created: 2026-12-06T04:44:28Z
 type: task
 priority: 0
 assignee: storm-lead
-parent: sto-dq2m
-tags: [client, shell]
+parent: sto-5jk5
+tags: [client, shell, prototype]
 ---
 # Config-driven shell: slices, team cards, left to right, Ctrl+A keys
 

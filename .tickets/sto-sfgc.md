@@ -1,14 +1,14 @@
 ---
 id: sto-sfgc
 status: open
-deps: [sto-fl5r]
+deps: [sto-fl5r, sto-qnth]
 links: []
 created: 2026-12-06T04:44:28Z
 type: task
 priority: 1
 assignee: storm-lead
-parent: sto-dq2m
-tags: [client, terminal]
+parent: sto-5jk5
+tags: [client, terminal, prototype]
 ---
 # Panes and the terminal: Ctrl+A % splits into xterm
 

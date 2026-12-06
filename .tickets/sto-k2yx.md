@@ -7,8 +7,8 @@ created: 2026-12-06T04:44:28Z
 type: task
 priority: 1
 assignee: storm-lead
-parent: sto-dq2m
-tags: [client, design-system]
+parent: sto-5jk5
+tags: [client, design-system, prototype]
 ---
 # Design system: tokens, theme and components on Spar
 

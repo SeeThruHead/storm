@@ -1,14 +1,14 @@
 ---
 id: sto-toui
 status: open
-deps: [sto-fl5r]
+deps: [sto-fl5r, sto-lknt]
 links: []
 created: 2026-12-06T04:44:28Z
 type: task
 priority: 1
 assignee: storm-lead
-parent: sto-dq2m
-tags: [client, chat]
+parent: sto-5jk5
+tags: [client, chat, prototype]
 ---
 # Agent chat with rich blocks and the message rail
 
