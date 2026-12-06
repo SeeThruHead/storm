@@ -10,6 +10,7 @@ import * as Login from "./server/Login.ts"
 import * as Web from "./server/Web.ts"
 import * as PortFile from "./server/PortFile.ts"
 import * as Fakes from "./server/Fakes.ts"
+import * as SeededTimeline from "./server/SeededTimeline.ts"
 import * as Keeper from "./server/Keeper.ts"
 import * as Real from "./server/Real.ts"
 import * as Performance from "@storm/framework/Performance.ts"
@@ -31,6 +32,7 @@ const settings = Config.all({
   hostname: Config.String("STORM_HOST").pipe(Config.withDefault("127.0.0.1")),
   dist: Config.String("STORM_CLIENT_DIR").pipe(Config.withDefault(here("../dist"))),
   backend: Config.Literals(["fake", "real"], "STORM_BACKEND").pipe(Config.withDefault("fake")),
+  seeds: Config.schema(SeededTimeline.SeedCount, "STORM_SEED_FACTS").pipe(Config.withDefault(SeededTimeline.noSeeds)),
   real: Config.all({
     data: Config.String("STORM_DATA_DIR").pipe(
       Config.orElse(() => Config.map(home, (dir) => `${dir}/.local/share/storm`))
@@ -52,9 +54,10 @@ const holder = (real: Keeper.Settings) =>
   Effect.scoped(Keeper.holder(real)).pipe(Effect.provide(Layer.merge(BunServices.layer, SecureRandom.layerWebCrypto)))
 
 const web = Effect.gen(function* () {
-  const { port, hostname, dist, backend, real } = yield* settings
+  const { port, hostname, dist, backend, real, seeds } = yield* settings
+  const seeded = yield* SeededTimeline.seedsFor(backend, seeds)
   const claude = yield* agents
-  const backing = backend === "real" ? Real.layer({ ...real, agents: claude }) : Fakes.withKeeper(real)
+  const backing = backend === "real" ? Real.layer({ ...real, agents: claude }) : Fakes.withKeeper(real, seeded)
 
   return Layer.merge(HttpRouter.serve(Web.routes(dist)), PortFile.layer(real.data)).pipe(
     Layer.provide(backing),

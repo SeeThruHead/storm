@@ -15,6 +15,7 @@ import { Option, Schema } from "effect"
 import { test as base } from "playwright-bdd"
 import { notJudgedTag, timingsIn, timingsSaved } from "../budgets.ts"
 import { type StormOfItsOwn, secondStormRefused, sharedStormRefused } from "../oneStorm.ts"
+import { seededEvents } from "../seeded.ts"
 import { type FreshStorm, type OwnStorm, freshStorm, ownStorm, sharedDataFor } from "../ownStorm.ts"
 import { realBackend } from "../realBackend.ts"
 import { spansText } from "../spans.ts"
@@ -249,6 +250,7 @@ export const test = base.extend<{
   line: Line
   own: OwnStorm
   real: OwnStorm
+  seeded: OwnStorm
 }>({
   judged: async ({ $tags }, use) => {
     await use(!$tags.includes(notJudgedTag))
@@ -273,6 +275,14 @@ export const test = base.extend<{
   real: async ({ request, context, judged, baseURL, $bddContext }, use, testInfo) => {
     await ofItsOwn(
       { which: "real", start: () => ownStorm(request, "held", realBackend()) },
+      { request, context, judged, baseURL, $bddContext },
+      use,
+      testInfo
+    )
+  },
+  seeded: async ({ request, context, judged, baseURL, $bddContext }, use, testInfo) => {
+    await ofItsOwn(
+      { which: "seeded", start: () => ownStorm(request, "in-process", { STORM_SEED_FACTS: String(seededEvents) }) },
       { request, context, judged, baseURL, $bddContext },
       use,
       testInfo
