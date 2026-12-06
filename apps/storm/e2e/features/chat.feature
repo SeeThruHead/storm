@@ -51,3 +51,10 @@ Feature: Chatting with a slice's leader
     When I open the "tell_storm_window" card
     Then it shows "note" saying "I replied to storm-window with the plan's path."
     And nothing in the chat runs past its right edge
+
+  Scenario: An image an agent shared opens full size
+    Then I see the image "Chat screen sketch" in the chat
+    When I open the image "Chat screen sketch"
+    Then a dialog shows "Chat screen sketch" full size
+    When I press Escape
+    Then no dialog is open

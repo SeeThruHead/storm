@@ -67,7 +67,16 @@ export type Chatter = {
   readonly lines: ReadonlyArray<Line>
 }
 
-export type ChatItem = Said | Tools | Chatter | Ask | Secret | Sending
+export type Picture = {
+  readonly _tag: "Picture"
+  readonly key: string
+  readonly who: NodeName
+  readonly at: DateTime.Utc
+  readonly caption: string
+  readonly src: string
+}
+
+export type ChatItem = Said | Tools | Chatter | Ask | Secret | Picture | Sending
 
 type Recorded = Exclude<ChatItem, Sending>
 
@@ -203,6 +212,10 @@ const fromEntry =
       const { id, at, question, options } = entry
       const answer = answerTo(entries, id)
       return [{ at, item: { _tag: "Ask", key: id, entry: id, who: agent, at, question, options, answer } }]
+    }
+    if (entry._tag === "Image") {
+      const { id, at, caption, src } = entry
+      return [{ at, item: { _tag: "Picture", key: id, who: agent, at, caption, src } }]
     }
     if (entry._tag === "SecretAsked") {
       const { id, at, name, reason, path } = entry

@@ -619,3 +619,18 @@ button.tl-row:hover {
     background: color-mix(in srgb, var(--danger, #d9534f) 22%, transparent);
   }
 }
+
+.chat-item .img-blk {
+  max-width: 420px;
+}
+
+.dialog:has(.picture-full) {
+  width: min(96vw, 1200px);
+}
+
+.picture-full {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
+  margin: 0 auto 12px;
+}

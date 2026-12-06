@@ -143,3 +143,33 @@ Then("nothing in the chat runs past its right edge", async ({ page }) => {
   })
   expect(edge).toBeLessThanOrEqual(0)
 })
+
+const opener = (page: Page, caption: string) => thread(page).getByRole("button", { name: `Open ${caption} full size` })
+
+Then("I see the image {string} in the chat", async ({ page }, caption: string) => {
+  await expect(opener(page, caption).getByRole("img", { name: caption })).toBeVisible()
+})
+
+When("I open the image {string}", async ({ page }, caption: string) => {
+  await opener(page, caption).click()
+})
+
+Then("a dialog shows {string} full size", async ({ page }, caption: string) => {
+  const dialog = page.getByRole("dialog", { name: caption })
+  await expect(dialog.getByRole("img", { name: caption })).toBeVisible()
+  const sizes = await dialog.getByRole("img", { name: caption }).evaluate((image) => ({
+    shown: image.getBoundingClientRect().width,
+    inline: Math.max(
+      ...Array.from(document.querySelectorAll(".chat-item img"), (each) => each.getBoundingClientRect().width)
+    )
+  }))
+  expect(sizes.shown).toBeGreaterThan(sizes.inline)
+})
+
+When("I press Escape", async ({ page }) => {
+  await page.keyboard.press("Escape")
+})
+
+Then("no dialog is open", async ({ page }) => {
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+})

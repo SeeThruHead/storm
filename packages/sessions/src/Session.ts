@@ -53,6 +53,12 @@ export const SecretAsked = Schema.TaggedStruct("SecretAsked", {
 })
 export const SecretStored = Schema.TaggedStruct("SecretStored", { ...entry, request: EntryId })
 
+export const Image = Schema.TaggedStruct("Image", {
+  ...entry,
+  caption: Schema.NonEmptyString,
+  src: Schema.NonEmptyString
+})
+
 export const TranscriptEntry = Schema.Union([
   UserTurn,
   AgentTurn,
@@ -60,7 +66,8 @@ export const TranscriptEntry = Schema.Union([
   Question,
   Answered,
   SecretAsked,
-  SecretStored
+  SecretStored,
+  Image
 ])
 export type TranscriptEntry = typeof TranscriptEntry.Type
 

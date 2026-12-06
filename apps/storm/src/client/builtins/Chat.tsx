@@ -1,12 +1,13 @@
 import { Message } from "@storm/design-system/components/Message.tsx"
-import { QuestionBlock, SecretBlock, ToolCard } from "@storm/design-system/components/Blocks.tsx"
+import { ImageBlock, QuestionBlock, SecretBlock, ToolCard } from "@storm/design-system/components/Blocks.tsx"
+import { Dialog, DialogFoot } from "@storm/design-system/components/Dialog.tsx"
 import { MessageRail } from "@storm/design-system/components/Rail.tsx"
 import type { RailItem } from "@storm/design-system/components/Rail.tsx"
 import { SessionId } from "@storm/kernel/Ids.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import { AnswerQuestion, ListSessions, StoreSecret, WatchTranscript } from "@storm/sessions/Actions.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
-import { Cause, DateTime, Effect, Option, Predicate, Redacted, Schema, Stream } from "effect"
+import { Cause, DateTime, Effect, Option, Predicate, Redacted, Schema, Stream, pipe } from "effect"
 import { Events, For, Props, Reactive, Show, UiState, View, compose, withEffectProps, withProps } from "spar"
 import type { Action } from "spar"
 import { memberFace } from "../faces.ts"
@@ -17,7 +18,7 @@ import type { LiveState } from "../shell/Live.ts"
 import { reconnecting } from "../shell/Reconnect.ts"
 import { Sdk } from "../shell/Sdk.ts"
 import { noTranscript, thread } from "../shell/Thread.ts"
-import type { Ask, Call, ChatItem, Details, Line, Said, Secret, Sending, Transcript } from "../shell/Thread.ts"
+import type { Ask, Call, ChatItem, Details, Line, Picture, Said, Secret, Sending, Transcript } from "../shell/Thread.ts"
 
 const NoOptions = Schema.Struct({})
 
@@ -196,6 +197,43 @@ const ChatterRow = compose(
   </div>
 ))
 
+const FullPicture = compose(withProps({ caption: Schema.String, src: Schema.String, onClose: Props.Action }))(
+  (props) => (
+    <Dialog title={props.caption} onClose={props.onClose}>
+      <img class="picture-full" src={props.src} alt={props.caption} />
+      <DialogFoot>
+        <button type="button" class="btn" onClick={props.onClose}>
+          Close
+        </button>
+      </DialogFoot>
+    </Dialog>
+  )
+)
+
+const PictureRow = compose(
+  withProps({ picture: Props.Reactive(Schema.Any) }),
+  withEffectProps(
+    Effect.fnUntraced(function* (props: { readonly picture: Reactive.Reactive<Picture> }) {
+      const first = yield* props.picture.get
+      const open = yield* UiState.make("open", Schema.Boolean, false)
+      const onClose = UiState.set(open, false)
+      return {
+        caption: first.caption,
+        src: first.src,
+        onOpen: UiState.set(open, true),
+        full: yield* pipe(open, Reactive.when(FullPicture, { caption: first.caption, src: first.src, onClose }))
+      }
+    })
+  )
+)((props) => (
+  <>
+    <ImageBlock caption={props.caption} onOpen={props.onOpen}>
+      <img src={props.src} alt={props.caption} />
+    </ImageBlock>
+    {props.full}
+  </>
+))
+
 const SendingRow = compose(withProps({ sending: Props.Reactive(Schema.Any), onRetry: Props.Action }))((props) => (
   <div class="chat-sending" data-failed={Reactive.map(props.sending, (item: Sending) => String(item.failed !== null))}>
     <p class="chat-sending-text">{Reactive.map(props.sending, (item: Sending) => item.text)}</p>
@@ -329,6 +367,9 @@ const ChatRow = compose(
       }
       if (first._tag === "Ask") {
         return { body: yield* View.child(AskRow, { ask: props.item, slice: props.slice, session: props.session }) }
+      }
+      if (first._tag === "Picture") {
+        return { body: yield* View.child(PictureRow, { picture: props.item }) }
       }
       if (first._tag === "Secret") {
         return {

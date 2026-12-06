@@ -319,6 +319,18 @@ const rows: Readonly<Record<string, ReadonlyArray<Row>>> = {
   ]
 }
 
+const sketchSvg = [
+  '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">',
+  '<rect width="640" height="400" fill="#16181d"/>',
+  '<rect x="16" y="16" width="140" height="368" rx="8" fill="#22252c"/>',
+  '<rect x="172" y="16" width="452" height="300" rx="8" fill="#1c1f25"/>',
+  '<rect x="172" y="332" width="452" height="52" rx="8" fill="#22252c"/>',
+  '<text x="398" y="170" fill="#9aa4b2" font-family="sans-serif" font-size="20" text-anchor="middle">messages</text>',
+  '<text x="398" y="364" fill="#9aa4b2" font-family="sans-serif" font-size="16" text-anchor="middle">composer</text>',
+  "</svg>"
+].join("")
+
+const chatSketch = `data:image/svg+xml,${encodeURIComponent(sketchSvg)}`
 const planDigest =
   "sha512:124b88dd0ea755e1e39ce9f401b36354f1ab3893a7fa67c19f78afc2f000cda8c4c454798d0627228e3ac128ed7b585c99d76920657273487734d060d0793b8e"
 
@@ -479,6 +491,7 @@ export const layer = Layer.effect(
             reason: "to open pull requests on Gitea as storm-pm",
             path: "shared/gitea/storm-pm-token"
           },
+          { _tag: "Image", at: asked, caption: "Chat screen sketch", src: chatSketch },
           {
             _tag: "ToolCall",
             at: asked,

@@ -43,6 +43,7 @@ const shape = (items: ReadonlyArray<ChatItem>): ReadonlyArray<string> =>
     if (item._tag === "Secret") return `secret: ${item.name} ${item.stored ? "stored" : "wanted"}`
     if (item._tag === "Chatter")
       return `chatter: ${item.lines.map((line) => `${line.from}>${line.to} ${line.text}`).join(" | ")}`
+    if (item._tag === "Picture") return `picture: ${item.caption} ${item.src}`
     return `sending: ${item.text}`
   })
 
@@ -207,5 +208,16 @@ describe("thread", () => {
       "tools: bash",
       "storm-pm: The rail plan is ready."
     ])
+  })
+
+  it("shows an image the agent shared as a picture from that agent", () => {
+    const entries: ReadonlyArray<TranscriptEntry> = [
+      { _tag: "Image", id: entryId(1), at: at(1), caption: "Chat sketch", src: "data:image/png;base64,AA" }
+    ]
+
+    const items = thread(window, [], { agent: pm, session: null, entries }, [])
+
+    assert.deepStrictEqual(shape(items), ["picture: Chat sketch data:image/png;base64,AA"])
+    assert.strictEqual(items[0]?._tag === "Picture" ? items[0].who : null, pm)
   })
 })
