@@ -2,7 +2,7 @@ import { AnswerQuestion } from "@storm/sessions/Actions.ts"
 import { EventKind } from "@storm/graph/Events.ts"
 import { ActionKey, EventId, FactId, MarkId, NodeName, TerminalId, generateId } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
-import { EventKindName, Fact } from "@storm/timeline/Fact.ts"
+import { Fact } from "@storm/timeline/Fact.ts"
 import { SecureRandom } from "effect/crypto"
 import { Effect, Option, Schema } from "effect"
 import {
@@ -20,8 +20,6 @@ import {
 import { Live, Page } from "./Live.ts"
 import type { LiveState } from "./Live.ts"
 import { Category, Level, Since } from "./TimelineRows.ts"
-import type { PendingMark } from "./TimelineRows.ts"
-import { markSaved } from "./Marking.ts"
 import { StormApi } from "./StormApi.ts"
 import type { UserAction } from "./Outbox.ts"
 import { OutboxSender } from "./OutboxSender.ts"
@@ -326,21 +324,9 @@ export const markEvent = define(
   "timeline.mark",
   Schema.Struct({ event: EventId, kind: EventKind, mark: Mark }),
   Effect.fn("Commands.markEvent")(function* (request) {
-    const { call } = yield* StormApi
-    const live = yield* Live
+    const outbox = yield* OutboxSender
     const id = yield* generateId(MarkId).pipe(Effect.provide(SecureRandom.layerWebCrypto))
-    const pending: PendingMark = {
-      id,
-      event: request.event,
-      kind: EventKindName.make(request.kind),
-      mark: request.mark
-    }
-    yield* live.commands.markPending(pending)
-    yield* live.commands.timelineNoticed("")
-    const notice = yield* markSaved(call("MarkEvent", { ...request, id }))
-    if (notice === "") return
-    yield* live.commands.markGivenUp(pending)
-    yield* live.commands.timelineNoticed(notice)
+    yield* outbox.queue({ _tag: "MarkEvent", payload: { ...request, id } })
   })
 )
 

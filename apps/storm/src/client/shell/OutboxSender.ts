@@ -1,7 +1,21 @@
+import type { MarkEvent } from "@storm/graph/Actions.ts"
 import type { Message } from "@storm/graph/NodeKind.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
-import { ActionKey, generateId } from "@storm/kernel/Ids.ts"
-import { Cause, Context, DateTime, Effect, Layer, Option, Predicate, Result, Semaphore, Stream, Tracer } from "effect"
+import { ActionKey, MarkId, generateId } from "@storm/kernel/Ids.ts"
+import {
+  Cause,
+  Context,
+  DateTime,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Result,
+  Semaphore,
+  Stream,
+  Tracer
+} from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Live } from "./Live.ts"
 import * as Outbox from "./Outbox.ts"
@@ -41,15 +55,35 @@ const isUnreached = (error: Failure): boolean => error._tag === "RpcClientError"
 
 const toSent = (message: Message) => ({ _tag: "MessageSent" as const, ...message })
 
-const delivered = Effect.fn("OutboxSender.delivered")(function* (action: UserAction) {
+const markFactWithin = Duration.seconds(5)
+
+const markLanded = Effect.fn("OutboxSender.markLanded")(function* (id: MarkId) {
+  const live = yield* Live
+  const now = yield* live.state.get
+  yield* Stream.concat(Stream.make(now), live.state.changes).pipe(
+    Stream.filter((state) => state.facts.some((fact) => fact.marked?.id === id)),
+    Stream.runHead,
+    Effect.timeoutOption(markFactWithin)
+  )
+})
+
+const markSaved = Effect.fn("OutboxSender.markSaved")(function* (payload: typeof MarkEvent.payloadSchema.Type) {
+  const { call } = yield* StormApi
+  const marked = yield* call("MarkEvent", payload)
+  if (marked.id === undefined) return
+  return yield* markLanded(marked.id)
+})
+
+const delivered = Effect.fn("OutboxSender.delivered")(function* (item: Pending) {
   const { call } = yield* StormApi
   const live = yield* Live
+  const { action, key } = item
   if (action._tag === "SendFromWindow") {
-    const messages = yield* call("SendFromWindow", action.payload)
+    const messages = yield* call("SendFromWindow", { ...action.payload, key })
     return yield* live.commands.messagesSent(messages.map(toSent))
   }
   if (action._tag === "StartTerminal") {
-    const started = yield* call("StartTerminal", action.payload)
+    const started = yield* call("StartTerminal", { ...action.payload, key })
     yield* refreshTerminals
     return yield* live.commands.panePicked(started.id)
   }
@@ -58,8 +92,9 @@ const delivered = Effect.fn("OutboxSender.delivered")(function* (action: UserAct
     yield* refreshTerminals
     return yield* live.commands.panePicked(null)
   }
+  if (action._tag === "MarkEvent") return yield* markSaved(action.payload)
   if (action._tag === "SetPreferences") return yield* Effect.asVoid(call("SetPreferences", action.payload))
-  if (action._tag === "AnswerQuestion") return yield* call("AnswerQuestion", action.payload)
+  if (action._tag === "AnswerQuestion") return yield* call("AnswerQuestion", { ...action.payload, key })
   if (action._tag === "Snooze") return yield* Effect.asVoid(call("Snooze", action.payload))
   return yield* Effect.asVoid(call(action._tag, action.payload))
 })
@@ -131,7 +166,7 @@ const make = Effect.gen(function* () {
   })
 
   const sent = (item: Pending) =>
-    traced(item, delivered(item.action)).pipe(
+    traced(item, delivered(item)).pipe(
       Effect.provideService(Live, live),
       Effect.provideService(StormApi, api),
       Effect.matchCauseEffect({

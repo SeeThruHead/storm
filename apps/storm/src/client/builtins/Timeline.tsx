@@ -25,7 +25,7 @@ import { currentSlice, entries } from "../shell/Derive.ts"
 import type { LiveState } from "../shell/Live.ts"
 import { reconnecting } from "../shell/Reconnect.ts"
 import { Sdk } from "../shell/Sdk.ts"
-import { Category, Since, actors, counts, lines, markChoices, waiting } from "../shell/TimelineRows.ts"
+import { Category, Since, actors, counts, lines, markChoices, pendingMarksIn, waiting } from "../shell/TimelineRows.ts"
 import type { Level, Line } from "../shell/TimelineRows.ts"
 
 const NoOptions = Schema.Struct({})
@@ -146,7 +146,7 @@ export const Timeline = define({
       yield* Effect.forkScoped(watching)
       return {
         lines: sdk.live.select((state) =>
-          lines(state.viewer.timeline, state.facts, taxonomyOf(state.graph), state.pendingMarks)
+          lines(state.viewer.timeline, state.facts, taxonomyOf(state.graph), pendingMarksIn(state.outbox))
         ),
         counts: sdk.live.select((state) => counts(state.viewer.timeline, state.facts, taxonomyOf(state.graph))),
         kinds: sdk.live.select((state) => state.viewer.timeline.kinds),

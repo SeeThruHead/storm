@@ -10,7 +10,6 @@ import { OutboxSender } from "./OutboxSender.ts"
 export type Failed = {
   readonly key: ActionKey
   readonly what: string
-  readonly outcome: "failed" | "was not confirmed"
   readonly reason: string
 }
 
@@ -20,6 +19,7 @@ const whatOf = (action: UserAction): string => {
   if (action._tag === "StopTerminal") return "Closing a pane"
   if (action._tag === "SetPreferences") return "Saving your settings"
   if (action._tag === "AnswerQuestion") return "Answering a question"
+  if (action._tag === "MarkEvent") return `Marking an event ${action.payload.mark} on the Timeline`
   if (action._tag === "Snooze") return "Snoozing an inbox item"
   if (action._tag === "Reopen") return "Reopening an inbox item"
   if (action._tag === "MarkDone") return "Marking an inbox item done"
@@ -31,12 +31,8 @@ const yours = (state: LiveState): ReadonlyArray<Pending> => (state.me === null ?
 export const waitingCount = (state: LiveState): number =>
   yours(state).filter((item) => item.state._tag === "Waiting").length
 
-const stoppedOf = (item: Pending): ReadonlyArray<Failed> => {
-  const what = whatOf(item.action)
-  if (item.state._tag === "Failed") return [{ key: item.key, what, outcome: "failed", reason: item.state.reason }]
-  if (item.state._tag !== "Unconfirmed") return []
-  return [{ key: item.key, what, outcome: "was not confirmed", reason: item.state.reason }]
-}
+const stoppedOf = (item: Pending): ReadonlyArray<Failed> =>
+  item.state._tag === "Failed" ? [{ key: item.key, what: whatOf(item.action), reason: item.state.reason }] : []
 
 export const failedItems = (state: LiveState): ReadonlyArray<Failed> => yours(state).flatMap(stoppedOf)
 
@@ -68,7 +64,7 @@ export const OutboxStatus = Effect.fn("OutboxStatus")(
           {props.failed.map((item) => (
             <li key={item.key} class="outbox-failed-item">
               <p>
-                <strong>{item.what}</strong> {item.outcome}: {item.reason}
+                <strong>{item.what}</strong> failed: {item.reason}
               </p>
               <button type="button" class="btn" onClick={() => props.onRetry(item.key)}>
                 Retry

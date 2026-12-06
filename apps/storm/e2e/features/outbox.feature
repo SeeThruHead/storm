@@ -5,17 +5,43 @@ Feature: Nothing I send is lost
     And the line to the server can be cut
     When I open my own Storm
 
-  Scenario: A message whose answer was lost is shown not confirmed, never sent again on its own, and sent once when I ask
-    When the line to the server goes down
-    And I send "Sent while the line was down" while the line is down
-    Then "Sent while the line was down" is not confirmed
-    When the line to the server comes back
-    And I send "Sent after the line came back"
-    Then "storm-pm" replies "Got it: Sent after the line came back" exactly once
-    And "Sent while the line was down" is still not confirmed
-    When I send "Sent while the line was down" again
-    Then "storm-pm" replies "Got it: Sent while the line was down" exactly once
+  Scenario: A message whose answer was lost is sent again on its own and arrives once
+    When the answer to my next "SendFromWindow" is lost
+    And I type "Sent while its answer was lost" and press Enter
+    Then nothing is waiting to send
+    And my message "Sent while its answer was lost" is in the chat exactly once
+    And "storm-pm" replies "Got it: Sent while its answer was lost" exactly once
+    And nothing has failed to send
+
+  Scenario: A pane opened while its answer was lost starts one terminal
+    When the answer to my next "StartTerminal" is lost
+    And I press Ctrl+A
+    And I press "%"
+    Then a terminal pane is open
     And nothing is waiting to send
+    And Storm runs exactly one terminal
+    And nothing has failed to send
+
+  Scenario: An answer to a question whose reply was lost reaches the agent once
+    Then "storm-pm" asks "Which should I build first, the message rail or the composer?"
+    When the answer to my next "AnswerQuestion" is lost
+    And I answer "The composer"
+    Then the question shows I answered "The composer"
+    And nothing is waiting to send
+    And nothing has failed to send
+
+  Scenario: A mark whose answer was lost is saved once
+    When I send "Plan the risk review"
+    And I open the Timeline
+    And I show the Decisions
+    And the answer to my next "MarkEvent" is lost
+    And I mark the decision about "Plan the risk review" "terrible"
+    Then the decision about "Plan the risk review" is marked "terrible"
+    And nothing has failed to send
+    When I reload the browser
+    And I open the Timeline
+    And I show the Decisions
+    Then the decision about "Plan the risk review" is marked "terrible"
 
   Scenario: A settings change made while the line is down is saved once it comes back, even across a reload
     When the line to the server goes down

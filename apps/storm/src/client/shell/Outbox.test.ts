@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeActor } from "@storm/kernel/Actor.ts"
-import { ActionKey, NodeName } from "@storm/kernel/Ids.ts"
+import { ActionKey, InboxItemId, NodeName } from "@storm/kernel/Ids.ts"
 import { DateTime, Duration, Schema } from "effect"
 import * as Outbox from "./Outbox.ts"
 
@@ -15,8 +15,6 @@ const Step = Schema.Union([
 type Step = typeof Step.Type
 
 const now = DateTime.makeUnsafe(0)
-
-const far = DateTime.makeUnsafe(8_640_000_000_000_000)
 
 const keyAt = (outbox: Outbox.Outbox, at: number) => outbox[Math.abs(at) % Math.max(outbox.length, 1)]?.key
 
@@ -47,31 +45,28 @@ const pending = (n: number, overrides: Partial<Outbox.Pending> = {}): Outbox.Pen
 })
 
 describe("the outbox", () => {
-  it.prop(
-    "an action not safe to repeat that loses its answer is never sent again on its own: it waits as not confirmed",
-    { item: Outbox.Pending, tries: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 })) },
-    ({ item, tries }) => {
-      if (Outbox.repeatsSafely[item.action._tag]) return
-      const start: Outbox.Outbox = [{ ...item, state: { _tag: "Sending" } }]
-      const lost = Array.from({ length: tries }, () => item.key).reduce(
-        (before, itemKey) => Outbox.unreached(before, itemKey, now),
-        start
-      )
-      const reloaded = Outbox.resumed(start)
+  it("an item a browser saved as not confirmed, before every action was keyed, is read back queued to send again", () => {
+    const savedBefore = JSON.stringify({
+      key: "0190a000-0000-7000-8000-000000000001",
+      actor: { _tag: "Node", node: "shane" },
+      action: { _tag: "SendFromWindow", payload: { window: "storm-window", text: "Sent while its answer was lost" } },
+      made: "2026-12-06T09:00:00.000Z",
+      state: {
+        _tag: "Unconfirmed",
+        reason: "Storm could not be reached while this was on its way, so it may or may not have arrived."
+      }
+    })
 
-      assert.strictEqual(lost[0]?.state._tag, "Unconfirmed")
-      assert.strictEqual(reloaded[0]?.state._tag, "Unconfirmed")
-      assert.deepStrictEqual(Outbox.ready(lost, item.actor, far), [])
-      assert.deepStrictEqual(Outbox.ready(reloaded, item.actor, far), [])
-      assert.strictEqual(Outbox.ready(Outbox.retried(lost, item.key), item.actor, now)[0]?.key, item.key)
-    }
-  )
+    const item = Schema.decodeSync(Outbox.Saved)(savedBefore)
+
+    assert.deepStrictEqual(item.state, { _tag: "Queued" })
+    assert.strictEqual(item.action._tag, "SendFromWindow")
+  })
 
   it.prop(
-    "an action safe to repeat that was on its way when the page went away is sent again after the reload",
+    "an item that was on its way when the page went away is sent again after the reload",
     { item: Outbox.Pending },
     ({ item }) => {
-      if (!Outbox.repeatsSafely[item.action._tag]) return
       const reloaded = Outbox.resumed([{ ...item, state: { _tag: "Sending" } }])
 
       assert.strictEqual(reloaded[0]?.state._tag, "Queued")
@@ -129,10 +124,9 @@ describe("the outbox", () => {
   })
 
   it.prop(
-    "an action safe to repeat that can't reach the server keeps its key and waits longer each time, never more than the longest wait",
+    "an item that can't reach the server keeps its key and waits longer each time, never more than the longest wait",
     { item: Outbox.Pending, tries: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 40 })) },
     ({ item, tries }) => {
-      if (!Outbox.repeatsSafely[item.action._tag]) return
       const start: Outbox.Outbox = [{ ...item, state: { _tag: "Queued" } }]
       const outbox = Array.from({ length: tries }, () => item.key).reduce(
         (before, itemKey) => Outbox.unreached(before, itemKey, now),
@@ -171,4 +165,49 @@ describe("the outbox", () => {
     assert.deepStrictEqual(Outbox.mine(outbox, shane), [])
     assert.deepStrictEqual(Outbox.ready(outbox, shane, now), [])
   })
+})
+
+const inboxItems: Readonly<Record<0 | 1, InboxItemId>> = {
+  0: InboxItemId.make("0190a000-0000-7000-8000-0000000000a1"),
+  1: InboxItemId.make("0190a000-0000-7000-8000-0000000000a2")
+}
+
+const Change = Schema.Struct({
+  kind: Schema.Literals(["MarkRead", "MarkDone", "Reopen"]),
+  item: Schema.Literals([0, 1])
+})
+type Change = typeof Change.Type
+
+const queuedChange = (change: Change, n: number): Outbox.Pending =>
+  pending(n, { action: { _tag: change.kind, payload: { item: inboxItems[change.item] } } })
+
+type Run = { readonly outbox: Outbox.Outbox; readonly landed: ReadonlyArray<Outbox.Pending> }
+
+const far = DateTime.makeUnsafe(8_640_000_000_000_000)
+
+const attempted = (run: Run, arrives: boolean): Run => {
+  const next = Outbox.ready(run.outbox, shane, far)[0]
+  if (next === undefined) return run
+  if (!arrives) return { ...run, outbox: Outbox.unreached(run.outbox, next.key, now) }
+  return { outbox: Outbox.settled(run.outbox, next.key), landed: [...run.landed, next] }
+}
+
+const inQueueOrder = (queued: Outbox.Outbox, landed: ReadonlyArray<Outbox.Pending>): boolean => {
+  const at = (item: Outbox.Pending) => queued.findIndex((each) => each.key === item.key)
+  return Object.values(Object.groupBy(landed, (item) => Outbox.laneOf(item.action))).every((lane) =>
+    (lane ?? []).every((item, index, all) => index === 0 || at(all[index - 1] ?? item) < at(item))
+  )
+}
+
+describe("the order changes land in", () => {
+  it.prop(
+    "an earlier change's automatic retry never lands after a later change to the same inbox item",
+    { changes: Schema.Array(Change), arrivals: Schema.Array(Schema.Boolean) },
+    ({ changes, arrivals }) => {
+      const queued = changes.map(queuedChange)
+      const run = arrivals.reduce(attempted, { outbox: queued, landed: [] })
+
+      assert.isTrue(inQueueOrder(queued, run.landed))
+    }
+  )
 })

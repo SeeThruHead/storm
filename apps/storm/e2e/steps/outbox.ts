@@ -1,13 +1,13 @@
 import { expect } from "@playwright/test"
-import type { Page } from "@playwright/test"
+import type { APIRequestContext, Page } from "@playwright/test"
+import { Schema } from "effect"
 import { createBdd } from "playwright-bdd"
-import { test } from "./fixtures.ts"
+import type { FreshStorm } from "../ownStorm.ts"
+import { ownerTokenIn, test } from "./fixtures.ts"
 
 const { When, Then } = createBdd(test)
 
 const thread = (page: Page) => page.getByRole("log", { name: "Messages" })
-
-const waiting = (page: Page, text: string) => thread(page).locator(".chat-sending").filter({ hasText: text })
 
 const messageFrom = (page: Page, who: string, text: string) =>
   thread(page)
@@ -27,31 +27,24 @@ When("the line to the server comes back", async ({ page, line }) => {
   await reconnected
 })
 
-When("I send {string} while the line is down", async ({ page }, text: string) => {
+Then("nothing is waiting to send", async ({ page }) => {
+  await expect(thread(page).locator(".chat-sending")).toHaveCount(0)
+})
+
+When("the answer to my next {string} is lost", ({ line }, tag: string) => {
+  line.losesAnswerTo(tag)
+})
+
+When("I type {string} and press Enter", async ({ page }, text: string) => {
   const box = page.getByRole("textbox", { name: "Message" })
   await box.pressSequentially(text)
   await box.press("Enter")
   await expect(box).toHaveValue("")
 })
 
-const notConfirmed = async (page: Page, text: string) => {
-  const row = waiting(page, text)
-  await expect(row.getByRole("status")).toContainText("may or may not have arrived")
-  await expect(row.getByRole("button", { name: "Send again" })).toBeVisible()
-  await expect(messageFrom(page, "Shane", text)).toHaveCount(0)
-}
-
-Then("{string} is not confirmed", async ({ page }, text: string) => {
-  await notConfirmed(page, text)
-})
-
-Then("{string} is still not confirmed", async ({ page }, text: string) => {
-  await notConfirmed(page, text)
-  await expect(messageFrom(page, "storm-pm", `Got it: ${text}`)).toHaveCount(0)
-})
-
-When("I send {string} again", async ({ page }, text: string) => {
-  await waiting(page, text).getByRole("button", { name: "Send again" }).click()
+Then("my message {string} is in the chat exactly once", async ({ page }, text: string) => {
+  await expect(messageFrom(page, "Shane", text).last()).toBeVisible()
+  await expect(messageFrom(page, "Shane", text)).toHaveCount(1)
 })
 
 Then("{string} replies {string} exactly once", async ({ page }, who: string, text: string) => {
@@ -59,6 +52,25 @@ Then("{string} replies {string} exactly once", async ({ page }, who: string, tex
   await expect(messageFrom(page, who, text)).toHaveCount(1)
 })
 
-Then("nothing is waiting to send", async ({ page }) => {
-  await expect(thread(page).locator(".chat-sending")).toHaveCount(0)
+Then("nothing has failed to send", async ({ page }) => {
+  await expect(page.getByLabel("Changes not yet saved")).toBeHidden()
+})
+
+const listTerminals = '{"_tag":"Request","id":"1","tag":"ListTerminals","payload":{},"headers":[]}\n'
+
+const TerminalsAnswer = Schema.fromJsonString(
+  Schema.TaggedStruct("Exit", { exit: Schema.Struct({ value: Schema.Array(Schema.Unknown) }) })
+)
+
+const terminalCount = async (request: APIRequestContext, storm: FreshStorm): Promise<number> => {
+  const answer = await request.post(new URL("/rpc", storm.url).href, {
+    data: listTerminals,
+    headers: { "content-type": "application/ndjson", authorization: `Bearer ${ownerTokenIn(storm.data)}` }
+  })
+  const line = (await answer.text()).split("\n").find((each) => each.includes('"_tag":"Exit"')) ?? ""
+  return Schema.decodeSync(TerminalsAnswer)(line).exit.value.length
+}
+
+Then("Storm runs exactly one terminal", async ({ request, fresh }) => {
+  expect(await terminalCount(request, fresh)).toBe(1)
 })

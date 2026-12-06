@@ -1,11 +1,11 @@
-import { SendFromWindow } from "@storm/graph/Actions.ts"
+import { MarkEvent, SendFromWindow } from "@storm/graph/Actions.ts"
 import { SetPreferences } from "@storm/identity/Actions.ts"
 import { MarkDone, MarkRead, Reopen, Snooze } from "@storm/inbox/Actions.ts"
 import { Actor } from "@storm/kernel/Actor.ts"
 import { ActionKey } from "@storm/kernel/Ids.ts"
 import { AnswerQuestion } from "@storm/sessions/Actions.ts"
 import { StartTerminal, StopTerminal } from "@storm/sessions/TerminalActions.ts"
-import { DateTime, Duration, Schema } from "effect"
+import { Brand, DateTime, Duration, Schema, SchemaTransformation } from "effect"
 
 export const UserAction = Schema.Union([
   Schema.TaggedStruct("SendFromWindow", { payload: SendFromWindow.payloadSchema }),
@@ -16,7 +16,8 @@ export const UserAction = Schema.Union([
   Schema.TaggedStruct("Reopen", { payload: Reopen.payloadSchema }),
   Schema.TaggedStruct("Snooze", { payload: Snooze.payloadSchema }),
   Schema.TaggedStruct("SetPreferences", { payload: SetPreferences.payloadSchema }),
-  Schema.TaggedStruct("AnswerQuestion", { payload: AnswerQuestion.payloadSchema })
+  Schema.TaggedStruct("AnswerQuestion", { payload: AnswerQuestion.payloadSchema }),
+  Schema.TaggedStruct("MarkEvent", { payload: MarkEvent.payloadSchema })
 ])
 export type UserAction = typeof UserAction.Type
 
@@ -24,22 +25,36 @@ export const ItemState = Schema.Union([
   Schema.TaggedStruct("Queued", {}),
   Schema.TaggedStruct("Sending", {}),
   Schema.TaggedStruct("Waiting", { retryAt: Schema.DateTimeUtc, tries: Schema.Int }),
-  Schema.TaggedStruct("Failed", { reason: Schema.String }),
-  Schema.TaggedStruct("Unconfirmed", { reason: Schema.String })
+  Schema.TaggedStruct("Failed", { reason: Schema.String })
 ])
 export type ItemState = typeof ItemState.Type
 
-export const Pending = Schema.Struct({
+const SavedUnconfirmed = Schema.TaggedStruct("Unconfirmed", { reason: Schema.String })
+
+const SavedItemState = Schema.Union([ItemState, SavedUnconfirmed]).pipe(
+  Schema.decodeTo(
+    Schema.toType(ItemState),
+    SchemaTransformation.transform({
+      decode: (state): ItemState => (state._tag === "Unconfirmed" ? { _tag: "Queued" } : state),
+      encode: (state) => state
+    })
+  )
+)
+
+const pendingFields = {
   key: ActionKey,
   actor: Actor,
   action: UserAction,
   made: Schema.DateTimeUtc,
-  state: ItemState,
   trace: Schema.optionalKey(Schema.Struct({ traceId: Schema.String, spanId: Schema.String }))
-})
+}
+
+export const Pending = Schema.Struct({ ...pendingFields, state: ItemState })
 export type Pending = typeof Pending.Type
 
-export const Saved = Schema.fromJsonString(Schema.toCodecJson(Pending))
+export const Saved = Schema.fromJsonString(
+  Schema.toCodecJson(Schema.Struct({ ...pendingFields, state: SavedItemState }))
+)
 
 export type Outbox = ReadonlyArray<Pending>
 
@@ -53,33 +68,46 @@ export const actorKey = (actor: Actor): string => {
 
 const sameActor = (left: Actor, right: Actor): boolean => actorKey(left) === actorKey(right)
 
-export const laneOf = (action: UserAction): string => {
-  if (action._tag === "SendFromWindow") return `window:${action.payload.window}`
-  if (action._tag === "StartTerminal" || action._tag === "StopTerminal") return "terminals"
-  if (action._tag === "SetPreferences") return "settings"
-  if (action._tag === "AnswerQuestion") return `question:${action.payload.session}:${action.payload.question}`
-  return `inbox:${action.payload.item}`
+type PayloadOf<Kind extends UserAction["_tag"]> = Extract<UserAction, { readonly _tag: Kind }>["payload"]
+
+type Sendable<Payload> = { readonly payloadSchema: { readonly Type: Payload } }
+
+type KeptOnce = { readonly successSchema: { readonly Type: Brand.Brand<"KeptOnce"> } }
+
+type Lane<Payload> = (payload: Payload) => string
+
+type OutboxEntry<Payload> = { readonly action: Sendable<Payload>; readonly lane: Lane<Payload> }
+
+const keyed = <Payload>(action: Sendable<Payload> & KeptOnce, lane: Lane<Payload>): OutboxEntry<Payload> => ({
+  action,
+  lane
+})
+
+const repeatable = <Payload>(action: Sendable<Payload>, lane: Lane<Payload>): OutboxEntry<Payload> => ({ action, lane })
+
+const inboxItem = (payload: { readonly item: string }): string => `inbox:${payload.item}`
+
+const outboxActions: { readonly [Kind in UserAction["_tag"]]: OutboxEntry<PayloadOf<Kind>> } = {
+  SendFromWindow: keyed(SendFromWindow, (payload) => `window:${payload.window}`),
+  StartTerminal: keyed(StartTerminal, () => "terminals"),
+  AnswerQuestion: keyed(AnswerQuestion, (payload) => `question:${payload.session}:${payload.question}`),
+  MarkEvent: keyed(MarkEvent, (payload) => `mark:${payload.event}`),
+  StopTerminal: repeatable(StopTerminal, () => "terminals"),
+  SetPreferences: repeatable(SetPreferences, () => "settings"),
+  MarkRead: repeatable(MarkRead, inboxItem),
+  MarkDone: repeatable(MarkDone, inboxItem),
+  Reopen: repeatable(Reopen, inboxItem),
+  Snooze: repeatable(Snooze, inboxItem)
 }
 
-export const repeatsSafely: { readonly [Kind in UserAction["_tag"]]: boolean } = {
-  SetPreferences: true,
-  MarkRead: true,
-  MarkDone: true,
-  Reopen: true,
-  Snooze: true,
-  StopTerminal: true,
-  SendFromWindow: false,
-  StartTerminal: false,
-  AnswerQuestion: false
-}
-
-export const notConfirmed = "Storm could not be reached while this was on its way, so it may or may not have arrived."
+export const laneOf = <Kind extends UserAction["_tag"]>(action: {
+  readonly _tag: Kind
+  readonly payload: PayloadOf<Kind>
+}): string => outboxActions[action._tag].lane(action.payload)
 
 export const confirmWithin = Duration.days(7)
 
 export const tooOld = "Not confirmed within 7 days, so it won't be sent again on its own."
-
-const repeats = (item: Pending): boolean => repeatsSafely[item.action._tag]
 
 const isUnsent = (item: Pending): boolean => item.state._tag === "Queued" || item.state._tag === "Waiting"
 
@@ -113,17 +141,13 @@ export const sending = (outbox: Outbox, key: ActionKey): Outbox => withState(key
 
 export const unreached = (outbox: Outbox, key: ActionKey, now: DateTime.Utc): Outbox =>
   withState(key, (item): ItemState => {
-    if (!repeats(item)) return { _tag: "Unconfirmed", reason: notConfirmed }
     const tries = triesOf(item.state) + 1
     return { _tag: "Waiting", retryAt: DateTime.addDuration(now, waitAfter(tries - 1)), tries }
   })(outbox)
 
-const afterReload = (item: Pending): ItemState => {
-  if (item.state._tag !== "Sending") return item.state
-  return repeats(item) ? { _tag: "Queued" } : { _tag: "Unconfirmed", reason: notConfirmed }
-}
+const afterReload = (state: ItemState): ItemState => (state._tag === "Sending" ? { _tag: "Queued" } : state)
 
-export const resumed = (outbox: Outbox): Outbox => outbox.map((item) => ({ ...item, state: afterReload(item) }))
+export const resumed = (outbox: Outbox): Outbox => outbox.map((item) => ({ ...item, state: afterReload(item.state) }))
 
 const isTooOld =
   (now: DateTime.Utc) =>
@@ -150,7 +174,7 @@ const isDue = (item: Pending, now: DateTime.Utc): boolean => {
   return DateTime.isLessThanOrEqualTo(item.state.retryAt, now)
 }
 
-const isGoing = (item: Pending): boolean => item.state._tag !== "Failed" && item.state._tag !== "Unconfirmed"
+export const isGoing = (item: Pending): boolean => item.state._tag !== "Failed"
 
 const headOf = (lane: ReadonlyArray<Pending> | undefined): ReadonlyArray<Pending> =>
   (lane ?? []).filter(isGoing).slice(0, 1)
@@ -166,5 +190,4 @@ export const nextRetry = (outbox: Outbox, actor: Actor): ReadonlyArray<DateTime.
     .toSorted((left, right) => DateTime.toEpochMillis(left) - DateTime.toEpochMillis(right))
     .slice(0, 1)
 
-export const stoppedReason = (state: ItemState): string | null =>
-  state._tag === "Failed" || state._tag === "Unconfirmed" ? state.reason : null
+export const stoppedReason = (state: ItemState): string | null => (state._tag === "Failed" ? state.reason : null)

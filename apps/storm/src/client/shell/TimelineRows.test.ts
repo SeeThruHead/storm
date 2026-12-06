@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Definition } from "@storm/graph/Definition.ts"
 import type { KindEntry } from "@storm/graph/Events.ts"
-import { KindName, storedCategories } from "@storm/graph/Events.ts"
+import { EventKind, KindName, storedCategories } from "@storm/graph/Events.ts"
 import { overlapOf, taxonomyOf } from "@storm/graph/Taxonomy.ts"
-import { EventId, FactId, MarkId, NodeName } from "@storm/kernel/Ids.ts"
+import { ActionKey, EventId, FactId, MarkId, NodeName } from "@storm/kernel/Ids.ts"
+import { owner } from "@storm/kernel/Actor.testing.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { EventKindName, FactKind } from "@storm/timeline/Fact.ts"
 import type { Fact } from "@storm/timeline/Fact.ts"
@@ -11,7 +12,7 @@ import { DateTime, Option, Schema } from "effect"
 import {
   Category,
   actors,
-  confirmed,
+  pendingMarksIn,
   counts,
   decisions,
   everything,
@@ -20,7 +21,8 @@ import {
   markChoices,
   waiting
 } from "./TimelineRows.ts"
-import type { Line, PendingMarks, Reading } from "./TimelineRows.ts"
+import type { Line, Reading } from "./TimelineRows.ts"
+import type { ItemState, Pending } from "./Outbox.ts"
 
 const ids = [
   "018f0000-0000-7000-8000-000000000001",
@@ -170,16 +172,23 @@ describe("timeline rows", () => {
     assert.deepStrictEqual(risk?.marks, ["watching", "handled"])
   })
 
-  it("shows a mark Shane made as pending until its echo with the same id arrives, then as saved", () => {
+  it("shows a mark Shane made as pending while the outbox is sending it, and as saved once it has gone", () => {
     const id = MarkId.make("018f0000-0000-7000-8000-0000000000f1")
-    const pending: PendingMarks = {
-      [eventIds[1] ?? ""]: {
-        id,
-        event: EventId.make(eventIds[1] ?? ""),
-        kind: EventKindName.make("risk"),
-        mark: Mark.make("handled")
+    const marking = (state: ItemState): Pending => ({
+      key: ActionKey.make("018f0000-0000-7000-8000-0000000000f2"),
+      actor: owner,
+      made: DateTime.makeUnsafe("2026-12-06T09:05:00Z"),
+      state,
+      action: {
+        _tag: "MarkEvent",
+        payload: {
+          event: EventId.make(eventIds[1] ?? ""),
+          kind: EventKind.make("risk"),
+          mark: Mark.make("handled"),
+          id
+        }
       }
-    }
+    })
     const echoed: Fact = {
       ...mark(4, 1, "risk", "handled", "2026-12-06T09:05:00Z"),
       marked: {
@@ -189,13 +198,15 @@ describe("timeline rows", () => {
         id
       }
     }
-    const otherEcho = mark(5, 1, "risk", "watching", "2026-12-06T09:06:00Z")
-    const beforeEcho = riskOf(lines(everything, decided, taxonomy, pending))
-    const saved = riskOf(lines(everything, [...decided, echoed], taxonomy, confirmed(pending, echoed)))
+    const sending = riskOf(lines(everything, decided, taxonomy, pendingMarksIn([marking({ _tag: "Sending" })])))
+    const failed = riskOf(
+      lines(everything, decided, taxonomy, pendingMarksIn([marking({ _tag: "Failed", reason: "no" })]))
+    )
+    const saved = riskOf(lines(everything, [...decided, echoed], taxonomy, pendingMarksIn([])))
 
-    assert.deepStrictEqual([beforeEcho?.mark, beforeEcho?.pending], ["handled", true])
+    assert.deepStrictEqual([sending?.mark, sending?.pending], ["handled", true])
+    assert.deepStrictEqual([failed?.mark, failed?.pending], ["unmarked", false])
     assert.deepStrictEqual([saved?.mark, saved?.pending], ["handled", false])
-    assert.deepStrictEqual(confirmed(pending, otherEcho), pending)
   })
 
   it("lists in the Decisions preset only decisions that are unmarked, questioned or terrible, by their latest mark", () => {

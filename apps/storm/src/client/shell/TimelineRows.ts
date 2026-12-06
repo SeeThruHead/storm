@@ -4,6 +4,8 @@ import { EventKindName } from "@storm/timeline/Fact.ts"
 import type { Fact, MarkDetail } from "@storm/timeline/Fact.ts"
 import { EventId, MarkId, NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
+import { isGoing } from "./Outbox.ts"
+import type { Outbox, Pending } from "./Outbox.ts"
 import { Array as Arr, DateTime, Duration, Option, Schema } from "effect"
 
 export const Category = EventKindName
@@ -142,18 +144,21 @@ const inScope = (reading: Reading, facts: ReadonlyArray<Fact>): ReadonlyArray<Fa
   return seenOf(reading, facts).filter(atLevel(reading)).filter(byAgent(reading)).filter(after(from))
 }
 
-export const PendingMark = Schema.Struct({ id: MarkId, event: EventId, kind: EventKindName, mark: Mark })
-export type PendingMark = typeof PendingMark.Type
+type PendingMark = { readonly id: MarkId; readonly event: EventId; readonly mark: Mark }
 
-export const PendingMarks = Schema.Record(Schema.String, PendingMark)
-export type PendingMarks = typeof PendingMarks.Type
+export type PendingMarks = Readonly<Record<string, PendingMark>>
+
+const pendingMarkOf = (item: Pending): ReadonlyArray<PendingMark> => {
+  if (item.action._tag !== "MarkEvent" || !isGoing(item)) return []
+  const { event, mark, id } = item.action.payload
+  return id === undefined ? [] : [{ id, event, mark }]
+}
+
+export const pendingMarksIn = (outbox: Outbox): PendingMarks =>
+  Object.fromEntries(outbox.flatMap(pendingMarkOf).map((pending) => [pending.event, pending]))
 
 const pendingOf = (pending: PendingMarks, fact: Fact): PendingMark | undefined =>
   fact.event === undefined ? undefined : pending[fact.event.id]
-
-export const confirmed = (pending: PendingMarks, fact: Fact): PendingMarks =>
-  Object.fromEntries(Object.entries(pending).filter(([, mark]) => mark.id !== fact.marked?.id))
-
 export type Line = {
   readonly fact: Fact
   readonly day: string | null

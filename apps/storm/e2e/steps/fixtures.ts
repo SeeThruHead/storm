@@ -21,7 +21,31 @@ type Line = {
   readonly cut: () => Promise<void>
   readonly down: () => Promise<void>
   readonly up: () => void
+  readonly losesAnswerTo: (tag: string) => void
 }
+
+const WireLine = Schema.fromJsonString(
+  Schema.Struct({
+    _tag: Schema.String,
+    tag: Schema.optionalKey(Schema.String),
+    id: Schema.optionalKey(Schema.Union([Schema.String, Schema.Finite])),
+    requestId: Schema.optionalKey(Schema.Union([Schema.String, Schema.Finite]))
+  })
+)
+
+const wireLinesIn = (message: string | Buffer) =>
+  String(message)
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .flatMap((line) => Option.toArray(Schema.decodeOption(WireLine)(line)))
+
+const requestsTagged = (message: string | Buffer, tags: ReadonlySet<string>): ReadonlyArray<string> =>
+  wireLinesIn(message)
+    .filter((line) => line._tag === "Request" && tags.has(line.tag ?? ""))
+    .map((line) => String(line.id))
+
+const answersOneOf = (message: string | Buffer, ids: ReadonlySet<string>): boolean =>
+  wireLinesIn(message).some((line) => line._tag === "Exit" && ids.has(String(line.requestId)))
 
 type Said = { readonly at: number; readonly kind: string; readonly text: string; readonly where: string }
 
@@ -180,13 +204,25 @@ export const test = base.extend<{
   line: async ({ page }, use) => {
     const open = new Set<WebSocketRoute>()
     const lineDown = new Set<"down">()
+    const losing = new Set<string>()
     const closeAll = () =>
       Promise.all([...open].map((socket) => socket.close({ code: 1006, reason: "the line was cut" })))
     await page.routeWebSocket(/\/rpc\/ws$/, async (socket) => {
       if (lineDown.has("down")) return socket.close({ code: 1006, reason: "the line is down" })
-      socket.connectToServer()
+      const server = socket.connectToServer()
+      const awaited = new Set<string>()
       open.add(socket)
       socket.onClose(() => open.delete(socket))
+      socket.onMessage((message) => {
+        requestsTagged(message, losing).forEach((id) => awaited.add(id))
+        server.send(message)
+      })
+      server.onMessage((message) => {
+        if (!answersOneOf(message, awaited)) return socket.send(message)
+        awaited.clear()
+        losing.clear()
+        return socket.close({ code: 1006, reason: "the answer was lost" })
+      })
     })
     await use({
       cut: async () => {
@@ -198,6 +234,9 @@ export const test = base.extend<{
       },
       up: () => {
         lineDown.delete("down")
+      },
+      losesAnswerTo: (tag) => {
+        losing.add(tag)
       }
     })
   }
