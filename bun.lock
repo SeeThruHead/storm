@@ -44,6 +44,7 @@
         "@storm/graph": "workspace:*",
         "@storm/inbox": "workspace:*",
         "@storm/kernel": "workspace:*",
+        "@storm/primitives": "workspace:*",
         "@storm/sessions": "workspace:*",
         "@storm/timeline": "workspace:*",
         "@storm/work": "workspace:*",

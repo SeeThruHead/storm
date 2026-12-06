@@ -1,0 +1,100 @@
+import type { EdgeKind, Node } from "@storm/graph/Definition.ts"
+import type { Behaviour, Message, NodeContext, Outlet } from "@storm/graph/NodeKind.ts"
+import type { NodeName } from "@storm/kernel/Ids.ts"
+import * as AgentSession from "@storm/sessions/agent/AgentSession.ts"
+import { OutletName, OutletRefused } from "@storm/sessions/agent/AgentTools.ts"
+import type { Outlet as AgentOutlet } from "@storm/sessions/agent/AgentTools.ts"
+import { Effect, Option, Ref, type Scope, Stream } from "effect"
+
+type Agent = Effect.Success<ReturnType<typeof AgentSession.start>>
+
+export type Needs = Exclude<Effect.Services<ReturnType<typeof AgentSession.start>>, Scope.Scope>
+
+const verbs: Record<EdgeKind, string> = {
+  talks: "tell",
+  spawns: "spawn",
+  takes: "hand",
+  opens: "type_into",
+  wakes: "wake",
+  reports: "report_to"
+}
+
+const purposes: Record<EdgeKind, (to: NodeName) => string> = {
+  talks: (to) => `Send a message to ${to}. They can answer you.`,
+  spawns: (to) => `Ask ${to} to start a piece of work.`,
+  takes: (to) => `Hand work to ${to}.`,
+  opens: (to) => `Send text to ${to}.`,
+  wakes: (to) => `Wake ${to} with a message.`,
+  reports: (to) => `Report to ${to}.`
+}
+
+const snake = (name: string) => name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "_")
+
+const toolNameOf = (outlet: Outlet) =>
+  outlet.kind === "Queue" ? `enqueue_${snake(outlet.to)}` : `${verbs[outlet.along]}_${snake(outlet.to)}`
+
+const purposeOf = (outlet: Outlet) =>
+  outlet.kind === "Queue" ? `Put work on the ${outlet.to} queue.` : purposes[outlet.along](outlet.to)
+
+export const agentOutlet = (outlet: Outlet): AgentOutlet => {
+  const name = OutletName.make(toolNameOf(outlet))
+
+  return {
+    name,
+    description: purposeOf(outlet),
+    send: (text) =>
+      outlet.send(text).pipe(
+        Effect.asVoid,
+        Effect.mapError(
+          (error) =>
+            new OutletRefused({
+              outlet: name,
+              reason: error._tag === "NoOutlet" ? `there is no longer an edge to ${error.to}` : error.reason
+            })
+        )
+      )
+  }
+}
+
+const briefOf = (name: NodeName, node: Option.Option<Node>) =>
+  node.pipe(
+    Option.filter((found) => found._tag === "Agent"),
+    Option.flatMap((agent) => Option.fromNullishOr(agent.brief)),
+    Option.getOrElse(() => `You are ${name}, an agent in Storm.`)
+  )
+
+const letterOf = (message: Message): AgentSession.Letter => ({
+  id: AgentSession.LetterId.make(message.id),
+  from: message.from,
+  text: message.text
+})
+
+export const make = Effect.gen(function* () {
+  const open = yield* Ref.make<ReadonlyMap<NodeName, Agent>>(new Map())
+
+  const forget = (name: NodeName) => Ref.update(open, (all) => new Map([...all].filter(([held]) => held !== name)))
+
+  const up = Effect.fnUntraced(function* (context: NodeContext) {
+    const node = yield* context.node
+    const agent = yield* AgentSession.start({
+      name: context.name,
+      brief: briefOf(context.name, node),
+      outlets: context.outlets.pipe(Effect.map((outlets) => outlets.map(agentOutlet))),
+      outletChanges: context.outletChanges.pipe(Stream.map((outlets) => outlets.map(agentOutlet)))
+    })
+
+    yield* Ref.update(open, (all) => new Map([...all, [context.name, agent]]))
+    yield* Effect.addFinalizer(() => forget(context.name))
+  })
+
+  const receive = Effect.fnUntraced(function* (context: NodeContext, message: Message) {
+    const all = yield* Ref.get(open)
+    const agent = yield* Effect.fromNullishOr(all.get(context.name)).pipe(Effect.orDie)
+
+    yield* agent.take(letterOf(message)).pipe(Effect.orDie)
+  })
+
+  const behaviour: Behaviour<Needs> = { up, receive }
+
+  return behaviour
+})
