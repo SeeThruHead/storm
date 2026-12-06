@@ -18,7 +18,7 @@ import * as Recorded from "@storm/sessions/agent/Recorded.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
 import * as Asks from "@storm/sessions/agent/Asks.ts"
 import { Duration, Effect, FileSystem, Layer, Option, Ref, Schedule, Schema, Stream } from "effect"
-import { TestRunner } from "effect/cluster"
+import type { DeliveryTries } from "@storm/graph/TriesRepo.ts"
 import type { MessageStorage, Runners, Sharding } from "effect/cluster"
 import { SecureRandom } from "effect/crypto"
 import * as AgentKind from "./AgentKind.ts"
@@ -86,7 +86,7 @@ const heldKinds = (seen: Ref.Ref<ReadonlyArray<Message>>) =>
 
 const storm = <E, R = never>(
   behaviours: Layer.Layer<NodeKinds, never, R>,
-  cluster: Layer.Layer<Sharding.Sharding | Runners.Runners | MessageStorage.MessageStorage, E>,
+  cluster: Layer.Layer<Sharding.Sharding | Runners.Runners | MessageStorage.MessageStorage | DeliveryTries, E>,
   facts: string
 ) =>
   Runtime.layer({ graph: team, owner: node("shane"), mapping, processes }).pipe(
@@ -97,7 +97,7 @@ const storm = <E, R = never>(
   )
 
 const inMemory = <R = never>(behaviours: Layer.Layer<NodeKinds, never, R>) =>
-  storm(behaviours, TestRunner.layer, ":memory:")
+  storm(behaviours, MailboxRepo.memory, ":memory:")
 
 const until = <A, R>(read: Effect.Effect<A, never, R>, done: (value: A) => boolean) =>
   read.pipe(

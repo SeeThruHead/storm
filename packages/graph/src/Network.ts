@@ -5,7 +5,7 @@ import { start } from "@storm/primitives/Fact.ts"
 import type { FactKind } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import type { FactLogUnavailable } from "@storm/primitives/FactLog.ts"
-import { Context, DateTime, Effect, HashMap, Layer, Option, Ref, Result, Schema, Stream, SubscriptionRef } from "effect"
+import { Context, DateTime, Effect, Layer, Option, Result, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { Definition, Node } from "./Definition.ts"
 import { applyAll } from "./Edit.ts"
@@ -22,6 +22,7 @@ import { hops } from "./Route.ts"
 import type { Hop } from "./Route.ts"
 import * as Queue from "./Queue.ts"
 import type { QueueItem } from "./Queue.ts"
+import { DeliveryTries } from "./TriesRepo.ts"
 
 export { editKind } from "./GraphFacts.ts"
 
@@ -91,7 +92,7 @@ export class Network extends Context.Service<
 
         const past = yield* log.after(start, Number.MAX_SAFE_INTEGER)
         const definition = yield* SubscriptionRef.make(replay(base, past))
-        const attempts = yield* Ref.make(HashMap.empty<MessageId, number>())
+        const deliveryTries = yield* DeliveryTries
 
         const newId = <A>(id: Schema.Codec<A, string>) =>
           generateId(id).pipe(Effect.provideService(SecureRandom.SecureRandom, random))
@@ -221,14 +222,9 @@ export class Network extends Context.Service<
             )
         })
 
-        const attempt = (message: Message) =>
-          Ref.modify(attempts, (counts) => {
-            const count = Option.getOrElse(HashMap.get(counts, message.id), () => 0) + 1
+        const attempt = (message: Message) => deliveryTries.tried(message.id)
 
-            return [count, HashMap.set(counts, message.id, count)] as const
-          })
-
-        const settle = (message: Message) => Ref.update(attempts, HashMap.remove(message.id))
+        const settle = (message: Message) => deliveryTries.settled(message.id)
 
         const decodeFlow = Schema.decodeUnknownEffect(Schema.toCodecJson(Flow))
 

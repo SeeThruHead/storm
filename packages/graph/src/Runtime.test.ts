@@ -9,13 +9,13 @@ import { FactLog } from "@storm/primitives/FactLog.ts"
 import { EditMade, MappingSet, editMadeKind, mappingSetKind } from "./GraphFacts.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import { Deferred, Duration, Effect, FileSystem, Layer, Option, Ref, Schedule, Schema, Stream, Fiber } from "effect"
-import { TestRunner } from "effect/cluster"
+import type { DeliveryTries } from "./TriesRepo.ts"
 import type { MessageStorage, Runners, Sharding } from "effect/cluster"
 import { SecureRandom } from "effect/crypto"
 import { Definition, EdgeKind, Node, Processes } from "./Definition.ts"
 import type { Edge, Mapping, NodeKind } from "./Definition.ts"
 import type { Edit } from "./Edit.ts"
-import { isFlow } from "./Flow.ts"
+import { Flow as FlowSchema, isFlow } from "./Flow.ts"
 import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
 
@@ -94,12 +94,13 @@ const everyKind = (seen: Ref.Ref<ReadonlyArray<Message>>, overrides: Partial<Rec
 
 const editMadeOf = Schema.decodeUnknownOption(Schema.toCodecJson(EditMade))
 const mappingSetOf = Schema.decodeUnknownOption(Schema.toCodecJson(MappingSet))
+const flowOf = Schema.decodeUnknownOption(Schema.toCodecJson(FlowSchema))
 
 const factsIn = (filename: string) => FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(filename)))
 
 const storm = <E>(
   graph: Definition,
-  cluster: Layer.Layer<Sharding.Sharding | Runners.Runners | MessageStorage.MessageStorage, E>,
+  cluster: Layer.Layer<Sharding.Sharding | Runners.Runners | MessageStorage.MessageStorage | DeliveryTries, E>,
   facts: string,
   behaviours: Layer.Layer<NodeKinds>
 ) =>
@@ -166,7 +167,7 @@ describe("Graph runtime", () => {
             Array.from(flowed).map((flow) => flow._tag === "MessageSent" && { to: flow.to, id: flow.id }),
             [{ to: node("storm-pm"), id: sent.id }]
           )
-        }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+        }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
       })
   )
 
@@ -187,7 +188,7 @@ describe("Graph runtime", () => {
         assert.strictEqual(refused._tag, "NoOutlet")
         assert.strictEqual(sent, 0)
         assert.isTrue(Option.isNone(outlets))
-      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
     })
   )
 
@@ -216,7 +217,7 @@ describe("Graph runtime", () => {
               .flatMap((fact) => Option.toArray(mappingSetOf(fact.data)))
               .map((set) => set.by)
           )
-      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
 
       assert.deepStrictEqual(signers, [editor, editor])
     })
@@ -244,8 +245,58 @@ describe("Graph runtime", () => {
           Array.from(flowed).map((flow) => flow._tag === "MessageDeadLettered" && flow.attempts),
           [maxAttempts]
         )
-      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen, { Agent: breaking }))))
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen, { Agent: breaking }))))
     })
+  )
+
+  const parkedAttempts = Effect.gen(function* () {
+    const log = yield* FactLog
+    const facts = yield* log.after(start, Number.MAX_SAFE_INTEGER).pipe(Effect.orDie)
+
+    return facts
+      .filter(isFlow)
+      .flatMap((fact) => Option.toArray(flowOf(fact.data)))
+      .flatMap((flow) => (flow._tag === "MessageDeadLettered" ? [flow.attempts] : []))
+  })
+
+  const restartedAfter = (receivedBefore: number) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const directory = yield* fs.makeTempDirectoryScoped()
+      const facts = `${directory}/facts.db`
+      const cluster = `${directory}/cluster.db`
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      const received = yield* Ref.make(0)
+      const breaking = everyKind(seen, {
+        Agent: {
+          receive: () =>
+            Effect.andThen(
+              Ref.update(received, (count) => count + 1),
+              Effect.die("it broke")
+            )
+        }
+      })
+
+      yield* Effect.gen(function* () {
+        yield* sendVia("storm-window", "storm-pm", "this breaks every time")
+        yield* until(Ref.get(received), (count) => count >= receivedBefore)
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.sqlite(cluster), facts, breaking)))
+
+      const parked = yield* until(parkedAttempts, (attempts) => attempts.length > 0).pipe(
+        Effect.provide(storm(preset, MailboxRepo.sqlite(cluster), facts, breaking))
+      )
+      const total = yield* Ref.get(received)
+
+      assert.deepStrictEqual(parked, [maxAttempts])
+      assert.isAtMost(total, maxAttempts)
+    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer))
+
+  it.live("carries a message's try count across a restart after one try, and gives up at the same count", () =>
+    restartedAfter(1)
+  )
+
+  it.live("carries a message's try count across a restart after two tries, and gives up at the same count", () =>
+    restartedAfter(2)
   )
 
   it.live("keeps a given-up message parked with its id, resends it once, and refuses to resend it twice", () =>
@@ -272,7 +323,7 @@ describe("Graph runtime", () => {
         assert.deepStrictEqual(resent, sent)
         assert.deepStrictEqual(received, [sent])
         assert.strictEqual(again._tag, "NotParked")
-      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen, { Agent: flaky }))))
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen, { Agent: flaky }))))
     })
   )
 
@@ -287,7 +338,7 @@ describe("Graph runtime", () => {
           received.filter((message) => message.from === node("storm-room")).map((message) => message.to),
           [node("storm-lead"), node("storm-workers")]
         )
-      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
     })
   )
 
@@ -304,7 +355,7 @@ describe("Graph runtime", () => {
           received.map((message) => message.to),
           [node("r1"), node("y")]
         )
-      }).pipe(Effect.provide(storm(ring, TestRunner.layer, ":memory:", everyKind(seen))))
+      }).pipe(Effect.provide(storm(ring, MailboxRepo.memory, ":memory:", everyKind(seen))))
     })
   )
 
@@ -334,7 +385,7 @@ describe("Graph runtime", () => {
         )
         assert.strictEqual(notWindow._tag, "NotAWindow")
         assert.strictEqual(cut._tag, "Unconnected")
-      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
     })
   )
 
@@ -359,7 +410,7 @@ describe("Graph runtime", () => {
         )
         assert.strictEqual(elsewhere._tag, "Unconnected")
         assert.strictEqual(notWindow._tag, "NotAWindow")
-      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
     })
   )
 
@@ -390,7 +441,7 @@ describe("Graph runtime", () => {
           Queue.entriesIn(state, NodeName.make("storm-queue")).map((entry) => [entry._tag, entry.item.id]),
           fed.map((message) => ["Held", message.id])
         )
-      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
     })
   )
 
@@ -604,7 +655,7 @@ describe("Graph runtime law", () => {
 
         sentDirectly.forEach(({ message, when }) => assert.isTrue(allowedIn(message)(when)))
         received.forEach((message) => assert.isTrue(history.some(allowedIn(message))))
-      }).pipe(Effect.provide(storm(graph, TestRunner.layer, ":memory:", everyKind(seen))))
+      }).pipe(Effect.provide(storm(graph, MailboxRepo.memory, ":memory:", everyKind(seen))))
     }),
     { timeout: 60_000, arbitrary: { runs: 50 } }
   )
@@ -628,7 +679,7 @@ describe("Graph runtime law", () => {
           return yield* recorder.figures
         }).pipe(
           Effect.provide(
-            storm(preset, TestRunner.layer, ":memory:", everyKind(seen, { Agent: slowAgent })).pipe(
+            storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen, { Agent: slowAgent })).pipe(
               Layer.provideMerge(Performance.layer)
             )
           )
