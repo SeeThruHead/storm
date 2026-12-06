@@ -1,11 +1,12 @@
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
-import { Effect, FileSystem, Layer, Option, Queue, Ref, Schema, Stream } from "effect"
+import { Effect, FileSystem, Layer, Option, Ref, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as TerminalsFake from "../TerminalsFake.ts"
 import * as AgentSession from "./AgentSession.ts"
 import { OutletName } from "./AgentTools.ts"
+import { ClaudeCode, HarnessFailed } from "./ClaudeCode.ts"
 import * as Recorded from "./Recorded.ts"
 
 const worker = NodeName.make("storm-worker-3")
@@ -21,98 +22,135 @@ const recording = FileSystem.FileSystem.use((fs) => fs.readFileString(fixture)).
 )
 
 const services = Layer.mergeAll(
+  AgentSession.memoryLedger,
   TerminalsFake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
   SecureRandom.layerWebCrypto,
   BunServices.layer
 )
 
-const withLedger = Layer.merge(AgentSession.memoryLedger, services)
+const letter = (id: string, text: string): AgentSession.Letter => ({
+  id: AgentSession.LetterId.make(id),
+  from: lead,
+  text
+})
 
 const started = Effect.fn(function* (told: Ref.Ref<ReadonlyArray<string>>) {
-  const mailbox = yield* Queue.unbounded<AgentSession.Letter>()
   const tellLead = {
     name: OutletName.make("tell_lead"),
     description: "Send a message to storm-lead.",
     send: (text: string) => Ref.update(told, (all) => [...all, text])
   }
-  const session = yield* AgentSession.run({
+
+  return yield* AgentSession.start({
     name: worker,
     brief: "You are storm-worker-3.",
-    mailbox: Stream.fromQueue(mailbox),
-    outlets: [tellLead]
+    outlets: Effect.succeed([tellLead]),
+    outletChanges: Stream.never
   })
-
-  return { mailbox, session }
 })
 
+const recorded = Effect.gen(function* () {
+  const turns = yield* recording
+
+  return yield* Recorded.make(turns)
+})
+
+const texts = (entries: ReadonlyArray<{ readonly _tag: string; readonly text?: string; readonly tool?: string }>) =>
+  entries.map((entry) => entry.text ?? entry.tool)
+
 describe("an agent node's Claude session", () => {
-  it.live("a letter becomes a turn, and the reply leaves through the outlet the agent called", () =>
+  it.live("taking a letter holds until its turn ends, and the reply leaves through the outlet the agent called", () =>
     Effect.gen(function* () {
-      const turns = yield* recording
-      const recorded = yield* Recorded.make(turns)
+      const claude = yield* recorded
       const told = yield* Ref.make<ReadonlyArray<string>>([])
-      const { mailbox, session } = yield* started(told).pipe(Effect.provide(recorded.layer))
+      const agent = yield* started(told).pipe(Effect.provide(claude.layer))
 
-      yield* Queue.offer(mailbox, { from: lead, text: "Is step 2 done?" })
+      yield* agent.take(letter("m-1", "Is step 2 done?"))
 
-      const entries = yield* session.transcript.pipe(Stream.take(4), Stream.runCollect)
       const sent = yield* Ref.get(told)
+      const entries = yield* agent.transcript.pipe(Stream.take(4), Stream.runCollect)
 
-      assert.deepStrictEqual(
-        entries.map((entry) => [entry._tag, entry._tag === "ToolCall" ? entry.tool : entry.text]),
-        [
-          ["UserTurn", "storm-lead: Is step 2 done?"],
-          ["AgentTurn", "The tests pass, so I'll tell the lead."],
-          ["ToolCall", "tell_lead"],
-          ["AgentTurn", "Told storm-lead."]
-        ]
-      )
       assert.deepStrictEqual(sent, ["sto-lknt step 2 is pushed and the tests pass."])
-    }).pipe(Effect.scoped, Effect.provide(withLedger))
+      assert.deepStrictEqual(texts(entries), [
+        "storm-lead: Is step 2 done?",
+        "The tests pass, so I'll tell the lead.",
+        "tell_lead",
+        "Told storm-lead."
+      ])
+    }).pipe(Effect.scoped, Effect.provide(services))
   )
 
-  it.live("after a restart the agent's session resumes instead of starting over", () =>
+  it.live("after a restart the session resumes, and a letter delivered again is marked as such", () =>
     Effect.gen(function* () {
-      const turns = yield* recording
-      const recorded = yield* Recorded.make(turns)
+      const claude = yield* recorded
       const told = yield* Ref.make<ReadonlyArray<string>>([])
 
-      const firstRun = Effect.gen(function* () {
-        const { mailbox, session } = yield* started(told)
+      const oneRun = Effect.gen(function* () {
+        const agent = yield* started(told)
 
-        yield* Queue.offer(mailbox, { from: lead, text: "Is step 2 done?" })
-        yield* session.transcript.pipe(Stream.take(4), Stream.runDrain)
-      }).pipe(Effect.scoped, Effect.provide(recorded.layer))
+        yield* agent.take(letter("m-1", "Is step 2 done?"))
 
-      yield* firstRun
-      yield* firstRun
+        return yield* agent.transcript.pipe(Stream.take(1), Stream.runCollect)
+      }).pipe(Effect.scoped, Effect.provide(claude.layer))
 
-      const openings = yield* Ref.get(recorded.openings)
+      yield* oneRun
+      const afterRestart = yield* oneRun
+      const openings = yield* Ref.get(claude.openings)
 
       assert.deepStrictEqual(
         openings.map((opening) => Option.getOrUndefined(opening.resume)),
         [undefined, recordedSession]
       )
-    }).pipe(Effect.provide(withLedger))
+      assert.deepStrictEqual(texts(afterRestart), ["storm-lead (again): Is step 2 done?"])
+    }).pipe(Effect.provide(services))
   )
 
   it.live("a subagent's own messages stay out of the agent's transcript", () =>
     Effect.gen(function* () {
-      const turns = yield* recording
-      const recorded = yield* Recorded.make(turns)
+      const claude = yield* recorded
       const told = yield* Ref.make<ReadonlyArray<string>>([])
-      const { mailbox, session } = yield* started(told).pipe(Effect.provide(recorded.layer))
+      const agent = yield* started(told).pipe(Effect.provide(claude.layer))
 
-      yield* Queue.offerAll(mailbox, [
-        { from: lead, text: "Is step 2 done?" },
-        { from: lead, text: "Still there?" }
+      yield* agent.take(letter("m-1", "Is step 2 done?"))
+      yield* agent.take(letter("m-2", "Still there?"))
+
+      const entries = yield* agent.transcript.pipe(Stream.take(6), Stream.runCollect)
+
+      assert.deepStrictEqual(texts(entries).slice(-2), [
+        "storm-lead: Still there?",
+        "Still here; picking up where we left off."
       ])
+      assert.notInclude(texts(entries), "A subagent's working note.")
+    }).pipe(Effect.scoped, Effect.provide(services))
+  )
 
-      const entries = yield* session.transcript.pipe(Stream.take(6), Stream.runCollect)
-      const texts = entries.flatMap((entry) => (entry._tag === "ToolCall" ? [] : [entry.text]))
+  it.live("a turn Claude reports as failed fails the take, so the mailbox delivers it again", () =>
+    Effect.gen(function* () {
+      const claude = yield* Recorded.make([
+        [
+          { type: "system", subtype: "init", session_id: recordedSession },
+          { type: "result", subtype: "error_max_turns", is_error: true }
+        ]
+      ])
+      const told = yield* Ref.make<ReadonlyArray<string>>([])
+      const agent = yield* started(told).pipe(Effect.provide(claude.layer))
+      const failed = yield* Effect.flip(agent.take(letter("m-1", "Is step 2 done?")))
 
-      assert.deepStrictEqual(texts.slice(-2), ["storm-lead: Still there?", "Still here; picking up where we left off."])
-      assert.notInclude(texts, "A subagent's working note.")
-    }).pipe(Effect.scoped, Effect.provide(withLedger))
+      assert.strictEqual(failed._tag, "TurnFailed")
+    }).pipe(Effect.scoped, Effect.provide(services))
+  )
+
+  it.live("a session that cannot start fails the take instead of leaving it waiting", () =>
+    Effect.gen(function* () {
+      const broken = Layer.succeed(
+        ClaudeCode,
+        ClaudeCode.of({ open: () => Stream.fail(new HarnessFailed({ message: "claude is not installed" })) })
+      )
+      const told = yield* Ref.make<ReadonlyArray<string>>([])
+      const agent = yield* started(told).pipe(Effect.provide(broken))
+      const failed = yield* Effect.flip(agent.take(letter("m-1", "Is step 2 done?")))
+
+      assert.include(failed.message, "claude is not installed")
+    }).pipe(Effect.scoped, Effect.provide(services))
   )
 })

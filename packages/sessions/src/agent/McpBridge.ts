@@ -1,13 +1,13 @@
 import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { type CallToolResult, CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js"
-import { Cause, Effect, FiberSet, Option, Predicate, Schema, Stream } from "effect"
+import { Cause, Effect, FiberSet, Option, Predicate, Ref, Schema, Stream } from "effect"
 import { Tool, type Toolkit } from "effect/ai"
 import type { agentTools } from "./AgentTools.ts"
 
-type AgentToolkit = ReturnType<typeof agentTools>["toolkit"]
-type Tools = AgentToolkit["tools"]
-type Handled = Toolkit.WithHandler<Tools>
+type Tools = ReturnType<typeof agentTools>["toolkit"]["tools"]
+
+export type HandledTools = Toolkit.WithHandler<Tools>
 
 const listed = (tool: Tools[string]) => ({
   name: tool.name,
@@ -28,7 +28,7 @@ const settle = (name: string, last: Option.Option<Tool.HandlerResult<Tools[strin
     onSome: (result) => answer(result.encodedResult, result.isFailure)
   })
 
-const call = (handled: Handled, name: string, params: unknown) => {
+const call = (handled: HandledTools, name: string, params: unknown) => {
   if (!Object.hasOwn(handled.tools, name)) return answer(`There is no tool named ${name}`, true)
 
   return Schema.decodeUnknownEffect(Schema.Json)(params).pipe(
@@ -40,15 +40,32 @@ const call = (handled: Handled, name: string, params: unknown) => {
   )
 }
 
-export const serve = Effect.fn("McpBridge.serve")(function* (name: string, toolkit: AgentToolkit) {
-  const handled = yield* toolkit
+export const serve = Effect.fn("McpBridge.serve")(function* (
+  name: string,
+  first: HandledTools,
+  changes: Stream.Stream<HandledTools>
+) {
+  const current = yield* Ref.make(first)
   const run = yield* FiberSet.makeRuntimePromise()
   const server = new McpServer({ name, version: "1.0.0" })
 
-  server.server.registerCapabilities({ tools: {} })
-  server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: Object.values(toolkit.tools).map(listed) }))
+  server.server.registerCapabilities({ tools: { listChanged: true } })
+  server.server.setRequestHandler(ListToolsRequestSchema, () =>
+    run(Ref.get(current).pipe(Effect.map((handled) => ({ tools: Object.values(handled.tools).map(listed) }))))
+  )
   server.server.setRequestHandler(CallToolRequestSchema, (request) =>
-    run(call(handled, request.params.name, request.params.arguments ?? {}))
+    run(
+      Ref.get(current).pipe(
+        Effect.flatMap((handled) => call(handled, request.params.name, request.params.arguments ?? {}))
+      )
+    )
+  )
+
+  yield* changes.pipe(
+    Stream.runForEach((next) =>
+      Ref.set(current, next).pipe(Effect.andThen(Effect.sync(() => server.sendToolListChanged())))
+    ),
+    Effect.forkScoped
   )
 
   const config: McpSdkServerConfigWithInstance = { type: "sdk", name, instance: server }

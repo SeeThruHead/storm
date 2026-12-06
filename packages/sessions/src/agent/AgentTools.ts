@@ -7,10 +7,15 @@ import { Terminals } from "../Terminals.ts"
 export const OutletName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]*$/)).pipe(Schema.brand("OutletName"))
 export type OutletName = typeof OutletName.Type
 
+export class OutletRefused extends Schema.TaggedError<OutletRefused, { readonly brand: unique symbol }>()(
+  "OutletRefused",
+  { outlet: OutletName, reason: Schema.String }
+) {}
+
 export type Outlet = {
   readonly name: OutletName
   readonly description: string
-  readonly send: (text: string) => Effect.Effect<void>
+  readonly send: (text: string) => Effect.Effect<void, OutletRefused>
 }
 
 const Letter = Schema.Struct({ text: Schema.NonEmptyString })
@@ -87,7 +92,7 @@ const outletAction = (outlet: Outlet) =>
     description: outlet.description,
     payload: Letter,
     success: Schema.Void,
-    error: Schema.Never
+    error: OutletRefused
   })
 
 export const agentTools = (agent: NodeName, outlets: ReadonlyArray<Outlet>) => {
@@ -101,4 +106,10 @@ export const agentTools = (agent: NodeName, outlets: ReadonlyArray<Outlet>) => {
     toolkit: Action.tools(group),
     handlers: Action.toolHandlers(group).pipe(Layer.provide(Layer.merge(outletHandlers, terminalHandlers(agent))))
   }
+}
+
+export const handledTools = (agent: NodeName, outlets: ReadonlyArray<Outlet>) => {
+  const tools = agentTools(agent, outlets)
+
+  return Effect.provide(tools.toolkit, tools.handlers)
 }

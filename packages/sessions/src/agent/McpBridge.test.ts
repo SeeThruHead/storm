@@ -1,12 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
+import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js"
 import { NodeName } from "@storm/kernel/Ids.ts"
-import { Effect, Layer, Option, Ref } from "effect"
+import { Deferred, Effect, Layer, Option, Queue, Ref, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Terminals } from "../Terminals.ts"
 import * as TerminalsFake from "../TerminalsFake.ts"
-import { OutletName, agentTools } from "./AgentTools.ts"
+import { type Outlet, OutletName, OutletRefused, handledTools } from "./AgentTools.ts"
 import * as McpBridge from "./McpBridge.ts"
 
 const worker = NodeName.make("storm-worker-3")
@@ -21,16 +22,38 @@ const connected = Effect.fn(function* () {
     description: "Send a message to storm-lead.",
     send: (text: string) => Ref.update(told, (all) => [...all, text])
   }
-  const tools = agentTools(worker, [tellLead])
-  const config = yield* McpBridge.serve("storm", tools.toolkit).pipe(Effect.provide(tools.handlers))
+  const rewired = yield* Queue.unbounded<ReadonlyArray<Outlet>>()
+  const terminalsNow = yield* Terminals
+  const first = yield* handledTools(worker, [tellLead])
+  const changes = Stream.fromQueue(rewired).pipe(
+    Stream.mapEffect((outlets) => handledTools(worker, outlets)),
+    Stream.provideService(Terminals, terminalsNow)
+  )
+  const config = yield* McpBridge.serve("storm", first, changes)
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
   const client = new Client({ name: "test", version: "1.0.0" })
+  const changed = yield* Deferred.make<void>()
+
+  client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+    Deferred.doneUnsafe(changed, Effect.void)
+  })
 
   yield* Effect.promise(() => config.instance.connect(serverSide))
   yield* Effect.promise(() => client.connect(clientSide))
   yield* Effect.addFinalizer(() => Effect.promise(() => client.close()))
 
-  return { client, told }
+  return {
+    client,
+    told,
+    rewire: (outlets: ReadonlyArray<Outlet>) => Queue.offer(rewired, outlets),
+    listChanged: Deferred.await(changed)
+  }
+})
+
+const refusing = (name: string) => ({
+  name: OutletName.make(name),
+  description: `Send a message to ${name}.`,
+  send: (_text: string) => Effect.fail(new OutletRefused({ outlet: OutletName.make(name), reason: "the edge was cut" }))
 })
 
 const firstText = (result: object) => JSON.stringify(result)
@@ -105,6 +128,38 @@ describe("an agent's tools over MCP", () => {
 
       assert.strictEqual(result.isError, true)
       assert.include(firstText(result), "There is no tool named tell_pm")
+    }).pipe(Effect.scoped, Effect.provide(terminals))
+  )
+
+  it.live("rewiring the graph changes the agent's send tools in the live session and tells Claude so", () =>
+    Effect.gen(function* () {
+      const { client, rewire, listChanged } = yield* connected()
+
+      yield* rewire([refusing("tell_storm_pm")])
+      yield* listChanged
+
+      const listed = yield* Effect.promise(() => client.listTools())
+
+      assert.deepStrictEqual(
+        listed.tools.map((tool) => tool.name),
+        ["tell_storm_pm", "start_terminal", "write_terminal", "read_terminal", "stop_terminal"]
+      )
+    }).pipe(Effect.scoped, Effect.provide(terminals))
+  )
+
+  it.live("a send along an edge cut mid-call comes back to the model as refused", () =>
+    Effect.gen(function* () {
+      const { client, rewire, listChanged } = yield* connected()
+
+      yield* rewire([refusing("tell_storm_pm")])
+      yield* listChanged
+
+      const result = yield* Effect.promise(() =>
+        client.callTool({ name: "tell_storm_pm", arguments: { text: "hello" } })
+      )
+
+      assert.strictEqual(result.isError, true)
+      assert.include(firstText(result), "the edge was cut")
     }).pipe(Effect.scoped, Effect.provide(terminals))
   )
 })
