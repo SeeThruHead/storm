@@ -157,8 +157,8 @@ describe("Graph runtime", () => {
           assert.deepStrictEqual(received, [sent])
           assert.strictEqual(sent.along, "talks")
           assert.deepStrictEqual(
-            Array.from(flowed).map((flow) => flow._tag === "MessageSent" && flow.to),
-            [node("storm-pm")]
+            Array.from(flowed).map((flow) => flow._tag === "MessageSent" && { to: flow.to, id: flow.id }),
+            [{ to: node("storm-pm"), id: sent.id }]
           )
         }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
       })

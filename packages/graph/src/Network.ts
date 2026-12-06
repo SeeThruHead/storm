@@ -128,7 +128,7 @@ export class Network extends Context.Service<
           yield* clientFor(hop.to)
             .Deliver(message, { discard: true })
             .pipe(Effect.mapError((error) => new Undelivered({ to: hop.to, reason: error._tag })))
-          yield* record({ _tag: "MessageSent", at, from, to: hop.to, along: hop.along, text })
+          yield* record({ _tag: "MessageSent", at, from, to: hop.to, along: hop.along, text, id })
 
           return message
         })

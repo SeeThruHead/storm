@@ -9,7 +9,8 @@ export const MessageSent = Schema.TaggedStruct("MessageSent", {
   from: NodeName,
   to: NodeName,
   along: EdgeKind,
-  text: Schema.NonEmptyString
+  text: Schema.NonEmptyString,
+  id: Schema.optionalKey(MessageId)
 })
 
 export const ItemEnqueued = Schema.TaggedStruct("ItemEnqueued", {
