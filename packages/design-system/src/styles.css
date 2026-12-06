@@ -519,7 +519,7 @@ kbd {
 }
 .leader-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 4px 16px;
   padding: 8px 12px 12px;
 }
@@ -536,8 +536,8 @@ kbd {
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 26px;
-  padding: 0 4px;
+  min-height: 26px;
+  padding: 3px 4px;
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -558,9 +558,8 @@ kbd {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .leader-row span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 
 @media (prefers-reduced-motion: reduce) {

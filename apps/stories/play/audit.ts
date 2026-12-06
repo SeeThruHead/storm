@@ -36,3 +36,12 @@ export const expectNoSidewaysScroll = async (page: Page): Promise<void> => {
   const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
   expect(scrolls).toBe(false)
 }
+
+export const cutTexts = (page: Page, selector: string): Promise<ReadonlyArray<string>> =>
+  page.evaluate(
+    (within) =>
+      Array.from(document.querySelectorAll(within))
+        .filter((each) => each.scrollWidth > each.clientWidth || each.scrollHeight > each.clientHeight)
+        .map((each) => each.textContent ?? ""),
+    selector
+  )

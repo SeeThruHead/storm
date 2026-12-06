@@ -18,62 +18,39 @@ const keys = (rows: ReadonlyArray<readonly [string, string]>) =>
 
 export const ctrlAKeys: ReadonlyArray<KeyGroup> = [
   {
-    name: "Slices",
+    name: "Sidebar",
     keys: keys([
-      ["s", "next slice"],
-      ["1-9", "slice 1 to 9"],
+      ["s", "next in the sidebar"],
+      ["1-9", "entry 1 to 9"],
       ["n p", "agent after, before"],
-      ["0", "the slice's chat"]
+      ["0", "the leader's chat"]
     ])
   },
-  {
-    name: "Views",
-    keys: keys([
-      ["t", "board"],
-      ["r", "room"],
-      ["d", "docs"],
-      ["T", "timeline here"]
-    ])
-  },
+  { name: "Chat", keys: keys([["[ ]", "your prompt before, after"]]) },
   {
     name: "Pages",
     keys: keys([
       ["I", "inbox"],
       ["E", "all of the timeline"],
-      ["G", "team graph"],
+      ["G", "graph"],
       [",", "settings"],
       ["/", "search"]
     ])
   },
   {
-    name: "Chat",
+    name: "Widgets",
     keys: keys([
-      ["c", "composer"],
-      ["m", "dictate"],
-      ["q", "answer"],
-      ["e", "tool cards"],
-      ["f", "lead messages"],
-      ["[ ]", "your prompts"],
-      ["h", "past sessions"]
+      ["l", "light or dark"],
+      ["L", "next layout"],
+      ["P", "performance numbers"]
     ])
   },
   {
     name: "Panes",
     keys: keys([
-      ["%", "split"],
-      ["x", "close terminal"],
-      ["o", "chat or terminal"]
-    ])
-  },
-  {
-    name: "Widgets",
-    keys: keys([
-      ["j", "team cards"],
-      ["b", "side panel"],
-      ["u", "queue"],
-      ["w", "PR lifecycle"],
-      ["l", "light or dark"],
-      ["?", "all keys"]
+      ["%", "split into a shell"],
+      ["x", "close the pane"],
+      ["t", "the agent's terminals"]
     ])
   }
 ]

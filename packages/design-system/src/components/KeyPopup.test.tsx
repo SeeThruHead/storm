@@ -15,8 +15,8 @@ it.live("the key popup lists every next key by group, and clicking one reports t
 
     yield* Testing.mount(Example)
     yield* Testing.find("dialog", "Ctrl+A keys")
-    const chat = yield* Testing.find("region", "Chat")
-    expect(chat.querySelectorAll("button")).toHaveLength(7)
+    const panes = yield* Testing.find("region", "Panes")
+    expect(panes.querySelectorAll("button")).toHaveLength(3)
 
     const agents = yield* Testing.find("button", "n p agent after, before")
     agents.click()
