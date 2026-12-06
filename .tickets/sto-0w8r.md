@@ -1,6 +1,6 @@
 ---
 id: sto-0w8r
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T12:18:06Z
