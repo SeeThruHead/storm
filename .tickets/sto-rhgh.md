@@ -17,3 +17,7 @@ Left out of sto-hv93 because it changes the protocol and the client: LogTimeline
 
 A journey on a log many pages long loads the first page, scrolls to the oldest row by fetching older pages, and the server never reads more than one page per request.
 
+
+## Notes
+
+The server half lands first (FactsPage, WatchFacts fromNow, FactFilter countedKinds and marks, the counts and marks projections; the old client keeps working). The client half follows once sto-dhhd lands: paging, server-side filters, chips from the counts with the Last hour filter on a quarter-hour boundary, and the journey.
