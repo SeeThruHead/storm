@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { NodeName, PersonHandle } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
 import { Fact, FactFilter, matches, newestFirst } from "./Fact.ts"
 
@@ -38,4 +39,21 @@ describe("FactFilter", () => {
     )
     assert.isTrue(facts.every((fact) => ordered.includes(fact)))
   })
+
+  it.prop(
+    "an actor filter keeps what the person with that handle did, as it keeps what that node did",
+    { fact: Fact, actor: NodeName },
+    ({ fact, actor }) => {
+      const byPerson: Fact = {
+        ...fact,
+        actor: { _tag: "Person", handle: PersonHandle.make(actor), name: "Shane", role: "owner" }
+      }
+      const byNode: Fact = { ...fact, actor: { _tag: "Node", node: actor } }
+      const bySystem: Fact = { ...fact, actor: { _tag: "System", name: actor } }
+
+      assert.isTrue(matches({ actor })(byPerson))
+      assert.isTrue(matches({ actor })(byNode))
+      assert.isFalse(matches({ actor })(bySystem))
+    }
+  )
 })

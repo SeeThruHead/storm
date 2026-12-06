@@ -38,7 +38,14 @@ export const FactFilter = Schema.Struct({
 })
 export type FactFilter = typeof FactFilter.Type
 
-const actedBy = (fact: Fact, actor: NodeName): boolean => fact.actor._tag === "Node" && fact.actor.node === actor
+const sameName = (left: string, right: string): boolean => left === right
+
+const actedBy = (fact: Fact, actor: NodeName): boolean => {
+  if (fact.actor._tag === "Node") return fact.actor.node === actor
+  if (fact.actor._tag === "Person") return sameName(fact.actor.handle, actor)
+
+  return false
+}
 
 const checks = (filter: FactFilter): ReadonlyArray<(fact: Fact) => boolean> => [
   (fact) => filter.kinds === undefined || filter.kinds.includes(fact.kind),

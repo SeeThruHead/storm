@@ -1,3 +1,4 @@
+import type { Actor } from "@storm/kernel/Actor.ts"
 import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { client, serve } from "@storm/framework/Server.testing.ts"
@@ -32,6 +33,8 @@ const graph = {
 
 const guest = NodeName.make("guest")
 const shane = NodeName.make("shane")
+
+const actorName = (actor: Actor): string => (actor._tag === "Node" ? actor.node : actor.name)
 
 const realStorm = (directory: string) =>
   serve(
@@ -84,7 +87,7 @@ describe("the real composition", () => {
   )
 
   it.live(
-    "keeps a changed node, an undone edit and a new mapping across a restart, each on the timeline by the window's owner",
+    "keeps a changed node, an undone edit and a new mapping across a restart, each edit on the timeline by the caller who made it",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -110,9 +113,9 @@ describe("the real composition", () => {
           const storm = yield* client(actions)
           const graphNow = yield* storm.GetGraph()
           const mapping = yield* storm.GetMapping()
-          const facts = yield* storm.ListFacts({ filter: { actor: shane } })
+          const facts = yield* storm.ListFacts({ filter: {} })
 
-          return { graphNow, mapping, said: facts.map((fact) => fact.text) }
+          return { graphNow, mapping, said: facts.map((fact) => `${actorName(fact.actor)}: ${fact.text}`) }
         }).pipe(Effect.provide(realStorm(directory)))
 
         const leadAfter = after.graphNow.nodes[lead]
@@ -120,10 +123,10 @@ describe("the real composition", () => {
         assert.isFalse(guest in after.graphNow.nodes)
         assert.deepStrictEqual(after.mapping, mapped)
         assert.includeMembers(after.said, [
-          "changed storm-lead",
-          "added guest",
-          "removed guest",
-          "changed the screen mapping to edited"
+          "tester: changed storm-lead",
+          "tester: added guest",
+          "tester: removed guest",
+          "shane: changed the screen mapping to edited"
         ])
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     { timeout: 30_000 }
