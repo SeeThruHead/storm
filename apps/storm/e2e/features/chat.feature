@@ -1,0 +1,18 @@
+Feature: Chatting with a slice's leader
+
+  Background:
+    Given Storm is running
+    When I open it
+
+  Scenario: A message is sent and the reply streams in
+    When I send "Plan the chat screen"
+    Then I see my message "Plan the chat screen" in the chat
+    And "storm-pm" replies "Got it: Plan the chat screen"
+
+  Scenario: Jumping between my messages by keyboard
+    When I send "First question"
+    And I send "Second question"
+    And I press Ctrl+A then "["
+    Then the rail marks "First question" as current
+    When I press Ctrl+A then "]"
+    Then the rail marks "Second question" as current

@@ -1,3 +1,4 @@
+import { noTranscript, thread } from "./Thread.ts"
 import type { Definition, Mapping, Node, Slice } from "@storm/graph/Definition.ts"
 import { slicesOf } from "@storm/graph/Definition.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
@@ -161,3 +162,21 @@ export const closing = (state: LiveState): Option.Option<Terminal> =>
   Option.orElse(Option.fromNullishOr(panes(state).find((pane) => pane.id === state.viewer.pane)), () =>
     Option.fromNullishOr(panes(state).at(-1))
   )
+export const windowOf = (state: LiveState): Option.Option<NodeName> =>
+  Option.flatMap(currentSlice(state), (slice) =>
+    Option.fromNullishOr(
+      names(state.graph).find((name) => {
+        const node = state.graph.nodes[name]
+        return node?._tag === "Window" && node.in === slice.node
+      })
+    )
+  )
+
+export const promptKeys = (state: LiveState): ReadonlyArray<string> =>
+  Option.match(windowOf(state), {
+    onNone: () => [],
+    onSome: (window) =>
+      thread(window, Object.values(state.messages), noTranscript, []).flatMap((item) =>
+        item._tag === "Said" && item.mine ? [item.key] : []
+      )
+  })

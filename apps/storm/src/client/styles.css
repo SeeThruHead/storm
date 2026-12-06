@@ -217,3 +217,96 @@ body,
   min-height: 0;
   padding: 0 6px 6px;
 }
+
+.stage-host > .chat {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.chat-body {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  min-height: 0;
+}
+
+.chat-thread {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 16px 8px 16px 16px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.chat-rail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-item {
+  display: grid;
+  gap: 8px;
+}
+
+.tool-calls {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px 10px;
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+}
+
+.tool-calls li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.chat-sending {
+  margin-left: 44px;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.chat-sending-text {
+  margin: 0;
+  color: var(--text);
+}
+
+.chat-sending-state {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.chat-sending[data-failed="true"] .chat-sending-state {
+  color: var(--blocked);
+}
+
+.composer {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  padding: 0 16px 16px;
+}
+
+.composer textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  resize: none;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--strong);
+  padding: 8px 10px;
+  font: inherit;
+}

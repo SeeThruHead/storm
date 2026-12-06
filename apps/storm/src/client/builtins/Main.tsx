@@ -1,12 +1,11 @@
-import { Effect, Option, Schema } from "effect"
-import { For, Reactive, Show, compose, withEffectProps, withProps } from "spar"
 import type { Terminal } from "@storm/sessions/Terminal.ts"
+import { Effect, Schema } from "effect"
+import { For, Reactive, Show, compose, withEffectProps, withProps } from "spar"
 import { define, noEvents } from "../shell/Component.ts"
-import { chatAgent, panes } from "../shell/Derive.ts"
-import { ComponentName } from "../shell/Layout.ts"
-import type { Placement } from "../shell/Layout.ts"
-import { Mount } from "../shell/Mount.tsx"
+import { panes } from "../shell/Derive.ts"
+import { ComponentName, Placement } from "../shell/Layout.ts"
 import type { LiveState, Page } from "../shell/Live.ts"
+import { Mount } from "../shell/Mount.tsx"
 import { Sdk } from "../shell/Sdk.ts"
 
 const NoOptions = Schema.Struct({})
@@ -19,10 +18,9 @@ const pageTitles: Readonly<Record<Page, string>> = {
   search: "Search"
 }
 
-const pageTitle = (state: LiveState): string => (state.viewer.page === null ? "" : pageTitles[state.viewer.page])
+const chatPlacement = Schema.decodeSync(Placement)({ component: "storm/chat" })
 
-const chatTitle = (state: LiveState): string =>
-  Option.match(chatAgent(state), { onNone: () => "No one to chat with here", onSome: (agent) => `Chat with ${agent}` })
+const pageTitle = (state: LiveState): string => (state.viewer.page === null ? "" : pageTitles[state.viewer.page])
 
 const terminalPane = ComponentName.make("storm/terminal")
 
@@ -41,7 +39,7 @@ export const Main = define({
           onPage: sdk.live.select((state) => state.viewer.page !== null),
           onChat: sdk.live.select((state) => state.viewer.page === null),
           pageTitle: sdk.live.select(pageTitle),
-          chatTitle: sdk.live.select(chatTitle),
+          chat: Reactive.succeed(chatPlacement),
           panes: sdk.live.select(panes),
           split: sdk.live.select((state) => panes(state).length > 0)
         }
@@ -56,10 +54,7 @@ export const Main = define({
         </section>
       </Show>
       <Show when={props.onChat}>
-        <section class="stage-area" aria-label="Chat">
-          <h2>{props.chatTitle}</h2>
-          <p class="muted">Messages arrive with the chat ticket.</p>
-        </section>
+        <Mount placement={props.chat} />
       </Show>
       <Show when={props.split}>
         <div class="panes" role="group" aria-label="Panes">

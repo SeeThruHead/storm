@@ -58,15 +58,31 @@ const said =
     }
   })
 
-const toolCall = (entry: TranscriptEntry): ReadonlyArray<Timed> =>
-  entry._tag === "ToolCall"
-    ? [
+export type Transcript = { readonly agent: NodeName | null; readonly entries: ReadonlyArray<TranscriptEntry> }
+
+export const noTranscript: Transcript = { agent: null, entries: [] }
+
+const fromEntry =
+  (agent: NodeName) =>
+  (entry: TranscriptEntry): ReadonlyArray<Timed> => {
+    if (entry._tag === "AgentTurn") {
+      return [
+        { at: entry.at, item: { _tag: "Said", key: entry.id, who: agent, text: entry.text, at: entry.at, mine: false } }
+      ]
+    }
+    if (entry._tag === "ToolCall") {
+      return [
         {
           at: entry.at,
           item: { _tag: "Tools", key: entry.id, calls: [{ key: entry.id, tool: entry.tool, summary: entry.summary }] }
         }
       ]
-    : []
+    }
+    return []
+  }
+
+const fromTranscript = (transcript: Transcript): ReadonlyArray<Timed> =>
+  transcript.agent === null ? [] : transcript.entries.flatMap(fromEntry(transcript.agent))
 
 const byTime = (left: Timed, right: Timed): number => DateTime.Order(left.at, right.at)
 
@@ -86,10 +102,10 @@ const sending = (outgoing: Outgoing): Sending => ({
 export const thread = (
   window: NodeName,
   messages: ReadonlyArray<MessageSent>,
-  transcript: ReadonlyArray<TranscriptEntry>,
+  transcript: Transcript,
   outbox: ReadonlyArray<Outgoing>
 ): ReadonlyArray<ChatItem> => [
-  ...[...messages.filter(touches(window)).map(said(window)), ...transcript.flatMap(toolCall)]
+  ...[...messages.filter(touches(window)).map(said(window)), ...fromTranscript(transcript)]
     .toSorted(byTime)
     .map((timed) => timed.item)
     .reduce(folded, []),

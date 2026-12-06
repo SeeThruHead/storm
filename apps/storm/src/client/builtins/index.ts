@@ -1,5 +1,6 @@
 import type { Registry } from "../shell/Component.ts"
 import { AgentPanel } from "./AgentPanel.tsx"
+import { Chat } from "./Chat.tsx"
 import { ColumnsLayout } from "./Columns.tsx"
 import { Header } from "./Header.tsx"
 import { Main } from "./Main.tsx"
@@ -8,6 +9,14 @@ import { Sidebar } from "./Sidebar.tsx"
 import { Strip } from "./Strip.tsx"
 import { TerminalPane } from "./TerminalPane.tsx"
 
-export const builtins: Registry = [ColumnsLayout, Sidebar, Pages, Header, Strip, Main, AgentPanel, TerminalPane].map(
-  (component) => component.registered
-)
+export const builtins: Registry = [
+  ColumnsLayout,
+  Sidebar,
+  Pages,
+  Header,
+  Strip,
+  Main,
+  Chat,
+  AgentPanel,
+  TerminalPane
+].map((component) => component.registered)

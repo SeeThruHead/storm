@@ -1,6 +1,17 @@
 import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Effect, Option, Schema } from "effect"
-import { chatAgent, closing, currentSlice, slices, cards, paneFolder, windowOwner } from "./Derive.ts"
+import type { Message } from "@storm/graph/NodeKind.ts"
+import {
+  chatAgent,
+  closing,
+  currentSlice,
+  slices,
+  cards,
+  paneFolder,
+  promptKeys,
+  windowOf,
+  windowOwner
+} from "./Derive.ts"
 import { Live, Page } from "./Live.ts"
 import { StormApi } from "./StormApi.ts"
 
@@ -158,4 +169,73 @@ export const refreshTerminalList = define("terminals.refresh", Schema.Struct({})
 
 export const pickPane = define("pane.pick", Schema.Struct({ pane: TerminalId }), ({ pane }) =>
   Effect.flatMap(Effect.service(Live), (live) => live.commands.panePicked(pane))
+)
+
+const refusals: Readonly<Record<string, string>> = {
+  NotAWindow: "This is not a window, so nothing can be sent from it.",
+  Unconnected: "This window has no edges yet, so a message would go nowhere.",
+  NoOutlet: "An edge out of this window has nothing listening on it.",
+  Undelivered: "The message could not be delivered."
+}
+
+const refusalOf = (error: { readonly _tag: string }): string =>
+  refusals[error._tag] ?? "The server could not be reached."
+
+const toSent = (message: Message) => ({ _tag: "MessageSent" as const, ...message })
+
+const deliver = Effect.fn("Commands.deliver")(function* (key: string, window: NodeName, text: string) {
+  const live = yield* Live
+  const { call } = yield* StormApi
+  yield* call("SendFromWindow", { window, text }).pipe(
+    Effect.matchEffect({
+      onFailure: (error) => live.commands.sendFailed({ key, reason: refusalOf(error) }),
+      onSuccess: (messages) => live.commands.sendSettled({ key, messages: messages.map(toSent) })
+    })
+  )
+})
+
+export const send = define(
+  "chat.send",
+  Schema.Struct({ text: Schema.NonEmptyString }),
+  Effect.fn("Commands.send")(function* ({ text }: { readonly text: string }) {
+    const live = yield* Live
+    const state = yield* live.state.get
+    const window = windowOf(state)
+    if (Option.isNone(window)) return
+    const key = `out-${state.sent}`
+    yield* live.commands.sendQueued({ key, text, failed: null })
+    yield* deliver(key, window.value, text)
+  })
+)
+
+export const resend = define(
+  "chat.resend",
+  Schema.Struct({ key: Schema.String }),
+  Effect.fn("Commands.resend")(function* ({ key }: { readonly key: string }) {
+    const live = yield* Live
+    const state = yield* live.state.get
+    const queued = state.outbox.find((outgoing) => outgoing.key === key)
+    const window = windowOf(state)
+    if (queued === undefined || Option.isNone(window)) return
+    yield* live.commands.sendQueued({ ...queued, failed: null })
+    yield* deliver(key, window.value, queued.text)
+  })
+)
+
+export const pickPrompt = define("prompt.pick", Schema.Struct({ key: Schema.String }), ({ key }) =>
+  Effect.flatMap(Effect.service(Live), (live) => live.commands.promptPicked(key))
+)
+
+export const stepPrompt = define(
+  "prompt.step",
+  Schema.Struct({ by: Schema.Literals([-1, 1]) }),
+  Effect.fn("Commands.stepPrompt")(function* ({ by }: { readonly by: -1 | 1 }) {
+    const live = yield* Live
+    const state = yield* live.state.get
+    const keys = promptKeys(state)
+    const at = keys.indexOf(state.viewer.prompt ?? keys.at(-1) ?? "")
+    const target = keys[Math.min(Math.max(at + by, 0), keys.length - 1)]
+    if (target === undefined) return
+    yield* live.commands.promptPicked(target)
+  })
 )

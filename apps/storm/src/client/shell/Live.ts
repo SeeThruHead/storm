@@ -24,7 +24,8 @@ export const Viewer = Schema.Struct({
   prefix: Schema.Boolean,
   screen: ScreenName,
   pane: Schema.NullOr(TerminalId),
-  shownTerminals: Schema.Array(NodeName)
+  shownTerminals: Schema.Array(NodeName),
+  prompt: Schema.NullOr(Schema.String)
 })
 export type Viewer = typeof Viewer.Type
 
@@ -64,7 +65,8 @@ export const initialState: LiveState = {
     prefix: false,
     screen: standard.name,
     pane: null,
-    shownTerminals: []
+    shownTerminals: [],
+    prompt: null
   }
 }
 
@@ -125,7 +127,7 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
       screens: loaded
     })),
     slicePicked: Store.action(NodeName, (state: LiveState, slice: NodeName): LiveState =>
-      viewing(state, { slice, agent: null, page: null })
+      viewing(state, { slice, agent: null, page: null, prompt: null })
     ),
     agentPicked: Store.action(Schema.NullOr(NodeName), (state: LiveState, agent: NodeName | null): LiveState =>
       viewing(state, { agent, page: null })
@@ -136,6 +138,9 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     themeSet: Store.action(Theme, (state: LiveState, theme: Theme): LiveState => viewing(state, { theme })),
     prefixSet: Store.action(Schema.Boolean, (state: LiveState, prefix: boolean): LiveState =>
       viewing(state, { prefix })
+    ),
+    promptPicked: Store.action(Schema.NullOr(Schema.String), (state: LiveState, prompt: string | null): LiveState =>
+      viewing(state, { prompt })
     ),
     screenUsed: Store.action(ScreenName, (state: LiveState, screen: ScreenName): LiveState =>
       viewing(state, { screen })

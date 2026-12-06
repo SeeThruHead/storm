@@ -11,6 +11,7 @@ import {
   sliceAt,
   splitPane,
   stepAgent,
+  stepPrompt,
   toggleTheme
 } from "./Commands.ts"
 import type { Live } from "./Live.ts"
@@ -43,6 +44,9 @@ export const bindings: ReadonlyArray<Binding> = [
   bind("Slices", "1-9", "slice 1 to 9", digits)(sliceAt, (press) => ({ index: Number(press) - 1 })),
   bind("Slices", "n p", "agent after, before", ["n", "p"])(stepAgent, (press) => ({ by: direction(press) })),
   bind("Slices", "0", "the slice's chat", ["0"])(pickAgent, () => ({ agent: null })),
+  bind("Chat", "[ ]", "your prompt before, after", ["[", "]"])(stepPrompt, (press) => ({
+    by: press === "]" ? (1 as const) : (-1 as const)
+  })),
   bind("Pages", "I", "inbox", ["I"])(openPage, () => ({ page: "inbox" as const })),
   bind("Pages", "E", "all of the timeline", ["E"])(openPage, () => ({ page: "timeline" as const })),
   bind("Pages", "G", "team graph", ["G"])(openPage, () => ({ page: "graph" as const })),
