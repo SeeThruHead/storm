@@ -1,6 +1,6 @@
 ---
 id: sto-0lv1
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T11:39:11Z
