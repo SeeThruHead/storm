@@ -9,7 +9,7 @@
     "format:fix": "oxfmt",
     "dev": "vite",
     "build": "vite build",
-    "play": "playwright test",
+    "play": "bun ../../tools/with-free-port.ts STORIES_PLAY_PORT playwright test",
     "browsers": "playwright install chromium",
     "check": "bun run format && bun run lint && bun run typecheck"
   },

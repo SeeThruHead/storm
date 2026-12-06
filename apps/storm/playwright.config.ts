@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-const port = 4320
+const port = Number(process.env["STORM_E2E_PORT"] ?? 4320)
 
 const data = mkdtempSync(join(tmpdir(), "storm-e2e-"))
 

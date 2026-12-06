@@ -67,6 +67,7 @@ tasks:
         "e2e/features/**/*",
         "e2e/steps/**/*",
         "playwright.config.ts",
+        "/tools/with-free-port.ts",
         "@group(upstream)",
         "@group(contexts)"
       ]

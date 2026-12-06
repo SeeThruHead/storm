@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test"
 
-const port = 4410
+const port = Number(process.env["STORIES_PLAY_PORT"] ?? 4410)
 
 export default defineConfig({
   testDir: "play",

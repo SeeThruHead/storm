@@ -212,6 +212,12 @@
       "rules": {
         "unicorn/no-empty-file": "off"
       }
+    },
+    {
+      "files": ["**/playwright.config.ts"],
+      "rules": {
+        "effecttsgo/process-env": "off"
+      }
     }
   ]
 }

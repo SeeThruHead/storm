@@ -27,6 +27,7 @@ tasks:
   play:
     command: bun run play
     deps: [build]
-    inputs: ["src/**/*", "play/**/*", "catalog.ts", "playwright.config.ts", "@group(upstream)"]
+    inputs:
+      ["src/**/*", "play/**/*", "catalog.ts", "playwright.config.ts", "/tools/with-free-port.ts", "@group(upstream)"]
   check:
     deps: [typecheck, lint, format]
