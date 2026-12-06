@@ -211,7 +211,7 @@ const postOf = Effect.fnUntraced(function* (room: Room, line: Line, woke: Readon
   const id = yield* generateId(PostId)
   const now = yield* DateTime.now
 
-  return {
+  const post: Post = {
     id,
     room: room.id,
     author: actorOf(line.from),
@@ -222,7 +222,9 @@ const postOf = Effect.fnUntraced(function* (room: Room, line: Line, woke: Readon
     queued: holds(line.queued),
     reactions: reactionsOf(line.reactions),
     edited: line.edited ?? false
-  } satisfies Post
+  }
+
+  return post
 })
 
 const fixtureWoke = (line: Line): ReadonlyArray<NodeName> => (line.woke ?? []).map((node) => NodeName.make(node))
@@ -242,16 +244,6 @@ const roomOf = Effect.fnUntraced(function* (fixture: RoomFixture) {
 
   return { room, posts }
 })
-
-const newPosts = (room: RoomId) =>
-  Stream.mapAccum(
-    () => 0,
-    (seen: number, posts: ReadonlyArray<Post>) => {
-      const inRoom = posts.filter((post) => post.room === room)
-
-      return [inRoom.length, inRoom.slice(seen)] as const
-    }
-  )
 
 export const layer = Layer.effect(
   Comms,
@@ -298,7 +290,16 @@ export const layer = Layer.effect(
     return Comms.of({
       rooms: Effect.succeed(known),
       posts: roomPosts,
-      postsLive: (room) => Stream.unwrap(Effect.as(find(room), SubscriptionRef.changes(posts).pipe(newPosts(room)))),
+      postsLive: (room) =>
+        Stream.unwrap(
+          Effect.as(
+            find(room),
+            SubscriptionRef.changes(posts).pipe(
+              Stream.map((all) => all.filter((post) => post.room === room)),
+              Fake.appended
+            )
+          )
+        ),
       send
     })
   })

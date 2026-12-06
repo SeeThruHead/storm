@@ -1,4 +1,4 @@
-import { Duration, Effect } from "effect"
+import { Duration, Effect, Stream } from "effect"
 
 export type Step = {
   readonly at: Duration.Duration
@@ -27,3 +27,11 @@ export const play = (steps: ReadonlyArray<Step>) => Effect.forkScoped(sequence(s
 
 export const cycle = (period: Duration.Duration, steps: ReadonlyArray<Step>) =>
   Effect.forkScoped(Effect.forever(sequence(steps, period)))
+
+export const appended = <A, E, R>(snapshots: Stream.Stream<ReadonlyArray<A>, E, R>): Stream.Stream<A, E, R> =>
+  snapshots.pipe(
+    Stream.mapAccum(
+      () => 0,
+      (seen: number, all: ReadonlyArray<A>) => [all.length, all.slice(seen)] as const
+    )
+  )

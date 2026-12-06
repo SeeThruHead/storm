@@ -58,11 +58,6 @@ const factOf = Effect.fnUntraced(function* ([ago, slice, actor, kind, text, ref]
   }).pipe(Effect.orDie)
 })
 
-const arrivals = Stream.mapAccum(
-  () => 0,
-  (seen: number, facts: ReadonlyArray<Fact>) => [facts.length, newestFirst(facts.slice(seen)).toReversed()] as const
-)
-
 export const layer = Layer.effect(
   Timeline,
   Effect.gen(function* () {
@@ -83,7 +78,12 @@ export const layer = Layer.effect(
 
         return newestFirst(all.filter(matches(filter)))
       }),
-      factsLive: (filter) => SubscriptionRef.changes(facts).pipe(arrivals, Stream.filter(matches(filter)))
+      factsLive: (filter) =>
+        SubscriptionRef.changes(facts).pipe(
+          Stream.map((all) => newestFirst(all).toReversed()),
+          Fake.appended,
+          Stream.filter(matches(filter))
+        )
     })
   })
 )

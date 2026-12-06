@@ -349,7 +349,9 @@ const sessionOf = Effect.fnUntraced(function* (
   const asked = yield* entryOf({ _tag: "UserTurn", at: startedAt, text: prompt })
   const answered = yield* entryOf({ _tag: "AgentTurn", at: startedAt, text: outcome })
 
-  return { summary, transcript: [asked, answered] } satisfies Built
+  const session: Built = { summary, transcript: [asked, answered] }
+
+  return session
 })
 
 const statusOf = Effect.fnUntraced(function* (agent: string, base: number, [, state, note]: Step) {
@@ -368,12 +370,6 @@ const changedStatuses = Stream.mapAccum(
   (seen: Readonly<Record<string, Status>>, next: Readonly<Record<string, Status>>) =>
     [next, Object.values(next).filter((status) => seen[status.agent] !== status)] as const
 )
-
-const arrivals = <A>() =>
-  Stream.mapAccum(
-    () => 0,
-    (seen: number, all: ReadonlyArray<A>) => [all.length, all.slice(seen)] as const
-  )
 
 export const layer = Layer.effect(
   Sessions,
@@ -457,7 +453,7 @@ export const layer = Layer.effect(
     const output = (session: SessionIdType) =>
       SubscriptionRef.changes(terminals).pipe(
         Stream.map((all) => all[session] ?? []),
-        arrivals<Uint8Array>()
+        Fake.appended
       )
 
     return Sessions.of({
@@ -480,7 +476,7 @@ export const layer = Layer.effect(
             known(session),
             SubscriptionRef.changes(transcripts).pipe(
               Stream.map((all) => all[session] ?? []),
-              arrivals<TranscriptEntry>()
+              Fake.appended
             )
           )
         ),

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Duration, Effect, Ref } from "effect"
+import { Duration, Effect, Ref, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import * as Fake from "./Fake.ts"
 
@@ -50,6 +50,16 @@ describe("Fake.cycle", () => {
       assert.deepStrictEqual(once, ["a", "b"])
       assert.deepStrictEqual(again, ["a", "b", "a"])
       assert.deepStrictEqual(twice, ["a", "b", "a", "b"])
+    })
+  )
+})
+
+describe("Fake.appended", () => {
+  it.effect("turns growing snapshots into each item once, in order", () =>
+    Effect.gen(function* () {
+      const items = yield* Stream.runCollect(Fake.appended(Stream.make([1], [1, 2, 3], [1, 2, 3], [1, 2, 3, 4])))
+
+      assert.deepStrictEqual(Array.from(items), [1, 2, 3, 4])
     })
   )
 })

@@ -2,7 +2,7 @@ import { NodeActor, PersonActor } from "@storm/kernel/Actor.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { DocId, DocSpaceId, NodeName, PersonHandle, generateId } from "@storm/kernel/Ids.ts"
 import type { DocSlug, DocSpaceId as DocSpaceIdType } from "@storm/kernel/Ids.ts"
-import { DateTime, Effect, Layer, Option, Ref, Schema } from "effect"
+import { DateTime, Effect, Layer, Option, Predicate, Ref, Schema } from "effect"
 import { Artifacts } from "./Artifacts.ts"
 import { Block, DocNotFound, DocSpace, DocSpaceNotFound, DocSummary } from "./Doc.ts"
 import type { Doc } from "./Doc.ts"
@@ -31,7 +31,7 @@ const tickets = (...keys: ReadonlyArray<string>) => ({ _tag: "Tickets", keys })
 const check = (...items: ReadonlyArray<string | readonly [boolean, string]>) => ({
   _tag: "Checklist",
   items: items.map((item) =>
-    typeof item === "string" ? { _tag: "TicketItem", key: item } : { _tag: "TextItem", done: item[0], text: item[1] }
+    Predicate.isString(item) ? { _tag: "TicketItem", key: item } : { _tag: "TextItem", done: item[0], text: item[1] }
   )
 })
 
@@ -258,7 +258,9 @@ const docOf = Effect.fnUntraced(function* (space: DocSpaceIdType, fixture: DocFi
   })
   const blocks = yield* Schema.decodeUnknownEffect(Schema.Array(Block))(fixture.blocks)
 
-  return { summary, blocks } satisfies Doc
+  const doc: Doc = { summary, blocks }
+
+  return doc
 })
 
 const spaceOf = Effect.fnUntraced(function* (fixture: SpaceFixture) {
