@@ -14,7 +14,7 @@ import type {
 import { Option, Schema } from "effect"
 import { test as base } from "playwright-bdd"
 import { notJudgedTag, timingsIn, timingsSaved } from "../budgets.ts"
-import { type StormOfItsOwn, secondStormRefused } from "../oneStorm.ts"
+import { type StormOfItsOwn, secondStormRefused, sharedStormRefused } from "../oneStorm.ts"
 import { type FreshStorm, type OwnStorm, freshStorm, ownStorm, sharedDataFor } from "../ownStorm.ts"
 import { realBackend } from "../realBackend.ts"
 
@@ -131,6 +131,41 @@ const stoppedWithSamples = async (
   if (!saved) throw new Error(`the timings of ${name} could not be read`)
 }
 
+type OfItsOwnNeeds = {
+  readonly request: APIRequestContext
+  readonly context: BrowserContext
+  readonly judged: boolean
+  readonly baseURL: string | undefined
+  readonly $bddContext: { readonly step: { readonly title: string } }
+}
+
+const isOriginOf =
+  (baseURL: string | undefined) =>
+  (url: URL): boolean =>
+    baseURL !== undefined && url.origin === new URL(baseURL).origin
+
+const ofItsOwn = async <S extends Stoppable>(
+  storm: { readonly which: StormOfItsOwn; readonly start: () => Promise<S> },
+  { request, context, judged, baseURL, $bddContext }: OfItsOwnNeeds,
+  use: (started: S) => Promise<void>,
+  testInfo: TestInfo
+): Promise<void> => {
+  onlyStormOfItsOwn(context, storm.which, testInfo)
+  const started = await storm.start()
+  await loggedIn(context, started.data, started.url)
+  const refused = new Set<Error>()
+  await context.route(isOriginOf(baseURL), (route) => {
+    const refusal = sharedStormRefused($bddContext.step.title, storm.which, route.request().url())
+    refused.add(refusal)
+    return route.fulfill({ status: 409, contentType: "text/plain", body: refusal.message })
+  })
+  await use(started)
+  await pagesClosed(context)
+  await stoppedWithSamples(started, request, judged, testInfo)
+  const [first] = refused
+  if (first !== undefined) throw first
+}
+
 type Heard = { readonly output: () => Buffer }
 
 const Output = Schema.TaggedStruct("Output", { bytes: Schema.String })
@@ -179,27 +214,29 @@ export const test = base.extend<{
     await use(context)
     await consoleKept(testInfo, [...said])
   },
-  fresh: async ({ request, context, judged }, use, testInfo) => {
-    onlyStormOfItsOwn(context, "fresh", testInfo)
-    const storm = await freshStorm(request)
-    await loggedIn(context, storm.data, storm.url)
-    await use(storm)
-    await pagesClosed(context)
-    await stoppedWithSamples(storm, request, judged, testInfo)
+  fresh: async ({ request, context, judged, baseURL, $bddContext }, use, testInfo) => {
+    await ofItsOwn(
+      { which: "fresh", start: () => freshStorm(request) },
+      { request, context, judged, baseURL, $bddContext },
+      use,
+      testInfo
+    )
   },
-  real: async ({ request, context, judged }, use, testInfo) => {
-    const storm = await ownStorm(request, "held", realBackend())
-    await loggedIn(context, storm.data, storm.url)
-    await use(storm)
-    await stoppedWithSamples(storm, request, judged, testInfo)
+  real: async ({ request, context, judged, baseURL, $bddContext }, use, testInfo) => {
+    await ofItsOwn(
+      { which: "real", start: () => ownStorm(request, "held", realBackend()) },
+      { request, context, judged, baseURL, $bddContext },
+      use,
+      testInfo
+    )
   },
-  own: async ({ request, context, judged }, use, testInfo) => {
-    onlyStormOfItsOwn(context, "own", testInfo)
-    const storm = await ownStorm(request, "held")
-    await loggedIn(context, storm.data, storm.url)
-    await use(storm)
-    await pagesClosed(context)
-    await stoppedWithSamples(storm, request, judged, testInfo)
+  own: async ({ request, context, judged, baseURL, $bddContext }, use, testInfo) => {
+    await ofItsOwn(
+      { which: "own", start: () => ownStorm(request, "held") },
+      { request, context, judged, baseURL, $bddContext },
+      use,
+      testInfo
+    )
   },
   devPort: async ({ request }, use) => {
     await use(await freePort())

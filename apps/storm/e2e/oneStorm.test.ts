@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { secondStormRefused, stepsAsking } from "./oneStorm.ts"
+import { secondStormRefused, sharedStormRefused, stepsAsking } from "./oneStorm.ts"
 
 const spec = [
   "// Generated from: e2e/features/outbox.feature",
@@ -44,5 +44,14 @@ describe("one Storm of its own per browser", () => {
     )
     assert.include(refusal, `Steps asking for the own Storm: "Then Storm's terminals number one".`)
     assert.notInclude(refusal, "this other step")
+  })
+})
+
+describe("the shared Storm inside a scenario with a Storm of its own", () => {
+  it("is refused with an error naming the step and the Storm it is logged into", () => {
+    const refusal = sharedStormRefused("When I open it", "fresh", "http://127.0.0.1:4320/").message
+
+    assert.include(refusal, 'The step "When I open it" opens the shared Storm (http://127.0.0.1:4320/)')
+    assert.include(refusal, "logged into the fresh Storm")
   })
 })

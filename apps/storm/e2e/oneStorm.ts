@@ -1,4 +1,4 @@
-export type StormOfItsOwn = "fresh" | "own"
+export type StormOfItsOwn = "fresh" | "own" | "real"
 
 const stepCall = /^\s*await (\w+)\('((?:[^'\\]|\\.)*)', [^{]*\{([^}]*)\}\);\s*$/
 
@@ -39,5 +39,14 @@ export const secondStormRefused = (spec: string, testLine: number, first: StormO
       `Steps asking for the ${first} Storm: ${listed(stepsAsking(spec, testLine, first))}.`,
       `Steps asking for the ${second} Storm: ${listed(stepsAsking(spec, testLine, second))}.`,
       `Use one Storm in every step; "a Storm of its own is running" is the fresh one.`
+    ].join("\n")
+  )
+
+export const sharedStormRefused = (step: string, which: StormOfItsOwn, url: string) =>
+  new Error(
+    [
+      `The step "${step}" opens the shared Storm (${url}) in a browser logged into the ${which} Storm.`,
+      "Both logins use the same cookie (cookies ignore the port), so the shared Storm doesn't know the token and the page is refused as Unidentified.",
+      `Open the ${which} Storm's own url in every step of this scenario, or leave out "a Storm of its own" to use the shared one.`
     ].join("\n")
   )
