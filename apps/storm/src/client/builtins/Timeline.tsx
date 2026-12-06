@@ -1,7 +1,7 @@
 import { FilterChips } from "@storm/design-system/components/FilterChips.tsx"
 import { FactId } from "@storm/kernel/Ids.ts"
 import { WatchFacts } from "@storm/timeline/Actions.ts"
-import { Effect, Schedule, Schema, Stream } from "effect"
+import { Effect, Schema, Stream } from "effect"
 import { For, Reactive, Show, View, compose, withEffect, withEffectProps, withProps } from "spar"
 import {
   catchUpTimeline,
@@ -14,6 +14,7 @@ import {
 } from "../shell/Commands.ts"
 import { define, noEvents } from "../shell/Component.ts"
 import type { LiveState } from "../shell/Live.ts"
+import { reconnecting } from "../shell/Reconnect.ts"
 import { Sdk } from "../shell/Sdk.ts"
 import { Category, Since, agents, categoryOf, counts, labels, lines, waiting } from "../shell/TimelineRows.ts"
 import type { Count, Line } from "../shell/TimelineRows.ts"
@@ -25,7 +26,7 @@ const watching = Effect.gen(function* () {
   yield* sdk.actions.call(WatchFacts, { filter: {} }).pipe(
     Stream.runForEach((fact) => sdk.commands.run(recordFact, { fact })),
     Effect.tapCause((cause) => Effect.logWarning("The timeline lost its feed, trying again", cause)),
-    Effect.retry(Schedule.spaced("2 seconds")),
+    Effect.retry(reconnecting),
     Effect.ignore
   )
 })
