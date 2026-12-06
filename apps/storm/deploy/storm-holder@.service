@@ -3,7 +3,7 @@ Description=Storm terminal holder for deploy %i: owns terminals so they outlive 
 
 [Service]
 Type=simple
-WorkingDirectory=%h/deploy/storm/apps/storm
+WorkingDirectory=%h/deploy/releases/%i/apps/storm
 Environment=STORM_ROLE=holder
 Environment=PATH=%h/.proto/shims:%h/.proto/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/.proto/shims/bun src/main.ts
