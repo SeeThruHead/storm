@@ -1,3 +1,4 @@
+import type { Definition } from "@storm/graph/Definition.ts"
 import type { KindEntry } from "@storm/graph/Events.ts"
 import { EventKindName } from "@storm/timeline/Fact.ts"
 import type { Fact, FactKind, MarkDetail } from "@storm/timeline/Fact.ts"
@@ -233,7 +234,11 @@ export const markChoices = (reading: Reading, taxonomy: ReadonlyArray<KindEntry>
   ...new Set(reading.kinds.flatMap((kind) => marksFor(taxonomy, kind)))
 ]
 
-export const agents = (facts: ReadonlyArray<Fact>): ReadonlyArray<string> => [...new Set(facts.map(actorOf))].toSorted()
+const teams = (graph: Definition): ReadonlyArray<string> =>
+  Object.entries(graph.nodes).flatMap(([name, node]) => (node._tag === "Group" ? [name] : []))
+
+export const actors = (facts: ReadonlyArray<Fact>, graph: Definition): ReadonlyArray<string> =>
+  [...new Set(facts.map(actorOf))].filter((name) => !teams(graph).includes(name)).toSorted()
 
 export const toggled = <A>(chosen: ReadonlyArray<A>, choice: A): ReadonlyArray<A> =>
   chosen.includes(choice) ? chosen.filter((kind) => kind !== choice) : [...chosen, choice]

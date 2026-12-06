@@ -124,6 +124,20 @@ describe("the timeline over the fact log", () => {
     }).pipe(Effect.provide(services), Effect.scoped)
   )
 
+  it.live("a kind the timeline does not know is credited to the agent its data names, in that agent's slice", () =>
+    Effect.gen(function* () {
+      const fact = yield* Effect.flatMap(
+        entry(FactKind.make("agent.secret-stored"), { agent: "storm-pm", entry: { _tag: "SecretStored" } }),
+        read
+      )
+
+      assert.strictEqual(fact.kind, "other")
+      assert.deepStrictEqual(fact.actor, { _tag: "Node", node: node("storm-pm") })
+      assert.strictEqual(fact.slice, node("storm"))
+      assert.strictEqual(fact.text, "agent.secret-stored")
+    }).pipe(Effect.provide(services), Effect.scoped)
+  )
+
   it.live("a known kind whose data does not decode falls back to a plain row", () =>
     Effect.gen(function* () {
       const fact = yield* Effect.flatMap(entry(sessionStarted, { nobody: true }), read)

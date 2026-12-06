@@ -48,7 +48,7 @@ When("I show every kind again", async ({ page }) => {
 })
 
 When("I show only what {string} did", async ({ page }, agent: string) => {
-  await timeline(page).getByRole("group", { name: "Agent" }).getByRole("button", { name: agent, exact: true }).click()
+  await timeline(page).getByRole("group", { name: "Who" }).getByRole("button", { name: agent, exact: true }).click()
 })
 
 When("I open the row {string}", async ({ page }, text: string) => {

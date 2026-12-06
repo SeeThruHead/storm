@@ -5,7 +5,8 @@ import { Graph } from "@storm/graph/Graph.ts"
 import { EditMade, MappingSet, editKind, editMadeKind, mappingSetKind } from "@storm/graph/GraphFacts.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { FactId, generateId } from "@storm/kernel/Ids.ts"
-import type { MessageId, NodeName, TerminalId } from "@storm/kernel/Ids.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
+import type { MessageId, TerminalId } from "@storm/kernel/Ids.ts"
 import type { Ref } from "@storm/kernel/Ref.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import type { NewFact } from "@storm/primitives/Fact.ts"
@@ -194,13 +195,23 @@ const readers: ReadonlyMap<string, (data: unknown) => Option.Option<Said>> = new
   ]
 ])
 
-const plain = (entry: NewFact): Said => ({
+const ByAgent = Schema.Struct({ agent: NodeName })
+
+const decodeByAgent = Schema.decodeUnknownOption(Schema.toCodecJson(ByAgent))
+
+const bySystem = (entry: NewFact): Said => ({
   actor: { _tag: "System", name: entry.kind.split(".")[0] ?? entry.kind },
   about: Option.none(),
   kind: "other",
   text: entry.kind,
   ref: Option.none()
 })
+
+const plain = (entry: NewFact): Said =>
+  Option.match(decodeByAgent(entry.data), {
+    onNone: () => bySystem(entry),
+    onSome: ({ agent }) => byNode(agent, "other", entry.kind)
+  })
 
 const saidOf = (entry: NewFact): Said =>
   Option.getOrElse(

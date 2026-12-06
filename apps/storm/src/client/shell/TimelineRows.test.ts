@@ -1,12 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
+import { Definition } from "@storm/graph/Definition.ts"
 import type { KindEntry } from "@storm/graph/Events.ts"
 import { EventKind } from "@storm/graph/Events.ts"
 import { EventId, FactId, NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { EventKindName } from "@storm/timeline/Fact.ts"
 import type { Fact, FactKind } from "@storm/timeline/Fact.ts"
-import { DateTime } from "effect"
-import { counts, decisions, everything, kept, lines, markChoices, waiting } from "./TimelineRows.ts"
+import { DateTime, Schema } from "effect"
+import { actors, counts, decisions, everything, kept, lines, markChoices, waiting } from "./TimelineRows.ts"
 import type { Reading } from "./TimelineRows.ts"
 
 const ids = [
@@ -154,9 +155,9 @@ describe("timeline rows", () => {
 
 describe("timeline levels", () => {
   const groups = ["storm", "homelab"]
-  const actors = ["storm-pm", "storm-lead", "homelab-keeper"]
+  const senders = ["storm-pm", "storm-lead", "homelab-keeper"]
   const many: ReadonlyArray<Fact> = ids.flatMap((id, index) =>
-    actors.map((actor, at) => ({
+    senders.map((actor, at) => ({
       ...fact(index, "message", actor, `2026-12-06T0${at}:${10 + index}:00Z`),
       id: FactId.make(`${id.slice(0, -2)}${index}${at}`),
       slice: NodeName.make(groups[at % 2] ?? "storm")
@@ -180,5 +181,26 @@ describe("timeline levels", () => {
       )
     )
     assert.strictEqual(shownAt({ _tag: "OneAgent", agent: NodeName.make("storm-lead") }).length, ids.length)
+  })
+})
+
+const withTeam = Schema.decodeSync(Definition)({
+  nodes: {
+    storm: { _tag: "Group", display: "Storm", level: "slice", boundary: "home" },
+    "storm-pm": { _tag: "Agent", in: "storm", role: "pm" }
+  },
+  edges: []
+})
+
+describe("who acted", () => {
+  it("lists everyone with a row once, sorted, names that are not node names included, but never a team", () => {
+    const rows: ReadonlyArray<Fact> = [
+      ...facts,
+      fact(0, "node", "storm", "2026-12-06T10:20:00Z"),
+      { ...fact(1, "message", "shane", "2026-12-06T10:25:00Z"), actor: { _tag: "System", name: "graph" } },
+      { ...fact(2, "message", "shane", "2026-12-06T10:26:00Z"), actor: { _tag: "System", name: "Shane" } }
+    ]
+
+    assert.deepStrictEqual(actors(rows, withTeam), ["Shane", "graph", "storm-lead", "storm-pm", "storm-queue"])
   })
 })

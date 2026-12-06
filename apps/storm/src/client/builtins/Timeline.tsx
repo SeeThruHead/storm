@@ -25,7 +25,7 @@ import { currentSlice, entries } from "../shell/Derive.ts"
 import type { LiveState } from "../shell/Live.ts"
 import { reconnecting } from "../shell/Reconnect.ts"
 import { Sdk } from "../shell/Sdk.ts"
-import { Category, Since, agents, categoryOf, counts, lines, markChoices, waiting } from "../shell/TimelineRows.ts"
+import { Category, Since, actors, categoryOf, counts, lines, markChoices, waiting } from "../shell/TimelineRows.ts"
 import type { Level, Line } from "../shell/TimelineRows.ts"
 
 const NoOptions = Schema.Struct({})
@@ -108,9 +108,9 @@ const Row = (props: { readonly line: Line }) => (
   </>
 )
 
-const agentChoices = (state: LiveState) => [
+const whoChoices = (state: LiveState) => [
   { value: everyone, label: "Everyone" },
-  ...agents(state.facts).map((agent) => ({ value: agent, label: agent }))
+  ...actors(state.facts, state.graph).map((actor) => ({ value: actor, label: actor }))
 ]
 
 const levelPicked = (level: Level): LevelPick => {
@@ -163,7 +163,7 @@ export const Timeline = define({
             kind: EventKind.make(kind),
             mark: Mark.make(mark)
           }),
-        agentChoices: sdk.live.select(agentChoices),
+        whoChoices: sdk.live.select(whoChoices),
         levelChoices: sdk.live.select(levelChoices),
         level: sdk.live.select((state) => levelPicked(state.viewer.timeline.level)),
         onLevel: (pick: string) =>
@@ -227,7 +227,7 @@ export const Timeline = define({
                 Decisions
               </button>
             )}
-            <FilterChips label="Agent" choices={props.agentChoices} current={props.agent} onPick={props.onAgent} />
+            <FilterChips label="Who" choices={props.whoChoices} current={props.agent} onPick={props.onAgent} />
             <FilterChips label="Time" choices={sinceChoices} current={props.since} onPick={props.onSince} />
             {props.following ? (
               <button type="button" class="tl-follow" onClick={props.pause(true)}>
