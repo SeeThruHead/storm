@@ -101,3 +101,21 @@ Then("there is no agent panel", async ({ page }) => {
 Then("there is no team strip", async ({ page }) => {
   await expect(strip(page)).toHaveCount(0)
 })
+
+Then("the shell is in the {string} theme", async ({ page }, theme: string) => {
+  await expect(page.locator(".storm")).toHaveAttribute("data-theme", theme)
+})
+
+Then("the agent panel's sessions use the theme's text colour", async ({ page }) => {
+  const session = page.getByRole("complementary", { name: "Agent" }).getByRole("listitem").first()
+  await expect(session).toBeVisible()
+  const themed = await page.locator(".storm").evaluate((root) => {
+    const probe = document.createElement("span")
+    probe.style.setProperty("color", "var(--text)")
+    root.append(probe)
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  })
+  await expect(session).toHaveCSS("color", themed)
+})

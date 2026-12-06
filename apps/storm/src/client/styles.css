@@ -4,6 +4,12 @@ body,
   height: 100%;
 }
 
+.storm {
+  height: 100%;
+  background: var(--chrome);
+  color: var(--text);
+}
+
 .columns {
   display: flex;
   height: 100vh;
