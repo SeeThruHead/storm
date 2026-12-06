@@ -1,6 +1,19 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Option, Schema } from "effect"
-import { History, Sha, deployed, drifted, kept, previous, prunable, rolledBack, strayHolders } from "./releases.ts"
+import {
+  History,
+  Sha,
+  commitsIn,
+  deployed,
+  drifted,
+  kept,
+  moved,
+  previous,
+  prunable,
+  rolledBack,
+  strayHolders,
+  summary
+} from "./releases.ts"
 
 const sha = (text: string) => Sha.make(text)
 
@@ -93,5 +106,76 @@ describe("releases", () => {
       ]),
       ["changed.service", "uninstalled.service", "not-in-release.service", "nowhere.service"]
     )
+  })
+})
+
+const ticketText = (status: string, title: string) =>
+  `---\nid: sto-x\nstatus: ${status}\ntype: task\n---\n# ${title}\n\nBody mentioning status: closed in prose.\n`
+
+const Status = Schema.Literals(["open", "in_progress", "closed"])
+
+const Side = Schema.Union([Schema.Literal("absent"), Status])
+
+const textFor = (side: typeof Side.Type, title: string) =>
+  side === "absent" ? Option.none() : Option.some(ticketText(side, title))
+
+describe("what a deploy ships", () => {
+  it.prop(
+    "a ticket is closed by the deploy exactly when it is closed after and was not before, and reopened the other way",
+    { tickets: Schema.Array(Schema.Struct({ running: Side, next: Side })) },
+    ({ tickets }) => {
+      const at = tickets.map((ticket, index) => ({
+        id: `sto-${index}`,
+        running: textFor(ticket.running, `Before ${index}`),
+        next: textFor(ticket.next, `After ${index}`)
+      }))
+      const result = moved(at)
+      const closedIds = tickets.flatMap((ticket, index) =>
+        ticket.next === "closed" && ticket.running !== "closed" ? [`sto-${index}`] : []
+      )
+      const reopenedIds = tickets.flatMap((ticket, index) =>
+        ticket.running === "closed" && ticket.next !== "closed" ? [`sto-${index}`] : []
+      )
+
+      assert.deepStrictEqual(
+        result.closed.map((ticket) => ticket.id),
+        closedIds
+      )
+      assert.deepStrictEqual(
+        result.reopened.map((ticket) => ticket.id),
+        reopenedIds
+      )
+    }
+  )
+
+  it("a status line in the body is not the ticket's status, and a ticket keeps its newest title", () => {
+    const result = moved([
+      {
+        id: "sto-a",
+        running: Option.some(ticketText("open", "Old name")),
+        next: Option.some(ticketText("closed", "New name"))
+      },
+      { id: "sto-b", running: Option.none(), next: Option.some("# No frontmatter\n\nstatus: closed\n") }
+    ])
+
+    assert.deepStrictEqual(result.closed, [{ id: "sto-a", title: "New name" }])
+  })
+
+  it("says the commits first, then the closures by title", () => {
+    const lines = summary({
+      running: sha("aaaaaaa"),
+      next: sha("bbbbbbb"),
+      ahead: true,
+      commits: commitsIn("bbbbbbb\tSecond change\nccccccc\tFirst change\n"),
+      tickets: { closed: [{ id: "sto-a", title: "Pages for the Timeline" }], reopened: [] }
+    })
+
+    assert.deepStrictEqual(lines, [
+      "2 commits since aaaaaaa:",
+      "  bbbbbbb Second change",
+      "  ccccccc First change",
+      "closes:",
+      "  Pages for the Timeline (sto-a)"
+    ])
   })
 })

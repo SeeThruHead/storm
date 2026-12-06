@@ -3,7 +3,8 @@ import { Argument, Command, Flag } from "effect/cli"
 import { FetchHttpClient, HttpClient } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Config, Console, Duration, Effect, FileSystem, Option, Schedule, Schema } from "effect"
-import { History, Sha, deployed, drifted, previous, prunable, rolledBack, strayHolders } from "./releases.ts"
+import { History, Sha, deployed, drifted, previous, prunable, rolledBack, strayHolders, summary } from "./releases.ts"
+import { changeBetween } from "./shipped.ts"
 
 class DeployFailed extends Schema.TaggedError<DeployFailed, { readonly brand: unique symbol }>()("DeployFailed", {
   step: Schema.String,
@@ -289,11 +290,23 @@ const restored = Effect.fn("deploy.restored")(function* (
   return yield* new DeployFailed({ step: error.step, why: `${error.why}; the previous release is running again` })
 })
 
-const deploy = Effect.fn("deploy.deploy")(function* (places: Places, commit: string) {
+const lineShown = (line: string): string => (line.startsWith("  ") ? line : `deploy: ${line}`)
+
+const told = Effect.fn("deploy.told")(function* (places: Places, current: Option.Option<Sha>, next: Sha) {
+  if (Option.isNone(current)) return yield* Console.log("deploy: the first release, so nothing to compare with")
+  const change = yield* changeBetween(places.source, current.value, next).pipe(
+    Effect.mapError(failed("compare the releases"))
+  )
+  yield* Console.log(summary(change).map(lineShown).join("\n"))
+})
+
+const deploy = Effect.fn("deploy.deploy")(function* (places: Places, commit: string, dryRun: boolean) {
   const sha = yield* resolved(places, commit)
   const current = yield* currentIn(places)
   const history = yield* historyIn(places)
   if (Option.contains(current, sha)) return yield* Console.log(`deploy: ${sha} is already running`)
+  yield* told(places, current, sha)
+  if (dryRun) return
   yield* unitsChecked(places, sha)
   yield* built(places, sha)
   yield* Effect.scoped(smoked(places, sha))
@@ -318,6 +331,7 @@ const rollback = Effect.fn("deploy.rollback")(function* (places: Places) {
   const to = yield* Effect.fromOption(previous(history, from)).pipe(
     Effect.mapError(() => new DeployFailed({ step: "roll back", why: `no release was deployed before ${from}` }))
   )
+  yield* told(places, current, to)
   yield* pointed(places, to)
   yield* historyKept(places, rolledBack(history, from))
   yield* shown(`restart Storm on ${to}`, user("restart Storm", "restart", places.service))
@@ -331,6 +345,10 @@ const command = Command.make(
     commit: Argument.String("commit").pipe(
       Argument.withDescription("the commit to deploy (default origin/main)"),
       Argument.withDefault("origin/main")
+    ),
+    dryRun: Flag.Boolean("dry-run").pipe(
+      Flag.withDescription("say what the deploy would ship, then stop"),
+      Flag.withDefault(false)
     ),
     rollback: Flag.Boolean("rollback").pipe(
       Flag.withDescription("point current at the release before it and restart Storm"),
@@ -354,7 +372,7 @@ const command = Command.make(
   (options) =>
     Effect.gen(function* () {
       const places = yield* placesFor(options)
-      return yield* options.rollback ? rollback(places) : deploy(places, options.commit)
+      return yield* options.rollback ? rollback(places) : deploy(places, options.commit, options.dryRun)
     }).pipe(
       Effect.catchTag("DeployFailed", (error) =>
         Console.error(`deploy: could not ${error.step}: ${error.why}. The running Storm was left as it was.`).pipe(
