@@ -122,6 +122,8 @@ it.live("a secret request hands over what was typed and, once stored, never show
     )
     yield* Testing.eventually(() => expect(document.querySelector(".stored")?.hasAttribute("hidden")).toBe(false))
     expect(document.querySelector(".stored")?.textContent).not.toContain("s3cret")
+    expect(input instanceof HTMLInputElement ? input.value : "missing").toBe("")
+    expect(document.body.innerHTML).not.toContain("s3cret")
   }).pipe(Effect.scoped)
 )
 it.live("the rail marks the latest message by default and reports which message was picked", () =>

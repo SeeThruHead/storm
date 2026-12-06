@@ -72,3 +72,39 @@ Then("I can read along but not send", async ({ page }) => {
 Then("the composer asks for a message to {string}", async ({ page }, who: string) => {
   await expect(page.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", `Message ${who}`)
 })
+
+const question = (page: Page) => thread(page).getByRole("region", { name: /^Question from / })
+
+const secretRequest = (page: Page) => thread(page).getByRole("region", { name: /^Secret request from / })
+
+Then("{string} asks {string}", async ({ page }, who: string, text: string) => {
+  await expect(thread(page).getByRole("region", { name: `Question from ${who}` })).toContainText(text)
+})
+
+When("I answer {string}", async ({ page }, option: string) => {
+  await question(page).getByRole("button", { name: option }).click()
+})
+
+Then("the question shows I answered {string}", async ({ page }, option: string) => {
+  await expect(question(page).getByText(`You answered ${option}.`)).toBeVisible()
+  await expect(question(page).getByRole("button", { name: option })).toBeHidden()
+})
+
+When("I store {string} as the {string}", async ({ page }, value: string, name: string) => {
+  const field = secretRequest(page).getByLabel(name)
+  await field.pressSequentially(value)
+  await secretRequest(page).getByRole("button", { name: "Store it" }).click()
+})
+
+Then("the secret request says the {string} is stored", async ({ page }, name: string) => {
+  await expect(secretRequest(page).getByText(`${name} stored in OpenBao`)).toBeVisible()
+})
+
+Then("{string} is nowhere in the page", async ({ page }, value: string) => {
+  const html = await page.content()
+  const typed = await page
+    .locator("input")
+    .evaluateAll((inputs) => inputs.map((input) => (input instanceof HTMLInputElement ? input.value : "")))
+  expect(html).not.toContain(value)
+  expect(typed).not.toContain(value)
+})

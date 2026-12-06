@@ -39,7 +39,29 @@ export const ToolCall = Schema.TaggedStruct("ToolCall", {
   summary: Schema.NonEmptyString
 })
 
-export const TranscriptEntry = Schema.Union([UserTurn, AgentTurn, ToolCall])
+export const Question = Schema.TaggedStruct("Question", {
+  ...entry,
+  question: Schema.NonEmptyString,
+  options: Schema.Array(Schema.NonEmptyString)
+})
+export const Answered = Schema.TaggedStruct("Answered", { ...entry, question: EntryId, answer: Schema.NonEmptyString })
+export const SecretAsked = Schema.TaggedStruct("SecretAsked", {
+  ...entry,
+  name: Schema.NonEmptyString,
+  reason: Schema.NonEmptyString,
+  path: Schema.NonEmptyString
+})
+export const SecretStored = Schema.TaggedStruct("SecretStored", { ...entry, request: EntryId })
+
+export const TranscriptEntry = Schema.Union([
+  UserTurn,
+  AgentTurn,
+  ToolCall,
+  Question,
+  Answered,
+  SecretAsked,
+  SecretStored
+])
 export type TranscriptEntry = typeof TranscriptEntry.Type
 
 export class AgentNotFound extends Schema.TaggedError<AgentNotFound, { readonly brand: unique symbol }>()(
@@ -53,3 +75,24 @@ export class SessionNotFound extends Schema.TaggedError<SessionNotFound, { reado
 ) {}
 
 export const isRunning = (status: Status): boolean => status.state !== "asleep" && status.state !== "unreachable"
+
+export class NoSuchQuestion extends Schema.TaggedError<NoSuchQuestion, { readonly brand: unique symbol }>()(
+  "NoSuchQuestion",
+  { session: SessionId, question: EntryId, message: Schema.String }
+) {}
+
+export class NoSuchRequest extends Schema.TaggedError<NoSuchRequest, { readonly brand: unique symbol }>()(
+  "NoSuchRequest",
+  { session: SessionId, request: EntryId, message: Schema.String }
+) {}
+
+export class AlreadyAnswered extends Schema.TaggedError<AlreadyAnswered, { readonly brand: unique symbol }>()(
+  "AlreadyAnswered",
+  { session: SessionId, entry: EntryId, message: Schema.String }
+) {}
+
+export const AnswerRefused = Schema.Union([SessionNotFound, NoSuchQuestion, AlreadyAnswered])
+export type AnswerRefused = typeof AnswerRefused.Type
+
+export const SecretRefused = Schema.Union([SessionNotFound, NoSuchRequest, AlreadyAnswered])
+export type SecretRefused = typeof SecretRefused.Type

@@ -1,9 +1,18 @@
 import * as Fake from "@storm/framework/Fake.ts"
 import { EntryId, NodeName, SessionId, generateId } from "@storm/kernel/Ids.ts"
-import type { NodeName as NodeNameType, SessionId as SessionIdType } from "@storm/kernel/Ids.ts"
+import type { EntryId as EntryIdType, NodeName as NodeNameType, SessionId as SessionIdType } from "@storm/kernel/Ids.ts"
 import { DateTime, Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { AgentNotFound, SessionNotFound, SessionSummary, Status, TranscriptEntry } from "./Session.ts"
+import {
+  AgentNotFound,
+  AlreadyAnswered,
+  NoSuchQuestion,
+  NoSuchRequest,
+  SessionNotFound,
+  SessionSummary,
+  Status,
+  TranscriptEntry
+} from "./Session.ts"
 import type { AgentState } from "./Session.ts"
 import { Sessions } from "./Sessions.ts"
 
@@ -319,6 +328,16 @@ type Built = {
   readonly transcript: ReadonlyArray<TranscriptEntry>
 }
 
+const settles =
+  (ask: EntryIdType) =>
+  (entry: TranscriptEntry): boolean => {
+    if (entry._tag === "Answered") return entry.question === ask
+    if (entry._tag === "SecretStored") return entry.request === ask
+    return false
+  }
+
+const settled = (entries: ReadonlyArray<TranscriptEntry>, ask: EntryIdType): boolean => entries.some(settles(ask))
+
 const entryOf = Effect.fnUntraced(function* (fields: object) {
   const id = yield* generateId(EntryId)
 
@@ -429,6 +448,64 @@ export const layer = Layer.effect(
       )
     })
 
+    const newest = built
+      .filter(({ summary }) => summary.agent === "storm-pm")
+      .toSorted((left, right) => right.summary.startedAt.epochMilliseconds - left.summary.startedAt.epochMilliseconds)
+      .at(0)?.summary.id
+    const asked = yield* DateTime.now
+    yield* Effect.forEach(newest === undefined ? [] : [newest], (session) =>
+      Effect.andThen(
+        note(session, {
+          _tag: "Question",
+          at: asked,
+          question: "Which should I build first, the message rail or the composer?",
+          options: ["The message rail", "The composer"]
+        }),
+        note(session, {
+          _tag: "SecretAsked",
+          at: asked,
+          name: "Gitea token",
+          reason: "to open pull requests on Gitea as storm-pm",
+          path: "shared/gitea/storm-pm-token"
+        })
+      )
+    )
+
+    const answer = Effect.fn("Sessions.answer")(function* (
+      session: SessionIdType,
+      question: EntryIdType,
+      text: string
+    ) {
+      const entries = yield* known(session)
+      if (!entries.some((entry) => entry._tag === "Question" && entry.id === question)) {
+        return yield* new NoSuchQuestion({
+          session,
+          question,
+          message: `There is no question ${question} in ${session}.`
+        })
+      }
+      if (settled(entries, question)) {
+        return yield* new AlreadyAnswered({ session, entry: question, message: `${question} is already answered.` })
+      }
+      const at = yield* DateTime.now
+      yield* note(session, { _tag: "Answered", at, question, answer: text })
+    })
+
+    const storeSecret = Effect.fn("Sessions.storeSecret")(function* (session: SessionIdType, request: EntryIdType) {
+      const entries = yield* known(session)
+      if (!entries.some((entry) => entry._tag === "SecretAsked" && entry.id === request)) {
+        return yield* new NoSuchRequest({
+          session,
+          request,
+          message: `There is no secret request ${request} in ${session}.`
+        })
+      }
+      if (settled(entries, request)) {
+        return yield* new AlreadyAnswered({ session, entry: request, message: `${request} is already stored.` })
+      }
+      const at = yield* DateTime.now
+      yield* note(session, { _tag: "SecretStored", at, request })
+    })
     return Sessions.of({
       agents: Effect.map(SubscriptionRef.get(statuses), (all) => Object.values(all)),
       statuses: SubscriptionRef.changes(statuses).pipe(changedStatuses),
@@ -452,7 +529,9 @@ export const layer = Layer.effect(
               Fake.appended
             )
           )
-        )
+        ),
+      answer,
+      storeSecret: (session, request) => storeSecret(session, request)
     })
   })
 )

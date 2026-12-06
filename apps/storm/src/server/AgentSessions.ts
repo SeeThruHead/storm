@@ -3,7 +3,7 @@ import type { Definition } from "@storm/graph/Definition.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import type { MachineName, SessionId } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
-import { AgentNotFound, SessionNotFound } from "@storm/sessions/Session.ts"
+import { AgentNotFound, NoSuchQuestion, NoSuchRequest, SessionNotFound } from "@storm/sessions/Session.ts"
 import type { SessionSummary, Status } from "@storm/sessions/Session.ts"
 import { Sessions } from "@storm/sessions/Sessions.ts"
 import * as ClaudeTranscript from "@storm/sessions/agent/ClaudeTranscript.ts"
@@ -117,7 +117,15 @@ export const layer = (options: Options) =>
           Stream.flatMap(Stream.fromIterable)
         ),
         sessions,
-        transcript
+        transcript,
+        answer: (session, question) =>
+          Effect.fail(
+            new NoSuchQuestion({ session, question, message: "Real agents do not ask questions through Storm yet." })
+          ),
+        storeSecret: (session, request) =>
+          Effect.fail(
+            new NoSuchRequest({ session, request, message: "Real agents do not ask for secrets through Storm yet." })
+          )
       })
     })
   )

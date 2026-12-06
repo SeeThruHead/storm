@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import { NodeName, SessionId } from "@storm/kernel/Ids.ts"
-import { Duration, Effect, Fiber, Layer, Stream } from "effect"
+import { EntryId, NodeName, SessionId } from "@storm/kernel/Ids.ts"
+import { Duration, Effect, Fiber, Layer, Redacted, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { TestClock } from "effect/testing"
 import * as Fake from "./Fake.ts"
@@ -100,6 +100,58 @@ describe("the Sessions fake", () => {
       const watched = yield* Effect.flip(Stream.runCollect(sessions.transcript(nobody)))
 
       assert.strictEqual(watched._tag, "SessionNotFound")
+    }).pipe(Effect.provide(fake))
+  )
+
+  it.effect("answers storm-pm's question once, and refuses a second answer or an unknown question", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Sessions
+      const session = yield* currentSession("storm-pm")
+      const seeded = yield* sessions.transcript(session).pipe(
+        Stream.takeUntil((entry) => entry._tag === "SecretAsked"),
+        Stream.runCollect
+      )
+      const question =
+        Array.from(seeded).find((entry) => entry._tag === "Question")?.id ?? (yield* Effect.die("no question"))
+
+      yield* sessions.answer(session, question, "The composer")
+      const again = yield* Effect.flip(sessions.answer(session, question, "The message rail"))
+      const unknown = yield* Effect.flip(sessions.answer(session, EntryId.make(session), "Either"))
+      const answered = yield* sessions.transcript(session).pipe(
+        Stream.takeUntil((entry) => entry._tag === "Answered"),
+        Stream.runCollect
+      )
+
+      assert.strictEqual(again._tag, "AlreadyAnswered")
+      assert.strictEqual(unknown._tag, "NoSuchQuestion")
+      assert.deepStrictEqual(
+        Array.from(answered).flatMap((entry) => (entry._tag === "Answered" ? [entry.answer] : [])),
+        ["The composer"]
+      )
+    }).pipe(Effect.provide(fake))
+  )
+
+  it.effect("records a stored secret without its value, once", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Sessions
+      const session = yield* currentSession("storm-pm")
+      const seeded = yield* sessions.transcript(session).pipe(
+        Stream.takeUntil((entry) => entry._tag === "SecretAsked"),
+        Stream.runCollect
+      )
+      const request =
+        Array.from(seeded).find((entry) => entry._tag === "SecretAsked")?.id ?? (yield* Effect.die("no ask"))
+
+      yield* sessions.storeSecret(session, request, Redacted.make("token-value-77"))
+      const again = yield* Effect.flip(sessions.storeSecret(session, request, Redacted.make("token-value-77")))
+      const stored = yield* sessions.transcript(session).pipe(
+        Stream.takeUntil((entry) => entry._tag === "SecretStored"),
+        Stream.runCollect
+      )
+
+      assert.strictEqual(again._tag, "AlreadyAnswered")
+      assert.isTrue(Array.from(stored).some((entry) => entry._tag === "SecretStored" && entry.request === request))
+      assert.notInclude(JSON.stringify(Array.from(stored)), "token-value-77")
     }).pipe(Effect.provide(fake))
   )
 })

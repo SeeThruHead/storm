@@ -131,7 +131,11 @@ const chatSoFar = Effect.gen(function* () {
     session: latest.id,
     turns: latest.turns,
     entries: Array.from(entries).map((entry) =>
-      entry._tag === "ToolCall" ? entry.tool : `${entry._tag}: ${entry.text}`
+      entry._tag === "UserTurn" || entry._tag === "AgentTurn"
+        ? `${entry._tag}: ${entry.text}`
+        : entry._tag === "ToolCall"
+          ? entry.tool
+          : entry._tag
     )
   }
 })
@@ -183,7 +187,11 @@ const realLayer = (directory: string) =>
     agents: Option.none()
   })
 
-const shownEntry = (entry: TranscriptEntry) => (entry._tag === "ToolCall" ? entry.tool : `${entry._tag}: ${entry.text}`)
+const shownEntry = (entry: TranscriptEntry): string => {
+  if (entry._tag === "UserTurn" || entry._tag === "AgentTurn") return `${entry._tag}: ${entry.text}`
+  if (entry._tag === "ToolCall") return entry.tool
+  return entry._tag
+}
 
 const oneTurn = [
   "UserTurn: storm-window: Hi storm-pm, this is a test from the deploy. Reply with one short sentence saying you can hear me.",

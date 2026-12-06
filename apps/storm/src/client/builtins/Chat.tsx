@@ -1,11 +1,12 @@
 import { Message } from "@storm/design-system/components/Message.tsx"
-import { ToolCard } from "@storm/design-system/components/Blocks.tsx"
+import { QuestionBlock, SecretBlock, ToolCard } from "@storm/design-system/components/Blocks.tsx"
 import { MessageRail } from "@storm/design-system/components/Rail.tsx"
 import type { RailItem } from "@storm/design-system/components/Rail.tsx"
+import { SessionId } from "@storm/kernel/Ids.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
-import { ListSessions, WatchTranscript } from "@storm/sessions/Actions.ts"
+import { AnswerQuestion, ListSessions, StoreSecret, WatchTranscript } from "@storm/sessions/Actions.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
-import { Cause, DateTime, Effect, Option, Predicate, Schema, Stream } from "effect"
+import { Cause, DateTime, Effect, Option, Predicate, Redacted, Schema, Stream } from "effect"
 import { Events, For, Props, Reactive, UiState, View, compose, withEffectProps, withProps } from "spar"
 import type { Action } from "spar"
 import { memberFace } from "../faces.ts"
@@ -15,11 +16,9 @@ import { chatAgent, composerHint, currentSlice, isWired, windowOf } from "../she
 import type { LiveState } from "../shell/Live.ts"
 import { Sdk } from "../shell/Sdk.ts"
 import { noTranscript, thread } from "../shell/Thread.ts"
-import type { Call, ChatItem, Said, Sending, Transcript } from "../shell/Thread.ts"
+import type { Ask, Call, ChatItem, Said, Secret, Sending, Transcript } from "../shell/Thread.ts"
 
 const NoOptions = Schema.Struct({})
-
-const noEntries: ReadonlyArray<TranscriptEntry> = []
 
 const clock = (at: DateTime.Utc): string => DateTime.formatIso(at).slice(11, 16)
 
@@ -102,17 +101,100 @@ const SendingRow = compose(withProps({ sending: Props.Reactive(Schema.Any), onRe
   </div>
 ))
 
+const AskRow = compose(
+  withProps({
+    ask: Props.Reactive(Schema.Any),
+    slice: Props.Reactive(Schema.String),
+    session: Props.Reactive(Schema.NullOr(Schema.String))
+  }),
+  withEffectProps(
+    Effect.fnUntraced(function* (props: {
+      readonly ask: Reactive.Reactive<Ask>
+      readonly slice: Reactive.Reactive<string>
+      readonly session: Reactive.Reactive<string | null>
+    }) {
+      const sdk = yield* Sdk
+      const first = yield* props.ask.get
+      const slice = yield* props.slice.get
+      const answer = Reactive.map(props.ask, (now) => now.answer)
+      const onAnswer = (picked: string) =>
+        Effect.flatMap(props.session.get, (session) =>
+          session === null
+            ? Effect.void
+            : sdk.actions
+                .call(AnswerQuestion, { session: SessionId.make(session), question: first.entry, answer: picked })
+                .pipe(Effect.catchCause((cause) => Effect.logWarning("Could not answer the question", cause)))
+        )
+      return {
+        body: yield* View.child(QuestionBlock, {
+          face: memberFace(slice, first.who),
+          who: first.who,
+          question: first.question,
+          options: first.options,
+          answer,
+          armed: Reactive.map(answer, (now) => now === null),
+          onAnswer
+        })
+      }
+    })
+  )
+)((props) => <>{props.body}</>)
+
+const SecretRow = compose(
+  withProps({
+    secret: Props.Reactive(Schema.Any),
+    slice: Props.Reactive(Schema.String),
+    session: Props.Reactive(Schema.NullOr(Schema.String))
+  }),
+  withEffectProps(
+    Effect.fnUntraced(function* (props: {
+      readonly secret: Reactive.Reactive<Secret>
+      readonly slice: Reactive.Reactive<string>
+      readonly session: Reactive.Reactive<string | null>
+    }) {
+      const sdk = yield* Sdk
+      const first = yield* props.secret.get
+      const slice = yield* props.slice.get
+      const onStore = (value: string) =>
+        Effect.flatMap(props.session.get, (session) =>
+          session === null || value === ""
+            ? Effect.void
+            : sdk.actions
+                .call(StoreSecret, {
+                  session: SessionId.make(session),
+                  request: first.entry,
+                  value: Redacted.make(value)
+                })
+                .pipe(Effect.catchCause((cause) => Effect.logWarning("Could not store the secret", cause)))
+        )
+      return {
+        body: yield* View.child(SecretBlock, {
+          face: memberFace(slice, first.who),
+          who: first.who,
+          request: `${first.name}, ${first.reason}`,
+          name: first.name,
+          path: first.path,
+          stored: Reactive.map(props.secret, (now) => now.stored),
+          onStore
+        })
+      }
+    })
+  )
+)((props) => <>{props.body}</>)
+
 const ChatRow = compose(
   withProps({
     item: Props.Reactive(Schema.Any),
     slice: Props.Reactive(Schema.String),
-    onRetry: Props.Callback(Schema.String)
+    onRetry: Props.Callback(Schema.String),
+    session: Props.Reactive(Schema.NullOr(Schema.String))
   }),
   withEffectProps(
     Effect.fnUntraced(function* (props: {
       readonly item: Reactive.Reactive<ChatItem>
       readonly slice: Reactive.Reactive<string>
       readonly onRetry: (key: string) => Action
+      readonly session: Reactive.Reactive<string | null>
     }) {
       const first = yield* props.item.get
       if (first._tag === "Said") {
@@ -125,6 +207,14 @@ const ChatRow = compose(
           })
         }
       }
+      if (first._tag === "Ask") {
+        return { body: yield* View.child(AskRow, { ask: props.item, slice: props.slice, session: props.session }) }
+      }
+      if (first._tag === "Secret") {
+        return {
+          body: yield* View.child(SecretRow, { secret: props.item, slice: props.slice, session: props.session })
+        }
+      }
       return { body: yield* View.child(SendingRow, { sending: props.item, onRetry: props.onRetry(first.key) }) }
     })
   )
@@ -134,29 +224,29 @@ const ChatRow = compose(
   </div>
 ))
 
-const transcriptOf = (sdk: Sdk["Service"], agent: NodeName | null): Stream.Stream<ReadonlyArray<TranscriptEntry>> => {
-  if (agent === null) return Stream.make(noEntries)
+const appended = (seen: Transcript, entry: TranscriptEntry): Transcript => ({
+  ...seen,
+  entries: [...seen.entries, entry]
+})
+
+const transcriptOf = (sdk: Sdk["Service"], agent: NodeName | null): Stream.Stream<Transcript> => {
+  const empty: Transcript = { ...noTranscript, agent }
+  if (agent === null) return Stream.make(empty)
   return Stream.unwrap(
     Effect.map(sdk.actions.call(ListSessions, { agent }), (sessions) =>
       Option.match(Option.fromNullishOr(sessions[0]), {
-        onNone: () => Stream.make(noEntries),
+        onNone: () => Stream.make(empty),
         onSome: (session) =>
-          sdk.actions.call(WatchTranscript, { session: session.id }).pipe(
-            Stream.scan(
-              () => noEntries,
-              (seen: ReadonlyArray<TranscriptEntry>, entry: TranscriptEntry): ReadonlyArray<TranscriptEntry> => [
-                ...seen,
-                entry
-              ]
-            )
-          )
+          sdk.actions
+            .call(WatchTranscript, { session: session.id })
+            .pipe(Stream.scan(() => ({ ...empty, session: session.id }), appended))
       })
     )
   ).pipe(
     Stream.tapCause((cause) =>
       Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logWarning("The transcript stopped", cause)
     ),
-    Stream.catchCause(() => Stream.make(noEntries))
+    Stream.catchCause(() => Stream.make(empty))
   )
 }
 
@@ -193,9 +283,7 @@ export const Chat = define({
           noTranscript,
           Stream.concat(Stream.fromEffect(agent.get), agent.changes).pipe(
             Stream.changes,
-            Stream.switchMap((picked) =>
-              Stream.map(transcriptOf(sdk, picked), (entries): Transcript => ({ agent: picked, entries }))
-            )
+            Stream.switchMap((picked) => transcriptOf(sdk, picked))
           )
         )
         const both = yield* Reactive.zip(
@@ -215,6 +303,7 @@ export const Chat = define({
         const sendTyped = (text: string) => (text === "" ? Effect.void : sdk.commands.run(send, { text }))
         return {
           items,
+          session: Reactive.map(transcript, (now) => now.session),
           prompts: Reactive.map(items, promptsOf),
           active,
           slice: sdk.live.select(sliceName),
@@ -250,7 +339,7 @@ export const Chat = define({
       <div class="chat-body">
         <div class="chat-thread" role="log" aria-label="Messages" tabIndex={0}>
           <For each={props.items} by={(item) => item.key}>
-            {(item) => <ChatRow item={item} slice={props.slice} onRetry={props.onRetry} />}
+            {(item) => <ChatRow item={item} slice={props.slice} onRetry={props.onRetry} session={props.session} />}
           </For>
         </div>
         <div class="chat-rail">

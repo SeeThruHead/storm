@@ -1,7 +1,15 @@
 import * as Action from "@storm/framework/Action.ts"
-import { NodeName, SessionId } from "@storm/kernel/Ids.ts"
+import { EntryId, NodeName, SessionId } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
-import { AgentNotFound, SessionNotFound, SessionSummary, Status, TranscriptEntry } from "./Session.ts"
+import {
+  AgentNotFound,
+  AnswerRefused,
+  SecretRefused,
+  SessionNotFound,
+  SessionSummary,
+  Status,
+  TranscriptEntry
+} from "./Session.ts"
 
 export const ListAgents = Action.query("ListAgents", {
   description:
@@ -33,4 +41,27 @@ export const WatchTranscript = Action.stream("WatchTranscript", {
   error: SessionNotFound
 })
 
-export const SessionsActions = Action.group(ListAgents, WatchStatuses, ListSessions, WatchTranscript)
+export const AnswerQuestion = Action.command("AnswerQuestion", {
+  description:
+    "Answer a question an agent asked in its session. The answer goes back to the agent as its ask's result.",
+  payload: Schema.Struct({ session: SessionId, question: EntryId, answer: Schema.NonEmptyString }),
+  success: Schema.Void,
+  error: AnswerRefused
+})
+
+export const StoreSecret = Action.command("StoreSecret", {
+  description:
+    "Store a secret an agent asked for. The value goes to the vault only; the transcript records that it was stored, never the value.",
+  payload: Schema.Struct({ session: SessionId, request: EntryId, value: Schema.Redacted(Schema.NonEmptyString) }),
+  success: Schema.Void,
+  error: SecretRefused
+})
+
+export const SessionsActions = Action.group(
+  ListAgents,
+  WatchStatuses,
+  ListSessions,
+  WatchTranscript,
+  AnswerQuestion,
+  StoreSecret
+)

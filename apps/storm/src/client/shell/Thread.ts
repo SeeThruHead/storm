@@ -1,5 +1,5 @@
 import { MessageSent } from "@storm/graph/Flow.ts"
-import type { NodeName } from "@storm/kernel/Ids.ts"
+import type { EntryId, NodeName, SessionId } from "@storm/kernel/Ids.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { DateTime, Option, Schema } from "effect"
 
@@ -32,13 +32,41 @@ export type Sending = {
   readonly failed: string | null
 }
 
-export type ChatItem = Said | Tools | Sending
+export type Ask = {
+  readonly _tag: "Ask"
+  readonly key: string
+  readonly entry: EntryId
+  readonly who: NodeName
+  readonly at: DateTime.Utc
+  readonly question: string
+  readonly options: ReadonlyArray<string>
+  readonly answer: string | null
+}
 
-type Timed = { readonly at: DateTime.Utc; readonly item: Said | Tools }
+export type Secret = {
+  readonly _tag: "Secret"
+  readonly key: string
+  readonly entry: EntryId
+  readonly who: NodeName
+  readonly at: DateTime.Utc
+  readonly name: string
+  readonly reason: string
+  readonly path: string
+  readonly stored: boolean
+}
+export type ChatItem = Said | Tools | Ask | Secret | Sending
 
-export type Transcript = { readonly agent: NodeName | null; readonly entries: ReadonlyArray<TranscriptEntry> }
+type Recorded = Exclude<ChatItem, Sending>
 
-export const noTranscript: Transcript = { agent: null, entries: [] }
+type Timed = { readonly at: DateTime.Utc; readonly item: Recorded }
+
+export type Transcript = {
+  readonly agent: NodeName | null
+  readonly session: SessionId | null
+  readonly entries: ReadonlyArray<TranscriptEntry>
+}
+
+export const noTranscript: Transcript = { agent: null, session: null, entries: [] }
 
 const decodeTold = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ text: Schema.NonEmptyString })))
 
@@ -70,25 +98,56 @@ const tools = (entry: Extract<TranscriptEntry, { readonly _tag: "ToolCall" }>): 
   item: { _tag: "Tools", key: entry.id, calls: [{ key: entry.id, tool: entry.tool, summary: entry.summary }] }
 })
 
+type Context = {
+  readonly window: NodeName
+  readonly agent: NodeName
+  readonly entries: ReadonlyArray<TranscriptEntry>
+}
+
+const answerTo = (entries: ReadonlyArray<TranscriptEntry>, question: EntryId): string | null =>
+  entries.flatMap((entry) => (entry._tag === "Answered" && entry.question === question ? [entry.answer] : [])).at(0) ??
+  null
+
+const isStored = (entries: ReadonlyArray<TranscriptEntry>, request: EntryId): boolean =>
+  entries.some((entry) => entry._tag === "SecretStored" && entry.request === request)
+
+const userTurn = (window: NodeName, entry: Extract<TranscriptEntry, { readonly _tag: "UserTurn" }>) => {
+  const prefix = `${window}: `
+  return entry.text.startsWith(prefix) ? [said(entry.id, window, entry.text.slice(prefix.length), entry.at, true)] : []
+}
+
+const toolCall = ({ window, agent }: Context, entry: Extract<TranscriptEntry, { readonly _tag: "ToolCall" }>) => {
+  if (entry.tool !== tellTool(window)) return [tools(entry)]
+  return Option.match(decodeTold(entry.summary), {
+    onNone: () => [tools(entry)],
+    onSome: (told) => [said(`${entry.id}-told`, agent, told.text, entry.at, false), tools(entry)]
+  })
+}
+
 const fromEntry =
-  (window: NodeName, agent: NodeName) =>
+  (context: Context) =>
   (entry: TranscriptEntry): ReadonlyArray<Timed> => {
+    const { window, agent, entries } = context
     if (entry._tag === "AgentTurn") return [said(entry.id, agent, entry.text, entry.at, false)]
-    if (entry._tag === "UserTurn") {
-      const prefix = `${window}: `
-      return entry.text.startsWith(prefix)
-        ? [said(entry.id, window, entry.text.slice(prefix.length), entry.at, true)]
-        : []
+    if (entry._tag === "UserTurn") return userTurn(window, entry)
+    if (entry._tag === "ToolCall") return toolCall(context, entry)
+    if (entry._tag === "Question") {
+      const { id, at, question, options } = entry
+      const answer = answerTo(entries, id)
+      return [{ at, item: { _tag: "Ask", key: id, entry: id, who: agent, at, question, options, answer } }]
     }
-    if (entry.tool !== tellTool(window)) return [tools(entry)]
-    return Option.match(decodeTold(entry.summary), {
-      onNone: () => [tools(entry)],
-      onSome: (told) => [said(`${entry.id}-told`, agent, told.text, entry.at, false), tools(entry)]
-    })
+    if (entry._tag === "SecretAsked") {
+      const { id, at, name, reason, path } = entry
+      const stored = isStored(entries, id)
+      return [{ at, item: { _tag: "Secret", key: id, entry: id, who: agent, at, name, reason, path, stored } }]
+    }
+    return []
   }
 
 const fromTranscript = (window: NodeName, transcript: Transcript): ReadonlyArray<Timed> =>
-  transcript.agent === null ? [] : transcript.entries.flatMap(fromEntry(window, transcript.agent))
+  transcript.agent === null
+    ? []
+    : transcript.entries.flatMap(fromEntry({ window, agent: transcript.agent, entries: transcript.entries }))
 
 const voice = (item: Said): string => `${item.mine ? "" : item.who}\u0000${item.text}`
 
@@ -110,7 +169,7 @@ const uncovered =
     return countOf(seen, heard) > countOf(covered, heard) ? { seen, kept: [...so.kept, next] } : { ...so, seen }
   }
 
-const folded = (items: ReadonlyArray<Said | Tools>, next: Said | Tools): ReadonlyArray<Said | Tools> => {
+const folded = (items: ReadonlyArray<Recorded>, next: Recorded): ReadonlyArray<Recorded> => {
   const last = items.at(-1)
   if (next._tag !== "Tools" || last?._tag !== "Tools") return [...items, next]
   return [...items.slice(0, -1), { ...last, calls: [...last.calls, ...next.calls] }]

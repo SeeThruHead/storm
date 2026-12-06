@@ -1,5 +1,6 @@
-import { Predicate, Schema } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 import { Events, For, Props, Reactive, View, compose, withHandlers, withProps } from "spar"
+import type { Action } from "spar"
 import { Content } from "../content.ts"
 import { Live, liveMap } from "../live.ts"
 import { Avatar, Face } from "./Avatar.tsx"
@@ -219,6 +220,11 @@ const typedSecret = (form: HTMLFormElement): string => {
   return Predicate.isString(value) ? value : ""
 }
 
+const handedOver = (form: HTMLFormElement, onStore: (secret: string) => Action) => {
+  const secret = typedSecret(form)
+  return [Effect.sync(() => form.reset()), onStore(secret)]
+}
+
 export const SecretBlock = View.make(
   "SecretBlock",
   {
@@ -245,7 +251,7 @@ export const SecretBlock = View.make(
         class="secret-row"
         hidden={stored}
         onSubmit={Events.prevent((event: SubmitEvent & { readonly currentTarget: HTMLFormElement }) =>
-          onStore(typedSecret(event.currentTarget))
+          handedOver(event.currentTarget, onStore)
         )}
       >
         <input type="password" name="secret" autocomplete="off" placeholder={name} aria-label={name} />

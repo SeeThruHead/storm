@@ -76,7 +76,9 @@ describe("the session ledger in the fact log", () => {
         [undefined, recordedSession]
       )
       assert.deepStrictEqual(
-        afterRestart.map((entry) => (entry._tag === "ToolCall" ? entry.tool : entry.text)),
+        afterRestart.map((entry) =>
+          entry._tag === "UserTurn" || entry._tag === "AgentTurn" ? entry.text : entry._tag
+        ),
         ["storm-lead (again): Is step 2 done?"]
       )
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer))

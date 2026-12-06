@@ -34,6 +34,8 @@ const shape = (items: ReadonlyArray<ChatItem>): ReadonlyArray<string> =>
   items.map((item) => {
     if (item._tag === "Said") return `${item.mine ? "me" : item.who}: ${item.text}`
     if (item._tag === "Tools") return `tools: ${item.calls.map((call) => call.tool).join(", ")}`
+    if (item._tag === "Ask") return `asks: ${item.question} -> ${item.answer ?? "unanswered"}`
+    if (item._tag === "Secret") return `secret: ${item.name} ${item.stored ? "stored" : "wanted"}`
     return `sending: ${item.text}`
   })
 
@@ -44,6 +46,7 @@ describe("thread", () => {
       [sent(window, pm, "Plan it", 1), sent(pm, window, "Got it", 5), sent(pm, lead, "Not for Shane", 6)],
       {
         agent: pm,
+        session: null,
         entries: [
           { _tag: "UserTurn", id: entryId(1), at: at(2), text: "Plan it" },
           tool(2, "read", 3),
@@ -67,7 +70,7 @@ describe("thread", () => {
     const items = thread(
       window,
       [sent(window, pm, "Wait", 2)],
-      { agent: pm, entries: [tool(1, "read", 1), tool(2, "bash", 3)] },
+      { agent: pm, session: null, entries: [tool(1, "read", 1), tool(2, "bash", 3)] },
       []
     )
 
@@ -77,8 +80,8 @@ describe("thread", () => {
   it("shows only the window's messages with the agent whose chat is open", () => {
     const messages = [sent(window, pm, "For the PM", 1), sent(pm, window, "Got it", 2)]
 
-    assert.deepStrictEqual(shape(thread(window, messages, { agent: lead, entries: [] }, [])), [])
-    assert.deepStrictEqual(shape(thread(window, messages, { agent: pm, entries: [] }, [])), [
+    assert.deepStrictEqual(shape(thread(window, messages, { agent: lead, session: null, entries: [] }, [])), [])
+    assert.deepStrictEqual(shape(thread(window, messages, { agent: pm, session: null, entries: [] }, [])), [
       "me: For the PM",
       "storm-pm: Got it"
     ])
@@ -91,7 +94,7 @@ describe("thread", () => {
       { _tag: "UserTurn", id: entryId(3), at: at(3), text: "storm-lead: Status?" }
     ]
 
-    assert.deepStrictEqual(shape(thread(window, [], { agent: pm, entries }, [])), ["me: Are you there?"])
+    assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries }, [])), ["me: Are you there?"])
   })
 
   it("shows a message once when both the flow and the transcript have it", () => {
@@ -107,7 +110,7 @@ describe("thread", () => {
       }
     ]
 
-    assert.deepStrictEqual(shape(thread(window, messages, { agent: pm, entries }, [])), [
+    assert.deepStrictEqual(shape(thread(window, messages, { agent: pm, session: null, entries }, [])), [
       "me: ok",
       "storm-pm: Hello",
       "tools: tell_storm_window",
@@ -121,10 +124,31 @@ describe("thread", () => {
       { _tag: "ToolCall", id: entryId(2), at: at(2), tool: "tell_storm_window", summary: '{"text":"Loud and clear"}' }
     ]
 
-    assert.deepStrictEqual(shape(thread(window, [], { agent: pm, entries }, [])), [
+    assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries }, [])), [
       "tools: read",
       "storm-pm: Loud and clear",
       "tools: tell_storm_window"
+    ])
+  })
+
+  it("shows a question with its answer and a secret request as stored once the transcript says so", () => {
+    const entries: ReadonlyArray<TranscriptEntry> = [
+      { _tag: "Question", id: entryId(1), at: at(1), question: "Rail or composer?", options: ["Rail", "Composer"] },
+      { _tag: "SecretAsked", id: entryId(2), at: at(2), name: "Gitea token", reason: "to open PRs", path: "shared/x" },
+      { _tag: "Answered", id: entryId(3), at: at(3), question: entryId(1), answer: "Composer" }
+    ]
+    const stored: ReadonlyArray<TranscriptEntry> = [
+      ...entries,
+      { _tag: "SecretStored", id: entryId(4), at: at(4), request: entryId(2) }
+    ]
+
+    assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries }, [])), [
+      "asks: Rail or composer? -> Composer",
+      "secret: Gitea token wanted"
+    ])
+    assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries: stored }, [])), [
+      "asks: Rail or composer? -> Composer",
+      "secret: Gitea token stored"
     ])
   })
 })

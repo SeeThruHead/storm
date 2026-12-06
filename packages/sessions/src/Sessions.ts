@@ -1,7 +1,15 @@
-import type { NodeName, SessionId } from "@storm/kernel/Ids.ts"
+import type { EntryId, NodeName, SessionId } from "@storm/kernel/Ids.ts"
 import { Context } from "effect"
-import type { Effect, Stream } from "effect"
-import type { AgentNotFound, SessionNotFound, SessionSummary, Status, TranscriptEntry } from "./Session.ts"
+import type { Effect, Redacted, Stream } from "effect"
+import type {
+  AgentNotFound,
+  AnswerRefused,
+  SecretRefused,
+  SessionNotFound,
+  SessionSummary,
+  Status,
+  TranscriptEntry
+} from "./Session.ts"
 
 export class Sessions extends Context.Service<
   Sessions,
@@ -10,5 +18,11 @@ export class Sessions extends Context.Service<
     readonly statuses: Stream.Stream<Status>
     readonly sessions: (agent: NodeName) => Effect.Effect<ReadonlyArray<SessionSummary>, AgentNotFound>
     readonly transcript: (session: SessionId) => Stream.Stream<TranscriptEntry, SessionNotFound>
+    readonly answer: (session: SessionId, question: EntryId, answer: string) => Effect.Effect<void, AnswerRefused>
+    readonly storeSecret: (
+      session: SessionId,
+      request: EntryId,
+      value: Redacted.Redacted
+    ) => Effect.Effect<void, SecretRefused>
   }
 >()("@storm/sessions/Sessions") {}

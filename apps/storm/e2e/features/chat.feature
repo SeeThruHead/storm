@@ -28,3 +28,13 @@ Feature: Chatting with a slice's leader
     When I open "storm-pm"'s card on the team strip
     Then the chat is with "storm-pm"
     And I see my message "Only for the PM" in the chat
+
+  Scenario: Answering a question an agent asked
+    Then "storm-pm" asks "Which should I build first, the message rail or the composer?"
+    When I answer "The composer"
+    Then the question shows I answered "The composer"
+
+  Scenario: Storing a secret an agent asked for
+    When I store "gitea-value-8c41f" as the "Gitea token"
+    Then the secret request says the "Gitea token" is stored
+    And "gitea-value-8c41f" is nowhere in the page
