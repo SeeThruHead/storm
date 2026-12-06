@@ -18,3 +18,6 @@ Contracts for what the client needs, defined once through packages/framework Act
 
 Every client call goes through these contracts; each Fake layer has unit tests; a test proves the server builds with the Fake layers and answers each RPC; no client code imports a Fake.
 
+
+## Correction: Graph, not Topology (Shane, via PM)
+The graph is instantiated and data flows through it (design page, section 6). No authorize, Permit or Refused, and no permit argument on any context's write. Rename packages/topology to packages/graph (and its AGENTS.md row) in this PR. The Graph contract for the client: the graph value, mapping and processes, `apply(edit)` to rewire, and a live `flow` stream (message along an edge, item enqueued or taken, machine state changed, node up, asleep or down) that the Fake emits as it ticks, deterministic under TestClock.

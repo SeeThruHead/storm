@@ -97,7 +97,7 @@ main { padding: 24px 16px 64px; }
 <p class="meta"><span><b>From</b> storm-lead</span><span><b>Updated</b> 5 Dec 2026</span><span><b>Status</b> first cut for Shane to correct; nothing built beyond the repo scaffold</span></p>
 <nav class="toc"><a href="#modules">Modules</a><a href="#primitives">Primitives</a><a href="#contexts">Contexts</a><a href="#context-map">Context map</a><a href="#event-flow">Event flow</a><a href="#graph-language">Graph language</a><a href="#views">Views from the graph</a><a href="#observability">Observability</a><a href="#prior-systems">Earlier systems</a><a href="#findings">Spike findings</a><a href="#questions">Questions</a><a href="#order">Order</a></nav>
 
-<p class="summary">The short version: Storm is fifteen packages. Nine are business areas (bounded contexts) that never import each other. They are built on one shared package of primitives (event log, queues, inboxes, state machines, wait-for-answer slots), each a thin wrapper over what Effect already ships. The rest are shared code, the UI kit, the terminal, and the app that composes them. One of them, <strong>Topology</strong>, holds the agent graph and is the single authority on who may do what: every action asks it first and gets back either a permit or a refusal that names the missing edge. The graph itself is written in a small typed language (TypeScript in, JSON out) that the editor, the CLI and MCP all read and write.</p>
+<p class="summary">The short version: Storm is fifteen packages. Nine are business areas (bounded contexts) that never import each other. They are built on one shared package of primitives (event log, queues, inboxes, state machines, wait-for-answer slots), each a thin wrapper over what Effect already ships. The rest are shared code, the UI kit, the terminal, and the app that composes them. One of them, <strong>Graph</strong>, brings the agent graph up as a running system, the way Docker Compose brings up Redis and Postgres and wires them together. Each node is a live thing: the agent lives in its node, a queue node is the queue, a channel node is the channel. Messages travel along edges, and a message can only go where an edge carries it, so the wiring is the permission and nothing asks the graph a question. Editing the graph rewires the running system, and you can watch it work. The graph itself is written in a small typed language (TypeScript in, JSON out) that the editor, the CLI and MCP all read and write.</p>
 
 <section id="modules">
 <h2>1. The modules</h2>
@@ -106,21 +106,21 @@ main { padding: 24px 16px 64px; }
 <table>
 <thead><tr><th>Module</th><th>Kind</th><th>Owns</th><th>Public service (first cut)</th></tr></thead>
 <tbody>
-<tr><td><code>@storm/topology</code></td><td><span class="tag core">core</span></td><td>the agent graph, capabilities, edges, visibility, the DSL</td><td><code>Graph.define</code>, <code>Graph.decode</code>, <code>Graph.merge</code>; service <code>Topology</code>: <code>authorize(actor, act)</code> giving a <code>Permit</code> or a <code>Refused</code> naming the missing edge, <code>change(permit, edit)</code> for live rewiring, <code>visibleTo(human)</code></td></tr>
-<tr><td><code>@storm/sessions</code></td><td><span class="tag core">core</span></td><td>live agents and shells on this machine, their status, transcript and terminal. Each machine's server owns every session and keeps it running when the web client closes or restarts; clients attach and detach</td><td><code>Sessions</code>: <code>start(permit, agent, workUnit)</code>, <code>send(session, input)</code>, <code>stop</code>, <code>status</code> (stream), <code>transcript</code> (stream), <code>terminal</code> (byte stream); <code>Chat</code>, one layer per way of driving an agent; the terminal keeper with its holder process</td></tr>
+<tr><td><code>@storm/graph</code></td><td><span class="tag core">core</span></td><td>the agent graph as a running system: the definition and its DSL, bringing every node up, the wiring along edges, rewiring, and the live flow</td><td><code>Graph.define</code>, <code>Graph.decode</code>, <code>Graph.merge</code>; service <code>Graph</code>: <code>up(graph, kinds)</code> giving a running graph, <code>node(name)</code> giving that node's ports (one per edge, nothing else), <code>apply(edit)</code> to rewire while it runs, <code>flow</code> (stream: a message along an edge, an item into or out of a queue, a machine changing state, a node up or down), <code>visibleTo(human)</code></td></tr>
+<tr><td><code>@storm/sessions</code></td><td><span class="tag core">core</span></td><td>live agents and shells on this machine, their status, transcript and terminal. Each machine's server owns every session and keeps it running when the web client closes or restarts; clients attach and detach</td><td><code>Sessions</code>: the agent and pool node kinds (an agent node owns its session and is reached only through its ports), <code>start(agent, workUnit)</code>, <code>send(session, input)</code>, <code>stop</code>, <code>status</code> (stream), <code>transcript</code> (stream), <code>terminal</code> (byte stream); <code>Chat</code>, one layer per way of driving an agent; the terminal keeper with its holder process</td></tr>
 <tr><td><code>@storm/conversation</code></td><td><span class="tag core">core</span></td><td>transcript entries into chat blocks</td><td>pure functions, no service: <code>blocks(harness, entries)</code>, <code>fold(blocks)</code> for sub-agent traffic; a block is a tagged union (text, tool, diff, todo, question, secret, approval)</td></tr>
-<tr><td><code>@storm/comms</code></td><td><span class="tag core">core</span></td><td>messages, channels, threads, mentions, wake rules, pending asks</td><td><code>Comms</code>: <code>post(permit, draft)</code>, <code>thread(id)</code>, <code>feed(viewer, filter)</code> honouring <code>shown</code>, <code>ask(permit, question)</code>, <code>answer(ask, reply)</code>; outbound channels (phone push, Slack mirror) as layers</td></tr>
-<tr><td><code>@storm/work</code></td><td><span class="tag support">supporting</span></td><td>tickets, comments, states, links, assignees; local store plus sync</td><td><code>Work</code>: <code>create</code>, <code>comment</code>, <code>move</code>, <code>assign</code>, <code>link</code>, <code>list(query)</code> (never waits on the network); <code>Tracker</code> service with layers for tk, Linear, Jira; sync through an outbox with idempotency keys</td></tr>
-<tr><td><code>@storm/automations</code></td><td><span class="tag support">supporting</span></td><td>triggers, targets, runs</td><td><code>Automations</code>: <code>schedule(permit, trigger, target, message)</code>, <code>pause</code>, <code>list</code> (last result, next run), <code>runs(id)</code>; runs on cluster cron</td></tr>
-<tr><td><code>@storm/artifacts</code></td><td><span class="tag support">supporting</span></td><td>files and pages agents produce, and viewer data</td><td><code>Artifacts</code>: <code>publish(permit, file)</code>, <code>list(viewer)</code>, <code>open(id)</code> giving a typed view (code, markdown, HTML, image, PDF, diff)</td></tr>
-<tr><td><code>@storm/identity</code></td><td><span class="tag generic">generic</span></td><td>principals, stable addresses, sign-in, the vault</td><td><code>Identity</code>: <code>resolve(address)</code>, <code>principal(id)</code>; <code>Vault</code>: <code>request(permit, name)</code>, <code>provide(request, secret)</code>, <code>use(handle)</code>, so a secret never enters a message</td></tr>
+<tr><td><code>@storm/comms</code></td><td><span class="tag core">core</span></td><td>messages, channels, threads, mentions, wake rules, pending asks</td><td><code>Comms</code>: the channel node kind (a post sent to a channel node fans out along its edges), the message model every edge carries, <code>thread(id)</code>, <code>feed(viewer, filter)</code> honouring <code>shown</code>, <code>ask(question)</code>, <code>answer(ask, reply)</code>; outbound channels (phone push, Slack mirror) as layers</td></tr>
+<tr><td><code>@storm/work</code></td><td><span class="tag support">supporting</span></td><td>tickets, comments, states, links, assignees; local store plus sync</td><td><code>Work</code>: the queue and board node kinds (enqueueing is a message sent to the queue node), <code>create</code>, <code>comment</code>, <code>move</code>, <code>assign</code>, <code>link</code>, <code>list(query)</code> (never waits on the network); <code>Tracker</code> service with layers for tk, Linear, Jira; sync through an outbox with idempotency keys</td></tr>
+<tr><td><code>@storm/automations</code></td><td><span class="tag support">supporting</span></td><td>triggers, targets, runs</td><td><code>Automations</code>: the schedule node kind (it fires a message along its edge), <code>schedule(trigger, target, message)</code>, <code>pause</code>, <code>list</code> (last result, next run), <code>runs(id)</code>; runs on cluster cron</td></tr>
+<tr><td><code>@storm/artifacts</code></td><td><span class="tag support">supporting</span></td><td>files and pages agents produce, and viewer data</td><td><code>Artifacts</code>: the doc node kind, <code>publish(file)</code>, <code>list(viewer)</code>, <code>open(id)</code> giving a typed view (code, markdown, HTML, image, PDF, diff)</td></tr>
+<tr><td><code>@storm/identity</code></td><td><span class="tag generic">generic</span></td><td>principals, stable addresses, sign-in, the vault</td><td><code>Identity</code>: <code>resolve(address)</code>, <code>principal(id)</code>; <code>Vault</code>: <code>request(name)</code>, <code>provide(request, secret)</code>, <code>use(handle)</code>, so a secret never enters a message</td></tr>
 <tr><td><code>@storm/cluster</code></td><td><span class="tag generic">generic</span></td><td>nodes, membership, ownership, the work/home boundary</td><td><code>Node</code>: <code>self</code>, <code>members</code> (stream), <code>owner(entity)</code>; <code>Placement</code>: where a fact may be stored (work facts never on a home node)</td></tr>
 <tr><td><code>@storm/primitives</code></td><td>shared</td><td>the general building blocks under the contexts (<a href="#primitives">section 2</a>)</td><td>thin typed wrappers over Effect: <code>EventLog</code>, <code>WorkQueue</code>, <code>Topic</code>, <code>Inbox</code>, <code>Machine</code>, <code>Ask</code> (wait-for-answer), <code>Timer</code>, <code>Projection</code>; each marked durable or live in its type</td></tr>
-<tr><td><code>@storm/framework</code></td><td>shared</td><td>one action definition, config, tracing</td><td><code>Action.command</code> and <code>Action.query</code> give the RPC, the CLI command and the MCP tool from one definition, with the Topology check built in; the config module; OpenTelemetry setup</td></tr>
+<tr><td><code>@storm/framework</code></td><td>shared</td><td>one action definition, config, tracing</td><td><code>Action.command</code> and <code>Action.query</code> give the RPC, the CLI command and the MCP tool from one definition; every caller acts as a node (you as your human node, an agent as its own), so an action that sends goes out through that node's ports; the config module; OpenTelemetry setup</td></tr>
 <tr><td><code>@storm/kernel</code></td><td>shared</td><td>branded ids, actor, time</td><td>schemas and pure helpers only; no service</td></tr>
 <tr><td><code>@storm/design-system</code></td><td>UI</td><td>Storm's tokens, theme object and components on Spar</td><td>a <code>Theme</code> (tokens, parts, icons, density) and the components (team card, status strip, transcript blocks, inline cards, scheduler, ticket views)</td></tr>
 <tr><td><code>@storm/terminal</code></td><td>UI</td><td>the terminal as a swappable service</td><td><code>Terminal</code>: <code>attach(stream)</code>, <code>resize</code>, <code>focus</code>; xterm.js layer now (your Source Code Pro and Nerd Font setup), Ghostty layer in a native build</td></tr>
-<tr><td><code>apps/storm</code></td><td>composition</td><td>the node: handlers, policies, server, web app</td><td>one handler per action, the policies module, the layers composed into one server per machine plus the web app; a different ADE is a different app over the same packages</td></tr>
+<tr><td><code>apps/storm</code></td><td>composition</td><td>the node: handlers, policies, server, web app</td><td>one handler per action, the policies module, the node-kind registry (which context brings up which kind of node, so Graph never imports a context), the layers composed into one server per machine plus the web app; a different ADE is a different app over the same packages</td></tr>
 </tbody>
 </table>
 </div>
@@ -128,7 +128,7 @@ main { padding: 24px 16px 64px; }
 <h3>How work crosses modules (a decision for you)</h3>
 <p>Your brief points at sth-life: domains that never import each other, handlers that orchestrate, with an internal bus where things cross. My proposal:</p>
 <ul>
-<li><strong>Commands are orchestrated.</strong> Every action (from the UI, CLI or MCP, all one definition) is one handler that reads top to bottom: ask Topology for a permit, then call the modules it needs in order. Reordering a step is an edit to one file.</li>
+<li><strong>Commands are orchestrated.</strong> Every action (from the UI, CLI or MCP, all one definition) is one handler that reads top to bottom, acting as the node that called it: it sends along that node's edges and calls the modules it needs in order. There is no check to remember, because a node has no way to send where it has no edge. Reordering a step is an edit to one file.</li>
 <li><strong>Facts are published.</strong> Each module appends what happened to a durable cluster log (schema'd, versioned, only ever added to).</li>
 <li><strong>"Whenever X, do Y" lives in one place.</strong> The board's policies (route an unaddressed ask to the slice's PM, tell the lead when an agent is blocked, deploy when main is green) are each one small file in a policies module that reads a fact and calls a handler. Automations are the same thing made by you or an agent at run time, stored as data. Nothing else listens to the log, so "what happens after X" always has one answer you can find.</li>
 </ul>
@@ -151,7 +151,7 @@ main { padding: 24px 16px 64px; }
 <table>
 <thead><tr><th>Primitive</th><th>What Storm needs</th><th>What Effect 4.2 gives</th><th>Durability</th><th>Built on it</th></tr></thead>
 <tbody>
-<tr><td>Event log</td><td>append facts, replay into projections, sync between nodes</td><td><code>effect/eventlog</code>: <code>EventLog</code> (typed event groups, the journal entry commits only after its handler succeeds), <code>EventJournal</code> (replay, memory, IndexedDB and SQL journals), remote replicas with encryption and compaction. Not used for facts: Macro's failure is in the source. A client write commits locally first, and a write the server refuses is resent forever with nothing to drop it, blocking every write behind it. Pick: <strong>a plain table on <code>effect/sql</code></strong>, as Macro and sth-life do: a command is checked, then appended with its projections and outbox rows in one transaction, so a refused command records nothing; ids are unique; subscribers save their position in the same transaction. EventLog or LiveStore can serve as a read replica in the browser, never as where facts are decided.</td><td><span class="tag durable">durable</span></td><td>every context's facts; Topology's graph changes; the policies module reads it</td></tr>
+<tr><td>Event log</td><td>append facts, replay into projections, sync between nodes</td><td><code>effect/eventlog</code>: <code>EventLog</code> (typed event groups, the journal entry commits only after its handler succeeds), <code>EventJournal</code> (replay, memory, IndexedDB and SQL journals), remote replicas with encryption and compaction. Not used for facts: Macro's failure is in the source. A client write commits locally first, and a write the server refuses is resent forever with nothing to drop it, blocking every write behind it. Pick: <strong>a plain table on <code>effect/sql</code></strong>, as Macro and sth-life do: a command is checked, then appended with its projections and outbox rows in one transaction, so a refused command records nothing; ids are unique; subscribers save their position in the same transaction. EventLog or LiveStore can serve as a read replica in the browser, never as where facts are decided.</td><td><span class="tag durable">durable</span></td><td>every context's facts; every edit to the graph; the policies module reads it</td></tr>
 <tr><td>Durable work queue</td><td>claim, ack, retry, dead letter, idempotency key</td><td><code>PersistedQueue</code> (schema-encoded items, one taken at a time inside a scope, id dedupe, retries, dead letter; memory, Redis and SQL stores) and <code>workflow/DurableQueue</code> (a workflow hands work to a worker and resumes with its result). At-least-once, so handlers are idempotent. Use.</td><td><span class="tag durable">durable</span></td><td>Work (team queues, the tracker outbox), the graph's <code>queue</code> nodes, Comms' outbound outbox</td></tr>
 <tr><td>Pub/sub topic</td><td>fan a message out to everyone on a channel</td><td><code>PubSub</code>, <code>TxPubSub</code>: in memory only. Nothing in Effect is a durable topic. Use for live fan-out; a durable channel is an event log append plus a cursor per member's inbox.</td><td><span class="tag live">live</span> over a durable log</td><td>Comms channels, live UI updates</td></tr>
 <tr><td>Per-agent inbox</td><td>a queue per agent address plus a wake rule</td><td>Cluster <code>Entity</code> (one per id, routed to the runner that owns its shard; RPC protocol from an <code>RpcGroup</code>) with persisted messages in <code>MessageStorage</code> (saved, found again after a restart, duplicates tracked). The wake rule is Storm code in the entity's handler. Use.</td><td><span class="tag durable">durable</span></td><td>Comms (mentions, wake), Automations' targets</td></tr>
@@ -200,7 +200,7 @@ main { padding: 24px 16px 64px; }
 <table>
 <thead><tr><th>Context</th><th>Kind</th><th>What it owns, in its own words</th><th>Events from the board that land here</th></tr></thead>
 <tbody>
-<tr><td><strong>Topology</strong><br><code>@storm/topology</code></td><td><span class="tag core">core</span></td><td>The graph: nodes (humans, agents, pools, channels, queues, state machines, schedules, work units), their capabilities (converse, spawn, orchestrate, approve, observe), edges (talks, spawns, reports, takes, fires, observes, advises) and what each shows to the human. Answers "may this node do this?"</td><td>Team Created, PM Appointed, Tech Lead Appointed, Worker Added, Slice Assigned, Responsibilities Written</td></tr>
+<tr><td><strong>Graph</strong><br><code>@storm/graph</code></td><td><span class="tag core">core</span></td><td>The graph as a running system: nodes (humans, agents, pools, channels, queues, boards, docs, state machines, schedules, work units), their capabilities (converse, spawn, orchestrate, approve, observe), edges (talks, spawns, reports, takes, fires, observes, advises) and what each shows to the human. It brings every node up through the context that owns its kind, connects the edges, rewires when the graph changes, and reports everything moving through it as a flow.</td><td>Team Created, PM Appointed, Tech Lead Appointed, Worker Added, Slice Assigned, Responsibilities Written</td></tr>
 <tr><td><strong>Sessions</strong><br><code>@storm/sessions</code></td><td><span class="tag core">core</span></td><td>A running agent or shell, owned by the node on the machine it runs on: started, working, asleep, blocked, unreachable, ended. Its terminal stream and its raw transcript.</td><td>Session Started, Work Started, Agent Blocked, Usage Limit Hit, Agent Fell Asleep, Agent Woken, Session Opened As Terminal</td></tr>
 <tr><td><strong>Conversation</strong><br><code>@storm/conversation</code></td><td><span class="tag core">core</span></td><td>Turns a harness transcript (Claude Code, Codex, Pi, OpenCode) into chat blocks: text, tool cards, diffs, todos, questions, sub-agent traffic folded. Pure, no state of its own.</td><td>(shown, not stored: every message Shane reads in an agent's chat)</td></tr>
 <tr><td><strong>Comms</strong><br><code>@storm/comms</code></td><td><span class="tag core">core</span></td><td>One message model for chat, room posts and agent-to-agent traffic: channels, threads, mentions, wake rules, visibility. Questions, approvals and secret requests are messages that wait for an answer.</td><td>Ask Spoken, Ask Typed, Ask Routed To PM, Message Posted To Lead, Question Raised To PM, Question Escalated To Shane, Approval Requested, Approval Given, Notification Sent, Reply Sent From Lock Screen, Correction Given</td></tr>
@@ -212,16 +212,16 @@ main { padding: 24px 16px 64px; }
 </tbody>
 </table>
 </div>
-<p>The delivery phase of the board (Tests Passed, Branch Pushed, Pull Request Opened, Change Merged, Deploy Finished, Live Check Passed) happens in Git, the forge and CI, outside Storm. Storm hears about it as outside events: they move a work unit's state machine in Topology and can fire automations. Persistent memory is left out of this cut on purpose; see the questions at the end.</p>
+<p>The delivery phase of the board (Tests Passed, Branch Pushed, Pull Request Opened, Change Merged, Deploy Finished, Live Check Passed) happens in Git, the forge and CI, outside Storm. Storm hears about it as outside events: they arrive as messages at a work unit's state machine node and can fire automations. Persistent memory is left out of this cut on purpose; see the questions at the end.</p>
 <p>Not contexts but packages: <code>kernel</code> (branded ids, time), <code>framework</code> (one action definition that gives the RPC, the CLI command and the MCP tool, the config module, tracing), <code>design-system</code> (Storm's own tokens and components on Spar) and <code>terminal</code> (the terminal as a service: xterm.js now, Ghostty in a native build).</p>
 
 </section>
 
 <section id="context-map">
 <h2>4. The context map</h2>
-<p>Topology sits above everything as the authority; Cluster sits below everything as the place things run. The contexts in between never call each other directly.</p>
-<div class="map" role="img" aria-label="Context map: Topology on top, seven contexts in the middle, Cluster at the bottom, outside systems underneath">
-  <div class="band top"><strong>Topology</strong><span>the graph; issues permits; publishes the graph schema every other context reads (published language)</span></div>
+<p>Graph sits above the contexts as the wiring, not an authority: it brings their nodes up and connects them, the way Compose starts containers and joins them to networks. Cluster sits below everything as the place things run. The contexts in between never call each other directly; their nodes talk only along edges.</p>
+<div class="map" role="img" aria-label="Context map: Graph on top, seven contexts in the middle, Cluster at the bottom, outside systems underneath">
+  <div class="band top"><strong>Graph</strong><span>the graph brought up and wired; each context supplies the node kinds it owns; publishes the graph schema and the flow (published language)</span></div>
   <div class="row">
     <div class="box core"><strong>Sessions</strong>owns live agents and shells</div>
     <div class="box core"><strong>Conversation</strong>transcript to chat, pure</div>
@@ -246,11 +246,11 @@ main { padding: 24px 16px 64px; }
 <table>
 <thead><tr><th>Upstream</th><th>Downstream</th><th>Pattern</th><th>What crosses</th></tr></thead>
 <tbody>
-<tr><td>Topology</td><td>every context</td><td>Open host, published language</td><td>The graph schema and permits. A context accepts a <code>Permit</code> value and never reads the graph to decide on its own.</td></tr>
+<tr><td>Graph</td><td>every context</td><td>Open host, published language</td><td>The graph schema, the node-kind interface (bring a node up from its definition, hand it its ports, take it down) and the flow schema. A context implements its node kinds and never reads the graph to decide anything: a node only has the ports its edges gave it.</td></tr>
 <tr><td>Harnesses</td><td>Sessions, Conversation</td><td>Anti-corruption layer</td><td>Each harness's process control and transcript format, translated into one Session model and one block model. A new harness is one adapter.</td></tr>
 <tr><td>Sessions</td><td>Conversation</td><td>Customer and supplier</td><td>Raw transcript entries in, chat blocks out. Conversation never touches a process.</td></tr>
 <tr><td>Trackers</td><td>Work</td><td>Anti-corruption layer</td><td>Jira, Linear and tk shapes, translated into Work's ticket. Jira's adapter only exists in a work deployment.</td></tr>
-<tr><td>Forge and CI</td><td>Topology (work units), Automations</td><td>Anti-corruption layer</td><td>"PR opened", "CI failed" as outside events with a stable id, so a repeat is ignored.</td></tr>
+<tr><td>Forge and CI</td><td>Work-unit machine nodes, Automations</td><td>Anti-corruption layer</td><td>"PR opened", "CI failed" as outside events with a stable id, so a repeat is ignored.</td></tr>
 <tr><td>Cluster</td><td>every context</td><td>Shared kernel (small)</td><td>Node ids, addresses, entity ownership. Kept tiny so it can't grow into a junk drawer.</td></tr>
 <tr><td>Identity</td><td>Comms, Sessions</td><td>Customer and supplier</td><td>A secret request is a Comms message; the answer goes to Identity's vault and only a handle comes back to the asking session.</td></tr>
 </tbody>
@@ -268,13 +268,13 @@ main { padding: 24px 16px 64px; }
 <tbody>
 <tr><td>1</td><td>Ask Spoken / Ask Typed</td><td>Comms</td><td>You talk to the PM node (a <code>talks</code> edge, shown always).</td></tr>
 <tr><td>2</td><td>Ask Routed To PM</td><td>Comms</td><td><em>An ask with no target goes to the PM of its slice</em> (policy reads the graph).</td></tr>
-<tr><td>3</td><td>Ticket Created, Ticket Assigned To Team</td><td>Work</td><td>The PM's action; permit from its <code>converse</code> and the team's queue edge.</td></tr>
+<tr><td>3</td><td>Ticket Created, Ticket Assigned To Team</td><td>Work</td><td>The PM sends the ticket to the team's queue node along its edge.</td></tr>
 <tr><td>4</td><td>Plan Posted, Work Split Across Workers</td><td>Work, Comms</td><td>The lead posts the plan; tickets go on the team's queue.</td></tr>
-<tr><td>5</td><td>Session Started</td><td>Sessions</td><td>The lead spawns a worker; permit from <code>spawns(lead, workers)</code>. The pool creates the work unit (worktree, dev server, tests), hidden from you.</td></tr>
+<tr><td>5</td><td>Session Started</td><td>Sessions</td><td>The lead spawns a worker along its <code>spawns(lead, workers)</code> edge. The pool creates the work unit (worktree, dev server, tests), hidden from you.</td></tr>
 <tr><td>6</td><td>Message Posted To Lead</td><td>Comms</td><td><code>reports(workers, lead, shown: never)</code>: visible one click away, never in your feed.</td></tr>
 <tr><td>7</td><td>Secret Requested, Approval Requested</td><td>Comms, Identity</td><td>Escalates along edges to the nearest node with <code>approve</code>, then to you as an inline card.</td></tr>
 <tr><td>8</td><td>Agent Blocked, Usage Limit Hit</td><td>Sessions</td><td><em>Tell its lead, then the PM</em>; <em>out of tokens, sleep on a durable timer and carry on in the same conversation</em> (Tether's way).</td></tr>
-<tr><td>9</td><td>Pull Request Opened, Change Merged, Deploy Finished</td><td>outside, into Topology</td><td>Forge events move the work unit's state machine.</td></tr>
+<tr><td>9</td><td>Pull Request Opened, Change Merged, Deploy Finished</td><td>outside, into a machine node</td><td>Forge events arrive as messages at the work unit's state machine node.</td></tr>
 <tr><td>10</td><td>Artifact Produced</td><td>Artifacts</td><td>Shown in the built-in viewer, on any device.</td></tr>
 <tr><td>11</td><td>Ticket Done, Result Summarised</td><td>Work, Comms</td><td>The PM closes and summarises; <em>notify your phone and watch</em>.</td></tr>
 <tr><td>12</td><td>Correction Given, Rule Proposed</td><td>Comms</td><td><em>A correction with context proposes a rule fix</em> (the headless miner node, along an <code>advises</code> edge).</td></tr>
@@ -287,7 +287,7 @@ main { padding: 24px 16px 64px; }
 <section id="graph-language">
 <h2>6. The agent-graph language, first sketch</h2>
 <p>Written in TypeScript the way Forkyard's stack file is: a typed builder you fill in, with node names and capabilities checked by the compiler. Its output is a plain schema'd value that round-trips to JSON, and the JSON is what the Node-RED-style editor, the CLI and MCP read and write. Nobody writes their own Effect to set up a team. This is your current team, expressed in it:</p>
-<pre><code><span class="t-kw">import</span> { <span class="t-typ">Graph</span>, <span class="t-typ">Layout</span>, <span class="t-typ">Node</span> } <span class="t-kw">from</span> <span class="t-str">"@storm/topology"</span>
+<pre><code><span class="t-kw">import</span> { <span class="t-typ">Graph</span>, <span class="t-typ">Layout</span>, <span class="t-typ">Node</span> } <span class="t-kw">from</span> <span class="t-str">"@storm/graph"</span>
 
 <span class="t-kw">export</span> <span class="t-kw">default</span> <span class="t-typ">Graph</span>.<span class="t-call">define</span>({
   name: <span class="t-str">"storm"</span>,
@@ -339,7 +339,7 @@ main { padding: 24px 16px 64px; }
 <h3>What the compiler refuses</h3>
 <ul>
 <li><code>spawns("pm", "nightly")</code>: a schedule can't be spawned, and the source must have <code>spawn</code> in its <code>can</code> list.</li>
-<li><code>talks("shane", "workers")</code> type-checks, but your preset leaves it out, so at run time a worker's message to you is refused with the missing edge named.</li>
+<li><code>worker.send("shane", ...)</code>: your graph has no edge from the workers to you, so the worker's node has no port named <code>shane</code> and the call doesn't compile. An agent picking a target at run time gets a <code>send</code> tool whose target is a choice among its ports, so a name outside them fails at the tool's Schema, before anything moves.</li>
 <li><code>reports("workers", "leed")</code>: <code>"leed"</code> isn't a node name. Edges are given the node names only after the nodes are known (the <code>edges</code> callback), so a typo is a compile error, not a dead edge.</li>
 <li>In <code>review</code>, a transition to a state not in <code>states</code> is a compile error.</li>
 </ul>
@@ -356,17 +356,45 @@ main { padding: 24px 16px 64px; }
     { <span class="t-str">"_tag"</span>: <span class="t-str">"Reports"</span>, <span class="t-str">"from"</span>: <span class="t-str">"workers"</span>, <span class="t-str">"to"</span>: <span class="t-str">"lead"</span>, <span class="t-str">"via"</span>: <span class="t-str">"room"</span>, <span class="t-str">"shown"</span>: <span class="t-str">"never"</span> }
   ]
 }</code></pre>
-<p>The JSON goes through the same Schema on the way in, with the same checks as the compiler where a type can't reach (an edge to a missing node, a capability a node doesn't have). An agent rewiring a team over MCP gets the same refusal you would get in the editor.</p>
+<p>The JSON goes through the same Schema on the way in, with the same checks as the compiler where a type can't reach (an edge to a missing node, a capability a node doesn't have). An agent rewiring a team over MCP gets the same errors you would get in the editor.</p>
 
-<h3>The graph is the runtime</h3>
-<p>Permissions are enforced, not drawn. The only way to get a <code>Permit</code> is to ask Topology, and every context's write takes one, so a handler that forgets to check doesn't compile:</p>
-<pre><code><span class="t-kw">type</span> <span class="t-typ">Post</span> = (permit: <span class="t-typ">Permit</span>&lt;<span class="t-str">"message"</span>&gt;, draft: <span class="t-typ">MessageDraft</span>) =&gt; <span class="t-typ">Effect</span>.<span class="t-typ">Effect</span>&lt;<span class="t-typ">Message</span>, <span class="t-typ">PostError</span>&gt;
+<h3>The graph is where data flows, not a gate</h3>
+<p>The graph is brought up and data flows through it, like n8n, or like Docker Compose bringing up Redis and Postgres and wiring them together. Each node is a live thing: the agent lives in its node, a queue node is the queue, a channel node is the channel, a board node is the board. A node is handed one port per edge and nothing else. An agent's message to another agent travels along an edge; it enqueues a ticket by sending a message to the queue node. Nothing asks the graph a question, because there is no other way to reach a node: permission is the wiring.</p>
+<pre><code><span class="t-kw">const</span> kinds = <span class="t-typ">NodeKinds</span>.<span class="t-call">make</span>({
+  agent: <span class="t-typ">Sessions</span>.node,
+  pool: <span class="t-typ">Sessions</span>.pool,
+  channel: <span class="t-typ">Comms</span>.node,
+  queue: <span class="t-typ">Work</span>.queue,
+  board: <span class="t-typ">Work</span>.board,
+  doc: <span class="t-typ">Artifacts</span>.node,
+  schedule: <span class="t-typ">Automations</span>.node,
+  machine: <span class="t-typ">Machine</span>.node,
+})
 
-<span class="t-kw">const</span> postMessage = <span class="t-typ">Effect</span>.<span class="t-call">fn</span>(<span class="t-str">"Comms.postMessage"</span>)(<span class="t-kw">function</span>* (actor: <span class="t-typ">NodeName</span>, draft: <span class="t-typ">MessageDraft</span>) {
-  <span class="t-kw">const</span> permit = <span class="t-kw">yield</span>* <span class="t-typ">Topology</span>.<span class="t-call">authorize</span>(actor, <span class="t-typ">Act</span>.<span class="t-call">message</span>(draft.to))
-  <span class="t-kw">return</span> <span class="t-kw">yield</span>* <span class="t-typ">Comms</span>.<span class="t-call">post</span>(permit, draft)
-})</code></pre>
-<p>A refusal reads like: <code>storm-worker-3 may not message shane: no talks(workers, shane) edge</code>.</p>
+<span class="t-kw">const</span> running = <span class="t-kw">yield</span>* <span class="t-typ">Graph</span>.<span class="t-call">up</span>(storm, kinds)
+
+<span class="t-kw">const</span> lead = <span class="t-kw">yield</span>* running.<span class="t-call">node</span>(<span class="t-str">"lead"</span>)
+<span class="t-kw">yield</span>* lead.<span class="t-call">send</span>(<span class="t-str">"workers"</span>, <span class="t-typ">Message</span>.<span class="t-call">task</span>(ticket))
+<span class="t-kw">yield</span>* lead.<span class="t-call">send</span>(<span class="t-str">"tickets"</span>, <span class="t-typ">Item</span>.<span class="t-call">ticket</span>(ticket))
+
+<span class="t-kw">const</span> worker = <span class="t-kw">yield</span>* running.<span class="t-call">node</span>(<span class="t-str">"workers"</span>)
+<span class="t-kw">yield</span>* worker.<span class="t-call">send</span>(<span class="t-str">"lead"</span>, <span class="t-typ">Message</span>.<span class="t-call">text</span>(<span class="t-str">"PR 31 is up"</span>))
+
+<span class="t-kw">const</span> tools = <span class="t-typ">Agent</span>.<span class="t-call">tools</span>(worker)
+
+<span class="t-kw">yield</span>* running.<span class="t-call">apply</span>(<span class="t-typ">Edit</span>.<span class="t-call">connect</span>(<span class="t-call">talks</span>(<span class="t-str">"shane"</span>, <span class="t-str">"workers"</span>)))
+
+<span class="t-kw">yield</span>* running.flow.<span class="t-call">pipe</span>(<span class="t-typ">Stream</span>.<span class="t-call">runForEach</span>(<span class="t-typ">GraphView</span>.animate))</code></pre>
+<ul>
+<li><strong>Node kinds come from the contexts.</strong> The app registers which context brings up each kind (agents from Sessions, channels from Comms, queues and boards from Work, docs from Artifacts, schedules from Automations), the way Compose asks Docker to start each image. Graph never imports a context.</li>
+<li><strong>An agent's tools are its ports.</strong> <code>Agent.tools(worker)</code> builds the agent's send and enqueue tools from its edges, so an agent sees only what it is wired to.</li>
+<li><strong>Editing the graph rewires the running system.</strong> <code>apply(edit)</code> works out the difference (nodes to bring up or take down, edges to connect or cut) and carries it out while everything runs, the way <code>docker compose up</code> applies a changed file. In the editor that is one action; over MCP an agent proposes the same edit.</li>
+<li><strong>Across machines,</strong> an edge between nodes on two machines is carried by Cluster's durable messages. Work to home is simply a one-way edge, so the reply is the only thing that can come back.</li>
+<li><strong>Messages on a cut edge</strong> are delivered or handed back to the sender, never dropped. Which of the two is a rule to decide; it gets a TLA+ spec because rewiring a live system is where messages get lost.</li>
+</ul>
+
+<h3>You can watch it work</h3>
+<p>Because data really moves along the edges, the graph editor is also the live view of the running system. <code>flow</code> is a stream of everything moving: a message travelling along an edge, an item landing in a queue node or being taken from it, a state machine changing state, a node coming up, going to sleep or going down. The editor draws it as it happens (a dot moving along the edge, a count rising on the queue, the machine's state lighting up), filtered by each edge's <code>shown</code>. Edit a wire and you see traffic take the new path. The same stream feeds the Timeline and any view, the moon base included.</p>
 
 <h3>Node and edge kinds in this cut</h3>
 <div class="table-wrap">
@@ -394,7 +422,7 @@ main { padding: 24px 16px 64px; }
 <li><strong>Types:</strong> branded node names, a tagged union per node and edge kind, capabilities as a literal union; edge builders typed against the node map.</li>
 <li><strong>One constructor:</strong> <code>Graph.decode</code> (from JSON) and <code>Graph.define</code> (from code) are the only ways to make a <code>Graph</code>; both run the same checks and return the branded type the runtime takes.</li>
 <li><strong>Monoid:</strong> graphs combine (a team dropped into a bigger graph, a preset plus your changes) with an empty graph as identity; merging is associative, so the order you add teams can't change the result.</li>
-<li><strong>Laws tested:</strong> property tests that JSON round-trips, that merge is associative with an identity, and that every permit issued matches an edge in the graph. Authorisation later gets a TLA+ spec replayed against the code (spec-conformance), since it is the rule everything else trusts.</li>
+<li><strong>Laws tested:</strong> property tests that JSON round-trips, that merge is associative with an identity, that every message in the flow travelled along an edge present when it was sent, and that applying an edit and then its reverse leaves the same running wiring. Rewiring later gets a TLA+ spec replayed against the code (spec-conformance): no message lost or delivered twice while edges change.</li>
 </ul>
 
 </section>
@@ -443,7 +471,7 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <li><strong>Derive takes two inputs:</strong> the graph and the sessions' live state (status, pool instances, queue items, machine states), which are never graph nodes.</li>
 <li><strong>Teams compose cleanly:</strong> a team node merges into its parent with names prefixed, which confirms the monoid merge; the 55-agent graph derives into three sidebar entries of 16 cards each.</li>
 </ul>
-<p>Herdr's 37 mods turned out to be UI chrome, not graphs, so they became one graph of Herdr as it runs today. The graph-language sketch in section 6 is revised to these rules when the Topology package is built.</p>
+<p>Herdr's 37 mods turned out to be UI chrome, not graphs, so they became one graph of Herdr as it runs today. The graph-language sketch in section 6 is revised to these rules when the Graph package is built.</p>
 
 <h3>The hierarchy is data; a mapping decides the UI</h3>
 <p>After mockup round 2 you asked for the hierarchy as typed data of any depth, and a separate, swappable mapping from that hierarchy to the screen. That splits what the derive rules above did in one step into two values:</p>
@@ -451,8 +479,8 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <li><strong>The hierarchy lives in the graph.</strong> A <code>group</code> node kind (a slice, an area, a team of teams) to any depth; every node may say which group it is <code>in</code>, its <code>level</code> (any name you choose: slice, lead, worker, or none) and free <code>tags</code>. Whether you usually talk to a node is already in the graph as a <code>talks</code> edge, so it can drive the mapping too.</li>
 <li><strong>A mapping places each node.</strong> A mapping is a list of rules, each matching by level, tag, group, kind or "the viewer talks to it", and saying what the node becomes in each slot: an entry in the sidebar, a heading, a card in the strip across the top when its group is selected, a live panel, a scheduler row, a number inside a roll-up ("Storm · 5 agents running"), or hidden. Rules apply in order; the first match per slot wins.</li>
 <li><strong>Derive takes four inputs:</strong> <code>View.derive({ graph, mapping, live, viewer })</code>. A graph with no mapping gets the default one, which is the rules at the top of this section written as a mapping. The <code>layout</code> part of section 6 folds into the mapping (renames, order and pins are rules too), so there is one place that decides presentation.</li>
-<li><strong>This settles the gallery's hiding finding.</strong> Hiding a node is a presentation choice, so it belongs in the mapping, not on edges and not in a loose layout. An edge's <code>shown</code> goes back to meaning only whose traffic you may see, which is authority, and the work/home boundary stays in the graph where a mapping cannot override it. The gallery's <code>count</code> value becomes a roll-up rule.</li>
-<li><strong>The law, restated:</strong> under any mapping, every node the viewer may see is placed at least once (an entry, a heading, a card, a panel, a row, or counted in a roll-up) or hidden by a rule that names it; nothing the graph's authority hides appears; nothing appears that is not in the graph. Checked by the same property test, now over generated graphs and generated mappings.</li>
+<li><strong>This settles the gallery's hiding finding.</strong> Hiding a node is a presentation choice, so it belongs in the mapping, not on edges and not in a loose layout. An edge's <code>shown</code> goes back to meaning only whose traffic you may see, which the wiring decides, and the work/home boundary stays in the graph where a mapping cannot override it. The gallery's <code>count</code> value becomes a roll-up rule.</li>
+<li><strong>The law, restated:</strong> under any mapping, every node the viewer may see is placed at least once (an entry, a heading, a card, a panel, a row, or counted in a roll-up) or hidden by a rule that names it; nothing the graph's edges keep from the viewer appears; nothing appears that is not in the graph. Checked by the same property test, now over generated graphs and generated mappings.</li>
 </ul>
 <pre><code><span class="t-kw">const</span> shanes = <span class="t-typ">Graph</span>.<span class="t-call">define</span>({
   nodes: {
@@ -565,7 +593,7 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <thead><tr><th>System</th><th>What Storm takes</th><th>Where it lands</th></tr></thead>
 <tbody>
 <tr><td>Tether</td><td>Effect workflows on a journal whose steps are commands, Gitea and chat calls and Pi Durable agents in a box; the ward that enforces a run's policy; the run page</td><td>workflow nodes, the run view, later sandboxed work units and the cloud factory</td></tr>
-<tr><td>Macro's action kernel</td><td>one <code>Action</code> definition giving the RPC, the MCP tool and the CLI command, with an access middleware whose refusals say who may</td><td><code>@storm/framework</code>'s actions; Topology permits take the place of its caller rules</td></tr>
+<tr><td>Macro's action kernel</td><td>one <code>Action</code> definition giving the RPC, the MCP tool and the CLI command, with an access middleware whose refusals say who may</td><td><code>@storm/framework</code>'s actions; the wiring takes the place of its caller rules</td></tr>
 <tr><td>sth-life</td><td>domains that never import each other, handlers that orchestrate, repositories the only SQL, the lint rule that transports come only from contracts, the outbox, the operator bootstrap</td><td>package boundaries, the house lint rules, Work's outbox, admin bootstrap</td></tr>
 <tr><td>Forkyard</td><td>typed config written as TypeScript, names checked by the compiler</td><td>the graph language</td></tr>
 <tr><td>The rooms</td><td>channels, mentions that wake, threads, catch-ups, who-knows-what, wake limits</td><td>Comms and channel nodes</td></tr>
@@ -573,7 +601,7 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <tr><td>Herdr and herdr-core</td><td>a terminal server that owns real terminals, agent status over OSC 7501, machines linked over SSH, mods that reshape the front end</td><td>each machine's session server, status, layouts (the sessions spike decides how much to take directly)</td></tr>
 <tr><td>reach</td><td>stable machine, space and name addresses; wake</td><td>Identity's addresses</td></tr>
 <tr><td>Hangar</td><td>the closest earlier attempt at Storm's sessions and client: one runner per machine owning real terminals (<code>Bun.Terminal</code>), a local record of what should be running with restore rules per program (<code>claude --resume</code>, <code>codex resume</code>), a reconcile loop, scrollback on disk, updates that wait until no agent is mid-turn; "never lose anything you typed"; mods that fill named slots; hidden roles; designed for 50+ agents on 3 machines</td><td>each machine's session server, the view slots that the graph fills, and the load the UI is drawn at</td></tr>
-<tr><td>Junior (Sentry), as Shane compared it with blueprints</td><td>the agent as boss with determinism only at the edges: a refused action names the tool to use instead, and outside reactions arrive as messages that wake the run</td><td>refusals that name the missing edge; policies and automations as messages</td></tr>
+<tr><td>Junior (Sentry), as Shane compared it with blueprints</td><td>the agent as boss with determinism only at the edges: a refused action names the tool to use instead, and outside reactions arrive as messages that wake the run</td><td>an agent's tools built from its edges, so the right tool is the only one it has; policies and automations as messages</td></tr>
 <tr><td>sth-fold, the session miner</td><td>memory and logs folded into something reviewable; a headless agent turning corrections into rule proposals</td><td>the memory design (still open) and the miner node</td></tr>
 </tbody>
 </table>
@@ -694,7 +722,7 @@ A sketch: two components that talk through an event, and a layout that holds the
 <li>Scaffold (done, on main): Bun, moon, Effect 4.2.0, oxlint house rules with a lint rule that stops one context importing another, Gitea Actions on STHDEV, one empty package per context above.</li>
 <li>The 20-graph gallery with a first <code>View.derive</code> (done: <code>docs/gallery.html</code>; its findings revise the graph language).</li>
 <li>Primitives: the fact table on <code>effect/sql</code>, work queue, inbox, state machine and ask slot over Effect, each durable type with its idempotency key, with property tests for their laws.</li>
-<li>Topology: the graph schema, <code>Graph.define</code>, authorisation and permits, with the property tests. Your current team as the first graph.</li>
+<li>Graph: the schema and <code>Graph.define</code>, the node-kind interface, <code>up</code> and <code>apply</code> with ports per edge, and the <code>flow</code> stream, with the property tests. Your current team as the first graph, brought up with stand-in node kinds until the contexts below supply real ones.</li>
 <li>Sessions and Conversation: the Effect terminal keeper with its holder process and WebSocket bridge, the <code>Chat</code> service's Claude Agent SDK layer, transcripts into chat blocks, a terminal pane in xterm.js (your setup with Source Code Pro).</li>
 <li>Comms: messages along edges, rooms as channel nodes, wake on mention.</li>
 <li>The first screen on Spar: PM sidebar, team strip, chat view, terminal on request. Then the team moves off Herdr and into Storm.</li>
