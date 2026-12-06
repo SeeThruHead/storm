@@ -51,11 +51,11 @@ jobs:
       - name: Copy the e2e evidence to STHDEV, where agents can read it
         if: always() && steps.evidence.outputs.found == 'yes'
         env:
-          EVIDENCE: /var/lib/ci-evidence/storm/${{ github.run_number }}-${{ github.run_attempt || 1 }}
+          EVIDENCE: /var/lib/ci-runner/evidence/storm/${{ github.run_number }}-${{ github.run_attempt || 1 }}
         run: |
           mkdir -p "$EVIDENCE"
           cp -r apps/storm/test-results/. "$EVIDENCE"
           chmod -R a+rX "$EVIDENCE"
-          find /var/lib/ci-evidence/storm -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
+          find /var/lib/ci-runner/evidence/storm -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
       - name: Every design-system story in a real browser with an accessibility audit
         run: heavy bun run stories

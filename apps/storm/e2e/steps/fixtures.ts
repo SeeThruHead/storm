@@ -121,6 +121,9 @@ const outputInFrame = (payload: string | Buffer): ReadonlyArray<Buffer> =>
     .filter((line) => line.trim() !== "")
     .flatMap(outputIn)
 
+const pagesClosed = (context: BrowserContext): Promise<ReadonlyArray<void>> =>
+  Promise.all(context.pages().map((page) => page.close()))
+
 export const test = base.extend<{
   devPort: number
   fresh: FreshStorm
@@ -145,12 +148,14 @@ export const test = base.extend<{
     const storm = await freshStorm(request)
     await loggedIn(context, storm.data, storm.url)
     await use(storm)
+    await pagesClosed(context)
     await stoppedWithSamples(storm, request, judged, testInfo)
   },
   own: async ({ request, context, judged }, use, testInfo) => {
     const storm = await ownStorm(request, "held")
     await loggedIn(context, storm.data, storm.url)
     await use(storm)
+    await pagesClosed(context)
     await stoppedWithSamples(storm, request, judged, testInfo)
   },
   devPort: async ({ request }, use) => {
