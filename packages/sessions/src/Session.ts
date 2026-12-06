@@ -42,14 +42,6 @@ export const ToolCall = Schema.TaggedStruct("ToolCall", {
 export const TranscriptEntry = Schema.Union([UserTurn, AgentTurn, ToolCall])
 export type TranscriptEntry = typeof TranscriptEntry.Type
 
-export const TerminalSize = Schema.Struct({
-  cols: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 })),
-  rows: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }))
-})
-export type TerminalSize = typeof TerminalSize.Type
-
-export const Bytes = Schema.Uint8ArrayFromBase64
-
 export class AgentNotFound extends Schema.TaggedError<AgentNotFound, { readonly brand: unique symbol }>()(
   "AgentNotFound",
   { agent: NodeName, message: Schema.String }

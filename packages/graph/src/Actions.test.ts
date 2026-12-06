@@ -32,7 +32,7 @@ layer(serve(GraphActions, handlers.pipe(Layer.provide(Fake.layer))))("Graph over
       assert.strictEqual(graph.nodes[NodeName.make("storm-pm")]?._tag, "Agent")
       assert.deepStrictEqual(Array.from(watched), [graph])
       assert.strictEqual(slices.length, 5)
-      assert.strictEqual(mapping.rules.length, 4)
+      assert.strictEqual(mapping.rules.length, 5)
     })
   )
 })

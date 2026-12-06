@@ -10,8 +10,6 @@ import { Sessions } from "./Sessions.ts"
 
 const fake = Fake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))
 
-const decoder = new TextDecoder()
-
 const stateOf = (statuses: ReadonlyArray<Status>, agent: string) =>
   statuses.find((status) => status.agent === agent)?.state
 
@@ -95,35 +93,12 @@ describe("the Sessions fake", () => {
     }).pipe(Effect.provide(fake))
   )
 
-  it.effect("attaches at a size, echoes input and shows what the terminal writes", () =>
-    Effect.gen(function* () {
-      const sessions = yield* Sessions
-      const session = yield* currentSession("storm-worker-3")
-      const watching = yield* sessions
-        .attach(session, { cols: 120, rows: 40 })
-        .pipe(Stream.take(4), Stream.runCollect, Effect.forkChild)
-
-      yield* Effect.yieldNow
-      yield* sessions.input(session, new TextEncoder().encode("ls\r"))
-      yield* TestClock.adjust(Fake.devServerUp)
-      const chunks = yield* Fiber.join(watching)
-      const screen = Array.from(chunks, (bytes) => decoder.decode(bytes)).join("")
-
-      assert.strictEqual(
-        screen,
-        "storm-worker-3@sthdev $ \r\n[resized to 120x40]\r\nls\rbun run --cwd apps/storm dev\r\n  VITE ready on :5173\r\n"
-      )
-    }).pipe(Effect.provide(fake))
-  )
-
   it.effect("refuses a session it does not have", () =>
     Effect.gen(function* () {
       const sessions = yield* Sessions
       const nobody = SessionId.make("01890000-0000-7000-8000-000000000000")
-      const typed = yield* Effect.flip(sessions.input(nobody, new Uint8Array([1])))
       const watched = yield* Effect.flip(Stream.runCollect(sessions.transcript(nobody)))
 
-      assert.strictEqual(typed._tag, "SessionNotFound")
       assert.strictEqual(watched._tag, "SessionNotFound")
     }).pipe(Effect.provide(fake))
   )

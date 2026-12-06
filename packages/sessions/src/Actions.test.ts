@@ -13,7 +13,7 @@ const served = serve(
 )
 
 layer(served)("Sessions over HTTP", (it) => {
-  it.effect("answers every action from the fake, terminal bytes included", () =>
+  it.effect("answers every action from the fake", () =>
     Effect.gen(function* () {
       const sessions = yield* client(SessionsActions)
       const agents = yield* sessions.ListAgents()
@@ -21,19 +21,10 @@ layer(served)("Sessions over HTTP", (it) => {
       const past = yield* sessions.ListSessions({ agent: NodeName.make("storm-lead") })
       const session = past[0]?.id ?? (yield* Effect.die("no sessions"))
       const transcript = yield* Stream.runCollect(Stream.take(sessions.WatchTranscript({ session }), 2))
-      yield* sessions.SendInput({ session, bytes: new TextEncoder().encode("ls\r") })
-      yield* sessions.ResizeTerminal({ session, size: { cols: 80, rows: 24 } })
-      const screen = yield* Stream.runCollect(
-        Stream.take(sessions.AttachTerminal({ session, size: { cols: 100, rows: 30 } }), 4)
-      )
 
       assert.strictEqual(Array.from(statuses).length, agents.length)
       assert.strictEqual(past.length, 5)
       assert.strictEqual(Array.from(transcript)[0]?._tag, "UserTurn")
-      assert.strictEqual(
-        Array.from(screen, (bytes) => new TextDecoder().decode(bytes)).join(""),
-        "storm-lead@sthdev $ ls\r\r\n[resized to 80x24]\r\n\r\n[resized to 100x30]\r\n"
-      )
     })
   )
 })

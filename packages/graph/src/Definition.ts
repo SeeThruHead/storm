@@ -44,10 +44,12 @@ export const Schedule = Schema.TaggedStruct("Schedule", {
   cron: Schema.NonEmptyString
 })
 
-export const Node = Schema.Union([Human, Group, Agent, Pool, Queue, Machine, Schedule])
+export const Terminal = Schema.TaggedStruct("Terminal", { ...placed, owner: NodeName, display: Schema.NonEmptyString })
+
+export const Node = Schema.Union([Human, Group, Agent, Pool, Queue, Machine, Schedule, Terminal])
 export type Node = typeof Node.Type
 
-export const NodeKind = Schema.Literals(["Human", "Group", "Agent", "Pool", "Queue", "Machine", "Schedule"])
+export const NodeKind = Schema.Literals(["Human", "Group", "Agent", "Pool", "Queue", "Machine", "Schedule", "Terminal"])
 export type NodeKind = typeof NodeKind.Type
 
 export const EdgeKind = Schema.Literals(["talks", "spawns", "takes", "opens", "wakes"])
@@ -84,7 +86,7 @@ export const Slice = Schema.Struct({
 export type Slice = typeof Slice.Type
 
 export const Placement = Schema.Struct({
-  as: Schema.Literals(["entry", "rollup", "hidden", "card", "board"]),
+  as: Schema.Literals(["entry", "rollup", "hidden", "card", "board", "attached"]),
   rollup: Schema.optionalKey(Schema.Literal("running")),
   size: Schema.optionalKey(Schema.Literal("short"))
 })

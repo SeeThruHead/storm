@@ -1,15 +1,7 @@
 import * as Action from "@storm/framework/Action.ts"
 import { NodeName, SessionId } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
-import {
-  AgentNotFound,
-  Bytes,
-  SessionNotFound,
-  SessionSummary,
-  Status,
-  TerminalSize,
-  TranscriptEntry
-} from "./Session.ts"
+import { AgentNotFound, SessionNotFound, SessionSummary, Status, TranscriptEntry } from "./Session.ts"
 
 export const ListAgents = Action.query("ListAgents", {
   description:
@@ -41,33 +33,4 @@ export const WatchTranscript = Action.stream("WatchTranscript", {
   error: SessionNotFound
 })
 
-export const AttachTerminal = Action.stream("AttachTerminal", {
-  description: "Attach to a session's terminal at a size: its scrollback, then every byte it writes.",
-  payload: Schema.Struct({ session: SessionId, size: TerminalSize }),
-  success: Bytes,
-  error: SessionNotFound
-})
-
-export const SendInput = Action.command("SendInput", {
-  description: "Type into a session's terminal.",
-  payload: Schema.Struct({ session: SessionId, bytes: Bytes }),
-  success: Schema.Void,
-  error: SessionNotFound
-})
-
-export const ResizeTerminal = Action.command("ResizeTerminal", {
-  description: "Resize a session's terminal.",
-  payload: Schema.Struct({ session: SessionId, size: TerminalSize }),
-  success: Schema.Void,
-  error: SessionNotFound
-})
-
-export const SessionsActions = Action.group(
-  ListAgents,
-  WatchStatuses,
-  ListSessions,
-  WatchTranscript,
-  AttachTerminal,
-  SendInput,
-  ResizeTerminal
-)
+export const SessionsActions = Action.group(ListAgents, WatchStatuses, ListSessions, WatchTranscript)

@@ -4,7 +4,7 @@ import type { NodeName as NodeNameType, SessionId as SessionIdType } from "@stor
 import { DateTime, Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AgentNotFound, SessionNotFound, SessionSummary, Status, TranscriptEntry } from "./Session.ts"
-import type { AgentState, TerminalSize } from "./Session.ts"
+import type { AgentState } from "./Session.ts"
 import { Sessions } from "./Sessions.ts"
 
 type Step = readonly [at: number, state: AgentState, note: string]
@@ -311,9 +311,6 @@ const rows: Readonly<Record<string, ReadonlyArray<Row>>> = {
 }
 
 export const workerThreeStarts = Duration.seconds(8)
-export const devServerUp = Duration.seconds(13)
-
-const text = new TextEncoder()
 
 const agentsKnown = Object.keys(timelines).map((name) => NodeName.make(name))
 
@@ -398,15 +395,6 @@ export const layer = Layer.effect(
     const transcripts = yield* SubscriptionRef.make<Readonly<Record<string, ReadonlyArray<TranscriptEntry>>>>(
       Object.fromEntries(built.map(({ summary, transcript }) => [summary.id, transcript]))
     )
-    const terminals = yield* SubscriptionRef.make<Readonly<Record<string, ReadonlyArray<Uint8Array>>>>(
-      Object.fromEntries(
-        built.map(({ summary }) => [summary.id, [text.encode(`${summary.agent}@${summary.machine} $ `)]])
-      )
-    )
-
-    const write = (session: SessionIdType, bytes: Uint8Array) =>
-      SubscriptionRef.update(terminals, (all) => ({ ...all, [session]: [...(all[session] ?? []), bytes] }))
-
     const note = (session: SessionIdType, fields: object) =>
       Effect.flatMap(Effect.provideService(entryOf(fields), SecureRandom.SecureRandom, random), (entry) =>
         SubscriptionRef.update(transcripts, (all) => ({ ...all, [session]: [...(all[session] ?? []), entry] }))
@@ -429,32 +417,17 @@ export const layer = Layer.effect(
         Effect.flatMap(DateTime.now, (now) =>
           note(workerThree, { _tag: "ToolCall", at: now, tool: "bash", summary: "bun run --cwd apps/storm dev" })
         )
-      ),
-      Fake.step(
-        devServerUp,
-        write(workerThree, text.encode("bun run --cwd apps/storm dev\r\n  VITE ready on :5173\r\n"))
       )
     ])
 
     const known = Effect.fnUntraced(function* (session: SessionIdType) {
-      const all = yield* SubscriptionRef.get(terminals)
+      const all = yield* SubscriptionRef.get(transcripts)
 
       return yield* Effect.mapError(
         Effect.fromNullishOr(all[session]),
         () => new SessionNotFound({ session, message: `There is no session ${session}.` })
       )
     })
-
-    const resize = Effect.fn("Sessions.resize")(function* (session: SessionIdType, size: TerminalSize) {
-      yield* known(session)
-      yield* write(session, text.encode(`\r\n[resized to ${size.cols}x${size.rows}]\r\n`))
-    })
-
-    const output = (session: SessionIdType) =>
-      SubscriptionRef.changes(terminals).pipe(
-        Stream.map((all) => all[session] ?? []),
-        Fake.appended
-      )
 
     return Sessions.of({
       agents: Effect.map(SubscriptionRef.get(statuses), (all) => Object.values(all)),
@@ -479,13 +452,7 @@ export const layer = Layer.effect(
               Fake.appended
             )
           )
-        ),
-      attach: (session, size) => Stream.unwrap(Effect.as(resize(session, size), output(session))),
-      input: Effect.fn("Sessions.input")(function* (session: SessionIdType, bytes: Uint8Array) {
-        yield* known(session)
-        yield* write(session, bytes)
-      }),
-      resize
+        )
     })
   })
 )

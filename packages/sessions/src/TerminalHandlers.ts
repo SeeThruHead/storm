@@ -1,0 +1,21 @@
+import { Effect, Option } from "effect"
+import { TerminalActions } from "./TerminalActions.ts"
+import { Terminals } from "./Terminals.ts"
+
+export const defaultReadBytes = 16_384
+
+export const handlers = TerminalActions.toLayer(
+  Effect.gen(function* () {
+    const terminals = yield* Terminals
+
+    return TerminalActions.of({
+      StartTerminal: (request) => terminals.start(request),
+      ListTerminals: ({ owner }) => terminals.list(Option.fromNullishOr(owner)),
+      AttachTerminal: ({ id }) => terminals.attach(id),
+      WriteTerminal: ({ id, bytes }) => terminals.write(id, bytes),
+      ResizeTerminal: ({ id, size }) => terminals.resize(id, size),
+      StopTerminal: ({ id }) => terminals.stop(id),
+      ReadTerminal: ({ id, maxBytes }) => terminals.read(id, maxBytes ?? defaultReadBytes)
+    })
+  })
+)

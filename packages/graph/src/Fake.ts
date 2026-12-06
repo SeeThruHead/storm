@@ -27,6 +27,7 @@ const start = {
     tickets: queue("storm", "tickets"),
     pr: { _tag: "Machine", in: "storm", display: "PR lifecycle" },
     nightly: { _tag: "Schedule", in: "storm", display: "nightly check", cron: "0 7 * * *" },
+    "storm-worker-3-dev": { _tag: "Terminal", in: "storm", owner: "storm-worker-3", display: "dev server" },
     homelab: slice("Homelab", { process: "lead-workers" }),
     "homelab-keeper": agent("homelab", "lead"),
     "homelab-worker": agent("homelab", "worker"),
@@ -52,6 +53,7 @@ const start = {
     { kind: "spawns", from: "storm-lead", to: "storm-workers" },
     { kind: "takes", from: "storm-workers", to: "tickets" },
     { kind: "opens", from: "storm-workers", to: "pr" },
+    { kind: "opens", from: "storm-workers", to: "storm-worker-3-dev" },
     { kind: "wakes", from: "nightly", to: "storm-lead" },
     { kind: "talks", from: "shane", to: "homelab-keeper" },
     { kind: "spawns", from: "homelab-keeper", to: "homelab-worker" },
@@ -119,7 +121,8 @@ const mapping = {
       place: { sidebar: { as: "rollup" }, strip: { as: "card", size: "short" } }
     },
     { when: { kind: ["Queue", "Machine", "Schedule"] }, place: { sidebar: { as: "hidden" }, strip: { as: "board" } } },
-    { when: { kind: ["Human"] }, place: { sidebar: { as: "hidden" } } }
+    { when: { kind: ["Human"] }, place: { sidebar: { as: "hidden" } } },
+    { when: { kind: ["Terminal"] }, place: { sidebar: { as: "hidden" }, strip: { as: "attached" } } }
   ]
 }
 
