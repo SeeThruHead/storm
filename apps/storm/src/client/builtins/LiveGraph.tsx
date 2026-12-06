@@ -33,6 +33,9 @@ export const LiveGraph = define({
       return {
         drawing,
         moving: Reactive.map(moving, ([now, beat]) => travels(now, beat)),
+        onTheWay: Reactive.map(pulse, (beat) =>
+          Object.entries(beat.travelling).map(([id, travel]) => ({ id, label: `${travel.from} to ${travel.to}` }))
+        ),
         selected: sdk.live.select((state) => state.viewer.editor.selected ?? ""),
         onPick: (node: NodeName) => sdk.commands.run(selectGraphNode, { node })
       }
@@ -100,6 +103,11 @@ export const LiveGraph = define({
           <ol class="visually-hidden" aria-label="Messages moving">
             {props.moving.map((travel) => (
               <li key={String(travel.key)}>{`${travel.from} to ${travel.to}`}</li>
+            ))}
+          </ol>
+          <ol class="visually-hidden" aria-label="Messages on the way">
+            {props.onTheWay.map((travel) => (
+              <li key={travel.id}>{travel.label}</li>
             ))}
           </ol>
           <ul class="visually-hidden" aria-label="Queues">

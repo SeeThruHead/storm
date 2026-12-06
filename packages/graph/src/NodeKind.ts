@@ -1,5 +1,6 @@
 import { Actor } from "@storm/kernel/Actor.ts"
 import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
+import { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { Option, Scope, Stream } from "effect"
 import { EdgeKind } from "./Definition.ts"
@@ -15,11 +16,13 @@ export const Message = Schema.Struct({
   along: EdgeKind,
   at: Schema.DateTimeUtc,
   text: Schema.NonEmptyString,
-  sender: Schema.optionalKey(Actor)
+  sender: Schema.optionalKey(Actor),
+  resent: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0)))
 })
 export type Message = typeof Message.Type
 
 export const hopName = (message: Message): string => `${message.from} to ${message.to}`
+export const deliveryKey = (message: Message): string => `${message.id}/${message.resent ?? 0}`
 
 export const signedBy = (sender: Actor | undefined): { readonly sender?: Actor } =>
   sender === undefined ? {} : { sender }
@@ -43,14 +46,14 @@ export class Unconnected extends Schema.TaggedError<Unconnected, { readonly bran
   window: NodeName
 }) {}
 
-export const WindowRefused = Schema.Union([NotAWindow, Unconnected, NoOutlet, Undelivered])
+export const WindowRefused = Schema.Union([NotAWindow, Unconnected, NoOutlet, Undelivered, FactUnrecorded])
 export type WindowRefused = typeof WindowRefused.Type
 
 export type Outlet = {
   readonly to: NodeName
   readonly along: EdgeKind
   readonly kind: NodeKind
-  readonly send: (text: string, sender?: Actor) => Effect.Effect<Message, NoOutlet | Undelivered>
+  readonly send: (text: string, sender?: Actor) => Effect.Effect<Message, NoOutlet | Undelivered | FactUnrecorded>
   readonly take?: () => Effect.Effect<Option.Option<QueueItem>, NoOutlet | Undelivered>
 }
 
@@ -59,7 +62,7 @@ export type NodeContext = {
   readonly node: Effect.Effect<Option.Option<Node>>
   readonly outlets: Effect.Effect<ReadonlyArray<Outlet>>
   readonly outletChanges: Stream.Stream<ReadonlyArray<Outlet>>
-  readonly record: (event: NewEvent) => Effect.Effect<EventRecorded, EventRefused>
+  readonly record: (event: NewEvent) => Effect.Effect<EventRecorded, EventRefused | FactUnrecorded>
 }
 
 export type Behaviour<R = never> = {

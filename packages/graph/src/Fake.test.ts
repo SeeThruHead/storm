@@ -41,6 +41,8 @@ const describeFlow = (flow: Flow): string => {
       return `${flow.node} recorded a ${flow.kind}: ${flow.text}`
     case "EventMarked":
       return `an event marked ${flow.mark}`
+    case "MessageUndelivered":
+      return `${flow.to} did not take ${flow.id}: ${flow.reason}`
   }
 }
 

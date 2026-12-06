@@ -126,7 +126,7 @@ const planned = Effect.fnUntraced(function* (options: KeeperOptions, request: St
   const runnable = yield* Schema.decodeUnknownEffect(Pty.Command)(command).pipe(
     Effect.mapError(() => refusedStart(request.owner, "There is no command to run."))
   )
-  const id = request.restoring?.id ?? (yield* generateId(TerminalId))
+  const id = request.restoring?.id ?? request.id ?? (yield* generateId(TerminalId))
   const terminal = yield* Schema.decodeEffect(Terminal)({
     id,
     node: request.restoring?.node ?? `${request.owner}-terminal-${ordinal}`,
@@ -302,6 +302,10 @@ export const layer = (
       })
 
       const start = Effect.fn("TerminalKeeper.start")(function* (request: StartRequest) {
+        const running = yield* Ref.get(terminals)
+        if (request.id !== undefined && HashMap.has(running, request.id)) {
+          return yield* refusedStart(request.owner, "A terminal with that id is already running.")
+        }
         const ordinal = yield* Ref.updateAndGet(started, (count) => count + 1)
         const plan = yield* planned(options, request, ordinal)
         const scope = yield* Scope.fork(keeperScope)

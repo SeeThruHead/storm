@@ -72,6 +72,13 @@ export const MessageResent = Schema.TaggedStruct("MessageResent", { ...at, id: M
 
 export const LetterOpened = Schema.TaggedStruct("LetterOpened", { ...at, id: MessageId, node: NodeName })
 
+export const MessageUndelivered = Schema.TaggedStruct("MessageUndelivered", {
+  ...at,
+  id: MessageId,
+  to: NodeName,
+  reason: Schema.String
+})
+
 export const EventRecorded = Schema.TaggedStruct("EventRecorded", {
   ...at,
   id: EventId,
@@ -104,7 +111,8 @@ export const Flow = Schema.Union([
   MessageResent,
   LetterOpened,
   EventRecorded,
-  EventMarked
+  EventMarked,
+  MessageUndelivered
 ])
 export type Flow = typeof Flow.Type
 

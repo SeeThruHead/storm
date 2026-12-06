@@ -3,7 +3,8 @@ import { NotRecorded } from "@storm/sessions/agent/Records.ts"
 import type { Recorder } from "@storm/sessions/agent/Records.ts"
 import * as Performance from "@storm/framework/Performance.ts"
 import type { EdgeKind, Node } from "@storm/graph/Definition.ts"
-import type { Behaviour, Message, NodeContext, Outlet } from "@storm/graph/NodeKind.ts"
+import type { Behaviour, Message, NoOutlet, NodeContext, Outlet, Undelivered } from "@storm/graph/NodeKind.ts"
+import type { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import * as AgentSession from "@storm/sessions/agent/AgentSession.ts"
 import { OutletName, OutletRefused } from "@storm/sessions/agent/AgentTools.ts"
@@ -54,11 +55,17 @@ export const agentOutlet = (outlet: Outlet): AgentOutlet => {
           onFailure: (error) =>
             new OutletRefused({
               outlet: name,
-              reason: error._tag === "NoOutlet" ? `there is no longer an edge to ${error.to}` : error.reason
+              reason: refusalOf(error)
             })
         })
       )
   }
+}
+
+const refusalOf = (error: NoOutlet | Undelivered | FactUnrecorded): string => {
+  if (error._tag === "NoOutlet") return `there is no longer an edge to ${error.to}`
+  if (error._tag === "FactUnrecorded") return error.message
+  return error.reason
 }
 
 const briefOf = (name: NodeName, node: Option.Option<Node>) =>

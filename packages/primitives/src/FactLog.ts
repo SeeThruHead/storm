@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option, PubSub, Schema, Stream } from "effect"
+import { Context, Duration, Effect, Layer, Option, PubSub, Schedule, Schema, Stream } from "effect"
 import { start } from "./Fact.ts"
 import type { NewFact, ReaderName, Seq, StoredFact } from "./Fact.ts"
 import { FactLogRepo } from "./FactLogRepo.ts"
@@ -124,3 +124,28 @@ export class FactLog extends Context.Service<
       })
     )
 }
+
+export class FactUnrecorded extends Schema.TaggedError<FactUnrecorded, { readonly brand: unique symbol }>()(
+  "FactUnrecorded",
+  { kinds: Schema.Array(Schema.String), message: Schema.String }
+) {}
+
+export type WriteRetry = { readonly times: number; readonly first: Duration.Input }
+
+export const FirstWriteRetry = Context.Reference<WriteRetry>("@storm/primitives/FactLog/FirstWriteRetry", {
+  defaultValue: () => ({ times: 6, first: "50 millis" })
+})
+
+export const appendSurely = (log: FactLog["Service"], facts: ReadonlyArray<NewFact>) =>
+  Effect.flatMap(FirstWriteRetry, ({ times, first }) =>
+    log.append(facts).pipe(Effect.retry({ times, schedule: Schedule.exponential(first) }))
+  ).pipe(
+    Effect.mapError(
+      (error) =>
+        new FactUnrecorded({
+          kinds: [...new Set(facts.map((fact) => fact.kind))],
+          message: `The fact log could not record this, so it was not done: ${error.message}`
+        })
+    ),
+    Effect.withSpan("FactLog.appendSurely")
+  )

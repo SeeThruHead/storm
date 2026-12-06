@@ -5,7 +5,9 @@ import { NodeActor } from "@storm/kernel/Actor.ts"
 import { owner } from "@storm/kernel/Actor.testing.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
-import { FactLog } from "@storm/primitives/FactLog.ts"
+import { FactLog, FirstWriteRetry } from "@storm/primitives/FactLog.ts"
+import { Outage, forever, withOutage } from "@storm/primitives/FactLog.testing.ts"
+import type { NewFact } from "@storm/primitives/Fact.ts"
 import { EditMade, MappingSet, editMadeKind, mappingSetKind } from "./GraphFacts.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import { Deferred, Duration, Effect, FileSystem, Layer, Option, Ref, Schedule, Schema, Stream, Fiber } from "effect"
@@ -25,6 +27,7 @@ import { NodeKinds, room } from "./NodeKind.ts"
 import type { Behaviour, Message } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
 import * as Queue from "./Queue.ts"
+import { GraphNode } from "./Mailbox.ts"
 import * as MailboxRepo from "./MailboxRepo.ts"
 import * as Runtime from "./Runtime.ts"
 
@@ -77,7 +80,7 @@ const kinds: ReadonlyArray<NodeKind> = [
 ]
 
 const recording = (seen: Ref.Ref<ReadonlyArray<Message>>): Behaviour => ({
-  receive: (_, message) => Ref.update(seen, (messages) => [...messages, message])
+  receive: (_, message) => Ref.update(seen, (messages) => [...messages, { ...message }])
 })
 
 const recordingRoom = (seen: Ref.Ref<ReadonlyArray<Message>>): Behaviour => ({
@@ -109,6 +112,25 @@ const storm = <E>(
     Layer.provideMerge(cluster),
     Layer.provideMerge(factsIn(facts)),
     Layer.provide(SecureRandom.layerWebCrypto)
+  )
+
+const quickRetry = { times: 2, first: Duration.millis(1) }
+
+const isLetterOpened = Schema.is(Schema.TaggedStruct("LetterOpened", {}))
+
+const opensALetter = (facts: ReadonlyArray<NewFact>) => facts.some((fact) => isLetterOpened(fact.data))
+
+const isMessageSent = Schema.is(Schema.TaggedStruct("MessageSent", {}))
+
+const recordsASend = (facts: ReadonlyArray<NewFact>) => facts.some((fact) => isMessageSent(fact.data))
+
+const stormWithOutage = (graph: Definition, behaviours: Layer.Layer<NodeKinds>) =>
+  Runtime.layer({ graph, owner: node("shane"), mapping, processes }).pipe(
+    Layer.provide(behaviours),
+    Layer.provideMerge(MailboxRepo.memory),
+    Layer.provideMerge(withOutage.pipe(Layer.provide(factsIn(":memory:")))),
+    Layer.provide(SecureRandom.layerWebCrypto),
+    Layer.provideMerge(Layer.succeed(FirstWriteRetry, quickRetry))
   )
 
 const until = <A, R>(read: Effect.Effect<A, never, R>, done: (value: A) => boolean) =>
@@ -259,6 +281,16 @@ describe("Graph runtime", () => {
       .flatMap((flow) => (flow._tag === "MessageDeadLettered" ? [flow.attempts] : []))
   })
 
+  const openedLetters = Effect.gen(function* () {
+    const log = yield* FactLog
+    const facts = yield* log.after(start, Number.MAX_SAFE_INTEGER).pipe(Effect.orDie)
+
+    return facts
+      .filter(isFlow)
+      .flatMap((fact) => Option.toArray(flowOf(fact.data)))
+      .flatMap((flow) => (flow._tag === "LetterOpened" ? [flow.id] : []))
+  })
+
   const restartedAfter = (receivedBefore: number) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
@@ -291,6 +323,63 @@ describe("Graph runtime", () => {
       assert.isAtMost(total, maxAttempts)
     }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer))
 
+  it.live(
+    "a fact-log outage that outlasts three deliveries parks nothing, and the letter is opened on the record before it is read",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+        const writesPerDelivery = quickRetry.times + 1
+        yield* Effect.gen(function* () {
+          yield* Outage.use((down) => down.failNext(writesPerDelivery * (maxAttempts + 1), opensALetter))
+          const sent = yield* sendVia("storm-window", "storm-pm", "read me after the outage")
+          const received = yield* until(Ref.get(seen), (messages) => messages.length > 0)
+          const parked = yield* parkedAttempts
+          const opened = yield* openedLetters
+
+          assert.deepStrictEqual(
+            received.map((message) => message.text),
+            ["read me after the outage"]
+          )
+          assert.deepStrictEqual(parked, [])
+          assert.deepStrictEqual(opened, [sent.id])
+        }).pipe(Effect.provide(stormWithOutage(preset, everyKind(seen))))
+      })
+  )
+
+  it.live("a message whose sending the fact log never records is refused and reaches no one", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      yield* Effect.gen(function* () {
+        yield* Outage.use((down) => down.failNext(forever, recordsASend))
+        const refused = yield* Effect.flip(sendVia("storm-window", "storm-pm", "never recorded"))
+        yield* Effect.sleep(slowness)
+        const received = yield* Ref.get(seen)
+
+        assert.strictEqual(refused._tag, "FactUnrecorded")
+        assert.deepStrictEqual(received, [])
+      }).pipe(Effect.provide(stormWithOutage(preset, everyKind(seen))))
+    })
+  )
+
+  it.live("delivering the same message twice hands it to its receiver once", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      yield* Effect.gen(function* () {
+        const sent = yield* sendVia("storm-window", "storm-pm", "only once")
+        yield* until(Ref.get(seen), (messages) => messages.length > 0)
+        const clientFor = yield* GraphNode.client
+        yield* clientFor(sent.to).Deliver(sent, { discard: true })
+        yield* Effect.sleep(slowness)
+        const received = yield* Ref.get(seen)
+
+        assert.deepStrictEqual(
+          received.map((message) => message.id),
+          [sent.id]
+        )
+      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
+    })
+  )
+
   it.live("carries a message's try count across a restart after one try, and gives up at the same count", () =>
     restartedAfter(1)
   )
@@ -320,8 +409,8 @@ describe("Graph runtime", () => {
         const received = yield* until(Ref.get(seen), (messages) => messages.length > 0)
         const again = yield* Effect.flip(network.resend(sent.id))
 
-        assert.deepStrictEqual(resent, sent)
-        assert.deepStrictEqual(received, [sent])
+        assert.deepStrictEqual(resent, { ...sent, resent: 1 })
+        assert.deepStrictEqual(received, [{ ...sent, resent: 1 }])
         assert.strictEqual(again._tag, "NotParked")
       }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen, { Agent: flaky }))))
     })

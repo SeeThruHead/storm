@@ -49,7 +49,7 @@ const fixtures: ReadonlyArray<StartRequest & { readonly node: string; readonly p
 ]
 
 const terminalOf = Effect.fnUntraced(function* (node: string, request: StartRequest) {
-  const id = yield* generateId(TerminalId)
+  const id = request.id ?? (yield* generateId(TerminalId))
   const command = request.command ?? shell
 
   return yield* Schema.decodeEffect(Terminal)({
@@ -129,6 +129,12 @@ export const layer = Layer.effect(
         return yield* new TerminalStartFailed({ owner: request.owner, message: "There is no command to run." })
       }
       const all = yield* SubscriptionRef.get(kept)
+      if (request.id !== undefined && request.id in all) {
+        return yield* new TerminalStartFailed({
+          owner: request.owner,
+          message: "A terminal with that id is already running."
+        })
+      }
       const node = `${request.owner}-terminal-${Object.keys(all).length + 1}`
       const terminal = yield* Effect.provideService(terminalOf(node, request), SecureRandom.SecureRandom, random)
       yield* SubscriptionRef.update(kept, (current) => ({

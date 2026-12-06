@@ -12,6 +12,8 @@ export type Pass = {
   readonly along: EdgeKind
 }
 
+export type Travel = Omit<Pass, "key">
+
 export type Pulse = {
   readonly seen: number
   readonly liveness: Readonly<Record<NodeName, Liveness>>
@@ -19,11 +21,14 @@ export type Pulse = {
   readonly passes: ReadonlyArray<Pass>
   readonly sent: Readonly<Record<string, number>>
   readonly machines: Readonly<Record<NodeName, string>>
+  readonly travelling: Readonly<Record<string, Travel>>
 }
 
 export const recentPasses = 24
 
-export const empty: Pulse = { seen: 0, liveness: {}, queues: {}, passes: [], sent: {}, machines: {} }
+export const heldAtMost = 256
+
+export const empty: Pulse = { seen: 0, liveness: {}, queues: {}, passes: [], sent: {}, machines: {}, travelling: {} }
 
 export const edgeKey = (from: NodeName, to: NodeName, along: EdgeKind): string => `${along}:${from}>${to}`
 
@@ -47,10 +52,41 @@ const passed = (pulse: Pulse, pass: Pass): Pulse => {
   }
 }
 
-const noted = (pulse: Pulse, flow: Flow): Pulse => {
-  if (flow._tag === "MessageSent") {
-    return passed(pulse, { key: pulse.seen, from: flow.from, to: flow.to, along: flow.along })
+const without = (travelling: Pulse["travelling"], id: string): Pulse["travelling"] =>
+  Object.fromEntries(Object.entries(travelling).filter(([other]) => other !== id))
+
+const awayFrom = (travelling: Pulse["travelling"], node: NodeName): Pulse["travelling"] =>
+  Object.fromEntries(Object.entries(travelling).filter(([, travel]) => travel.from !== node && travel.to !== node))
+
+const sent = (pulse: Pulse, flow: Extract<Flow, { readonly _tag: "MessageSent" }>): Pulse => {
+  const travel: Travel = { from: flow.from, to: flow.to, along: flow.along }
+  if (flow.id === undefined) return passed(pulse, { key: pulse.seen, ...travel })
+
+  return {
+    ...pulse,
+    travelling: Object.fromEntries([...Object.entries(pulse.travelling), [flow.id, travel]].slice(-heldAtMost))
   }
+}
+
+const arrived = (pulse: Pulse, id: string): Pulse => {
+  const travel = pulse.travelling[id]
+  if (travel === undefined) return pulse
+
+  return passed({ ...pulse, travelling: without(pulse.travelling, id) }, { key: pulse.seen, ...travel })
+}
+
+const noted = (pulse: Pulse, flow: Flow): Pulse => {
+  if (flow._tag === "MessageSent") return sent(pulse, flow)
+  if (flow._tag === "LetterOpened") return arrived(pulse, flow.id)
+  if (flow._tag === "MessageUndelivered" || flow._tag === "MessageDeadLettered") {
+    return { ...pulse, travelling: without(pulse.travelling, flow.id) }
+  }
+  if (flow._tag === "NodeDown")
+    return {
+      ...pulse,
+      travelling: awayFrom(pulse.travelling, flow.node),
+      liveness: { ...pulse.liveness, [flow.node]: "down" }
+    }
   if (flow._tag === "MachineChanged") {
     return { ...pulse, machines: { ...pulse.machines, [flow.machine]: flow.to } }
   }

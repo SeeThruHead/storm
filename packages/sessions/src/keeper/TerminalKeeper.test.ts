@@ -377,7 +377,10 @@ describe("TerminalKeeper", () => {
         const missing = yield* Effect.flip(run(["storm-no-such-program"]))
         const empty = yield* Effect.flip(run([]))
 
-        assert.deepStrictEqual([missing._tag, missing.owner], ["TerminalStartFailed", worker])
+        assert.deepStrictEqual(
+          [missing._tag, "owner" in missing ? missing.owner : undefined],
+          ["TerminalStartFailed", worker]
+        )
         assert.include(missing.message, "storm-no-such-program")
         assert.strictEqual(empty.message, "There is no command to run.")
       })

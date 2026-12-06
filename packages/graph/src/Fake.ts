@@ -280,12 +280,16 @@ export const layer = Layer.effect(
       yield* Effect.forEach(recorded.flatMap(Option.toArray), (event) => PubSub.publish(moving, event))
     })
 
+    const opened = Effect.fnUntraced(function* (message: Message) {
+      const at = yield* DateTime.now
+      yield* PubSub.publish(moving, { _tag: "LetterOpened", at, id: message.id, node: message.to })
+      yield* Performance.arrived("hop", hopName(message), message.id, message.at)
+    })
+
     const passOn = Effect.fnUntraced(function* (definition: Definition, message: Message) {
       yield* Performance.departed("hop", hopName(message), message.id, message.at)
       yield* decideOn(definition, message)
-      yield* Performance.arrived("hop", hopName(message), message.id, message.at)
-      const at = yield* DateTime.now
-      yield* PubSub.publish(moving, { _tag: "LetterOpened", at, id: message.id, node: message.to })
+      yield* opened(message)
       yield* Effect.sleep(answerDelay).pipe(
         Effect.andThen(letter(message.to, { to: message.from, along: message.along }, `Got it: ${message.text}`)),
         Performance.timed("turn", message.to)

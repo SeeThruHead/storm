@@ -4,8 +4,8 @@ import { FactId, MessageId, NodeName, generateId } from "@storm/kernel/Ids.ts"
 import type { StoredFact } from "@storm/primitives/Fact.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import type { FactKind } from "@storm/primitives/Fact.ts"
-import { FactLog } from "@storm/primitives/FactLog.ts"
-import type { FactLogUnavailable } from "@storm/primitives/FactLog.ts"
+import { FactLog, appendSurely } from "@storm/primitives/FactLog.ts"
+import type { FactLogUnavailable, FactUnrecorded } from "@storm/primitives/FactLog.ts"
 import { Context, DateTime, Effect, Layer, Option, Result, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { Definition, Node } from "./Definition.ts"
@@ -68,12 +68,13 @@ export class Network extends Context.Service<
       edits: ReadonlyArray<Edit>,
       by: Actor
     ) => Effect.Effect<Definition, EditRefused | FactLogUnavailable>
-    readonly record: (flow: Flow) => Effect.Effect<void>
+    readonly record: (flow: Flow) => Effect.Effect<void, FactUnrecorded>
     readonly wake: (name: NodeName) => Effect.Effect<void>
     readonly contextFor: (name: NodeName) => NodeContext
     readonly attempt: (message: Message) => Effect.Effect<number>
+    readonly forgive: (message: Message) => Effect.Effect<void>
     readonly settle: (message: Message) => Effect.Effect<void>
-    readonly park: (message: Message, attempts: number) => Effect.Effect<void>
+    readonly park: (message: Message, attempts: number) => Effect.Effect<void, FactUnrecorded>
     readonly enqueue: (queue: NodeName, message: Message) => Effect.Effect<void, FactLogUnavailable>
     readonly takeNext: (queue: NodeName, by: NodeName) => Effect.Effect<Option.Option<QueueItem>, FactLogUnavailable>
     readonly release: (
@@ -81,7 +82,9 @@ export class Network extends Context.Service<
       id: MessageId,
       by: NodeName
     ) => Effect.Effect<void, NotHolder | FactLogUnavailable>
-    readonly resend: (id: MessageId) => Effect.Effect<Message, NotParked | NoOutlet | Undelivered | FactLogUnavailable>
+    readonly resend: (
+      id: MessageId
+    ) => Effect.Effect<Message, NotParked | NoOutlet | Undelivered | FactLogUnavailable | FactUnrecorded>
   }
 >()("@storm/graph/Network") {
   static readonly layer = (base: Definition, owner: NodeName) =>
@@ -110,9 +113,7 @@ export class Network extends Context.Service<
         const record = Effect.fn("Network.record")(function* (flow: Flow) {
           const data = yield* encodeFlow(flow).pipe(Effect.orDie)
           const entry = yield* fact(flowKind, data)
-          yield* log
-            .append([entry])
-            .pipe(Effect.catch((error) => Effect.logError("flow not recorded in the fact log", error)))
+          yield* appendSurely(log, [entry])
         })
 
         const commit = Effect.fnUntraced(function* (flow: Flow, id: Option.Option<FactId>) {
@@ -174,6 +175,19 @@ export class Network extends Context.Service<
           return next
         })
 
+        const undelivered = Effect.fnUntraced(function* (message: Message, reason: string) {
+          const at = yield* DateTime.now
+          yield* Performance.abandoned(message.id)
+          yield* record({ _tag: "MessageUndelivered", at, id: message.id, to: message.to, reason })
+
+          return yield* new Undelivered({ to: message.to, reason })
+        })
+
+        const delivered = (message: Message) =>
+          clientFor(message.to)
+            .Deliver(message, { discard: true })
+            .pipe(Effect.catch((error) => undelivered(message, error._tag)))
+
         const sendAlong = Effect.fn("Network.send")(function* (from: NodeName, hop: Hop, text: string, sender?: Actor) {
           const current = yield* SubscriptionRef.get(definition)
           if (!hops(current, from).some(sameHop(hop))) {
@@ -183,14 +197,9 @@ export class Network extends Context.Service<
           const at = yield* DateTime.now
           const signed = signedBy(sender)
           const message: Message = { id, from, to: hop.to, along: hop.along, at, text, ...signed }
-          yield* Performance.departed("hop", hopName(message), message.id, at)
-          yield* clientFor(hop.to)
-            .Deliver(message, { discard: true })
-            .pipe(
-              Effect.tapError(() => Performance.abandoned(message.id)),
-              Effect.mapError((error) => new Undelivered({ to: hop.to, reason: error._tag }))
-            )
           yield* record({ _tag: "MessageSent", at, from, to: hop.to, along: hop.along, text, id, ...signed })
+          yield* Performance.departed("hop", hopName(message), message.id, at)
+          yield* delivered(message)
 
           return message
         })
@@ -242,41 +251,40 @@ export class Network extends Context.Service<
 
         const settle = (message: Message) => deliveryTries.settled(message.id)
 
+        const forgive = (message: Message) => deliveryTries.forgiven(message.id)
+
         const decodeFlow = Schema.decodeUnknownEffect(Schema.toCodecJson(Flow))
 
         const park = Effect.fn("Network.park")(function* (message: Message, tries: number) {
           const at = yield* DateTime.now
           const { id, at: sentAt, from, to, along, text } = message
-          const flow: Flow = { _tag: "MessageDeadLettered", at, id, sentAt, from, to, along, text, attempts: tries }
-          const data = yield* encodeFlow(flow).pipe(Effect.orDie)
-          const entry = yield* fact(flowKind, data)
-          yield* log.append([entry]).pipe(Effect.orDie)
+          yield* record({ _tag: "MessageDeadLettered", at, id, sentAt, from, to, along, text, attempts: tries })
           yield* settle(message)
         })
 
-        const lastParking = Effect.fnUntraced(function* (id: MessageId) {
-          const last = yield* log.facts(start).pipe(
+        const parkingsOf = Effect.fnUntraced(function* (id: MessageId) {
+          const parkings = yield* log.facts(start).pipe(
             Stream.filter(isFlow),
             Stream.mapEffect((entry) => decodeFlow(entry.data).pipe(Effect.orDie)),
             Stream.filter(isParkingOf(id)),
-            Stream.runLast
+            Stream.runCollect
           )
 
-          return Option.getOrUndefined(last)
+          return Array.from(parkings)
         })
 
         const resend = Effect.fn("Network.resend")(function* (id: MessageId) {
-          const last = yield* lastParking(id)
+          const parkings = yield* parkingsOf(id)
+          const last = parkings.at(-1)
           if (last?._tag !== "MessageDeadLettered") return yield* new NotParked({ id })
           const { sentAt, from, to, along, text } = last
           const current = yield* SubscriptionRef.get(definition)
           if (!hops(current, from).some(sameHop({ to, along }))) return yield* new NoOutlet({ from, to, along })
-          const message: Message = { id, from, to, along, at: sentAt, text }
-          yield* clientFor(to)
-            .Deliver(message, { discard: true })
-            .pipe(Effect.mapError((error) => new Undelivered({ to, reason: error._tag })))
+          const resent = parkings.filter((parking) => parking._tag === "MessageResent").length + 1
+          const message: Message = { id, from, to, along, at: sentAt, text, resent }
           const at = yield* DateTime.now
           yield* record({ _tag: "MessageResent", at, id, to })
+          yield* delivered(message)
 
           return message
         })
@@ -288,6 +296,7 @@ export class Network extends Context.Service<
           wake,
           contextFor,
           attempt,
+          forgive,
           settle,
           park,
           resend,

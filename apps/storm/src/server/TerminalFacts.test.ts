@@ -6,7 +6,11 @@ import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import { Terminals } from "@storm/sessions/Terminals.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
 import { Timeline } from "@storm/timeline/Timeline.ts"
-import { Effect, Layer } from "effect"
+import { Effect, Exit, Fiber, Layer, Option, Schema } from "effect"
+import { TestClock } from "effect/testing"
+import type { TerminalId } from "@storm/kernel/Ids.ts"
+import { start } from "@storm/primitives/Fact.ts"
+import { Outage, forever, withOutage } from "@storm/primitives/FactLog.testing.ts"
 import { SecureRandom } from "effect/crypto"
 import * as LogTimeline from "./LogTimeline.ts"
 import * as TerminalFacts from "./TerminalFacts.ts"
@@ -54,5 +58,169 @@ describe("terminal starts and stops on the timeline", () => {
         ]
       )
     }).pipe(Effect.provide(composed), Effect.scoped)
+  )
+})
+
+const outage = Layer.mergeAll(
+  withOutage.pipe(Layer.provide(FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(":memory:"))))),
+  SecureRandom.layerWebCrypto
+)
+
+const facing = TerminalFacts.over(TerminalsFake.layer).pipe(Layer.provideMerge(outage))
+
+const request = { owner: NodeName.make("storm-lead"), size: { cols: 80, rows: 24 }, title: "dev server" }
+
+const settled = Effect.fnUntraced(function* <A, E, R>(work: Effect.Effect<A, E, R>) {
+  const running = yield* Effect.forkChild(work)
+  yield* TestClock.adjust("10 seconds")
+
+  return yield* Fiber.await(running)
+})
+
+const decodeTerminalFact = Schema.decodeUnknownOption(Schema.toCodecJson(TerminalFacts.TerminalFact))
+
+const recorded = Effect.gen(function* () {
+  const log = yield* FactLog
+  const facts = yield* log.after(start, Number.MAX_SAFE_INTEGER).pipe(Effect.orDie)
+
+  return facts.flatMap((fact) =>
+    Option.toArray(Option.map(decodeTerminalFact(fact.data), ({ terminal }) => ({ kind: fact.kind, terminal })))
+  )
+})
+
+const recordedAs = (kind: string) =>
+  Effect.map(recorded, (facts) => facts.filter((fact) => fact.kind === kind).map((fact) => fact.terminal))
+
+const runningIds = Effect.map(
+  Terminals.use((terminals) => terminals.list(Option.none())),
+  (all) => all.filter((terminal) => terminal.state._tag === "Running").map((terminal) => terminal.id)
+)
+
+const failedTag = <A, E extends { readonly _tag: string }>(exit: Exit.Exit<A, E>) =>
+  Option.map(Exit.findErrorOption(exit), (error) => error._tag)
+
+describe("a terminal's fact is written before the terminal changes", () => {
+  it.effect("when the fact log never takes the start, no terminal starts and the caller gets FactUnrecorded", () =>
+    Effect.gen(function* () {
+      const before = yield* runningIds
+      yield* Outage.use((down) => down.failNext(forever))
+      const exit = yield* settled(Terminals.use((terminals) => terminals.start(request)))
+      yield* Outage.use((down) => down.recover)
+
+      assert.deepStrictEqual(failedTag(exit), Option.some("FactUnrecorded"))
+      const after = yield* runningIds
+      const facts = yield* recorded
+
+      assert.deepStrictEqual(after, before)
+      assert.deepStrictEqual(facts, [])
+    }).pipe(Effect.provide(facing))
+  )
+
+  it.effect("a start whose fact lands after a few failed writes starts the terminal it recorded", () =>
+    Effect.gen(function* () {
+      yield* Outage.use((down) => down.failNext(3))
+      const started = yield* Effect.flatten(settled(Terminals.use((terminals) => terminals.start(request))))
+
+      const facts = yield* recorded
+      const running = yield* runningIds
+
+      assert.deepStrictEqual(facts, [{ kind: "terminal.started", terminal: started.id }])
+      assert.include(running, started.id)
+    }).pipe(Effect.provide(facing))
+  )
+
+  it.effect("when the fact log never takes the stop, the terminal keeps running", () =>
+    Effect.gen(function* () {
+      const started = yield* Terminals.use((terminals) => terminals.start(request))
+      yield* Outage.use((down) => down.failNext(forever))
+      const exit = yield* settled(Terminals.use((terminals) => terminals.stop(started.id)))
+      yield* Outage.use((down) => down.recover)
+
+      assert.deepStrictEqual(failedTag(exit), Option.some("FactUnrecorded"))
+      const running = yield* runningIds
+      const stopped = yield* recordedAs("terminal.stopped")
+
+      assert.include(running, started.id)
+      assert.deepStrictEqual(stopped, [])
+    }).pipe(Effect.provide(facing))
+  )
+
+  it.effect("a spawn that fails after its start was recorded records the failure under the same terminal", () =>
+    Effect.gen(function* () {
+      const exit = yield* settled(Terminals.use((terminals) => terminals.start({ ...request, command: [] })))
+      const facts = yield* recorded
+
+      assert.deepStrictEqual(failedTag(exit), Option.some("TerminalStartFailed"))
+      assert.deepStrictEqual(
+        facts.map((fact) => fact.kind),
+        ["terminal.started", "terminal.start-failed"]
+      )
+      assert.strictEqual(new Set(facts.map((fact) => fact.terminal)).size, 1)
+    }).pipe(Effect.provide(facing))
+  )
+})
+
+const Pick = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 9 }))
+
+const Step = Schema.Union([
+  Schema.TaggedStruct("Start", {}),
+  Schema.TaggedStruct("Stop", { pick: Pick }),
+  Schema.TaggedStruct("Down", { writes: Pick })
+])
+
+type Step = typeof Step.Type
+
+type Played = { readonly started: ReadonlyArray<TerminalId>; readonly stopped: ReadonlyArray<TerminalId> }
+
+const stillOpen = (played: Played) => played.started.filter((id) => !played.stopped.includes(id))
+
+const startStep = Effect.fnUntraced(function* (played: Played) {
+  const exit = yield* settled(Terminals.use((terminals) => terminals.start(request)))
+
+  return Exit.match(exit, {
+    onFailure: () => played,
+    onSuccess: (terminal): Played => ({ ...played, started: [...played.started, terminal.id] })
+  })
+})
+
+const stopStep = Effect.fnUntraced(function* (played: Played, pick: number) {
+  const open = stillOpen(played)
+  const target = open[pick % Math.max(open.length, 1)]
+  if (target === undefined) return played
+  const exit = yield* settled(Terminals.use((terminals) => terminals.stop(target)))
+
+  return Exit.isSuccess(exit) ? { ...played, stopped: [...played.stopped, target] } : played
+})
+
+const play = Effect.fnUntraced(function* (played: Played, step: Step) {
+  if (step._tag === "Start") return yield* startStep(played)
+  if (step._tag === "Stop") return yield* stopStep(played, step.pick)
+  yield* Outage.use((down) => down.failNext(step.writes))
+
+  return played
+})
+
+const sorted = (ids: ReadonlyArray<TerminalId>) => [...ids].toSorted()
+
+describe("no terminal changes without its fact", () => {
+  it.effect.prop(
+    "the terminals running are exactly those whose start was recorded and whose stop was not",
+    { steps: Schema.Array(Step) },
+    ({ steps }) =>
+      Effect.gen(function* () {
+        const fixtures = yield* runningIds
+        const played = yield* Effect.reduce(steps, (): Played => ({ started: [], stopped: [] }), play)
+        yield* Outage.use((down) => down.recover)
+        const startedFacts = yield* recordedAs("terminal.started")
+        const stoppedFacts = yield* recordedAs("terminal.stopped")
+
+        assert.deepStrictEqual(sorted(startedFacts), sorted(played.started))
+        assert.deepStrictEqual(sorted(stoppedFacts), sorted(played.stopped))
+        const running = yield* runningIds
+        assert.deepStrictEqual(
+          sorted(running),
+          sorted([...fixtures, ...startedFacts.filter((id) => !stoppedFacts.includes(id))])
+        )
+      }).pipe(Effect.provide(facing))
   )
 })

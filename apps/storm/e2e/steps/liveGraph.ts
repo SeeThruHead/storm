@@ -55,6 +55,14 @@ Then(
   }
 )
 
+Then(
+  "the live graph shows a message on its way from {string} to {string}",
+  async ({ browser }, from: string, to: string) => {
+    const onTheWay = graphWindow(browser).getByRole("list", { name: "Messages on the way" })
+    await expect(onTheWay.getByText(`${from} to ${to}`, { exact: true }).first()).toBeAttached({ timeout: 10_000 })
+  }
+)
+
 Then("the {string} node lists {string}", async ({ browser }, node: string, entry: string) => {
   const queues = graphWindow(browser).getByRole("list", { name: "Queues" })
   await expect(queues.getByText(new RegExp(`^${node}: .*${entry}`))).toBeAttached({ timeout: 10_000 })

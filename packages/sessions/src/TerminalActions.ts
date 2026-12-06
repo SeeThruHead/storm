@@ -1,5 +1,6 @@
 import * as Action from "@storm/framework/Action.ts"
 import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
+import { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 import { Schema } from "effect"
 import {
   Bytes,
@@ -22,10 +23,11 @@ export const StartTerminal = Action.command("StartTerminal", {
     command: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
     cwd: Schema.optionalKey(Schema.NonEmptyString),
     size: TerminalSize,
-    title: Schema.optionalKey(Schema.NonEmptyString)
+    title: Schema.optionalKey(Schema.NonEmptyString),
+    id: Schema.optionalKey(TerminalId)
   }),
   success: Terminal,
-  error: TerminalStartFailed
+  error: Schema.Union([TerminalStartFailed, FactUnrecorded])
 })
 
 export const ListTerminals = Action.query("ListTerminals", {
@@ -61,7 +63,7 @@ export const StopTerminal = Action.command("StopTerminal", {
   description: "Stop the program in a terminal.",
   payload: one,
   success: Schema.Void,
-  error: TerminalNotFound
+  error: Schema.Union([TerminalNotFound, FactUnrecorded])
 })
 
 export const ReadTerminal = Action.query("ReadTerminal", {

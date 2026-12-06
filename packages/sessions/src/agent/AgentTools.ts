@@ -1,3 +1,4 @@
+import { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 import * as Action from "@storm/framework/Action.ts"
 import { type MessageId, type NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Effect, Layer, Option, Schema } from "effect"
@@ -34,7 +35,7 @@ export const StartTerminal = Action.command("start_terminal", {
     title: Schema.optionalKey(Schema.NonEmptyString)
   }),
   success: Terminal,
-  error: TerminalStartFailed
+  error: Schema.Union([TerminalStartFailed, FactUnrecorded])
 })
 
 export const WriteTerminal = Action.command("write_terminal", {
@@ -55,7 +56,7 @@ export const StopTerminal = Action.command("stop_terminal", {
   description: "Stop the program in one of your terminals and close it.",
   payload: Schema.Struct({ id: TerminalId }),
   success: Schema.Void,
-  error: TerminalNotFound
+  error: Schema.Union([TerminalNotFound, FactUnrecorded])
 })
 
 export const TerminalTools = Action.group(StartTerminal, WriteTerminal, ReadTerminal, StopTerminal)

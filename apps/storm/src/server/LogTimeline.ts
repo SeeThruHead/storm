@@ -19,7 +19,13 @@ import { Timeline } from "@storm/timeline/Timeline.ts"
 import { Chunk, Context, Effect, HashSet, Layer, Option, PubSub, Ref as Cell, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { asPerson, peopleIn } from "./People.ts"
-import { TerminalFact, terminalStarted, terminalStopped } from "./TerminalFacts.ts"
+import {
+  TerminalFact,
+  TerminalStartFailure,
+  terminalStartFailed,
+  terminalStarted,
+  terminalStopped
+} from "./TerminalFacts.ts"
 
 export class LogSource extends Context.Service<
   LogSource,
@@ -134,6 +140,8 @@ const saidOfFlow = (flow: Flow): Said => {
       return byNode(flow.to, "message", "a parked message was sent again")
     case "LetterOpened":
       return byNode(flow.node, "message", "opened a letter")
+    case "MessageUndelivered":
+      return byNode(flow.to, "error", `did not take a message: ${flow.reason}`)
   }
 }
 
@@ -200,6 +208,12 @@ const readers: ReadonlyMap<string, (data: unknown) => Option.Option<Said>> = new
     terminalStopped,
     reading(TerminalFact, ({ terminal, owner, title }) =>
       byNode(owner, "terminal", `closed a terminal: ${title}`, Option.some(terminalRef(terminal)))
+    )
+  ],
+  [
+    terminalStartFailed,
+    reading(TerminalStartFailure, ({ terminal, owner, title, reason }) =>
+      byNode(owner, "error", `could not open a terminal: ${title} (${reason})`, Option.some(terminalRef(terminal)))
     )
   ]
 ])

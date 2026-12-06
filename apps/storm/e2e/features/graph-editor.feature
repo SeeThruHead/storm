@@ -12,7 +12,7 @@ Feature: Editing the team graph
     And I pick "media-pm" in the sidebar
     Then the team strip has a card for "media-helper"
     When I send "Hand this to the helper"
-    Then the live graph shows a message moving from "media-pm" to "media-helper"
+    Then the live graph shows a message on its way from "media-pm" to "media-helper"
 
   Scenario: Removing a node with a letter waiting asks first, and undo brings it back with its edge
     Given the live graph is open in another window
@@ -21,7 +21,7 @@ Feature: Editing the team graph
     And I connect "media-pm" to "media-reader" with "talks to"
     And I pick "media-pm" in the sidebar
     And I send "Read this when you can"
-    Then the live graph shows a message moving from "media-pm" to "media-reader"
+    Then the live graph shows a message on its way from "media-pm" to "media-reader"
     When I open the graph editor
     And I pick "media-reader" in the graph editor
     And I press "Delete" in the graph editor's node list

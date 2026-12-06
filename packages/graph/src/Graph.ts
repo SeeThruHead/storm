@@ -10,6 +10,7 @@ import type { EventRefused, KindEntry, MarkRefused, NewEvent } from "./Events.ts
 import type { MarkRequest } from "./Taxonomy.ts"
 import type { Message, WindowRefused } from "./NodeKind.ts"
 import type { WaitingAt } from "./Waiting.ts"
+import type { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 
 export class Graph extends Context.Service<
   Graph,
@@ -37,7 +38,7 @@ export class Graph extends Context.Service<
       sender: Actor
     ) => Effect.Effect<Message, WindowRefused>
     readonly taxonomy: Effect.Effect<ReadonlyArray<KindEntry>>
-    readonly record: (node: NodeName, event: NewEvent) => Effect.Effect<EventRecorded, EventRefused>
-    readonly mark: (request: MarkRequest, by: Actor) => Effect.Effect<EventMarked, MarkRefused>
+    readonly record: (node: NodeName, event: NewEvent) => Effect.Effect<EventRecorded, EventRefused | FactUnrecorded>
+    readonly mark: (request: MarkRequest, by: Actor) => Effect.Effect<EventMarked, MarkRefused | FactUnrecorded>
   }
 >()("@storm/graph/Graph") {}

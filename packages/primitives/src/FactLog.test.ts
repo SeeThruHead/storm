@@ -2,11 +2,12 @@ import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { FactId } from "@storm/kernel/Ids.ts"
 import { DateTime, Deferred, Effect, FileSystem, Layer, Option, Ref, Schema, Stream, Fiber } from "effect"
+import { TestClock } from "effect/testing"
 import { FactKind, ReaderName, Seq } from "./Fact.ts"
 import type { NewFact, StoredFact } from "./Fact.ts"
-import { FactLog, pageSize, register } from "./FactLog.ts"
+import { FactLog, appendSurely, pageSize, register } from "./FactLog.ts"
+import { Outage, forever, withOutage } from "./FactLog.testing.ts"
 import { FactLogRepo, FactStoreError } from "./FactLogRepo.ts"
-
 import * as Projection from "./Projection.ts"
 
 const Counts = Schema.Record(Schema.String, Schema.Int)
@@ -300,5 +301,46 @@ describe("FactLog saved positions", () => {
       assert.isTrue(stored.length > 0)
       assert.isTrue(stored.every((seq) => seq === lastSeq))
     }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer))
+  )
+})
+
+const outageLog = withOutage.pipe(Layer.provideMerge(logAt(":memory:")))
+
+const oneFact = (kind: string): NewFact => ({
+  id: FactId.make("019ad3a0-0000-7000-8000-0000000000aa"),
+  at: DateTime.makeUnsafe(0),
+  kind: FactKind.make(kind),
+  data: {}
+})
+
+describe("appending surely", () => {
+  it.effect("a write that fails a few times lands once the log recovers", () =>
+    Effect.gen(function* () {
+      const log = yield* FactLog
+      const outage = yield* Outage
+      yield* outage.failNext(3)
+      const writing = yield* Effect.forkChild(appendSurely(log, [oneFact("node.up")]))
+      yield* TestClock.adjust("10 seconds")
+      yield* Fiber.join(writing)
+
+      assert.deepStrictEqual(
+        (yield* log.after(Seq.make(0), 10)).map((fact) => fact.kind),
+        ["node.up"]
+      )
+    }).pipe(Effect.provide(outageLog))
+  )
+
+  it.effect("a write the log never takes fails with FactUnrecorded naming its kinds", () =>
+    Effect.gen(function* () {
+      const log = yield* FactLog
+      const outage = yield* Outage
+      yield* outage.failNext(forever)
+      const writing = yield* Effect.forkChild(Effect.flip(appendSurely(log, [oneFact("node.up")])))
+      yield* TestClock.adjust("10 seconds")
+      const error = yield* Fiber.join(writing)
+
+      assert.strictEqual(error._tag, "FactUnrecorded")
+      assert.deepStrictEqual(error.kinds, ["node.up"])
+    }).pipe(Effect.provide(outageLog))
   )
 })

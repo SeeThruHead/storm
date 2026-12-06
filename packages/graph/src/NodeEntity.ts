@@ -7,6 +7,7 @@ import { GraphNode } from "./Mailbox.ts"
 import { Network, maxAttempts, nodeName } from "./Network.ts"
 import { NodeKinds, Undelivered, hopName, quiet } from "./NodeKind.ts"
 import type { Behaviour, Message } from "./NodeKind.ts"
+import type { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 
 const isQueue = (node: Option.Option<Node>): boolean => Option.exists(node, (found) => found._tag === "Queue")
 
@@ -30,30 +31,38 @@ export const layer = GraphNode.toLayer(
     const opened = Effect.fnUntraced(function* (message: Message) {
       const at = yield* DateTime.now
       yield* network.record({ _tag: "LetterOpened", at, id: message.id, node: name })
+      yield* Performance.arrived("hop", hopName(message), message.id, message.at)
     })
 
     const parked = (message: Message, tries: number) =>
       Effect.andThen(Performance.abandoned(message.id), network.park(message, tries))
 
+    const forgivingUnrecorded = <A, E>(work: Effect.Effect<A, E | FactUnrecorded>, message: Message) =>
+      work.pipe(
+        Effect.catchTag("FactUnrecorded", (unrecorded) =>
+          Effect.andThen(network.forgive(message), Effect.die(unrecorded))
+        ),
+        Effect.orDie
+      )
+
     const deliver = Effect.fn("GraphNode.deliver")(function* (message: Message) {
       const attempts = yield* network.attempt(message)
       if (attempts > maxAttempts) return yield* parked(message, attempts - 1)
       if (attempts === 1) yield* opened(message)
-      yield* Performance.arrived("hop", hopName(message), message.id, message.at)
       yield* behaviour.receive(context, message)
       yield* network.settle(message)
-    })
+    }, forgivingUnrecorded)
 
     const take = (by: NodeName) =>
       queue
         ? network.takeNext(name, by).pipe(Effect.mapError((error) => new Undelivered({ to: name, reason: error._tag })))
         : Effect.succeedNone
 
-    yield* behaviour.up?.(context) ?? Effect.void
     const upAt = yield* DateTime.now
-    yield* network.record({ _tag: "NodeUp", at: upAt, node: name })
+    yield* network.record({ _tag: "NodeUp", at: upAt, node: name }).pipe(Effect.orDie)
+    yield* behaviour.up?.(context) ?? Effect.void
     yield* Effect.addFinalizer(() =>
-      Effect.flatMap(DateTime.now, (at) => network.record({ _tag: "NodeAsleep", at, node: name }))
+      Effect.flatMap(DateTime.now, (at) => network.record({ _tag: "NodeAsleep", at, node: name })).pipe(Effect.orDie)
     )
 
     return GraphNode.of({

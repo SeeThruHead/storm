@@ -1,3 +1,4 @@
+import { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 import { EventId } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { EventKind, KindEntry, MarkRefused } from "./Events.ts"
@@ -119,7 +120,7 @@ export const MarkEvent = Action.command("MarkEvent", {
     note: Schema.optionalKey(Schema.NonEmptyString)
   }),
   success: EventMarked,
-  error: MarkRefused
+  error: Schema.Union([MarkRefused, FactUnrecorded])
 })
 
 export const GraphActions = Action.group(

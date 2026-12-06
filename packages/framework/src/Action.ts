@@ -55,6 +55,19 @@ export const mailbox = <const Tag extends string, Payload extends Schema.Top>(
     .annotate(Description, contract.description)
     .annotate(ClusterSchema.Persisted, true)
 
+export const keyedMailbox = <const Tag extends string, const Fields extends Schema.Struct.Fields>(
+  tag: Tag,
+  contract: {
+    readonly description: string
+    readonly payload: Fields
+    readonly key: NonNullable<NonNullable<Parameters<typeof Rpc.make<Tag, Fields>>[1]>["primaryKey"]>
+  }
+) =>
+  Rpc.make(tag, { payload: contract.payload, primaryKey: contract.key })
+    .annotate(Kind, "command")
+    .annotate(Description, contract.description)
+    .annotate(ClusterSchema.Persisted, true)
+
 export const group = RpcGroup.make
 
 export type Described = {

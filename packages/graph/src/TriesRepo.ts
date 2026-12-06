@@ -11,6 +11,7 @@ export class DeliveryTries extends Context.Service<
   {
     readonly tried: (id: MessageId) => Effect.Effect<number>
     readonly settled: (id: MessageId) => Effect.Effect<void>
+    readonly forgiven: (id: MessageId) => Effect.Effect<void>
   }
 >()("@storm/graph/DeliveryTries") {
   static readonly layer = Layer.effect(
@@ -32,6 +33,11 @@ export class DeliveryTries extends Context.Service<
 
           return row.tries
         }),
+        forgiven: Effect.fn("DeliveryTries.forgiven")(function* (id: MessageId) {
+          yield* sql`update delivery_tries set tries = tries - 1 where message_id = ${id} and tries > 0`.pipe(
+            Effect.orDie
+          )
+        }),
         settled: Effect.fn("DeliveryTries.settled")(function* (id: MessageId) {
           yield* sql`delete from delivery_tries where message_id = ${id}`.pipe(Effect.orDie)
         })
@@ -51,7 +57,14 @@ export class DeliveryTries extends Context.Service<
 
             return [count, HashMap.set(all, id, count)] as const
           }),
-        settled: (id) => Ref.update(counts, HashMap.remove(id))
+        settled: (id) => Ref.update(counts, HashMap.remove(id)),
+        forgiven: (id) =>
+          Ref.update(counts, (all) =>
+            Option.match(HashMap.get(all, id), {
+              onNone: () => all,
+              onSome: (count) => HashMap.set(all, id, Math.max(count - 1, 0))
+            })
+          )
       })
     })
   )

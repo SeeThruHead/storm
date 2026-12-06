@@ -2,12 +2,14 @@ import * as Action from "@storm/framework/Action.ts"
 import { Schema } from "effect"
 import { Entity } from "effect/cluster"
 import { NodeName } from "@storm/kernel/Ids.ts"
-import { Message, Undelivered } from "./NodeKind.ts"
+import { Message, Undelivered, deliveryKey } from "./NodeKind.ts"
 import { QueueItem } from "./Queue.ts"
 
-export const Deliver = Action.mailbox("Deliver", {
-  description: "Put a message in a node's persisted mailbox; the node handles its mailbox one message at a time.",
-  payload: Message
+export const Deliver = Action.keyedMailbox("Deliver", {
+  description:
+    "Put a message in a node's persisted mailbox, once per message id; the node handles its mailbox one message at a time.",
+  payload: Message.fields,
+  key: deliveryKey
 })
 
 export const Wake = Action.command("Wake", {
