@@ -39,3 +39,14 @@ Feature: Terminal panes
     Then the last pane shows "typed-after-the-drop"
     When I close every terminal pane
     Then there is no terminal pane
+
+  Scenario: What the shell writes reaches the pane byte for byte
+    Given the bytes reaching the browser are recorded from a fresh page load
+    When I press Ctrl+A
+    And I press "%"
+    Then a terminal pane is open
+    When the shell in the pane writes colours, wide characters and random base64 to the pane and to a file
+    Then the bytes the pane received hold exactly what the shell wrote to the file
+    When I press Ctrl+A
+    And I press "x"
+    Then there is no terminal pane

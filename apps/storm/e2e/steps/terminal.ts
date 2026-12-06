@@ -1,9 +1,12 @@
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { expect } from "@playwright/test"
 import type { APIRequestContext, Page } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
 import { test } from "./fixtures.ts"
 
-const { When, Then } = createBdd(test)
+const { Given, When, Then } = createBdd(test)
 
 const panes = (page: Page) => page.locator(".terminal-pane")
 
@@ -44,4 +47,31 @@ When("I reload the browser", async ({ page }) => {
 
 Then("the pane shows the dev server serving", async ({ page, devPort }) => {
   await expect(panes(page).locator(".xterm-rows")).toContainText(`serving on ${devPort}`, { timeout: 15_000 })
+})
+
+Given("the bytes reaching the browser are recorded from a fresh page load", async ({ page, wire }) => {
+  await page.reload()
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible()
+  expect(wire.terminalBytes()).toHaveLength(0)
+})
+
+const written = mkdtempSync(join(tmpdir(), "storm-sfgc-"))
+
+const writtenFile = join(written, "shell-wrote.bin")
+
+const mixedOutput = `printf '\\033[1;31mred\\033[0m\\tαβγ 🙂 ✓ %s' "$(head -c 900 /dev/urandom | base64 -w0)" | tee ${writtenFile}`
+
+When(
+  "the shell in the pane writes colours, wide characters and random base64 to the pane and to a file",
+  async ({ page }) => {
+    await panes(page).locator(".terminal-host").click()
+    await page.keyboard.type(mixedOutput)
+    await page.keyboard.press("Enter")
+    await expect.poll(() => existsSync(writtenFile) && statSync(writtenFile).size > 1000).toBe(true)
+  }
+)
+
+Then("the bytes the pane received hold exactly what the shell wrote to the file", async ({ wire }) => {
+  const wrote = readFileSync(writtenFile)
+  await expect.poll(() => wire.terminalBytes().includes(wrote), { timeout: 10_000 }).toBe(true)
 })

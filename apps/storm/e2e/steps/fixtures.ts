@@ -3,10 +3,28 @@ import { readFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { join } from "node:path"
 import type { BrowserContext, WebSocketRoute } from "@playwright/test"
+import { Option, Schema } from "effect"
 import { test as base } from "playwright-bdd"
 import { type FreshStorm, type OwnStorm, freshStorm, ownStorm, sharedDataFor } from "../ownStorm.ts"
 
 type Line = { readonly cut: () => Promise<void> }
+
+export type Wire = { readonly terminalBytes: () => Buffer }
+
+type Chunk = { readonly _tag: string; readonly bytes: string }
+
+const isChunk = (value: unknown): value is Chunk =>
+  typeof value === "object" && value !== null && "_tag" in value && "bytes" in value && typeof value.bytes === "string"
+
+const chunksIn = (value: unknown): ReadonlyArray<Chunk> => {
+  if (isChunk(value)) return value._tag === "Output" || value._tag === "Scrollback" ? [value] : []
+  if (Array.isArray(value)) return value.flatMap(chunksIn)
+  if (typeof value === "object" && value !== null) return Object.values(value).flatMap(chunksIn)
+  return []
+}
+
+const parsed = (line: string): unknown =>
+  Option.getOrNull(Schema.decodeOption(Schema.fromJsonString(Schema.Unknown))(line))
 
 const tokenCookie = "storm_token"
 
@@ -28,7 +46,7 @@ const freePort = async (): Promise<number> => {
   return address.port
 }
 
-export const test = base.extend<{ devPort: number; fresh: FreshStorm; line: Line; own: OwnStorm }>({
+export const test = base.extend<{ devPort: number; fresh: FreshStorm; line: Line; own: OwnStorm; wire: Wire }>({
   context: async ({ context, baseURL }, use) => {
     await loggedIn(context, sharedData(baseURL), baseURL ?? "")
     await use(context)
@@ -50,6 +68,21 @@ export const test = base.extend<{ devPort: number; fresh: FreshStorm; line: Line
   devPort: async ({ request }, use) => {
     await use(await freePort())
     await request.dispose()
+  },
+  wire: async ({ page }, use) => {
+    const received = new Set<Buffer>()
+    await page.routeWebSocket(/\/rpc\/ws$/, (socket) => {
+      const server = socket.connectToServer()
+      server.onMessage((message) => {
+        const text = typeof message === "string" ? message : message.toString("utf8")
+        text
+          .split("\n")
+          .flatMap((line) => chunksIn(parsed(line)))
+          .forEach((chunk) => received.add(Buffer.from(chunk.bytes, "base64")))
+        socket.send(message)
+      })
+    })
+    await use({ terminalBytes: () => Buffer.concat([...received]) })
   },
   line: async ({ page }, use) => {
     const open = new Set<WebSocketRoute>()
