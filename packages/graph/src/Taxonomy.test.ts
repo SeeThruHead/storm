@@ -1,10 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeActor } from "@storm/kernel/Actor.ts"
-import { MarkId, NodeName } from "@storm/kernel/Ids.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { factKinds, StoredKind } from "@storm/kernel/ShownKinds.ts"
 import { Effect, Exit, Fiber, Option, Schema, Stream } from "effect"
-import { TestClock } from "effect/testing"
 import { Definition } from "./Definition.ts"
 import { EventKind, decisionKind, storedCategories } from "./Events.ts"
 import * as Fake from "./Fake.ts"
@@ -175,8 +174,6 @@ describe("the event taxonomy", () => {
   })
 })
 
-const onceId = MarkId.make("019ad3a0-0000-7000-8000-0000000000a1")
-
 describe("recording and marking events", () => {
   it.effect(
     "records a decision that travels no edge, refuses a kind the node lacks, signs a mark and refuses one its kind lacks",
@@ -223,30 +220,5 @@ describe("recording and marking events", () => {
           ["decision", "risk"]
         )
       }).pipe(Effect.scoped, Effect.provide(Fake.layer))
-  )
-})
-
-describe("a mark sent with an id", () => {
-  it.effect("is kept once however many times it is sent, and every send answers with that mark", () =>
-    Effect.gen(function* () {
-      const graph = yield* Graph
-      const lead = NodeActor.make({ node: name("storm-lead") })
-      const decided = yield* graph.record(name("storm-pm"), { kind: decisionKind, text: "Ship on Friday" })
-      const watching = yield* graph.flow.pipe(
-        Stream.filter((flow) => flow._tag === "EventMarked"),
-        Stream.interruptWhen(Effect.sleep("200 millis")),
-        Stream.runCollect,
-        Effect.forkScoped
-      )
-      yield* Effect.yieldNow
-      const request = { event: decided.id, kind: decisionKind, mark: Mark.make("terrible"), id: onceId }
-      const first = yield* graph.mark(request, lead)
-      const again = yield* graph.mark(request, lead)
-      yield* TestClock.adjust("1 second")
-      const seen = yield* Fiber.join(watching)
-
-      assert.deepStrictEqual(again, first)
-      assert.strictEqual(Array.from(seen).length, 1)
-    }).pipe(Effect.scoped, Effect.provide(Fake.layer))
   )
 })

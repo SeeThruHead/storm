@@ -1,3 +1,4 @@
+import { ActionKeys } from "@storm/framework/Once.ts"
 import { BunServices } from "@effect/platform-bun"
 import * as Artifacts from "@storm/artifacts/Fake.ts"
 import * as Comms from "@storm/comms/Fake.ts"
@@ -86,7 +87,9 @@ const live = Effect.fn("Real.live")(function* (settings: Settings, claude: Optio
 
   const preferences = PreferencesStore.facts.pipe(Layer.provide(nodes))
 
-  return Layer.mergeAll(timeline, sessions, inbox, tokens, preferences, Comms.layer, Work.layer, Artifacts.layer)
+  const keys = ActionKeys.sqlite(path.join(settings.data, "keys.db"))
+
+  return Layer.mergeAll(timeline, sessions, inbox, tokens, preferences, keys, Comms.layer, Work.layer, Artifacts.layer)
 })
 
 const composed = (settings: Settings, claude: Option.Option<Layer.Layer<ClaudeCode>>) =>

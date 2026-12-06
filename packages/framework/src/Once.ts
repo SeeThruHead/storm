@@ -1,0 +1,151 @@
+import { Actor } from "@storm/kernel/Actor.ts"
+import {
+  Context,
+  DateTime,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  HashMap,
+  Layer,
+  Option,
+  Schedule,
+  Schema,
+  SynchronizedRef
+} from "effect"
+import { ActionKeysRepo } from "./ActionKeysRepo.ts"
+import type { Kept, OnceKey } from "./ActionKeysRepo.ts"
+import { CurrentActor } from "./Identity.ts"
+import { KeyReused } from "./KeyReused.ts"
+
+export const keptFor = Duration.days(30)
+
+const reused = new KeyReused({ message: "That key was already used, for another action or by someone else." })
+
+type Flight = Deferred.Deferred<Option.Option<Kept>>
+
+type Claim =
+  | { readonly _tag: "Kept"; readonly kept: Kept }
+  | { readonly _tag: "Running"; readonly flight: Flight }
+  | { readonly _tag: "Leading"; readonly flight: Flight }
+
+type Caller = Actor | null
+
+const sameCaller = Schema.toEquivalence(Schema.NullOr(Actor))
+
+const isOwnedBy = (kept: Kept, action: string, caller: Caller) =>
+  kept.action === action && sameCaller(kept.caller, caller)
+
+const answered = (kept: Kept, action: string, caller: Caller) =>
+  isOwnedBy(kept, action, caller) ? Effect.succeed(kept.result) : Effect.fail(reused)
+
+const forgotten = (repo: ActionKeysRepo["Service"]) =>
+  Effect.flatMap(DateTime.now, (now) => repo.forgetBefore(DateTime.subtractDuration(now, keptFor)))
+
+export class ActionKeys extends Context.Service<
+  ActionKeys,
+  {
+    readonly once: <E, R>(
+      key: OnceKey,
+      action: string,
+      run: Effect.Effect<string, E, R>
+    ) => Effect.Effect<string, E | KeyReused, R>
+  }
+>()("@storm/framework/ActionKeys") {
+  static readonly layer = Layer.effect(
+    ActionKeys,
+    Effect.gen(function* () {
+      const repo = yield* ActionKeysRepo
+      const flights = yield* SynchronizedRef.make(HashMap.empty<OnceKey, Flight>())
+      yield* Effect.forkScoped(Effect.repeat(forgotten(repo), Schedule.spaced("1 day")))
+
+      const fresh = (key: OnceKey, all: HashMap.HashMap<OnceKey, Flight>) =>
+        Effect.flatMap(repo.find(key), (found) =>
+          Option.match(found, {
+            onSome: (kept): Effect.Effect<readonly [Claim, typeof all]> =>
+              Effect.succeed([{ _tag: "Kept", kept }, all] as const),
+            onNone: () =>
+              Effect.map(
+                Deferred.make<Option.Option<Kept>>(),
+                (flight) => [{ _tag: "Leading", flight }, HashMap.set(all, key, flight)] as const
+              )
+          })
+        )
+
+      const claimed = (key: OnceKey) =>
+        SynchronizedRef.modifyEffect(flights, (all) =>
+          Option.match(HashMap.get(all, key), {
+            onSome: (flight) => Effect.succeed([{ _tag: "Running", flight }, all] as const),
+            onNone: () => fresh(key, all)
+          })
+        )
+
+      const landed =
+        (key: OnceKey, flight: Flight) =>
+        <E>(exit: Exit.Exit<Kept, E>) =>
+          Deferred.succeed(flight, Exit.getSuccess(exit)).pipe(
+            Effect.andThen(SynchronizedRef.update(flights, HashMap.remove(key)))
+          )
+
+      const led = <E, R>(
+        key: OnceKey,
+        flight: Flight,
+        action: string,
+        caller: Caller,
+        run: Effect.Effect<string, E, R>
+      ) =>
+        Effect.uninterruptibleMask((restore) =>
+          restore(run).pipe(
+            Effect.flatMap((result) => Effect.map(DateTime.now, (at) => ({ action, caller, result, at }))),
+            Effect.tap((kept) => repo.keep(key, kept)),
+            Effect.onExit(landed(key, flight)),
+            Effect.map((kept) => kept.result)
+          )
+        )
+
+      const once = <E, R>(
+        key: OnceKey,
+        action: string,
+        run: Effect.Effect<string, E, R>
+      ): Effect.Effect<string, E | KeyReused, R> =>
+        Effect.flatMap(Effect.serviceOption(CurrentActor), (actor) =>
+          Effect.flatMap(claimed(key), (claim) => {
+            const caller = Option.getOrNull(actor)
+            if (claim._tag === "Kept") return answered(claim.kept, action, caller)
+            if (claim._tag === "Leading") return led(key, claim.flight, action, caller, run)
+
+            return Effect.flatMap(Deferred.await(claim.flight), (settled) =>
+              Option.match(settled, {
+                onNone: () => once(key, action, run),
+                onSome: (kept) => answered(kept, action, caller)
+              })
+            )
+          })
+        )
+
+      return ActionKeys.of({ once })
+    })
+  )
+
+  static readonly memory = ActionKeys.layer.pipe(Layer.provide(ActionKeysRepo.memory))
+
+  static readonly sqlite = (filename: string) => ActionKeys.layer.pipe(Layer.provide(ActionKeysRepo.sqlite(filename)))
+}
+
+export const keyed = <S extends Schema.Top>(action: { readonly _tag: string; readonly successSchema: S }) => {
+  const codec = Schema.fromJsonString(Schema.toCodecJson(action.successSchema))
+  const encoded = Schema.encodeEffect(codec)
+  const decoded = Schema.decodeEffect(codec)
+
+  return Effect.fnUntraced(function* <E, R>(key: OnceKey | undefined, run: Effect.Effect<S["Type"], E, R>) {
+    if (key === undefined) return yield* run
+    const keys = yield* ActionKeys
+    const result = yield* keys.once(
+      key,
+      action._tag,
+      Effect.flatMap(run, (value) => Effect.orDie(encoded(value)))
+    )
+
+    return yield* Effect.orDie(decoded(result))
+  })
+}

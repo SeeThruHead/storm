@@ -1,6 +1,7 @@
 import { Identified } from "@storm/framework/Identity.ts"
 import * as Action from "@storm/framework/Action.ts"
-import { EntryId, NodeName, SessionId } from "@storm/kernel/Ids.ts"
+import { ActionKey, EntryId, NodeName, SessionId } from "@storm/kernel/Ids.ts"
+import { KeyReused } from "@storm/framework/KeyReused.ts"
 import { Schema } from "effect"
 import {
   AgentNotFound,
@@ -44,18 +45,28 @@ export const WatchTranscript = Action.stream("WatchTranscript", {
 
 export const AnswerQuestion = Action.command("AnswerQuestion", {
   description:
-    "Answer a question an agent asked in its session. The answer goes back to the agent as its ask's result.",
-  payload: Schema.Struct({ session: SessionId, question: EntryId, answer: Schema.NonEmptyString }),
+    "Answer a question an agent asked in its session. The answer goes back to the agent as its ask's result. Sent with a key, it is done at most once: the same key again answers with the first result.",
+  payload: Schema.Struct({
+    session: SessionId,
+    question: EntryId,
+    answer: Schema.NonEmptyString,
+    key: Schema.optionalKey(ActionKey)
+  }),
   success: Schema.Void,
-  error: AnswerRefused
+  error: Schema.Union([AnswerRefused, KeyReused])
 })
 
 export const StoreSecret = Action.command("StoreSecret", {
   description:
-    "Store a secret an agent asked for. The value goes to the vault only; the transcript records that it was stored, never the value.",
-  payload: Schema.Struct({ session: SessionId, request: EntryId, value: Schema.Redacted(Schema.NonEmptyString) }),
+    "Store a secret an agent asked for. The value goes to the vault only; the transcript records that it was stored, never the value. Sent with a key, it is done at most once: the same key again answers with the first result.",
+  payload: Schema.Struct({
+    session: SessionId,
+    request: EntryId,
+    value: Schema.Redacted(Schema.NonEmptyString),
+    key: Schema.optionalKey(ActionKey)
+  }),
   success: Schema.Void,
-  error: SecretRefused
+  error: Schema.Union([SecretRefused, KeyReused])
 })
 
 export const SessionsActions = Action.group(

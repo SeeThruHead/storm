@@ -1,5 +1,6 @@
 import * as Action from "@storm/framework/Action.ts"
-import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
+import { ActionKey, NodeName, TerminalId } from "@storm/kernel/Ids.ts"
+import { KeyReused } from "@storm/framework/KeyReused.ts"
 import { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 import { Schema } from "effect"
 import {
@@ -19,17 +20,18 @@ const one = Schema.Struct({ id: TerminalId })
 
 export const StartTerminal = Action.command("StartTerminal", {
   description:
-    "Start a terminal owned by an agent or window: a command (a shell when none is given) in a folder, at a size.",
+    "Start a terminal owned by an agent or window: a command (a shell when none is given) in a folder, at a size. Sent with a key, it is done at most once: the same key again answers with the first result.",
   payload: Schema.Struct({
     owner: NodeName,
     command: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
     cwd: Schema.optionalKey(Schema.NonEmptyString),
     size: TerminalSize,
     title: Schema.optionalKey(Schema.NonEmptyString),
-    id: Schema.optionalKey(TerminalId)
+    id: Schema.optionalKey(TerminalId),
+    key: Schema.optionalKey(ActionKey)
   }),
   success: Terminal,
-  error: Schema.Union([TerminalStartFailed, FactUnrecorded])
+  error: Schema.Union([TerminalStartFailed, FactUnrecorded, KeyReused])
 })
 
 export const ListTerminals = Action.query("ListTerminals", {

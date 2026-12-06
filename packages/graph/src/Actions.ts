@@ -1,5 +1,6 @@
 import { FactUnrecorded } from "@storm/primitives/FactLog.ts"
-import { EventId, MarkId } from "@storm/kernel/Ids.ts"
+import { ActionKey, EventId, MarkId } from "@storm/kernel/Ids.ts"
+import { KeyReused } from "@storm/framework/KeyReused.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { EventKind, KindEntry, MarkRefused } from "./Events.ts"
 import { EventMarked } from "./Flow.ts"
@@ -96,10 +97,10 @@ export const WatchFlow = Action.stream("WatchFlow", {
 
 export const SendFromWindow = Action.command("SendFromWindow", {
   description:
-    "Send what someone typed in a window. It goes along every edge out of that window and nowhere else, one message per edge.",
-  payload: Schema.Struct({ window: NodeName, text: Schema.NonEmptyString }),
+    "Send what someone typed in a window. It goes along every edge out of that window and nowhere else, one message per edge. Sent with a key, it is done at most once: the same key again answers with the first result.",
+  payload: Schema.Struct({ window: NodeName, text: Schema.NonEmptyString, key: Schema.optionalKey(ActionKey) }),
   success: Schema.Array(Message),
-  error: WindowRefused
+  error: Schema.Union([WindowRefused, KeyReused])
 })
 
 export const GetTaxonomy = Action.query("GetTaxonomy", {
@@ -121,7 +122,7 @@ export const MarkEvent = Action.command("MarkEvent", {
     id: Schema.optionalKey(MarkId)
   }),
   success: EventMarked,
-  error: Schema.Union([MarkRefused, FactUnrecorded])
+  error: Schema.Union([MarkRefused, FactUnrecorded, KeyReused])
 })
 
 export const GraphActions = Action.group(

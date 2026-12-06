@@ -4,9 +4,7 @@ import type { Sample } from "@storm/framework/Figures.ts"
 import * as Performance from "@storm/framework/Performance.ts"
 import { NodeActor } from "@storm/kernel/Actor.ts"
 import { owner } from "@storm/kernel/Actor.testing.ts"
-import { MarkId, NodeName } from "@storm/kernel/Ids.ts"
-import { Mark } from "@storm/kernel/Mark.ts"
-import { decisionKind } from "./Events.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import { FactLog, FirstWriteRetry } from "@storm/primitives/FactLog.ts"
 import { Outage, forever, withOutage } from "@storm/primitives/FactLog.testing.ts"
@@ -175,28 +173,6 @@ const firstFlow = Effect.fnUntraced(function* (tag: Flow["_tag"]) {
 })
 
 describe("Graph runtime", () => {
-  it.live("a mark sent twice with the same id leaves one mark in the fact log, and both sends answer with it", () =>
-    Effect.gen(function* () {
-      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
-      yield* Effect.gen(function* () {
-        const graph = yield* Graph
-        const decided = yield* graph.record(node("storm-pm"), { kind: decisionKind, text: "Ship on Friday" })
-        const request = {
-          event: decided.id,
-          kind: decisionKind,
-          mark: Mark.make("terrible"),
-          id: MarkId.make("019ad3a0-0000-7000-8000-0000000000a2")
-        }
-        const both = yield* Effect.all([graph.mark(request, lead), graph.mark(request, lead)], { concurrency: 2 })
-        const again = yield* graph.mark(request, lead)
-        const marks = yield* flowCount("EventMarked")
-
-        assert.strictEqual(marks, 1)
-        assert.deepStrictEqual([both[1], again], [both[0], both[0]])
-      }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
-    })
-  )
-
   it.live(
     "a message sent through an outlet reaches the receiver with its sender and edge, and the flow records it",
     () =>

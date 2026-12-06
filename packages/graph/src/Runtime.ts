@@ -1,16 +1,14 @@
 import { FactId, generateId } from "@storm/kernel/Ids.ts"
-import type { MarkId } from "@storm/kernel/Ids.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
-import { Array as Arr, DateTime, Effect, Layer, Option, Schema, Semaphore, Stream, SubscriptionRef } from "effect"
+import { Array as Arr, DateTime, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { MappingUnsaved, slicesOf } from "./Definition.ts"
 import type { Definition, Mapping, Node, Processes } from "./Definition.ts"
 import { EditRefused } from "./Edit.ts"
 import type { Edit } from "./Edit.ts"
 import { Flow, isFlow } from "./Flow.ts"
-import type { EventMarked } from "./Flow.ts"
 import { encodeMappingSet, mappingOf, mappingSetKind } from "./GraphFacts.ts"
 import { Graph } from "./Graph.ts"
 import * as NodeEntity from "./NodeEntity.ts"
@@ -22,10 +20,6 @@ import * as Waiting from "./Waiting.ts"
 
 const decodeFlowOption = Schema.decodeUnknownOption(Schema.toCodecJson(Flow))
 
-const isMarkWith =
-  (id: MarkId) =>
-  (flow: Flow): flow is EventMarked =>
-    flow._tag === "EventMarked" && flow.id === id
 import { markedEvent, taxonomyOf } from "./Taxonomy.ts"
 import type { MarkRequest } from "./Taxonomy.ts"
 
@@ -70,22 +64,7 @@ const live = (options: Options) =>
         return next
       })
 
-      const marking = yield* Semaphore.make(1)
-
-      const markedBefore = (id: MarkId) =>
-        log.facts(start).pipe(
-          Stream.filter(isFlow),
-          Stream.map((fact) => decodeFlowOption(fact.data)),
-          Stream.filter(Option.isSome),
-          Stream.map((flow) => flow.value),
-          Stream.filter(isMarkWith(id)),
-          Stream.runHead,
-          Effect.orDie
-        )
-
-      const markedOnce = Effect.fnUntraced(function* (request: MarkRequest, marker: Actor) {
-        const before = request.id === undefined ? Option.none<EventMarked>() : yield* markedBefore(request.id)
-        if (Option.isSome(before)) return before.value
+      const mark = Effect.fn("Graph.mark")(function* (request: MarkRequest, marker: Actor) {
         const definition = yield* SubscriptionRef.get(network.definition)
         const marked = yield* markedEvent(definition, request, marker)
         yield* network.record(marked)
@@ -169,7 +148,7 @@ const live = (options: Options) =>
         sendFromWindowTo,
         taxonomy: Effect.map(SubscriptionRef.get(network.definition), taxonomyOf),
         record: (node, event) => network.contextFor(node).record(event),
-        mark: (request, marker) => marking.withPermits(1)(markedOnce(request, marker))
+        mark
       })
     })
   )

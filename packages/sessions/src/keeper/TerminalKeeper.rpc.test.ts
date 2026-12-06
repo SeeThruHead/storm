@@ -1,3 +1,4 @@
+import { ActionKeys } from "@storm/framework/Once.ts"
 import { BunServices } from "@effect/platform-bun"
 import { assert, layer } from "@effect/vitest"
 import { client, serve } from "@storm/framework/Server.testing.ts"
@@ -27,7 +28,7 @@ const keeper = Layer.unwrap(
   })
 ).pipe(Layer.provide(Layer.mergeAll(BunServices.layer, SecureRandom.layerWebCrypto)))
 
-const served = serve(TerminalActions, handlers.pipe(Layer.provide(keeper)))
+const served = serve(TerminalActions, handlers.pipe(Layer.provide([keeper, ActionKeys.memory])))
 
 const contains = (haystack: Uint8Array, needle: Uint8Array) => Buffer.from(haystack).includes(Buffer.from(needle))
 

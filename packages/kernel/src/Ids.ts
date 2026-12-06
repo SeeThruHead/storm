@@ -60,6 +60,9 @@ export type InboxItemId = typeof InboxItemId.Type
 export const MessageId = Uuid7.pipe(Schema.brand("MessageId"))
 export type MessageId = typeof MessageId.Type
 
+export const ActionKey = Uuid7.pipe(Schema.brand("ActionKey"))
+export type ActionKey = typeof ActionKey.Type
+
 const Slug = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/))
 
 export const NodeName = Slug.pipe(Schema.brand("NodeName"))

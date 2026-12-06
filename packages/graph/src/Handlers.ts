@@ -1,11 +1,14 @@
 import { CurrentActor } from "@storm/framework/Identity.ts"
 import { Effect } from "effect"
-import { GraphActions } from "./Actions.ts"
+import * as Once from "@storm/framework/Once.ts"
+import { GraphActions, MarkEvent, SendFromWindow } from "./Actions.ts"
 import { Graph } from "./Graph.ts"
 
 export const handlers = GraphActions.toLayer(
   Effect.gen(function* () {
     const graph = yield* Graph
+    const sentOnce = Once.keyed(SendFromWindow)
+    const markedOnce = Once.keyed(MarkEvent)
 
     return GraphActions.of({
       GetGraph: () => graph.definition,
@@ -19,10 +22,17 @@ export const handlers = GraphActions.toLayer(
       WatchMapping: () => graph.mappingChanges,
       GetWaiting: ({ node }) => graph.waitingAt(node),
       WatchFlow: () => graph.flow,
-      SendFromWindow: ({ window, text }) =>
-        Effect.flatMap(Effect.service(CurrentActor), (sender) => graph.sendFromWindow(window, text, sender)),
+      SendFromWindow: ({ window, text, key }) =>
+        sentOnce(
+          key,
+          Effect.flatMap(Effect.service(CurrentActor), (sender) => graph.sendFromWindow(window, text, sender))
+        ),
       GetTaxonomy: () => graph.taxonomy,
-      MarkEvent: (request) => Effect.flatMap(Effect.service(CurrentActor), (by) => graph.mark(request, by))
+      MarkEvent: (request) =>
+        markedOnce(
+          request.id,
+          Effect.flatMap(Effect.service(CurrentActor), (by) => graph.mark(request, by))
+        )
     })
   })
 )

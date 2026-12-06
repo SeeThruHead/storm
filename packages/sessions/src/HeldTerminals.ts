@@ -175,9 +175,12 @@ export const layer = (folder: string): Layer.Layer<Terminals, HolderMissing, Fil
         const newest = all.at(-1)
         if (newest === undefined) return yield* unreachable(request.owner)
 
-        return yield* newest.client
-          .StartTerminal(request)
-          .pipe(Effect.catchTag("RpcClientError", () => Effect.fail(unreachable(request.owner))))
+        return yield* newest.client.StartTerminal(request).pipe(
+          Effect.catchTags({
+            RpcClientError: () => Effect.fail(unreachable(request.owner)),
+            KeyReused: Effect.die
+          })
+        )
       })
 
       return Terminals.of({

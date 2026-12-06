@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as GraphFake from "@storm/graph/Fake.ts"
+import { MarkEvent } from "@storm/graph/Actions.ts"
 import { decisionKind } from "@storm/graph/Events.ts"
+import * as Once from "@storm/framework/Once.ts"
 import { Graph } from "@storm/graph/Graph.ts"
 import { owner } from "@storm/kernel/Actor.testing.ts"
 import { MarkId, NodeName } from "@storm/kernel/Ids.ts"
@@ -86,11 +88,15 @@ describe("a mark whose answer is lost", () => {
         Effect.forkScoped
       )
       yield* Effect.yieldNow
-      const notice = yield* settled(markSaved(Effect.andThen(graph.mark(request, owner), lostOnce)))
+      const keys = yield* Once.ActionKeys
+      const marked = Once.keyed(MarkEvent)(request.id, graph.mark(request, owner)).pipe(
+        Effect.provideService(Once.ActionKeys, keys)
+      )
+      const notice = yield* settled(markSaved(Effect.andThen(marked, lostOnce)))
       const marks = yield* Fiber.join(watching)
 
       assert.strictEqual(notice, "")
       assert.strictEqual(Array.from(marks).length, 1)
-    }).pipe(Effect.scoped, Effect.provide(GraphFake.layer))
+    }).pipe(Effect.scoped, Effect.provide([GraphFake.layer, Once.ActionKeys.memory]))
   )
 })

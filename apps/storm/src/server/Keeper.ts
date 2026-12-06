@@ -1,3 +1,4 @@
+import { ActionKeys } from "@storm/framework/Once.ts"
 import * as Local from "@storm/framework/Local.ts"
 import { HolderGeneration, generateId } from "@storm/kernel/Ids.ts"
 import * as HeldTerminals from "@storm/sessions/HeldTerminals.ts"
@@ -74,6 +75,7 @@ const refusingWhile = (draining: Ref.Ref<boolean>) =>
 const served = (keeper: Context.Context<Terminals>, socket: string, draining: Ref.Ref<boolean>) =>
   Local.layer(TerminalActions, socket).pipe(
     Layer.provide(TerminalHandlers.handlers),
+    Layer.provide(ActionKeys.memory),
     Layer.provideMerge(refusingWhile(draining)),
     Layer.provide(Layer.succeedContext(keeper))
   )

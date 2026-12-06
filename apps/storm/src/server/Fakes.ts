@@ -1,3 +1,4 @@
+import { ActionKeys } from "@storm/framework/Once.ts"
 import { BunServices } from "@effect/platform-bun"
 import * as Artifacts from "@storm/artifacts/Fake.ts"
 import * as Comms from "@storm/comms/Fake.ts"
@@ -68,6 +69,7 @@ const withTerminals = <E, R, PE, PR>(
         Artifacts.layer,
         Inbox.layer,
         PreferencesStore.memory,
+        ActionKeys.memory,
         sessionsHearing,
         TerminalFacts.over(terminals)
       ).pipe(Layer.provide(facts))
