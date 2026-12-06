@@ -1,4 +1,3 @@
-import { ownerOf } from "./PreferencesCommands.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { Effect, Layer, Option, Stream } from "effect"
@@ -67,15 +66,7 @@ export const layer = Layer.effectDiscard(
       )
     )
     yield* kept("WatchMapping", Stream.runForEach(call("WatchMapping", undefined), live.commands.mappingLoaded))
-    yield* kept(
-      "WatchPreferences",
-      live.state.changes.pipe(
-        Stream.map((state) => ownerOf(state.graph)),
-        Stream.changes,
-        Stream.switchMap((person) => (person === null ? Stream.empty : call("WatchPreferences", { person }))),
-        Stream.runForEach(live.commands.preferencesLoaded)
-      )
-    )
+    yield* kept("WatchPreferences", Stream.runForEach(call("WatchPreferences", {}), live.commands.preferencesLoaded))
     yield* kept("ListProcesses", Effect.flatMap(call("ListProcesses", undefined), live.commands.processesLoaded))
     yield* kept("ListTerminals", Effect.flatMap(call("ListTerminals", {}), live.commands.terminalsLoaded))
   })

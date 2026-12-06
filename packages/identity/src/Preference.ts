@@ -17,3 +17,8 @@ export class PreferencesUnsaved extends Schema.TaggedError<PreferencesUnsaved, {
   "PreferencesUnsaved",
   { message: Schema.String }
 ) {}
+
+export class PreferencesRefused extends Schema.TaggedError<PreferencesRefused, { readonly brand: unique symbol }>()(
+  "PreferencesRefused",
+  { message: Schema.String }
+) {}
