@@ -321,6 +321,7 @@
         "effect": "4.2.0",
       },
       "devDependencies": {
+        "@effect/platform-bun": "4.2.0",
         "@effect/tsgo": "0.76.0",
         "@effect/vitest": "4.2.0",
         "@storm/lint": "workspace:*",
