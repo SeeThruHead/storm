@@ -23,6 +23,29 @@ Given("the live graph is open in another window", async ({ browser, page: chat }
   await expect(liveGraph(page)).toBeVisible()
 })
 
+Given(
+  "the live graph is open in another window on a device that asks for less motion",
+  async ({ browser, page: chat }) => {
+    const other = await browser.newContext({ reducedMotion: "reduce" })
+    const page = await other.newPage()
+    await page.goto(new URL("/", chat.url()).href)
+    await page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: /Graph/ }).click()
+    await expect(liveGraph(page)).toBeVisible()
+  }
+)
+
+Then("the live graph counts messages on its edges and draws nothing travelling", async ({ browser }) => {
+  const graph = graphWindow(browser)
+  const passes = graph.locator(".graph-pass")
+  await expect(
+    graph
+      .locator(".edge-count")
+      .filter({ hasText: /^[1-9]\d*$/ })
+      .first()
+  ).toBeVisible({ timeout: 10_000 })
+  await expect(passes.first()).toBeAttached()
+  await expect(passes.first()).toBeHidden()
+})
 Then(
   "the live graph shows a message moving from {string} to {string}",
   async ({ browser }, from: string, to: string) => {
