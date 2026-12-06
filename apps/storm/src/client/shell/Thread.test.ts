@@ -177,24 +177,35 @@ describe("thread", () => {
     ])
   })
 
-  it("folds the turn that narrates a send into the sent message, and keeps a later turn apart", () => {
+  it("folds only the closing text of the turn that sent, and keeps working text and later turns", () => {
+    const told = (n: number, text: string): TranscriptEntry => ({
+      _tag: "ToolCall",
+      id: entryId(n),
+      at: at(n),
+      tool: "tell_storm_window",
+      summary: JSON.stringify({ text })
+    })
+    const turn = (n: number, text: string): TranscriptEntry => ({ _tag: "AgentTurn", id: entryId(n), at: at(n), text })
     const entries: ReadonlyArray<TranscriptEntry> = [
-      {
-        _tag: "ToolCall",
-        id: entryId(1),
-        at: at(1),
-        tool: "tell_storm_window",
-        summary: '{"text":"Works end to end"}'
-      },
-      { _tag: "AgentTurn", id: entryId(2), at: at(2), text: "I replied to storm-window with the line." },
-      tool(3, "bash", 3),
-      { _tag: "AgentTurn", id: entryId(4), at: at(4), text: "Tests pass too." }
+      told(1, "Works end to end"),
+      turn(2, "I replied to storm-window with the line."),
+      { _tag: "Answered", id: entryId(9), at: at(2), question: entryId(99), answer: "Yes" },
+      { _tag: "UserTurn", id: entryId(3), at: at(3), text: "storm-window: Now the rail?" },
+      turn(4, "The rail is a bigger job; reading the code first."),
+      told(5, "On it"),
+      turn(6, "Looking at Rail.tsx, the marks come from prompt ids."),
+      tool(7, "bash", 7),
+      turn(8, "The rail plan is ready.")
     ]
 
     assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries }, [])), [
       "storm-pm: Works end to end [tell_storm_window; note: I replied to storm-window with the line.]",
+      "me: Now the rail?",
+      "storm-pm: The rail is a bigger job; reading the code first.",
+      "storm-pm: On it [tell_storm_window]",
+      "storm-pm: Looking at Rail.tsx, the marks come from prompt ids.",
       "tools: bash",
-      "storm-pm: Tests pass too."
+      "storm-pm: The rail plan is ready."
     ])
   })
 })
