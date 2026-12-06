@@ -18,3 +18,7 @@ The Chat service's Agent SDK layer: each agent node's entity owns one Claude ses
 
 A real session answers a message sent along an edge and its reply travels back along an edge; it cannot address a node it has no edge to (its tool list proves it); a question card is answered from the client; the session resumes after a server restart.
 
+
+## Notes (storm-lead)
+- Port 4310, reached from Shane's Mac with `sth-seat open` (PM, 6 Dec).
+- Auth is pending Shane's answer. Orca runs the Agent SDK with a custom spawn of the user's own `claude` binary (chat spike), so his Claude login is an option as well as an API key. Build the layer so the spawn and credentials are config, not code.
