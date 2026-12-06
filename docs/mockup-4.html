@@ -375,7 +375,15 @@ button.blk-head:hover { background: var(--hover); }
 .pr-sum { display: flex; gap: 14px; padding: 0 6px 8px; font-size: 12px; color: var(--muted); }
 .pr-sum b { color: var(--strong); font-weight: 600; }
 .dialog dl.say dt { color: var(--accent); font-size: 12.5px; }
-.prefix { position: absolute; right: 18px; bottom: 18px; z-index: 5; }
+.leader { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); z-index: 25; width: min(860px, calc(100% - 24px)); max-height: calc(100% - 70px); overflow-y: auto; background: var(--canvas); border-radius: var(--radius-lg); box-shadow: 0 0 0 1.5px var(--accent), 0 18px 40px rgb(0 0 0 / 0.35); }
+.leader-top { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.leader-tag { padding: 2px 8px; border-radius: 5px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 11.5px; }
+.leader-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 16px; padding: 8px 12px 12px; }
+.leader-col h4 { margin: 4px 0 2px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.leader-row { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 4px; border-radius: var(--radius); font-size: 12.5px; color: var(--text); text-align: left; }
+.leader-row:hover { background: var(--hover); }
+.leader-row kbd { justify-self: start; min-width: 24px; text-align: center; color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.leader-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .overlay { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 30; padding: 16px; }
 .dialog { background: var(--raised); border-radius: 14px; box-shadow: var(--shadow); padding: 20px; width: min(560px, 100%); max-height: 90vh; overflow-y: auto; }
@@ -2935,6 +2943,20 @@ const COMMAND_EXAMPLES = [
   ["mac mini offline", "Or \"mac mini online\"; also sthdev and homelab server"],
 ];
 
+const LEADER_GROUPS = [
+  ["Slices", [["s", "next slice"], ["1-9", "slice 1 to 9"], ["n p", "agent after, before"], ["0", "the slice's chat"]]],
+  ["Views", [["t", "board"], ["r", "room"], ["d", "docs"], ["T", "timeline here"]]],
+  ["Pages", [["I", "inbox"], ["E", "all of the timeline"], ["G", "team graph"], [",", "settings"], ["/", "search"]]],
+  ["Chat", [["c", "composer"], ["m", "dictate"], ["q", "answer"], ["e", "tool cards"], ["f", "lead messages"], ["[ ]", "your prompts"], ["h", "past sessions"]]],
+  ["Panes", [["%", "split"], ["x", "close terminal"], ["o", "chat or terminal"]]],
+  ["Widgets", [["j", "team cards"], ["b", "side panel"], ["u", "queue"], ["w", "PR lifecycle"], ["l", "light or dark"], ["?", "all keys"]]],
+];
+const leaderKey = (k) => k.split(" ")[0].split("-")[0];
+const prefixPopup = () => `
+<div class="leader" id="leader" role="dialog" aria-label="Ctrl+A keys">
+  <div class="leader-top"><span class="leader-tag">Ctrl+A</span><span class="strong">then a key</span><span class="grow"></span><span class="muted">Esc or any other key closes</span></div>
+  <div class="leader-grid">${LEADER_GROUPS.map(([name, rows]) => `<div class="leader-col"><h4>${esc(name)}</h4>${rows.map(([k, label]) => `<button class="leader-row" data-leader-key="${attr(k)}" ${act({ type: "prefixKey", key: leaderKey(k) })}><kbd>${esc(k)}</kbd><span>${esc(label)}</span></button>`).join("")}</div>`).join("")}</div>
+</div>`;
 const keysDialog = () => `
 <div class="overlay" ${act({ type: "escape" })}>
   <div class="dialog" id="keys" data-scroll role="dialog" aria-label="Keys" ${act({ type: "noop" })}>
@@ -3573,7 +3595,7 @@ const view = (s) => {
       <div class="${cx("panes", s.term && "split")}">${mainPane(ctx, page ? { ...entry, withheld: false } : entry)}${s.term ? termPane(s) : ""}</div>
       ${rightPanels(ctx, page ? { ...entry, withheld: false } : entry)}
     </div>
-    ${s.prefix ? '<kbd class="prefix">^a</kbd>' : ""}
+    ${s.prefix ? prefixPopup() : ""}
   </main>
 </div>
 ${s.help ? keysDialog() : ""}
