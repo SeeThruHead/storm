@@ -40,6 +40,7 @@
   --code-num: #d19a66;
   --code-call: #61afef;
   --scrim: rgba(0, 0, 0, 0.62);
+  --sc-thumb: rgba(227, 227, 228, 0.42);
   --shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", "Source Code Pro", ui-monospace, Menlo, monospace;
@@ -79,6 +80,7 @@
   --code-num: #8f5500;
   --code-call: #2d5ba3;
   --scrim: rgba(10, 10, 8, 0.4);
+  --sc-thumb: rgba(31, 32, 35, 0.4);
   --shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
 }
 * { box-sizing: border-box; }
@@ -193,10 +195,18 @@ kbd { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-r
 .b-line { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; min-width: 0; }
 .b-line > * { white-space: nowrap; flex: none; }
 .b-line.mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-* { scrollbar-width: thin; scrollbar-color: var(--hover) transparent; }
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--hover); border-radius: 4px; }
+* { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.sc-layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
+.sc-thumb { position: fixed; display: block; border-radius: 3px; background: var(--sc-thumb); }
+.sc-thumb.y { width: 4px; }
+.sc-thumb.x { height: 4px; }
+.cross { margin-left: 44px; display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--canvas); box-shadow: inset 3px 0 0 var(--accent), 0 0 0 1px var(--border); }
+.cross-tag { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--accent); font-weight: 600; }
+.cross-tag svg { width: 13px; height: 13px; flex: none; }
+.cross-tag .muted { font-weight: 400; }
+.cross.out { box-shadow: inset 3px 0 0 var(--done), 0 0 0 1px var(--border); }
+.cross.out .cross-tag { color: var(--done); }
 .b-line .txt { overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 0; }
 .b-line.mono { font-family: var(--font-mono); font-size: 11.5px; }
 .steps { display: inline-flex; gap: 3px; flex: none; }
@@ -307,6 +317,7 @@ button.blk-head:hover { background: var(--hover); }
 </head>
 <body>
 <div id="root"></div>
+<div class="sc-layer" id="sc-layer" aria-hidden="true"></div>
 <script>
 const BOSS_ART = {"air":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAACDUlEQVR4nO2W3XHCMBCE7RkaCCXYLaQEUkJaMCW4haQEXELSQlqBEqAEh0WsOJ3usMRkhpfcA8i2dPvdj2S3TdPMzRNt9Uzxf4AqgM0QWqUbT+bzw+dLHP9M7d8BQDiI2sI0ggGEsCUgLkCpsAXCbJSAuABeqmshCOJBJABLdYbtuu84btutu8aCgGmQlXxYJj5cr6ZmnndniPayHmIlWdPZSDJAB1O/vvwP+6PjZkqu4FAGAZPRWxBct5LCFJ/nMAHR5RBTs2TeltSQsLvbECASYnt4z3rAEpeiDCbMzzOVAMjoPYi37ZA1Ep2ydNrHPSs6CSUEyrVRL1AC1QhXAUAchggJQdM944FY6c8A4BwTvUiYCdnFj0TtApQYITguMS96EwATdRZ0JyNTbDgNVyMeAVhbGJvMKoXcDRZoiTgblvfjUTz1rQkhjc/l284qB+9Z4vAhD6p4EkJQQmgHX2N//n0NF6PwOnaJqCWsxbN3AUsQ9vcpZuGDggV23HdxvO7zDEhxOTZLAJPi6/5QBYAx1sh6W+IxA7fT7VQtrOcShP8EAYTOAjKflKBEXDaiPhE9kAjRzFkjig+Sm7N74lwoxXFPnw3wIcti+YgAsuEeEZdzrANKZ0Fa9VFsifP7T3+SeVnIAJaiLxH3jBBJFsT2NDNgfcHK47pUvMQygCASIh3GvKaeOK6t+i/ZL6KHqej6AZduAAAAAElFTkSuQmCC","bomb":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAACEUlEQVR4nNWXq07EQBSGZ5PtPAIJ74CvIE0QiFUoDCieAEUwu5I1BIVZiwKDQq1AkDSIet6BhEdoxdIz7Rnmcua6NfxmJzOd83/ndC7dWVEUO5aot+6Q7D8rvlNDsXnyjF6L8sTq2zYfOaHyAKbU/wFoHy6Hxk/L2Lvjmdtz2eb3r9MASONYHXABiTAhEC9AsrkBIWL0ID4IJ0C2ORXLA0ECTGKuVMEHkbcLTju2XX9qXYvlcVYoCyCY/ZgZaQhjHlFVyKtAwEhIKb9PTgB+82z1xa4Ncq5yRpAAdV0PjWYjA7StngXnPAgBc6l5UHqAQJ+qqv4ApDnSgsn1k51FH9gHQZnLRFb6HPAECAFQlqXobJrGm91UQj9Q8iJ0VcGVfUjJAGAuDUcIXDMCLBFCAKSWvvtqWXHEtdWOfTFS/bQ1MIxuggHQCLOFzGPNNS9GVEAOP16ROyFLyg4wqy0AYDuYW9EluQiVd031haSdA2qH9uUD5HfEqYZGUCVQXymnubH/0Qdl7wIwhrMez3sMYIKgObbN17WKO7YtAHFkKttLVkQ1pITjxiWERzC2gwAySMyNRwnn7XMbIjVkr1UhUaHsnQBycm+MEKDU6zjmy9h/FI+vwjxyfbehHN/3g0QExBKO7xWrQX1woKxLap//BRoEiKiGZaxkHvPvaN51XfCh2fpF/O6WF1o1NCnG+HyMfgGq6hDJ7O3DMAAAAABJRU5ErkJggg==","bubble":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAACKUlEQVR4nMWX4XHCMAyFlTsWgBHoCHQEVoARYAQ6QhkBRiAjlBFghDICjJBG4Z4jZMl2oNfqDya29T7LsqNURNTQP9rotxwtDkTzef//eCSql38AoIXZ1pO+LwdRDMDO2ODQEuZV62c5KwLASgBhiUuI3bVvvwwAUXbKDgFTJ8ZD+OUckGGv6TECnpWIFgFIkZRgat7TEfAELYfW2JAfz54CmXDyWdPEd1ZVVREITkMHkoGIAK7f09Beny+ROARh+jlASo/kAwDEJ2+Xrr2bTbs2DCLNZtZP+ninans2QXAaUhdSFAEpCGPnQRzb0AqH/hZI91tbkwTgFUP8a8wrvJkgwT5PMUQbCQ8kCwC7izui2hSEtFIQ8xTMTvfVc0R4fmoVvOpOaKPA8V/kiOXHSMJefJBxNLZxku43rTjdc8SCCADI/JQ4nEjTIdYJu+ogKtptyIR4iIAU9o6OBZFLtNW4of2tCm9JCZG8ivl3WcfUWlC+njFeGxcpDKAXMIIDWWhog1P+zd1u3M/jDouyUjNEIFc+cQhLqx0NkdqiESbIYkNHQRebKWHZlsIcft4GNwkB4Rn6UqWYHoMFQdyyKAmtKJS82dAPELyOuZKCuHsPyAlWFIZUuvAhoVPXsXsMZRSkM2+b9P7LcdkklCJeFFI5YO1/CtYE0BBk5IK3Fdb+sz1VlEoH+oLKJaOMXml5buaADJ3+JKNDL+aZd+RcgCEfExjrfRkNtR+BbkiE34FKxAAAAABJRU5ErkJggg==","crash":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAACDklEQVR4nMWXjXGCQBCFjxkbkBKkBChBS7AFU0IsQUuILaQELUFKwBK0BOI73GNvuT/OTPJmHBSQ973dvXMslFK9+kctcr7U9yPzpWzUqq69997aVh83j/Z9ADL+uD308Wu1VOv7NQhB588vfwmSBABjmHLjuQIIqnFe1hZEFICX22ceqwJErYA4RBBg1911ajKNJYdJCMIlL4Cr3xxmrqgFSTNAyf9C0RmgxKlAsTZEh5AmnptLmBwIPoRcWRuRVFEUk3NY9xLCtRlZAHLJ5ZqTGUHQ8N27lbleVrcpAMR7Hdp4cO1UlSP855i2ONpJpTmEz4AwAJTeNXT0np+zzHnl9o2GAQSMO2W3gZITUNYMkHlOy7r1TlWXk/lsAaQstXfMXVrQw+aYQxi+34BIaoFJjUE7XL2Tj/5nAfjSwxgpT86rftEqQL+leP8NgMsYmpR4e3CfhxLT0/Rb+wDv7eShz5Ibw/YyvOq119yVHvt/WbUTcwPgku43EsPQBeZQqPSAaJvXDrkc9ga8jw5h0WxsIIiO0Pc+9oig/ADUb9piuam87wmB9PKnVir6YxQCkTKVuZ6He46b6KMgKn8cAKV1mJNxqrL/F6Ck/dZ9TafOMJfpgwBaogpIr81p8HxzkWgeBdBVUCOE15ytBBilmkcBCAIDZpahSO2aCd7vkHkSgAQJKSVxNsAchfYCqR96yka71Oi50gAAAABJRU5ErkJggg==","cut":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAACHUlEQVR4nM2XoVLDQBCGrzNJfCWKF6jCpCYzSBSSmSo8hmfB4FHMIKsqmYlpDIp3QOJTAfmv3bDZ7OauV5jhN23uNvt/t7nLXWZ5nn85Q23bWl2uKIrkWK7M7DncaCVGOyVONQ8ChCBi7g0pCMATEUjsdYyiACwQUopxEsBfKBqgvVj5303z6n+bphn0l2Xp1rszd1Ve+pjr/ON3AMj4GAFifQANgUwCaOZ+hLNzN9++DNrRpglVmYIwAaZG7iGWN6O2UcyhClMQKkBM2aVhSBbE/1sFKZNOE5WfS6tCD1DX9f7P/eMgoHm4GyUqRYwWO3f7/59irpBPVVU/AGjEOpZrmydEv2/rYtAuISiWx3mQbrVICMTAExAZmWujQQARU0IC5RDcXA7C59jWJkT/CLQ3G99yJYgm3kclpn1iI+Jo0Bmnxk1yEsqNpp8rTp8f0ljrRw6CyOSNlqZAYow1CCjpPbB7b121KEZt+eKE7ZhmZYzIiFflGHNevYxPCHQUNA+Wt85tn6KTTok2KryE+KqDd0bPQ1uKmmhl8GettYUEc/8ewAWfFAMZVeiN0A91MZa5tk2TORReBcxEbTdArfOB9FFXQfH2PN6UuOEEqLYJQUedB04RnRMskGgAtQqin0vG8hNR0pEMQgLt5EPmZIrrEHASAMjXBgTMaIRtuRpVJGb0QYA+QZeczvxkDnEw+d3wa98FGog0TzEmfQPQxVmFGyT9RwAAAABJRU5ErkJggg==","elec":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAAChElEQVR4nKWXLY8UQRCGq5OZ/itnkCQbxLrDrINACATBL+AMwaAxF8xhsCsIhECCO3VuBVmP4a/0iGGqd6q3urr6K/eau+mPep+q6p7dNeM4ztAh5xzA5zdg332DabqN5sZx1xPKa2hdSGbG3ME872HBWCB2EQT/vxWmChCC/rs8/b24C3Pu06sEQu6rgRQBfBAyZuZUBWxFCYJilCCyAJE5y1rTfSAGCgBv92CtPZsrmudLdbwXgh/kcwWwnDixKIBcKMGWdSUIc5WOR8YiRtyCdSIBETegBNFqrAM0gOQgzNXrLuMyQAXEmNsEYr756nvaatwGUARxybIe4z6ADEhuvkd5gOVaZoO3GJX2SwDsnX8XrPK9xDGeKQWsmUtjOJ+dxIMADocDwPFLmERj3BQ2SpAchDCn/SEG24ee2+023wJ+4BIQDYKZJ8YFDT77grIgHGI17zFGobevwGazAbuUg/dIAyED2VNu3GLuz5zbw/F4hAHNE2FmymFCTX8djA9s1FOCozlVyrlB7773wKKsQWUupwBAWYQ2KFUIa5QSl+Z49lZc7wH7kFUGQgaldTVzEvcMhzDKgh9GcdL5WPjwwfUSVjGW2ftDiC8DeRXlm1EGDMZ/fpyeH704PSeWcUwyJYUXkYTAz338ehWyqxnLZ2WP/F6InqhBDnAI3EABuFF4fv9MfeZ7KFbOR72GaEybgsmT5+lCMWavf/n1HAzHKKam6u8Ce72LM/39MzGn0kuhee5bchWAVyEYr6Y+qzUzkmyHjNUNwCFCFVYIR9kr1aAxyv5eP80kBMrx0q9V4EA01mLuAaZpqi4CeAy0zDx8CvOHl6dK8FuxmJuP39U9Jf0HxWDJiWKkcxgAAAAASUVORK5CYII=","fire":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAAB6UlEQVR4nM1XMW7DMAx0gFivydbBzqBHBGhRoA/p1LFd+pAWRQvkER5qD9n6GntoTdV0KJqU5MQIcksshuKdKIqWV3me/2YMVVVx0yKw1k5sa82xbdvMGON+m6YZJ/MxAkWjnY7hWSJXBVwS1y0AUgfpxmcAH0tz+LgoitME0IlInIoQaVQAFto54POxqKMCwBGQugKNEEHjSCKCW3BuFngMaVGigCWIU3HRYygt7Pr6AFWptdsY5sxTM+DeB4+3ns0MfT1GPmfeKIC+MKQgALCFgqXOo1xrNKh4fvPHr1+6r+T/9CC6oYhwEfJg2bGZcNH4ChdjKCIATgA0iNSzL7VT+p8oQgA2pZOOYffTZnZjvEsH2PKNLk6DEzC38yERPW5zyZFz9hZQYMWbWGEK8LZAJYfiYYVI74rZYf9v633U/VcK0MsAB+ytUc40ikByh/45VHyQoWAjsqEOJ2TBI6e2m910rgKvEVHDBLs7mVAC+u0/g26Ua7IFmI1xG0AAg9nei4Hb74+j6EEETX/yh8kYEAsOAw/k0n5DUZmt9X178tj9Uv0y8moCVtOvipJLQV3WmAgaM1lADEte2YL3gUkWUkF8pe/IJAFUBO0JyS+tofhC5E5A13VBh7Is3e/q5X0c13Wd7BvDH1gTNfZOcQvZAAAAAElFTkSuQmCC","flash":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAACe0lEQVR4nMWWgXHqMAyGlTsWgBFghHaE1xFYIYwAIzQjkBU6Qt8I7QhkBBghRYbfkWTZcd7du/53XIxjW59kWU5DRCP9ola1A8exzNk0zf8ByBk+DLfYPm/XcdxSkCJAyWs2ChD+4f9SEBfgTzstIiGs13gCQvbzvBqIBADG0cYivKD12hOiwfN4/t++DFHcgu3xRu3xGto5kDm1lyv1u00dgPSejduFPBCGkAZ4HLy3a8wC1MiC2H7P21IUFADvF6IwdOvogfXQGkQb/XLunCLA9bINz82uUVvBBsbjC9H7V/Ca/8vwwiDDj+M59B2OezWfx+QSciWNow0IXlgKRytEih4Q2ngbxp23/T03JghEhOdYCLUFm90QACSElYXQ6iNEjN5zPE6TGwEYlxAlKYhYtA7PKGjv55Scgs/1fb8pn0DyGEoIfjIEq73so/eLAbI6vYZElLIQtZnvAjz2faC32zddqbwFWYhnYpYqH0se4QAgk6+oexS8sEqIkIfk36T8XtYMlkrCqRYMMbnChdQ1j1rwhLBbEQ3yO5Z8j76MVjDCdDgJs7IQMLJ/J/o46X7u697KABICbakkCtIoDMu2BJpRchvO3d+u0SXvSgCQLDAslNEkCv8ge1G5X0QMsASiedV7PH59VkNEAFwsHgQmKAg6hVDDOKCa7nvqc0DkmkkEShBeJDi7lZH7CQggmRzwcizZAgmhqGkqtfJqZW/ZKHseQXtSHzOPfr9Mu0kICEkcqpi4UhWEMO59Sw6da1sD2Oz0IFDjUU4BIefkHIITtsaoCNRAAERC2C1bomQLShDwAhAsBqm5hqdccACS6tfX8vuf4Tl5VfYHCf7r8PtR5IcAAAAASUVORK5CYII=","guts":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAACI0lEQVR4nM2WsU7DMBCGHSnJ0zABUsvQhygqQrDQJ2BCTF1ZEBNPAAsIUdGH6EArwcbTOEPJnXrp2blz7KBK/FIb27Hv/3x2nGRFUWxMguzDZfB+efOSEs7kScbXT27j41TulwDSCdDMmJsLxn1BggAt8whjKUYIQgVorbVgToG79kUIQgXIVk+7ygr+dvXNcIoB7eFFAwImzhhPhUkAqCZWDeRo9WzM8CqqK8Qs5mUcAMwwSp5517hy3m6Lfgz3pRYA31DSxqH7fGP1GaMC+IGsdfdDWZZOQH+M1J82qaT/sQTL5RIro9EIr9rsqY1ngSTNnvfnWeB+OVViBcFC9yQITeCdDwYDrKzX6yQQPJ7pdIRy4luQfHO/IeYtVv24ywBlaCsO9Ozw2OTlAGDAzzdTnpxjHcrme2HM0bgViIw4rGo+c/eKvZ04S5X7qccO98KRJQghAWQLHdV/8Y5l8s15OrggqJSF5imAGcA9v41rpr8lmz0Q2nwhCDJH1WXNXMtmkwF4Fp1HcXxmLBuIEPWydIqAtin2zXn6SXgOUCEkDFT/okCMPmvfHOQexUBYZ8DPQkpgSdLsSQ4AGFgAACkQvcw9DxUARVlgENLAJGNl9iKAk4UtBAZk5Wh5xtIk5NcxzwIHCcykr0QAzAKZ+hAxEkC1JdS/iPyl+INC+yf4RdSchHsy7wToBaGchCpAVVWdnbLjU7xuvj6izLO7186YpF+qhy5T/94jpAAAAABJRU5ErkJggg==","heat":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAAB7ElEQVR4nMWX63XCMAyF7XNYgI5ARwgjwAhdoYxQRiAjlBU6QhgBjwAjNCOkyPQmsiM5dukJ909edu4n+aHEGmM680Qt+MX3ZTWr+cvrdQCY2xxaPNO8BygVpe5RIehiAJinsjYFSH3RpggAnZpldTt3JV1F8yIA6kTGEJ1vW1eUidg8GyA25xC5mZDMswC4+aoKIa7O9S/X1O42Zvl5UudFEiBljnuNM8ksXDbpSakCaGnXIKpzKz5vdwTxbl5Px3wAMr+PmfMQcfTSy5p1FUAMUR89gKYRAMxJgLiYAYDMu48QyNbOrwiCINE5b2NrOfoRwBC5vNlI5iS6BwhcS8+TAFO7l2Yem2htNIgFzLGxzC1xEqrr+nAWb1trgza47rroW6e2JlZfjjHj6QiA3KX4iEYZ4NsrX4K0lCiyUVSGRbpfh9clADwL2u6XgoC5PwpDFQyTBAD59ZxIu5/lMON6O4xhYK4swRGAVrGgVcVexA1TMF97vV0MAE1lQTS/GSHS7twEbTuzn96IIJ4FKrdSFUyZl0qthpNZ+CepGxFlwUO4YTVcXXWfBzSuyhzQtuI/fxERBK+GIsTvOOM8EIanLvwm5I1R/1HXAwiYTkxM6b1JAEnBh8iJPai3Wf1R7rP/C+b4ZevL8bP0AxAAHnbJllNZAAAAAElFTkSuQmCC","ice":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAACCUlEQVR4nK2WPW7DMAyFZcD2hTr1At0DpCjQpbfolLFdeossDYoGyJ6pW6deyB7c0PEjaImk5CRcrFDi4ycq+qmaphnCAuvXndvf7NslcqG+RVJrbAmMC1CSOE4iY9D2QFQAK1CbXdfNIds2TeaBJAA0uEQ87vP8iJPaKgAGLBEvMcQRSAzBALnktzDSjiHqkuTxul4zLobIbkOIdq/rmU+K85jfr7Pj8B3aj30yTrPam30iPInLPsBRQrbVYyA1C0JWoegg0owrckoGqEus9mYvy85Gs6OkJT6pZVShdpPHokttiu8ciLIluFulvr/D8jGK5QE0YfiRoGSMBaBtKS6/Isw7g2JE/8yvTEBbhvE/YKJlkksxtOmr7n3SMnaK+if0bHvsw+6nOrWamZ9822MILw+NHqhY+Z9QmJVgSWJpFx9Et7JFAFhntHP+6wA2zyG8faoQFpyrZQG4N5YBwZY7BzLJzW1ItxjfAxaEPGCorUGI5LPbUlgCINczEYruhvb+6RxD1zWAnJtRq/QI4C6DcSEhOdr8Zii8njHJWjoAwSeddh2XWAQxLqnygpoBqJQUCMELzVp7FUCrggUhn2FJpfBsQ78x+wTAgwjYGShv/AqafHiQMqiTXAXQIOBDNZKqTEnRFye2ko8Afd+rHVVVjd9hGFiQfNX77txP36nNMdNvxEgdy/4BluB0boIyYKUAAAAASUVORK5CYII=","magnet":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAAB+UlEQVR4nM2WMVLEMAxFvTPOFbjIFlBkhmYvADNQcAlKGi7ABTgEFFxgG2a2oNmLcIUUgBzL+ZblxF6HATWbcbTSk+wvZ2Ot/TJ/aLbE6XA4mL7vzTAM0XrXdc3+RQC/ac0Aw8PN+LB/N93xc12AYXtWHnR3aQZTD5EFoORs5/fX48PjXVHQGn8VAJMv2k/rqfpT7f8dwqrq2Rq6sF4HhAqCOtYC0DqjqaS2gwkABZRBtDVnXnraehL36XUZgEcnjcziShoUEAHg3KZnhuA2uy6YNslxXBWAzCWVF4jf4wB1AgS3n+MjRNEhHD5eTobg5KQK7RxUyzCCIJsBoYRa25sAEMI9KyrAbVuycoDjmzHbqyxIyfoiQAkx2uZ5DBC2xf/yehWApgAHRTK8uB0PInQBk9J6clA5Fv1nDoAHjtM6VJEdRAIiSuDfYXIH7xUwOwfCwNH2FLugVEXvIn/2E6Z/lIKMsp9UNPN3JoaAxO7m20+yZD8JppmVd3k0esU2uFZC0OjKpRgeAv1yA2gCqLTSe176aTfsBMBd8FUkXWj44omq5xiQI+0AtHItSxQFhdqITPypqgvKeye9nJw9xLQF+MIHYlWE2V55C4bkM/+ZtkBzgk+u6KNE+kP14frFymV3oGCbLEoQ2C8GcQnELYiHLVu5OFsU6xsz9U6gzZ80OwAAAABJRU5ErkJggg==","metal":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAACbUlEQVR4nMVXi5WCQAwM79GAloAlaAlSwrWgJZwlaAnSwpUAJUgJWoKWwJnV2QshWfA+7+Y9hUXIzE6yYc2IqKN/RM5f13NB88Xlx8G6rqMsy+JxsoApIurZkorlMo4vbRuO5a0NhIzt5faymFwOLBGa2CMHNudrFILfUiJy8+pEcgZmKWcP8LVjMYtjS8hAAFxgcg2Qy4ASkgwCAHbGQtIBPXvAsl6Ty2vaiaQArxD17GG9BWmzLFCIkKnIQcrWe9DkMvAYZI3wR6ciOgARciUwMdKAorNqw8J601FTfTnBs7cK1U0BEzKZnr2sfoblxJRGhHt6AuCCFgFSK0iKIIVeDQCog1RX7N4fKcgOQ1G62jG2rgNmK9a1oMlpf6JuP6x2K896DCFHKwVAclXcySWpXo5esWkXzBQA5/Xm/t3YAhR0wcEJvoYlVy3m7ssp2QlTuJTbcCzq4yAozjHjSjw3+i6w0FsJu1VMQ+gTz3sgwhLCtTPpbYjCWzQVXcnvjCDXsNIhhSQFyE4owZ2QydgFXnphJdxdWF9Pg2DUNtSd6sf5cv04smMJmI0I52i7aMd1Sz0RckUwOZCtynjO9/LnbqrZ0KIAkM0Xfs9nIT0RbX+lSGI8j3u9rpp7ZB6CG80zyMeO6G0fiWUcuHYmTl01iNMTIDcePENWKV9G1sYktuJDaRJLcF/hwnYFfAdeiiSkeM9lUwByNeZCinwqBgLksntVxK8I+EsRcleF8yDACmyJCGhad8uu/znJsd7SIW7uPWCJ0MFkQMSwhElyxARyfbMlIjwsYltiPFfGNrO5DhibzIvw9o2D31X8T69W7WIDWllXAAAAAElFTkSuQmCC","quick":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAoCAYAAACfKfiZAAAACXBIWXMAAAAAAAAAAQCEeRdzAAACSElEQVR4nOVWO27DMAxVAB8gB8rQIUPGjh17iB6jh+iYMWOGDBlylBwgQ0cDqan42RRNUnSA1kMfYNiyPu/xiaK9Ssvh3l2rZiny22mT1tvLfSkBA5YQkKNfUkBGZz/d/jwHiugJ/yoHhuhhPwTcMUIM+HVBEDAb+7ROm7Qb2pd0LPrf0m0yxwpulgBJDNA7LoLGcSEy8WYLsIgj4OTa1lYFRMjlFmiw8koV0NfpKrlHTPZ71qsCiDQyqQZJjmC05Hy6DljRe5FrIkwB4zYcwwmokddqylMOaNF75DiWIQE8D6IuRCPn49AfcoAmXo33EGqBFyU+DsGpAjQXLsyFGnHEemAiQMtUiKBej5iTQyjWk9ajbW6BrAmR+sDJ27ZNTVPfYXMELfB9fqkuIMlpnjdGOuxKjFZGGucRe3AFwMbonhcLd/PGb8l+eI98mHUMNScif02RCmoKoAg0W+Vea4mG6CW0v6I8W/7B8EThIjgZBEqRpfVpWA8u8hpBHIV8vKQ7XdyF/PzxPhJ9fk1c0sg5tAI1CJD/dRiIqDP57vXRcTzkNkRwyLJtfbaRnM3YKBcptoGTE+i5F6GBhF272Rq5zI3qKWhPB72jF8FJLUGytPOATQFwoVC7fbgwONKLIHJvHQ/ux4juLUW5Y8SEvg1BvI/E0BpkvyTXErQQoCVithb77xBLaOQc4Jk4QCL2Un3vwoSYnQqI1T7nINeOZwM1vFOKyC4kIyEZuRc51p84jAfryEgRWtQaLMslGk21hUzmZDxHdM0fLnhmjN9eDzQAAAAASUVORK5CYII=","wood":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAAAAAAAAQCEeRdzAAACUUlEQVR4nMWW4XGDMAyFzV0X6AwdAUZoRoARskIyQrNCRoAR0hHCCJ0hI1BLsYwsS8bkrteXH0kM6HuWjOzGObe4f9Tbqw8up/b5o/9aB6czfjWX+W8MlKDJffcbjtcYqTKAYIICkEO5GW7Kjy/u7Gb/6S7p5X4Mtw0bBjKwBrTGaWw6qHCSaQDTqAFkyrVyhLHZw9vj6O5uwCzcT8617eiGeSgbSOASYGWAm3l/uPk6JLctP+vUT2FpTJqBKri1BjwYBHCYuTTBResiMYAuH8YTWM+83pRmAnNpJuR/exFyIP1XZssDU52lyCCJvxW5gVC/tr/l9WZQSjOHU3Awwa/zZ6TsDCj1lAG1GVkmrPWgGrBA3BD9BljskEHQAa1MSLOqgRjYL0p6WDMl4QBelsV3wC4xkUzssrEIeT2bjyF5fzODCnyv7E4YgmsmauBwnTYjXn/ISPkt4EF9EAwUTPDslOB7VNyMaAZkghSzo8HPXRZHNiSehfJu6IM3TROzQd/c3F5JM4kB7V3lJlC+OTXdIbvvGeC7CNd6yb4TUdio8Lv91OGyhQdZm1PZAAT1oFhnPsON2coSVXdCfoDYAmmlkF1Rxq7fDUHaAYSB49lBmKHZazsjqKoPWAIQB5PkSZjgfNFpfSQxgB3uuJYBX7t+BUcQSDmclOAUHx8ZnyfixACdVqnrRRNhxsmsBZzMWWAJzzIgBy0TUXzWG3DeQSUHDchBSo80MU9686kBW3A0oA1qJkjawfMVcNGANAGiLdk6Le0FRwOTfXQvArZUG/cXm9yaIg02KAAAAAAASUVORK5CYII="};
 
@@ -389,6 +400,7 @@ const VIEWPOINTS = {
   home: { name: "a home machine (STHDEV)", short: "home (STHDEV)", sees: ["home"] },
 };
 const WITHHELD_LABEL = { work: "Work" };
+const PUSHED_HOME = { work: { runningCount: true } };
 
 const GROWTH = [
   { at: 16, nodes: { research: { kind: "group", level: "slice", name: "Research" }, "research-pm": { kind: "agent", in: "research", role: "PM" }, "research-scout": { kind: "agent", in: "research", role: "worker" }, "research-questions": { kind: "queue", in: "research", name: "open questions" } },
@@ -444,7 +456,7 @@ const byProcess = (g, slice) => (a, b) => processOf(g, slice).roles.indexOf(role
 const withheldEntries = (g, live, at) => {
   const hiddenSlices = Object.keys(g.nodes).filter((id) => g.nodes[id].level === "slice" && !mayView(g, at, id));
   const agentsOf = (b) => Object.keys(g.nodes).filter((id) => RUNNABLE.includes(g.nodes[id].kind) && hiddenSlices.includes(groupOf(g, id)) && boundaryOf(g, id) === b).flatMap((id) => instancesOf(g, live, id));
-  return uniq(hiddenSlices.map((id) => boundaryOf(g, id))).map((b) => ({ id: b, withheld: true, instances: [], running: agentsOf(b).filter((i) => isRunning(live, i)).length }));
+  return uniq(hiddenSlices.map((id) => boundaryOf(g, id))).filter((b) => PUSHED_HOME[b]?.runningCount).map((b) => ({ id: b, withheld: true, instances: [], running: agentsOf(b).filter((i) => isRunning(live, i)).length }));
 };
 
 const derive = (g, mapping, live, at) => {
@@ -615,6 +627,8 @@ const PM_TX = [
     [true, "EventLog as a plain SQL table"], [true, "WorkQueue with claim once per id"], [true, "Inbox with wake rules"],
     [false, "Machine with typed transitions"], [false, "Ask slot with a timeout"], [false, "Projection rebuilt on start"],
   ] },
+  { type: "fromWork", id: "x1", time: "09:52", text: "Change Storm's scrollbar: no native bars anywhere, one slim overlay indicator that shows only while scrolling or on hover." },
+  { type: "toWork", id: "x2", who: "storm-pm", time: "09:53", text: "Taken: storm-lead gave it to the mockup worker as ST-141. I'll answer here when it lands." },
   { type: "question", id: "q1", who: "storm-lead", text: "Should the work queue dead-letter after 3 or 5 retries?", options: ["3 retries", "5 retries", "Ask me each time"] },
   { type: "secret", id: "k1", who: "storm-lead", name: "Gitea runner token", path: "shared/gitea/runner-token", text: "needs the Gitea runner token to register the CI runner for ST-136." },
 ];
@@ -741,7 +755,7 @@ const initial = { ...startState, chat: startState.chat ?? homeAgent(screenOf(sta
 const focusOn = (s, id) => ({ ...s, focusReq: { id, n: s.focusReq.n + 1 } });
 const leaveSlice = (s, slice) => ({ ...s, notice: null, term: s.term && sliceOf(screenOf(s).g, s.term) === slice ? s.term : null, focus: "chat", mode: null, viewer: null, drawer: false });
 const visibleAgent = (s, id) => Boolean(id) && mayView(screenOf(s).g, s.at, ownerOf(id));
-const pickSlice = (s, slice) => !slice ? s : leaveSlice({ ...s, slice, chat: s.lastBySlice[slice] ?? homeAgent(screenOf(s), slice) }, slice);
+const pickSlice = (s, slice) => !screenOf(s).view.sidebar.some((e) => e.id === slice) ? s : leaveSlice({ ...s, slice, chat: s.lastBySlice[slice] ?? homeAgent(screenOf(s), slice) }, slice);
 const pickAgent = (s, id) => !visibleAgent(s, id) ? s : leaveSlice({ ...s, chat: id, slice: sliceOf(screenOf(s).g, id), lastBySlice: { ...s.lastBySlice, [sliceOf(screenOf(s).g, id)]: id } }, sliceOf(screenOf(s).g, id));
 const sliceAfterMove = (scr, slice) => {
   const entries = scr.view.sidebar;
@@ -887,7 +901,7 @@ const REDUCERS = {
   toggle: (s, a) => ({ ...s, open: { ...s.open, [a.id]: !isOpen(s, a.id) } }),
   answer: (s, a) => ({ ...s, mode: null, answers: { ...s.answers, [a.id]: a.value } }),
   stored: (s, a) => ({ ...s, stored: { ...s.stored, [a.id]: true } }),
-  send: (s, a) => !a.text.trim() ? s : runCommand(s, a.text) ?? (!a.agent ? done(s, "Work agents can't be messaged from home. Try a command, such as view from work.") : {
+  send: (s, a) => !a.text.trim() ? s : runCommand(s, a.text) ?? (!a.agent ? done(s, "Home can never send anything to the work Mac. Only the work Mac starts a conversation. Commands still work, such as view from work.") : {
     ...s, pending: a.agent, scrollTick: s.scrollTick + 1,
     sent: { ...s.sent, [a.agent]: [...(s.sent[a.agent] || []), { type: "text", id: `u${s.clock}-${(s.sent[a.agent] || []).length}`, who: "Shane", time: isOffline(s.offline, a.agent) ? `in the outbox until ${machineOf(a.agent).name} is back` : "now", text: a.text.trim() }] },
   }),
@@ -902,6 +916,8 @@ const ICONS = {
   menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+  inbound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4L8 16M8 8v8h8"/></svg>',
+  outbound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20L16 8M8 8h8v8"/></svg>',
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
 };
 
@@ -975,15 +991,24 @@ const msg = (b) => `
 const BLOCKS = {
   text: (s, b) => msg(b),
   notice: (s, b) => `<div class="notice-blk"><span class="dot st-unreachable"></span><span>${esc(b.text)}</span></div>`,
+  fromWork: (s, b) => `
+<div class="cross" aria-label="Message from the work Mac">
+  <div class="cross-tag">${ICONS.inbound}<span>From the work Mac</span><span class="muted">${esc(b.time)} · one-way in; home cannot read or ask the work Mac anything</span></div>
+  <div>${esc(b.text)}</div>
+</div>`,
+  toWork: (s, b) => `${msg(b)}
+<div class="cross out" aria-label="Reply going back to the work Mac">
+  <div class="cross-tag">${ICONS.outbound}<span>Sent back to the work Mac</span><span class="muted">this reply is the only thing that leaves home</span></div>
+</div>`,
   tool: (s, b, key) => `
 <div class="blk">
   <button class="blk-head" ${act({ type: "toggle", id: key })}><span class="${cx("chev", isOpen(s, key) && "open")}">›</span><span class="pill">${esc(b.tool)}</span><span class="grow mono">${esc(b.summary)}</span><span class="ok-word">done</span></button>
-  ${isOpen(s, key) ? `<pre class="code term-code">${b.output.map(([c, t]) => termLine([[c, t]])).join("\n")}</pre>` : ""}
+  ${isOpen(s, key) ? `<pre class="code term-code" data-scroll data-axis="x">${b.output.map(([c, t]) => termLine([[c, t]])).join("\n")}</pre>` : ""}
 </div>`,
   diff: (s, b) => `
 <div class="blk">
   <div class="blk-head"><span class="pill">diff</span><span class="grow mono">${esc(b.file)}</span><span class="add-n">+${b.add}</span><span class="del-n">-${b.del}</span></div>
-  <pre class="code">${b.lines.map(([k, t]) => `<span class="${cx("dl", k)}"><span class="sig">${k === "add" ? "+" : k === "del" ? "-" : " "}</span>${k === "hunk" ? esc(t) : hlTs(t)}</span>`).join("")}</pre>
+  <pre class="code" data-scroll data-axis="x">${b.lines.map(([k, t]) => `<span class="${cx("dl", k)}"><span class="sig">${k === "add" ? "+" : k === "del" ? "-" : " "}</span>${k === "hunk" ? esc(t) : hlTs(t)}</span>`).join("")}</pre>
 </div>`,
   image: (s, b) => `${msg(b)}
 <div class="img-blk"><button class="img-btn" ${act({ type: "viewer", i: imagesOf(s).findIndex((x) => x.id === b.id) })} aria-label="Open ${attr(b.caption)} full size">${ART[b.art]()}</button><div class="img-cap"><span class="grow">${esc(b.caption)}</span></div></div>`,
@@ -1011,7 +1036,8 @@ const withheldNote = (entry) => `
 <div class="withheld-note">
   ${tile("work", 40, ICONS.lock)}
   <h3>Work stays on the work Mac</h3>
-  <p>From a home machine Storm shows only that ${entry.running} work ${entry.running === 1 ? "agent is" : "agents are"} running. Chats, names, tickets and branches never leave the work Mac's own cluster, so there is nothing here to open.</p>
+  <p>The work Mac chose to push one number here: ${entry.running} work ${entry.running === 1 ? "agent is" : "agents are"} running. That count is all there is. Chats, names, tickets and branches never leave the work Mac, and home can never ask it for anything, not even a refresh.</p>
+  <p>The only way work and home talk is the work Mac sending a message to a home agent; that agent's reply is the one thing that goes back.</p>
   <p class="muted">At the work Mac this slice opens like any other. In this mockup, <kbd>Ctrl</kbd> <kbd>a</kbd> <kbd>v</kbd> or "view from work" switches where you are sitting.</p>
 </div>`;
 const chatPane = (s, entry) => `
@@ -1023,7 +1049,7 @@ const chatPane = (s, entry) => `
     </div>
   </div>
   <div class="composer"><div class="composer-box">
-    <textarea id="composer" data-keep data-agent="${attr(entry.withheld ? "" : s.chat)}" rows="1" placeholder="${s.dictating ? "Listening…" : entry.withheld ? "Commands only here, such as view from work" : `Message ${attr(s.chat)}`}"></textarea>
+    <textarea id="composer" data-keep data-scroll data-agent="${attr(entry.withheld ? "" : s.chat)}" rows="1" placeholder="${s.dictating ? "Listening…" : entry.withheld ? "Commands only here, such as view from work" : `Message ${attr(s.chat)}`}"></textarea>
     <button class="${cx("icon-btn", s.dictating && "live")}" ${act({ type: "mic" })} title="Dictate (Ctrl+A m)" aria-label="${s.dictating ? "Stop dictation" : "Dictate"}" aria-pressed="${s.dictating}">${ICONS.mic}</button>
     <button class="icon-btn send" ${act({ type: "sendFrom", input: "composer", agent: s.chat })} aria-label="Send">${ICONS.send}</button>
   </div>${s.dictating ? '<div class="listening">● Listening through sth-dictate</div>' : ""}${s.notice && !s.dictating ? `<div class="did">${ICONS.check}<span>${esc(s.notice.text)}</span></div>` : ""}</div>
@@ -1043,7 +1069,7 @@ const withheldSlice = (ctx, e) => `
   ${tile(e.id, 32, ICONS.lock)}
   <span class="sl-top"><span class="sl-name">${esc(WITHHELD_LABEL[e.id] ?? e.id)}</span></span>
   <span class="sl-roll"><span class="dot ${e.running ? "st-working" : "st-asleep"}"></span>${e.running} ${e.running === 1 ? "agent" : "agents"} running</span>
-  <span class="sl-now">Only the count reaches home</span>
+  <span class="sl-now">Pushed by the work Mac</span>
 </button>`;
 const slice = (ctx, e) => {
   const fresh = GROWTH.some((g) => e.id in g.nodes && ctx.s.clock - g.at < 10);
@@ -1082,7 +1108,7 @@ const card = (ctx, inst) => {
   ${prLine(ctx, inst)}
 </button>`;
 };
-const withheldStrip = () => `<div class="card withheld">${tile("work", 32, ICONS.lock)}<span>Work content stays on the work Mac. Only the running count reaches home.</span></div>`;
+const withheldStrip = () => `<div class="card withheld">${tile("work", 32, ICONS.lock)}<span>Pushed by the work Mac: a running count, nothing else. Home can never ask the work Mac for anything.</span></div>`;
 
 const steps = (pr) => `<span class="steps">${PR_STAGES.map((k, i) => `<i class="${cx(i < PR_STAGES.indexOf(pr.stage) && "past", k === pr.stage && (pr.failed ? "failed" : "now"))}"></i>`).join("")}</span>`;
 const boardRow = (ctx, inst) => {
@@ -1112,7 +1138,7 @@ const BOARD_SECTIONS = {
 };
 const board = (ctx, entry, pop) => {
   const team = ctx.view.strip[ctx.s.slice] ?? [];
-  const sections = entry.withheld ? '<h3>Work</h3><div class="next"><span>Nothing from work is shown at home.</span></div>' : processOf(ctx.g, ctx.s.slice).board.map((k) => BOARD_SECTIONS[k](ctx, team)).join("");
+  const sections = entry.withheld ? '<h3>Work</h3><div class="next"><span>Nothing to show. Only the running count is here, because the work Mac pushes it.</span></div>' : processOf(ctx.g, ctx.s.slice).board.map((k) => BOARD_SECTIONS[k](ctx, team)).join("");
   return `
 <aside class="${cx("board", pop && "pop")}" id="${pop ? "board-pop" : "board"}" data-scroll aria-label="Board">
   ${pop ? `<div class="pop-head"><span class="grow">Board</span><kbd>Esc</kbd><button class="icon-btn tiny" ${act({ type: "escape" })} aria-label="Close the board">${ICONS.close}</button></div>` : ""}
@@ -1135,7 +1161,7 @@ const COMMAND_EXAMPLES = [
 
 const keysDialog = () => `
 <div class="overlay" ${act({ type: "escape" })}>
-  <div class="dialog" role="dialog" aria-label="Keys" ${act({ type: "noop" })}>
+  <div class="dialog" id="keys" data-scroll role="dialog" aria-label="Keys" ${act({ type: "noop" })}>
     <h2>Keys</h2>
     <p class="muted">Like tmux: <kbd>Ctrl</kbd> <kbd>a</kbd>, let go, then a key. Nothing here needs the mouse.</p>
     ${KEYS.map(([title, rows]) => `<h4>${esc(title)}</h4><dl>${rows.map(([k, d]) => `<dt>${k.split(" ").map((x) => `<kbd>${esc(x)}</kbd>`).join(" ")}</dt><dd>${esc(d)}</dd>`).join("")}</dl>`).join("")}
@@ -1156,7 +1182,7 @@ const viewerDialog = (s) => {
 };
 
 const headRoll = (ctx, entry) => entry.withheld
-  ? `${entry.running} ${entry.running === 1 ? "agent" : "agents"} running on the work Mac's cluster`
+  ? `${entry.running} ${entry.running === 1 ? "agent" : "agents"} running · pushed by the work Mac`
   : `${rollLine(ctx, entry.instances, entry.running)} · ${machinesLine(entry.instances)} · ${processOf(ctx.g, ctx.s.slice).name}${processKeyOf(ctx.g, ctx.s.slice) === DEFAULT_PROCESS ? ", shared" : ", its own"}`;
 const view = (s) => {
   const ctx = { s, ...screenOf(s) };
@@ -1174,7 +1200,7 @@ const view = (s) => {
       ${entry.withheld ? "" : nightlyChip(ctx)}
       ${s.widgets.board ? `<button class="btn board-hint" ${act({ type: "prefixKey", key: "b" })}>Board <kbd>^a b</kbd></button>` : ""}
     </div>
-    ${s.widgets.team ? `<div class="team" id="team" data-scroll aria-label="Team">${entry.withheld ? withheldStrip() : team.map((i) => card(ctx, i)).join("")}</div>` : ""}
+    ${s.widgets.team ? `<div class="team" id="team" data-scroll data-axis="x" aria-label="Team">${entry.withheld ? withheldStrip() : team.map((i) => card(ctx, i)).join("")}</div>` : ""}
     <div class="body">
       <div class="${cx("panes", s.term && "split")}">${chatPane(s, entry)}${s.term ? termPane(s) : ""}</div>
       ${s.widgets.board ? board(ctx, entry, false) : ""}
@@ -1193,12 +1219,12 @@ const byId = (id) => document.getElementById(id);
 const snapshot = () => ({
   focus: document.activeElement && document.activeElement.id ? document.activeElement.id : null,
   values: [...document.querySelectorAll("[data-keep]")].map((el) => [el.id, el.value]),
-  scrolls: [...document.querySelectorAll("[data-scroll]")].map((el) => [el.id, el.scrollTop]),
+  scrolls: [...document.querySelectorAll("[data-scroll]")].filter((el) => el.id).map((el) => [el.id, el.scrollLeft, el.scrollTop]),
 });
 const restore = (snap, s, prev) => {
   snap.values.forEach(([id, v]) => Option.of(byId(id)).forEach((el) => { el.value = v; }));
   Option.of(s.draft.n !== prev.draft.n && byId("composer")).forEach((el) => { el.value = s.draft.text; });
-  snap.scrolls.forEach(([id, top]) => Option.of(byId(id)).forEach((el) => el.scrollTo(0, top)));
+  snap.scrolls.forEach(([id, left, top]) => Option.of(byId(id)).forEach((el) => el.scrollTo(left, top)));
   Option.of((s.scrollTick !== prev.scrollTick || s.chat !== prev.chat) && byId("tx")).forEach((el) => el.scrollTo(0, el.scrollHeight));
   Option.of(s.chat !== prev.chat && document.querySelector(".card.on")).forEach((el) => el.scrollIntoView({ block: "nearest", inline: "nearest" }));
   Option.of(snap.focus && byId(snap.focus)).forEach((el) => el.focus({ preventScroll: true }));
@@ -1235,12 +1261,64 @@ const keyAction = (s, e) => {
   return null;
 };
 
+const SC_MIN = 24;
+const SC_IDLE_MS = 900;
+const SC_INSET = 6;
+const scrollables = () => [...document.querySelectorAll("[data-scroll]")];
+const scrollKey = (el) => el.id || `sc-${scrollables().indexOf(el)}`;
+const keyAt = (target) => Option.of(target && target.closest ? target.closest("[data-scroll]") : null).map(scrollKey)[0] ?? null;
+const insideOf = (el, r, axis) => Option.of(el.parentElement && el.parentElement.closest("[data-scroll]")).map((outer) => {
+  const o = outer.getBoundingClientRect();
+  return axis === "x" ? r.bottom <= o.bottom && r.bottom - SC_INSET >= o.top : r.top >= o.top && r.bottom <= o.bottom;
+})[0] ?? true;
+const metricsOf = (el) => {
+  const r = el.getBoundingClientRect();
+  const axis = el.dataset.axis === "x" ? "x" : "y";
+  return {
+    key: scrollKey(el), axis, left: r.left, top: r.top, width: r.width, height: r.height,
+    pos: axis === "x" ? el.scrollLeft : el.scrollTop,
+    size: axis === "x" ? el.scrollWidth : el.scrollHeight,
+    view: axis === "x" ? el.clientWidth : el.clientHeight,
+    shown: r.width > 0 && r.height > 0 && insideOf(el, r, axis),
+  };
+};
+const thumbOf = (m) => {
+  const length = Math.max(SC_MIN, (m.view * m.view) / m.size);
+  const offset = ((m.view - length) * m.pos) / (m.size - m.view);
+  return m.axis === "y"
+    ? `<i class="sc-thumb y" style="left:${m.left + m.width - SC_INSET}px;top:${m.top + offset}px;height:${length}px"></i>`
+    : `<i class="sc-thumb x" style="top:${m.top + m.height - SC_INSET}px;left:${m.left + offset}px;width:${length}px"></i>`;
+};
+const wanted = (ui, m) => m.shown && m.size > m.view + 1 && (ui.hover === m.key || m.key in ui.active);
+const scrollThumbs = (ui, metrics) => metrics.filter((m) => wanted(ui, m)).map(thumbOf).join("");
+const SC_REDUCERS = {
+  measure: (ui) => ui,
+  hover: (ui, ev) => ({ ...ui, hover: ev.key }),
+  scroll: (ui, ev) => ({ ...ui, active: { ...ui.active, [ev.key]: ev.token } }),
+  idle: (ui, ev) => ui.active[ev.key] !== ev.token ? ui : { ...ui, active: Object.fromEntries(Object.entries(ui.active).filter(([k]) => k !== ev.key)) },
+};
+const mountScrollIndicator = (layer) => {
+  const draw = (ui) => {
+    layer.innerHTML = scrollThumbs(ui, scrollables().map(metricsOf));
+    window.stormScroll = (ev) => draw((SC_REDUCERS[ev.type] || ((x) => x))(ui, ev));
+  };
+  draw({ hover: null, active: {} });
+  document.addEventListener("scroll", (e) => Option.of(keyAt(e.target)).forEach((key) => {
+    window.stormScroll({ type: "scroll", key, token: e.timeStamp });
+    setTimeout(() => window.stormScroll({ type: "idle", key, token: e.timeStamp }), SC_IDLE_MS);
+  }), true);
+  document.addEventListener("mouseover", (e) => window.stormScroll({ type: "hover", key: keyAt(e.target) }));
+  document.addEventListener("mouseout", (e) => Option.of(e.relatedTarget ? null : true).forEach(() => window.stormScroll({ type: "hover", key: null })));
+  window.addEventListener("resize", () => window.stormScroll({ type: "measure" }));
+};
+
 const mount = () => {
   const run = (s, prev) => {
     const snap = snapshot();
     document.documentElement.setAttribute("data-theme", s.theme);
     root.innerHTML = view(s);
     restore(snap, s, prev);
+    window.stormScroll({ type: "measure" });
     window.onmessage = (e) => Option.of(e.data && e.data.storm).map((a) => reduce(s, a)).filter((next) => next !== s).forEach((next) => run(next, s));
     document.onclick = (e) => Option.of(e.target.closest("[data-act]")).forEach((el) => Option.of(translate(JSON.parse(el.dataset.act))).forEach(post));
     window.onkeydown = (e) => Option.of(keyAction(s, e)).forEach((a) => {
@@ -1249,6 +1327,7 @@ const mount = () => {
     });
   };
   window.matchMedia(NARROW).onchange = (e) => post({ type: "narrow", on: e.matches });
+  mountScrollIndicator(byId("sc-layer"));
   run(initial, { ...initial, scrollTick: -1 });
   setInterval(() => post({ type: "tick" }), 2000);
 };
