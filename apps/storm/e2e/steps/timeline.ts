@@ -1,10 +1,10 @@
 import { expect } from "@playwright/test"
-import type { Page } from "@playwright/test"
+import type { Browser, Locator, Page } from "@playwright/test"
 import type { DataTable } from "playwright-bdd"
 import { createBdd } from "playwright-bdd"
 import { test } from "./fixtures.ts"
 
-const { When, Then } = createBdd(test)
+const { Given, When, Then } = createBdd(test)
 
 const timeline = (page: Page) => page.getByRole("region", { name: "Timeline" })
 
@@ -66,4 +66,52 @@ When("I pick the {string} level", async ({ page }, name: string) => {
 
 Then("the timeline has rows about {string}", async ({ page }, phrase: string) => {
   await expect(rows(page, phrase).first()).toBeVisible()
+})
+
+const arrivalBudgetMs = 1000
+
+const sentAt = new Map<string, number>()
+
+const otherTimeline = (browser: Browser): Locator => {
+  const page = browser.contexts().at(-1)?.pages().at(0)
+  if (page === undefined) throw new Error("The other window's Timeline is not open.")
+
+  return timeline(page)
+}
+
+Then("every row on the Timeline is by {string}", async ({ page }, actor: string) => {
+  const actors = timeline(page).getByRole("list", { name: "Facts" }).locator(".tl-row .tl-actor")
+  await expect(actors.first()).toBeVisible()
+  await expect.poll(async () => [...new Set(await actors.allTextContents())]).toEqual([actor])
+})
+
+Given("the Timeline is open in another window", async ({ browser, page: chat }) => {
+  const other = await browser.newContext()
+  await other.addCookies(await chat.context().cookies())
+  const page = await other.newPage()
+  await page.goto(new URL("/", chat.url()).href)
+  await page
+    .getByRole("navigation", { name: "Pages" })
+    .getByRole("button", { name: /Timeline/ })
+    .click()
+  await expect(timeline(page).getByRole("list", { name: "Facts" }).locator(".tl-row").first()).toBeVisible()
+})
+
+When("I send {string} and start the clock", async ({ page }, text: string) => {
+  const box = page.getByRole("textbox", { name: "Message" })
+  await box.pressSequentially(text)
+  sentAt.set(text, performance.now())
+  await box.press("Enter")
+})
+
+Then("the other window's Timeline shows {string} within the arrival budget", async ({ browser }, row: string) => {
+  const sent = [...sentAt.entries()].find(([text]) => row.endsWith(text))
+  if (sent === undefined) throw new Error(`No clock was started for a message in "${row}".`)
+  const shown = otherTimeline(browser).getByRole("list", { name: "Facts" }).locator(".tl-row").filter({ hasText: row })
+  await expect(shown.first()).toBeVisible({ timeout: 10_000 })
+  const tookMs = performance.now() - sent[1]
+
+  expect(tookMs, `took ${Math.round(tookMs)} ms against a budget of ${arrivalBudgetMs} ms`).toBeLessThanOrEqual(
+    arrivalBudgetMs
+  )
 })

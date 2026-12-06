@@ -52,3 +52,19 @@ Feature: Timeline
     When I leave the Decisions
     And I show only the "Risk" kind
     Then the risk about "Plan the risk review" offers the marks "watching, handled"
+
+  Scenario: Filtering to one agent shows only what that agent did
+    When I send "Hand the audit over"
+    And I open the Timeline
+    And I show only what "storm-pm" did
+    Then every row on the Timeline is by "storm-pm"
+    And the rows about "Hand the audit over" are, newest first:
+      | actor    | kind     | text                                                          |
+      | storm-pm | Message  | to storm-lead: Hand the audit over                            |
+      | storm-pm | Message  | to storm-window: Got it: Hand the audit over                  |
+      | storm-pm | Decision | Answer "Hand the audit over" in the chat before passing it on |
+
+  Scenario: A message sent shows on a watching Timeline within the arrival budget
+    Given the Timeline is open in another window
+    When I send "Count the milliseconds" and start the clock
+    Then the other window's Timeline shows "through storm-window to storm-pm: Count the milliseconds" within the arrival budget
