@@ -292,6 +292,8 @@
     "packages/topology": {
       "name": "@storm/topology",
       "dependencies": {
+        "@storm/framework": "workspace:*",
+        "@storm/kernel": "workspace:*",
         "effect": "4.2.0",
       },
       "devDependencies": {
