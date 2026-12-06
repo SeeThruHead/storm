@@ -4,13 +4,16 @@ import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Status } from "@storm/sessions/Session.ts"
 import { Terminal } from "@storm/sessions/Terminal.ts"
 import { Fact } from "@storm/timeline/Fact.ts"
-import { Schema } from "effect"
+import { InboxItemId } from "@storm/kernel/Ids.ts"
+import { Item, Tab } from "@storm/inbox/Item.ts"
+import { DateTime, Schema } from "effect"
 import { Store } from "spar"
 import { Screen, ScreenName } from "./Layout.ts"
 import { standard, screens } from "./Screens.ts"
+import { InboxReading, openTab } from "./InboxRows.ts"
 import { Outgoing, messageKey } from "./Thread.ts"
 import type { MessageSent as Sent } from "./Thread.ts"
-import { Category, Reading, Since, everything, kept, toggled } from "./TimelineRows.ts"
+import { Category, Level, Reading, Since, everything, kept, toggled } from "./TimelineRows.ts"
 
 export const Page = Schema.Literals(["inbox", "timeline", "graph", "settings", "search"])
 export type Page = typeof Page.Type
@@ -29,6 +32,7 @@ export const Viewer = Schema.Struct({
   shownTerminals: Schema.Array(NodeName),
   prompt: Schema.NullOr(Schema.String),
   timeline: Reading,
+  inbox: InboxReading,
   performance: Schema.Boolean
 })
 export type Viewer = typeof Viewer.Type
@@ -44,6 +48,8 @@ export const LiveState = Schema.Struct({
   outbox: Schema.Array(Outgoing),
   sent: Schema.Int,
   facts: Schema.Array(Fact),
+  inbox: Schema.Array(Item),
+  now: Schema.DateTimeUtc,
   viewer: Viewer
 })
 export type LiveState = typeof LiveState.Type
@@ -63,6 +69,8 @@ export const initialState: LiveState = {
   outbox: [],
   sent: 0,
   facts: [],
+  inbox: [],
+  now: DateTime.makeUnsafe(0),
   viewer: {
     slice: null,
     agent: null,
@@ -74,6 +82,7 @@ export const initialState: LiveState = {
     shownTerminals: [],
     prompt: null,
     timeline: everything,
+    inbox: openTab,
     performance: false
   }
 }
@@ -96,6 +105,9 @@ const viewing = (state: LiveState, viewer: Partial<Viewer>): LiveState => ({
 
 const reading = (state: LiveState, changed: Partial<Reading>): LiveState =>
   viewing(state, { timeline: { ...state.viewer.timeline, ...changed } })
+
+const inboxReading = (state: LiveState, changed: Partial<InboxReading>): LiveState =>
+  viewing(state, { inbox: { ...state.viewer.inbox, ...changed } })
 
 export class Live extends Store.Tag<Live>()("storm/client/Live", {
   state: LiveState,
@@ -177,12 +189,31 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
       ...state,
       facts: kept(state.facts, fact)
     })),
+    inboxLoaded: Store.action(Schema.Array(Item), (state: LiveState, inbox: ReadonlyArray<Item>): LiveState => ({
+      ...state,
+      inbox
+    })),
+    clockTicked: Store.action(Schema.DateTimeUtc, (state: LiveState, now: DateTime.Utc): LiveState => ({
+      ...state,
+      now
+    })),
+    inboxTabSet: Store.action(Tab, (state: LiveState, tab: Tab): LiveState =>
+      inboxReading(state, { tab, selected: null })
+    ),
+    inboxGroupSet: Store.action(Schema.NullOr(NodeName), (state: LiveState, group: NodeName | null): LiveState =>
+      inboxReading(state, { group, selected: null })
+    ),
+    inboxSelected: Store.action(
+      Schema.NullOr(InboxItemId),
+      (state: LiveState, selected: InboxItemId | null): LiveState => inboxReading(state, { selected })
+    ),
     timelineKindToggled: Store.action(Category, (state: LiveState, kind: Category): LiveState =>
       reading(state, { kinds: toggled(state.viewer.timeline.kinds, kind) })
     ),
     timelineAgentSet: Store.action(Schema.NullOr(Schema.String), (state: LiveState, agent: string | null): LiveState =>
       reading(state, { agent })
     ),
+    timelineLevelSet: Store.action(Level, (state: LiveState, level: Level): LiveState => reading(state, { level })),
     timelineSinceSet: Store.action(Since, (state: LiveState, since: Since): LiveState => reading(state, { since })),
     timelinePaused: Store.action(Schema.Boolean, (state: LiveState, paused: boolean): LiveState =>
       reading(state, { seen: paused ? state.facts.length : null })

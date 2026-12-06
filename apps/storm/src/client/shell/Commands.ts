@@ -16,7 +16,7 @@ import {
 } from "./Derive.ts"
 import { Live, Page } from "./Live.ts"
 import type { LiveState } from "./Live.ts"
-import { Category, Since } from "./TimelineRows.ts"
+import { Category, Level, Since } from "./TimelineRows.ts"
 import { StormApi } from "./StormApi.ts"
 
 export type Command<A, I> = {
@@ -84,8 +84,30 @@ export const stepAgent = define(
   })
 )
 
-export const openPage = define("page.open", Schema.Struct({ page: Schema.NullOr(Page) }), ({ page }) =>
-  Effect.flatMap(Effect.service(Live), (live) => live.commands.pageOpened(page))
+const opened = Effect.fn("Commands.opened")(function* (page: Page | null) {
+  const live = yield* Live
+  if (page === "timeline") yield* live.commands.timelineLevelSet({ _tag: "Everything" })
+  yield* live.commands.pageOpened(page)
+})
+
+export const openPage = define("page.open", Schema.Struct({ page: Schema.NullOr(Page) }), ({ page }) => opened(page))
+
+const levelHere = (state: LiveState): Level => {
+  if (state.viewer.agent !== null) return { _tag: "OneAgent", agent: state.viewer.agent }
+
+  return Option.match(currentSlice(state), {
+    onNone: (): Level => ({ _tag: "Everything" }),
+    onSome: (slice): Level => ({ _tag: "OneGroup", group: slice.node })
+  })
+}
+
+export const openTimelineHere = define("timeline.here", Schema.Struct({}), () =>
+  Effect.gen(function* () {
+    const live = yield* Live
+    const state = yield* live.state.get
+    yield* live.commands.timelineLevelSet(levelHere(state))
+    yield* live.commands.pageOpened("timeline")
+  })
 )
 
 export const toggleTheme = define("theme.toggle", Schema.Struct({}), () =>
@@ -246,13 +268,13 @@ export const stepPrompt = define(
 
 const isAgent = (state: LiveState, node: NodeName): boolean => state.graph.nodes[node]?._tag === "Agent"
 
-const chatFor = (state: LiveState, from: NodeName, to: NodeName): Option.Option<NodeName> =>
+export const chatFor = (state: LiveState, from: NodeName, to: NodeName): Option.Option<NodeName> =>
   Option.orElse(
     Option.liftPredicate(to, (node) => isAgent(state, node)),
     () => Option.liftPredicate(from, (node) => isAgent(state, node))
   )
 
-const openChat = Effect.fn("Commands.openChat")(function* (slice: NodeName, agent: Option.Option<NodeName>) {
+export const openChat = Effect.fn("Commands.openChat")(function* (slice: NodeName, agent: Option.Option<NodeName>) {
   const live = yield* Live
   yield* live.commands.slicePicked(slice)
   yield* Option.match(agent, { onNone: () => Effect.void, onSome: live.commands.agentPicked })
@@ -321,4 +343,28 @@ export const togglePerformance = define("performance.toggle", Schema.Struct({}),
     const state = yield* live.state.get
     yield* live.commands.performanceShown(!state.viewer.performance)
   })
+)
+
+export const LevelPick = Schema.Literals(["everything", "group", "agent"])
+export type LevelPick = typeof LevelPick.Type
+
+const levelOf = (state: LiveState, pick: LevelPick): Level => {
+  const here = levelHere(state)
+  if (pick === "agent") return here
+  if (pick === "everything") return { _tag: "Everything" }
+
+  return Option.match(currentSlice(state), {
+    onNone: (): Level => ({ _tag: "Everything" }),
+    onSome: (slice): Level => ({ _tag: "OneGroup", group: slice.node })
+  })
+}
+
+const levelPicked = Effect.fn("Commands.levelPicked")(function* (pick: LevelPick) {
+  const live = yield* Live
+  const state = yield* live.state.get
+  yield* live.commands.timelineLevelSet(levelOf(state, pick))
+})
+
+export const pickTimelineLevel = define("timeline.level-pick", Schema.Struct({ pick: LevelPick }), ({ pick }) =>
+  levelPicked(pick)
 )

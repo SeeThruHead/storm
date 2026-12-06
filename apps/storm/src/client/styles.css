@@ -634,3 +634,96 @@ button.tl-row:hover {
   max-height: 75vh;
   margin: 0 auto 12px;
 }
+
+.nav-count {
+  padding: 0 6px;
+  border-radius: var(--radius);
+  background: var(--selected);
+  color: var(--strong);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.inbox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+
+.in-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.in-list {
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  border-radius: var(--radius);
+}
+
+.in-list:focus-visible {
+  outline: 2px solid var(--kind-message);
+  outline-offset: 2px;
+}
+
+.in-row {
+  display: grid;
+  grid-template-columns: 6.5rem 9rem 1fr auto 2.5rem;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: var(--radius);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.in-row:hover {
+  background: var(--hover);
+}
+
+.in-row[aria-selected="true"] {
+  background: var(--selected);
+  color: var(--strong);
+}
+
+.in-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--kind);
+}
+
+.in-from,
+.in-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.in-unread {
+  padding: 0 6px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--kind-message) 18%, transparent);
+  color: var(--strong);
+  font-size: 0.75rem;
+}
+
+.in-age {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+@media (width < 700px) {
+  .in-row {
+    grid-template-columns: 1fr auto;
+  }
+
+  .in-text {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+}

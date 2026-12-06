@@ -3,6 +3,7 @@ import { AgentPanel } from "./AgentPanel.tsx"
 import { Chat } from "./Chat.tsx"
 import { ColumnsLayout } from "./Columns.tsx"
 import { Header } from "./Header.tsx"
+import { Inbox } from "./Inbox.tsx"
 import { LiveGraph } from "./LiveGraph.tsx"
 import { Main } from "./Main.tsx"
 import { PerformancePanel } from "./PerformancePanel.tsx"
@@ -23,6 +24,7 @@ export const builtins: Registry = [
   AgentPanel,
   TerminalPane,
   Timeline,
+  Inbox,
   LiveGraph,
   PerformancePanel
 ].map((component) => component.registered)

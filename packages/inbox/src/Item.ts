@@ -3,7 +3,7 @@ import { InboxItemId, NodeName } from "@storm/kernel/Ids.ts"
 import { Ref } from "@storm/kernel/Ref.ts"
 import { DateTime, Schema } from "effect"
 
-export const ItemKind = Schema.Literals(["assigned", "mention", "reply", "result", "due", "failed"])
+export const ItemKind = Schema.Literals(["assigned", "mention", "reply", "result", "due", "failed", "ask"])
 export type ItemKind = typeof ItemKind.Type
 
 export const Open = Schema.TaggedStruct("Open", {})

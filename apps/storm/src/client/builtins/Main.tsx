@@ -22,13 +22,15 @@ const pageTitles: Readonly<Record<Page, string>> = {
 
 const chatPlacement = Schema.decodeSync(Placement)({ component: "storm/chat" })
 
-const ownPages: ReadonlyArray<Page> = ["timeline", "graph"]
+const ownPages: ReadonlyArray<Page> = ["inbox", "timeline", "graph"]
 
 const isPlainPage = (page: Page | null): boolean => page !== null && !ownPages.includes(page)
 
 const pageTitle = (state: LiveState): string => (state.viewer.page === null ? "" : pageTitles[state.viewer.page])
 
 const terminalPane = ComponentName.make("storm/terminal")
+
+const inboxPlacement: Placement = { component: ComponentName.make("storm/inbox"), options: {} }
 
 const timelinePlacement: Placement = { component: ComponentName.make("storm/timeline"), options: {} }
 
@@ -47,6 +49,7 @@ export const Main = define({
         const sdk = yield* Sdk
         return {
           onPage: sdk.live.select((state) => isPlainPage(state.viewer.page)),
+          onInbox: sdk.live.select((state) => state.viewer.page === "inbox"),
           onTimeline: sdk.live.select((state) => state.viewer.page === "timeline"),
           onGraph: sdk.live.select((state) => state.viewer.page === "graph"),
           onChat: sdk.live.select((state) => state.viewer.page === null),
@@ -68,6 +71,9 @@ export const Main = define({
           <h2>{props.pageTitle}</h2>
           <p class="muted">This page arrives with its own ticket.</p>
         </section>
+      </Show>
+      <Show when={props.onInbox}>
+        <Mount placement={Reactive.succeed(inboxPlacement)} />
       </Show>
       <Show when={props.onTimeline}>
         <Mount placement={Reactive.succeed(timelinePlacement)} />

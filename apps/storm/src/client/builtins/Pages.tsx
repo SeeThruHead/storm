@@ -1,9 +1,11 @@
 import { Effect, Option, Schema } from "effect"
-import { For, Reactive, compose, withEffectProps, withProps } from "spar"
+import { For, Reactive, Show, compose, withEffect, withEffectProps, withProps } from "spar"
 import { openPage } from "../shell/Commands.ts"
 import { define, noEvents } from "../shell/Component.ts"
 import { Page } from "../shell/Live.ts"
+import { unread } from "../shell/InboxRows.ts"
 import { Sdk } from "../shell/Sdk.ts"
+import { inboxFeed } from "./Inbox.tsx"
 
 const NoOptions = Schema.Struct({})
 
@@ -23,11 +25,13 @@ export const Pages = define({
   publishes: noEvents,
   view: compose(
     withProps({ options: NoOptions }),
+    withEffect(() => inboxFeed),
     withEffectProps(
       Effect.fnUntraced(function* () {
         const sdk = yield* Sdk
         return {
           open: sdk.live.select((state) => state.viewer.page),
+          unread: sdk.live.select((state) => unread(state.now, state.inbox)),
           onOpen: (key: string) =>
             Option.match(Schema.decodeUnknownOption(Page)(key), {
               onNone: () => Effect.void,
@@ -47,6 +51,9 @@ export const Pages = define({
             onClick={props.onOpen(page)}
           >
             <span>{Reactive.map(entry, (now) => now.label)}</span>
+            <Show when={Reactive.map(props.unread, (count) => page === "inbox" && count > 0)}>
+              <span class="nav-count">{Reactive.map(props.unread, (count) => `${count} unread`)}</span>
+            </Show>
             <kbd>{Reactive.map(entry, (now) => now.keys)}</kbd>
           </button>
         )}

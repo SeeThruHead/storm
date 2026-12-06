@@ -2,9 +2,10 @@ import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { client, serve } from "@storm/framework/Server.testing.ts"
 import { Definition } from "@storm/graph/Definition.ts"
+import { flowKind } from "@storm/graph/Flow.ts"
 import { NodeKinds } from "@storm/graph/NodeKind.ts"
 import type { Message, NodeContext } from "@storm/graph/NodeKind.ts"
-import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
+import { FactId, MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
@@ -275,5 +276,70 @@ describe("agent nodes in the real composition", () => {
 
       assert.isTrue(Option.isNone(taken))
     }).pipe(Effect.provide(Real.agentKinds(Option.none()).pipe(Layer.provide(agentNeeds))))
+  )
+})
+
+const withWindow = {
+  nodes: {
+    ...withStormPm.nodes,
+    "storm-window": { _tag: "Window", in: "storm", owner: "shane" }
+  },
+  edges: []
+}
+
+const replyToShane = (facts: string) =>
+  Effect.gen(function* () {
+    const log = yield* FactLog
+    const at = yield* DateTime.now
+    yield* log.append([
+      {
+        id: FactId.make("01900000-0000-7000-8000-00000000a001"),
+        at,
+        kind: flowKind,
+        data: {
+          _tag: "MessageSent",
+          at: DateTime.formatIso(at),
+          from: "storm-pm",
+          to: "storm-window",
+          along: "talks",
+          text: "The sidebar is done."
+        }
+      }
+    ])
+  }).pipe(Effect.provide(FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(facts)))))
+
+const inboxNow = Effect.flatMap(client(actions), (storm) => storm.ListInbox())
+
+describe("the inbox in the real composition", () => {
+  it.live(
+    "shows an agent's reply to Shane's window, and marking it done holds across a restart",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const directory = yield* fs.makeTempDirectoryScoped()
+        yield* fs.writeFileString(`${directory}/graph.json`, JSON.stringify(withWindow))
+        yield* fs.makeDirectory(`${directory}/data`, { recursive: true })
+        yield* replyToShane(`${directory}/data/facts.db`)
+
+        const before = yield* Effect.gen(function* () {
+          const storm = yield* client(actions)
+          const [item] = yield* storm.ListInbox()
+          const opened = yield* Effect.fromNullishOr(item)
+          yield* storm.MarkDone({ item: opened.id })
+
+          return opened
+        }).pipe(Effect.provide(realStorm(directory)))
+        const after = yield* inboxNow.pipe(Effect.provide(realStorm(directory)))
+
+        assert.deepStrictEqual(
+          [before.kind, before.text, before.from, before.state._tag],
+          ["result", "The sidebar is done.", { _tag: "Node", node: "storm-pm" }, "Open"]
+        )
+        assert.deepStrictEqual(
+          after.map((item) => [item.id, item.state._tag]),
+          [[before.id, "Done"]]
+        )
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    { timeout: 30_000 }
   )
 })

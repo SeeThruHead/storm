@@ -24,3 +24,12 @@ Feature: Timeline
       | storm-window | Message | to storm-pm: Ship the timeline |
     When I open the row "to storm-pm: Ship the timeline"
     Then I see my message "Ship the timeline" in the chat
+
+  Scenario: The timeline opened from a team shows that team, and Everything shows all of it
+    When I send "Scope the timeline"
+    And I press Ctrl+A then "T"
+    Then the timeline level is "storm-pm"
+    And the timeline has rows about "Scope the timeline"
+    When I pick the "Everything" level
+    Then the timeline level is "Everything"
+    And the timeline has rows about "Scope the timeline"

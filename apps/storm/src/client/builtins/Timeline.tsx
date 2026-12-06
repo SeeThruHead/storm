@@ -1,11 +1,13 @@
 import { FilterChips } from "@storm/design-system/components/FilterChips.tsx"
 import { FactId } from "@storm/kernel/Ids.ts"
 import { WatchFacts } from "@storm/timeline/Actions.ts"
-import { Effect, Schema, Stream } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { For, Reactive, Show, View, compose, withEffect, withEffectProps, withProps } from "spar"
 import {
   catchUpTimeline,
+  LevelPick,
   openFact,
+  pickTimelineLevel,
   pauseTimeline,
   recordFact,
   setTimelineAgent,
@@ -13,11 +15,12 @@ import {
   toggleTimelineKind
 } from "../shell/Commands.ts"
 import { define, noEvents } from "../shell/Component.ts"
+import { currentSlice, entries } from "../shell/Derive.ts"
 import type { LiveState } from "../shell/Live.ts"
 import { reconnecting } from "../shell/Reconnect.ts"
 import { Sdk } from "../shell/Sdk.ts"
 import { Category, Since, agents, categoryOf, counts, labels, lines, waiting } from "../shell/TimelineRows.ts"
-import type { Count, Line } from "../shell/TimelineRows.ts"
+import type { Count, Level, Line } from "../shell/TimelineRows.ts"
 
 const NoOptions = Schema.Struct({})
 
@@ -79,7 +82,7 @@ const Shape = View.make("TimelineShape", { category: Category }, ({ category }) 
   )
 })
 
-const Icon = View.make("TimelineIcon", { category: Category }, ({ category }) => (
+export const Icon = View.make("TimelineIcon", { category: Category }, ({ category }) => (
   <svg
     class="tl-icon"
     viewBox="0 0 24 24"
@@ -116,6 +119,28 @@ const agentChoices = (state: LiveState) => [
   ...agents(state.facts).map((agent) => ({ value: agent, label: agent }))
 ]
 
+const levelPicked = (level: Level): LevelPick => {
+  if (level._tag === "OneGroup") return "group"
+  if (level._tag === "OneAgent") return "agent"
+
+  return "everything"
+}
+
+const groupChoice = (state: LiveState) =>
+  Option.match(currentSlice(state), {
+    onNone: () => [],
+    onSome: (slice) => {
+      const entry = entries(state).find((one) => one.slice.node === slice.node)
+      return [{ value: "group", label: entry?.leader ?? slice.display }]
+    }
+  })
+
+const levelChoices = (state: LiveState) => [
+  { value: "everything", label: "Everything" },
+  ...groupChoice(state),
+  ...(state.viewer.agent === null ? [] : [{ value: "agent", label: state.viewer.agent }])
+]
+
 const waitingLabel = (state: LiveState): string => {
   const count = waiting(state.viewer.timeline, state.facts)
   return count === 1 ? "1 new" : `${count} new`
@@ -136,6 +161,10 @@ export const Timeline = define({
           counts: sdk.live.select((state) => counts(state.viewer.timeline, state.facts)),
           kinds: sdk.live.select((state) => state.viewer.timeline.kinds),
           agentChoices: sdk.live.select(agentChoices),
+          levelChoices: sdk.live.select(levelChoices),
+          level: sdk.live.select((state) => levelPicked(state.viewer.timeline.level)),
+          onLevel: (pick: string) =>
+            sdk.commands.run(pickTimelineLevel, { pick: Schema.decodeUnknownSync(LevelPick)(pick) }),
           agent: sdk.live.select((state) => state.viewer.timeline.agent ?? everyone),
           since: sdk.live.select((state) => state.viewer.timeline.since),
           paused: sdk.live.select((state) => state.viewer.timeline.seen !== null),
@@ -157,6 +186,7 @@ export const Timeline = define({
     <section class="stage-area timeline" aria-label="Timeline">
       <h2>Timeline</h2>
       <div class="tl-filters">
+        <FilterChips label="Level" choices={props.levelChoices} current={props.level} onPick={props.onLevel} />
         <div class="tl-kinds" role="group" aria-label="Kinds">
           <For each={props.counts} by={(count: Count) => count.category}>
             {(count, key) => (

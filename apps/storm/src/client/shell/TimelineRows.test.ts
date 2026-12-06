@@ -3,6 +3,7 @@ import { FactId, NodeName } from "@storm/kernel/Ids.ts"
 import type { Fact, FactKind } from "@storm/timeline/Fact.ts"
 import { DateTime } from "effect"
 import { counts, everything, kept, lines, waiting } from "./TimelineRows.ts"
+import type { Reading } from "./TimelineRows.ts"
 
 const ids = [
   "018f0000-0000-7000-8000-000000000001",
@@ -76,5 +77,36 @@ describe("timeline rows", () => {
     const again = fact(3, "error", "storm-pm", "2026-12-06T10:15:00Z")
     const twice = kept(kept(facts, again), again)
     assert.strictEqual(twice.length, facts.length)
+  })
+})
+
+describe("timeline levels", () => {
+  const groups = ["storm", "homelab"]
+  const actors = ["storm-pm", "storm-lead", "homelab-keeper"]
+  const many: ReadonlyArray<Fact> = ids.flatMap((id, index) =>
+    actors.map((actor, at) => ({
+      ...fact(index, "message", actor, `2026-12-06T0${at}:${10 + index}:00Z`),
+      id: FactId.make(`${id.slice(0, -2)}${index}${at}`),
+      slice: NodeName.make(groups[at % 2] ?? "storm")
+    }))
+  )
+
+  it("everything shows every fact, one group only that group's, one agent only what that agent did", () => {
+    const shownAt = (level: Reading["level"]) => lines({ ...everything, level }, many).map((line) => line.fact)
+
+    assert.strictEqual(shownAt({ _tag: "Everything" }).length, many.length)
+    assert.isTrue(
+      shownAt({ _tag: "OneGroup", group: NodeName.make("homelab") }).every((one) => one.slice === "homelab")
+    )
+    assert.strictEqual(
+      shownAt({ _tag: "OneGroup", group: NodeName.make("homelab") }).length,
+      many.filter((one) => one.slice === "homelab").length
+    )
+    assert.isTrue(
+      shownAt({ _tag: "OneAgent", agent: NodeName.make("storm-lead") }).every(
+        (one) => one.actor._tag === "Node" && one.actor.node === "storm-lead"
+      )
+    )
+    assert.strictEqual(shownAt({ _tag: "OneAgent", agent: NodeName.make("storm-lead") }).length, ids.length)
   })
 })

@@ -52,3 +52,17 @@ When("I show only what {string} did", async ({ page }, agent: string) => {
 When("I open the row {string}", async ({ page }, text: string) => {
   await rows(page, text).first().click()
 })
+
+const levels = (page: Page) => timeline(page).getByRole("group", { name: "Level" })
+
+Then("the timeline level is {string}", async ({ page }, name: string) => {
+  await expect(levels(page).getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true")
+})
+
+When("I pick the {string} level", async ({ page }, name: string) => {
+  await levels(page).getByRole("button", { name, exact: true }).click()
+})
+
+Then("the timeline has rows about {string}", async ({ page }, phrase: string) => {
+  await expect(rows(page, phrase).first()).toBeVisible()
+})

@@ -6,7 +6,7 @@ import { Definition } from "@storm/graph/Definition.ts"
 import * as MailboxRepo from "@storm/graph/MailboxRepo.ts"
 import { NodeKinds } from "@storm/graph/NodeKind.ts"
 import * as Runtime from "@storm/graph/Runtime.ts"
-import * as Inbox from "@storm/inbox/Fake.ts"
+
 import { MachineName, NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
@@ -22,6 +22,7 @@ import * as Secrets from "./Secrets.ts"
 import * as AgentStates from "./AgentStates.ts"
 import * as AgentSessions from "./AgentSessions.ts"
 import * as Keeper from "./Keeper.ts"
+import * as LogInbox from "./LogInbox.ts"
 import * as LogTimeline from "./LogTimeline.ts"
 import * as TerminalFacts from "./TerminalFacts.ts"
 
@@ -74,7 +75,9 @@ const live = Effect.fn("Real.live")(function* (settings: Settings, claude: Optio
     Layer.provideMerge(nodes)
   )
 
-  return Layer.mergeAll(timeline, sessions, Comms.layer, Work.layer, Artifacts.layer, Inbox.layer)
+  const inbox = LogInbox.layer.pipe(Layer.provide(nodes))
+
+  return Layer.mergeAll(timeline, sessions, inbox, Comms.layer, Work.layer, Artifacts.layer)
 })
 
 const composed = (settings: Settings, claude: Option.Option<Layer.Layer<ClaudeCode>>) =>

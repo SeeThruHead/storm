@@ -66,9 +66,9 @@ export type AskEntry = typeof AskEntry.Type
 type QuestionEntry = typeof Question.Type
 type SecretEntry = typeof SecretAsked.Type
 
-const AskFact = Schema.Struct({ agent: NodeName, entry: AskEntry })
+export const AskFact = Schema.Struct({ agent: NodeName, entry: AskEntry })
 
-const kinds: Readonly<Record<AskEntry["_tag"], FactKind>> = {
+export const askFactKinds: Readonly<Record<AskEntry["_tag"], FactKind>> = {
   Question: FactKind.make("agent.question-asked"),
   Answered: FactKind.make("agent.question-answered"),
   SecretAsked: FactKind.make("agent.secret-asked"),
@@ -76,7 +76,7 @@ const kinds: Readonly<Record<AskEntry["_tag"], FactKind>> = {
   AskExpired: FactKind.make("agent.ask-expired")
 }
 
-const askKinds: ReadonlyArray<FactKind> = Object.values(kinds)
+const askKinds: ReadonlyArray<FactKind> = Object.values(askFactKinds)
 
 const Asked = Schema.Record(NodeName, Schema.Array(AskEntry))
 type Asked = typeof Asked.Type
@@ -187,7 +187,7 @@ export const layer = Layer.effect(
         const id = yield* generateId(FactId)
         const data = yield* encodeFact({ agent, entry })
 
-        yield* log.append([{ id, at: entry.at, kind: kinds[entry._tag], data }])
+        yield* log.append([{ id, at: entry.at, kind: askFactKinds[entry._tag], data }])
       },
       Effect.provideService(SecureRandom.SecureRandom, random),
       Effect.orDie

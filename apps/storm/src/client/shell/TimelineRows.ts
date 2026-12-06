@@ -1,4 +1,5 @@
 import type { Fact, FactKind } from "@storm/timeline/Fact.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
 import { Array as Arr, DateTime, Duration, Option, Schema } from "effect"
 
 export const Category = Schema.Literals(["message", "tool", "code", "ci", "ask", "error", "deploy", "plan"])
@@ -37,7 +38,14 @@ export const categoryOf = (fact: Fact): Category => categoryOfKind[fact.kind]
 export const Since = Schema.Literals(["hour", "today", "all"])
 export type Since = typeof Since.Type
 
+export const Everything = Schema.TaggedStruct("Everything", {})
+export const OneGroup = Schema.TaggedStruct("OneGroup", { group: NodeName })
+export const OneAgent = Schema.TaggedStruct("OneAgent", { agent: NodeName })
+export const Level = Schema.Union([Everything, OneGroup, OneAgent])
+export type Level = typeof Level.Type
+
 export const Reading = Schema.Struct({
+  level: Level,
   kinds: Schema.Array(Category),
   agent: Schema.NullOr(Schema.String),
   since: Since,
@@ -45,7 +53,7 @@ export const Reading = Schema.Struct({
 })
 export type Reading = typeof Reading.Type
 
-export const everything: Reading = { kinds: [], agent: null, since: "all", seen: null }
+export const everything: Reading = { level: { _tag: "Everything" }, kinds: [], agent: null, since: "all", seen: null }
 
 export const actorOf = (fact: Fact): string => (fact.actor._tag === "Node" ? fact.actor.node : fact.actor.name)
 
@@ -71,6 +79,15 @@ const byAgent =
   (fact: Fact): boolean =>
     reading.agent === null || actorOf(fact) === reading.agent
 
+const atLevel =
+  (reading: Reading) =>
+  (fact: Fact): boolean => {
+    if (reading.level._tag === "OneGroup") return fact.slice === reading.level.group
+    if (reading.level._tag === "OneAgent") return actorOf(fact) === reading.level.agent
+
+    return true
+  }
+
 const ofKind =
   (reading: Reading) =>
   (fact: Fact): boolean =>
@@ -81,7 +98,7 @@ const seenOf = (reading: Reading, facts: ReadonlyArray<Fact>): ReadonlyArray<Fac
 
 const inScope = (reading: Reading, facts: ReadonlyArray<Fact>): ReadonlyArray<Fact> => {
   const from = Option.flatMap(latest(facts), (now) => startOf(reading.since, now))
-  return seenOf(reading, facts).filter(byAgent(reading)).filter(after(from))
+  return seenOf(reading, facts).filter(atLevel(reading)).filter(byAgent(reading)).filter(after(from))
 }
 
 export type Line = { readonly fact: Fact; readonly day: string | null; readonly time: string }
@@ -106,7 +123,9 @@ export const lines = (reading: Reading, facts: ReadonlyArray<Fact>): ReadonlyArr
 }
 
 export const waiting = (reading: Reading, facts: ReadonlyArray<Fact>): number =>
-  reading.seen === null ? 0 : facts.slice(reading.seen).filter(byAgent(reading)).filter(ofKind(reading)).length
+  reading.seen === null
+    ? 0
+    : facts.slice(reading.seen).filter(atLevel(reading)).filter(byAgent(reading)).filter(ofKind(reading)).length
 
 export type Count = { readonly category: Category; readonly label: string }
 
