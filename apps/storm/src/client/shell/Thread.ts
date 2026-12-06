@@ -19,7 +19,7 @@ export type Said = {
   readonly text: string
   readonly at: DateTime.Utc
   readonly mine: boolean
-  readonly turn: boolean
+  readonly closesSend: boolean
   readonly details: Details | null
 }
 
@@ -102,11 +102,20 @@ const tellTool = (window: NodeName): string => `${tellPrefix}${window.replaceAll
 
 const recipient = (tool: string): string => tool.slice(tellPrefix.length).replaceAll("_", "-")
 
-type Extra = { readonly turn?: boolean; readonly details?: Details }
+type Extra = { readonly closesSend?: boolean; readonly details?: Details }
 
 const said = (key: string, who: NodeName, text: string, at: DateTime.Utc, mine: boolean, extra: Extra = {}): Timed => ({
   at,
-  item: { _tag: "Said", key, who, text, at, mine, turn: extra.turn ?? false, details: extra.details ?? null }
+  item: {
+    _tag: "Said",
+    key,
+    who,
+    text,
+    at,
+    mine,
+    closesSend: extra.closesSend ?? false,
+    details: extra.details ?? null
+  }
 })
 
 const fromMessage =
@@ -170,11 +179,24 @@ const toolCall = ({ window, agent }: Context, entry: Extract<TranscriptEntry, { 
   })
 }
 
+const isTellWindow = (window: NodeName, entry: TranscriptEntry | undefined): boolean =>
+  entry?._tag === "ToolCall" && entry.tool === tellTool(window)
+
+const shanesTags: ReadonlyArray<TranscriptEntry["_tag"]> = ["UserTurn", "Answered", "SecretStored"]
+
+const endsTurn = (entry: TranscriptEntry | undefined): boolean => entry === undefined || shanesTags.includes(entry._tag)
+
+const isSendClosing = ({ window, entries }: Context, index: number): boolean =>
+  isTellWindow(window, entries[index - 1]) && endsTurn(entries[index + 1])
+
 const fromEntry =
   (context: Context) =>
-  (entry: TranscriptEntry): ReadonlyArray<Timed> => {
+  (entry: TranscriptEntry, index: number): ReadonlyArray<Timed> => {
     const { agent, entries } = context
-    if (entry._tag === "AgentTurn") return [said(entry.id, agent, entry.text, entry.at, false, { turn: true })]
+    if (entry._tag === "AgentTurn") {
+      const closesSend = isSendClosing(context, index)
+      return [said(entry.id, agent, entry.text, entry.at, false, { closesSend })]
+    }
     if (entry._tag === "UserTurn") return userTurn(context, entry)
     if (entry._tag === "ToolCall") return toolCall(context, entry)
     if (entry._tag === "Question") {
@@ -217,7 +239,7 @@ const uncovered =
 
 const narrates = (last: Said, next: Said): boolean => {
   if (last.details === null || last.mine) return false
-  return next.turn && next.who === last.who
+  return next.closesSend && next.who === last.who
 }
 
 const narrated = (last: Said, next: Said): Said =>

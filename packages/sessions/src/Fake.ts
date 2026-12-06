@@ -467,13 +467,6 @@ export const layer = Layer.effect(
           },
           { _tag: "UserTurn", at: asked, text: "storm-lead: On it, after the rail lands" },
           {
-            _tag: "ToolCall",
-            at: asked,
-            tool: "tell_storm_window",
-            summary: `{"text":"The rail goes first. Its plan's digest is ${planDigest}"}`
-          },
-          { _tag: "AgentTurn", at: asked, text: "I replied to storm-window with the plan's path." },
-          {
             _tag: "Question",
             at: asked,
             question: "Which should I build first, the message rail or the composer?",
@@ -485,7 +478,14 @@ export const layer = Layer.effect(
             name: "Gitea token",
             reason: "to open pull requests on Gitea as storm-pm",
             path: "shared/gitea/storm-pm-token"
-          }
+          },
+          {
+            _tag: "ToolCall",
+            at: asked,
+            tool: "tell_storm_window",
+            summary: `{"text":"The rail goes first. Its plan's digest is ${planDigest}"}`
+          },
+          { _tag: "AgentTurn", at: asked, text: "I replied to storm-window with the plan's path." }
         ],
         (fields) => note(session, fields),
         { discard: true }
