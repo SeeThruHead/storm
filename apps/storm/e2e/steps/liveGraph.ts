@@ -1,0 +1,35 @@
+import { expect } from "@playwright/test"
+import type { Browser, Locator, Page } from "@playwright/test"
+import { createBdd } from "playwright-bdd"
+
+const { Given, Then } = createBdd()
+
+const liveGraph = (page: Page) => page.getByRole("region", { name: "Live graph" })
+
+const graphWindow = (browser: Browser): Locator => {
+  const page = browser.contexts().at(-1)?.pages().at(0)
+  if (page === undefined) throw new Error("The live graph window is not open.")
+
+  return liveGraph(page)
+}
+
+Given("the live graph is open in another window", async ({ browser, page: chat }) => {
+  const other = await browser.newContext()
+  const page = await other.newPage()
+  await page.goto(new URL("/", chat.url()).href)
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: /Graph/ }).click()
+  await expect(liveGraph(page)).toBeVisible()
+})
+
+Then(
+  "the live graph shows a message moving from {string} to {string}",
+  async ({ browser }, from: string, to: string) => {
+    const moving = graphWindow(browser).getByRole("list", { name: "Messages moving" })
+    await expect(moving.getByText(`${from} to ${to}`, { exact: true }).first()).toBeAttached({ timeout: 10_000 })
+  }
+)
+
+Then("the {string} node lists {string}", async ({ browser }, node: string, entry: string) => {
+  const queues = graphWindow(browser).getByRole("list", { name: "Queues" })
+  await expect(queues.getByText(new RegExp(`^${node}: .*${entry}`))).toBeAttached({ timeout: 10_000 })
+})

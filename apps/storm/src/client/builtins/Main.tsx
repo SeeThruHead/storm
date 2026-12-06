@@ -10,6 +10,8 @@ import { Sdk } from "../shell/Sdk.ts"
 
 const NoOptions = Schema.Struct({})
 
+const liveGraph = Reactive.succeed({ component: ComponentName.make("storm/live-graph") })
+
 const pageTitles: Readonly<Record<Page, string>> = {
   inbox: "Inbox",
   timeline: "Timeline",
@@ -19,6 +21,10 @@ const pageTitles: Readonly<Record<Page, string>> = {
 }
 
 const chatPlacement = Schema.decodeSync(Placement)({ component: "storm/chat" })
+
+const ownPages: ReadonlyArray<Page> = ["timeline", "graph"]
+
+const isPlainPage = (page: Page | null): boolean => page !== null && !ownPages.includes(page)
 
 const pageTitle = (state: LiveState): string => (state.viewer.page === null ? "" : pageTitles[state.viewer.page])
 
@@ -38,8 +44,9 @@ export const Main = define({
       Effect.fnUntraced(function* () {
         const sdk = yield* Sdk
         return {
-          onPage: sdk.live.select((state) => state.viewer.page !== null && state.viewer.page !== "timeline"),
+          onPage: sdk.live.select((state) => isPlainPage(state.viewer.page)),
           onTimeline: sdk.live.select((state) => state.viewer.page === "timeline"),
+          onGraph: sdk.live.select((state) => state.viewer.page === "graph"),
           onChat: sdk.live.select((state) => state.viewer.page === null),
           pageTitle: sdk.live.select(pageTitle),
           chat: Reactive.succeed(chatPlacement),
@@ -58,6 +65,9 @@ export const Main = define({
       </Show>
       <Show when={props.onTimeline}>
         <Mount placement={Reactive.succeed(timelinePlacement)} />
+      </Show>
+      <Show when={props.onGraph}>
+        <Mount placement={liveGraph} />
       </Show>
       <Show when={props.onChat}>
         <Mount placement={props.chat} />

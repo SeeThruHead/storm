@@ -1,0 +1,203 @@
+import type { Definition, Edge, Node, Shown } from "@storm/graph/Definition.ts"
+import { entriesIn } from "@storm/graph/Queue.ts"
+import type { Entry } from "@storm/graph/Queue.ts"
+import type { Liveness, Pass, Pulse } from "@storm/graph/Pulse.ts"
+import { edgeKey } from "@storm/graph/Pulse.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
+import { Option } from "effect"
+
+export const columnWidth = 220
+export const lineHeight = 16
+export const gap = 24
+export const shownEntries = 3
+export const headerHeight = 48
+export const nodeWidth = 176
+export const nodeHeight = 40
+
+export type Point = { readonly x: number; readonly y: number }
+
+export type Line = { readonly key: string; readonly text: string; readonly held: boolean; readonly y: number }
+
+export type Placed = {
+  readonly name: NodeName
+  readonly kind: Node["_tag"]
+  readonly at: Point
+  readonly liveness: Liveness | "unknown"
+  readonly lines: ReadonlyArray<Line>
+  readonly summary: string
+  readonly state: string
+}
+
+export type Drawn = {
+  readonly key: string
+  readonly source: NodeName
+  readonly target: NodeName
+  readonly from: Point
+  readonly to: Point
+  readonly kind: Edge["kind"]
+  readonly shown: Shown
+  readonly sent: number
+}
+
+export type Column = { readonly name: NodeName; readonly display: string; readonly x: number }
+
+export type Drawing = {
+  readonly width: number
+  readonly height: number
+  readonly columns: ReadonlyArray<Column>
+  readonly nodes: ReadonlyArray<Placed>
+  readonly edges: ReadonlyArray<Drawn>
+}
+
+export type Travel = { readonly key: number; readonly from: NodeName; readonly to: NodeName; readonly path: string }
+
+const rank: Readonly<Record<Node["_tag"], number>> = {
+  Human: 0,
+  Window: 1,
+  Agent: 2,
+  Pool: 3,
+  Queue: 4,
+  Channel: 5,
+  Machine: 6,
+  Schedule: 7,
+  Terminal: 8,
+  Group: 9
+}
+
+const outside = NodeName.make("outside")
+
+const names = (graph: Definition): ReadonlyArray<NodeName> =>
+  Object.keys(graph.nodes).map((name) => NodeName.make(name))
+
+const homeOf = (node: Node): NodeName => (node._tag === "Human" ? outside : (node.in ?? outside))
+
+const isDrawn = (node: Node): boolean => node._tag !== "Group"
+
+const rankOf = (graph: Definition, name: NodeName): number => rank[graph.nodes[name]?._tag ?? "Group"]
+
+const byRank = (graph: Definition) => (left: NodeName, right: NodeName) =>
+  rankOf(graph, left) - rankOf(graph, right) || left.localeCompare(right)
+
+const sliceColumn = (graph: Definition, name: NodeName) =>
+  Option.flatMap(Option.fromNullishOr(graph.nodes[name]), (node) =>
+    node._tag === "Group" && node.level === "slice" ? Option.some({ name, display: node.display }) : Option.none()
+  )
+
+const columnsOf = (graph: Definition): ReadonlyArray<Column> =>
+  [
+    { name: outside, display: "People" },
+    ...names(graph).flatMap((name) => Option.toArray(sliceColumn(graph, name)))
+  ].map((column, index) => ({ ...column, x: index * columnWidth + columnWidth / 2 }))
+
+const membersOf = (graph: Definition, column: NodeName): ReadonlyArray<NodeName> =>
+  names(graph)
+    .filter((name) =>
+      Option.exists(Option.fromNullishOr(graph.nodes[name]), (node) => isDrawn(node) && homeOf(node) === column)
+    )
+    .toSorted(byRank(graph))
+
+const centre = (placed: ReadonlyArray<Placed>, name: NodeName): Option.Option<Point> =>
+  Option.map(Option.fromNullishOr(placed.find((node) => node.name === name)), (node) => node.at)
+
+export const entryText = (entry: Entry): string =>
+  entry._tag === "Held" ? `${entry.item.text}, held by ${entry.by}` : `${entry.item.text}, waiting`
+
+const linesOf = (entries: ReadonlyArray<Entry>, top: number): ReadonlyArray<Line> => [
+  ...entries.slice(0, shownEntries).map((entry, index) => ({
+    key: entry.item.id,
+    text: entryText(entry),
+    held: entry._tag === "Held",
+    y: top + (index + 1) * lineHeight
+  })),
+  ...(entries.length > shownEntries
+    ? [
+        {
+          key: "more",
+          text: `and ${entries.length - shownEntries} more`,
+          held: false,
+          y: top + (shownEntries + 1) * lineHeight
+        }
+      ]
+    : [])
+]
+
+type Stacked = { readonly placed: ReadonlyArray<Placed>; readonly bottom: number }
+
+const stackOn =
+  (graph: Definition, pulse: Pulse, column: Column) =>
+  (stacked: Stacked, name: NodeName): Stacked => {
+    const entries = entriesIn(pulse.queues, name)
+    const lines = linesOf(entries, stacked.bottom + nodeHeight)
+    const node: Placed = {
+      name,
+      kind: graph.nodes[name]?._tag ?? "Group",
+      at: { x: column.x, y: stacked.bottom + nodeHeight / 2 },
+      liveness: pulse.liveness[name] ?? "unknown",
+      lines,
+      summary: entries.map(entryText).join("; "),
+      state: pulse.machines[name] ?? ""
+    }
+
+    return { placed: [...stacked.placed, node], bottom: stacked.bottom + nodeHeight + lines.length * lineHeight + gap }
+  }
+
+const stack = (graph: Definition, pulse: Pulse, column: Column): Stacked =>
+  membersOf(graph, column.name).reduce(stackOn(graph, pulse, column), { placed: [], bottom: headerHeight })
+
+const sentAlong = (pulse: Pulse, edge: Edge): number => {
+  const forward = pulse.sent[edgeKey(edge.from, edge.to, edge.kind)] ?? 0
+  if (edge.kind !== "talks") return forward
+
+  return forward + (pulse.sent[edgeKey(edge.to, edge.from, edge.kind)] ?? 0)
+}
+
+export const draw = (graph: Definition, pulse: Pulse): Drawing => {
+  const columns = columnsOf(graph)
+  const stacks = columns.map((column) => stack(graph, pulse, column))
+  const nodes = stacks.flatMap((stacked) => stacked.placed)
+  const edges = graph.edges.flatMap((edge) =>
+    Option.toArray(
+      Option.zipWith(centre(nodes, edge.from), centre(nodes, edge.to), (from, to) => ({
+        key: edgeKey(edge.from, edge.to, edge.kind),
+        source: edge.from,
+        target: edge.to,
+        from,
+        to,
+        kind: edge.kind,
+        shown: edge.shown ?? "always",
+        sent: sentAlong(pulse, edge)
+      }))
+    )
+  )
+
+  return {
+    width: Math.max(1, columns.length) * columnWidth,
+    height: Math.max(headerHeight, ...stacks.map((stacked) => stacked.bottom)),
+    columns,
+    nodes,
+    edges
+  }
+}
+
+const line = (from: Point, to: Point): string => `M ${from.x} ${from.y} L ${to.x} ${to.y}`
+
+const joins = (edge: Drawn, pass: Pass): boolean => {
+  if (edge.kind !== pass.along) return false
+  if (edge.source === pass.from && edge.target === pass.to) return true
+
+  return edge.kind === "talks" && edge.source === pass.to && edge.target === pass.from
+}
+
+const travelOf =
+  (drawing: Drawing) =>
+  (pass: Pass): ReadonlyArray<Travel> => {
+    const edge = drawing.edges.find((drawn) => joins(drawn, pass))
+    if (edge?.shown !== "always") return []
+
+    const path = edge.source === pass.from ? line(edge.from, edge.to) : line(edge.to, edge.from)
+
+    return [{ key: pass.key, from: pass.from, to: pass.to, path }]
+  }
+
+export const travels = (drawing: Drawing, pulse: Pulse): ReadonlyArray<Travel> =>
+  pulse.passes.flatMap(travelOf(drawing))

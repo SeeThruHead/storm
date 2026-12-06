@@ -487,3 +487,99 @@ button.tl-row:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.live-graph {
+  margin: 0 12px 12px;
+  padding: 16px;
+  overflow: auto;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.live-graph-canvas {
+  display: block;
+  font-size: 13px;
+}
+
+.graph-column {
+  fill: var(--muted);
+  font-weight: 600;
+}
+
+.graph-edge line {
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+
+.graph-edge.along-talks line {
+  stroke: var(--accent);
+}
+
+.edge-count {
+  display: none;
+  fill: var(--text);
+  font-size: 12px;
+}
+
+.graph-node rect {
+  fill: var(--raised);
+  stroke: var(--border);
+}
+
+.graph-node text {
+  fill: var(--text);
+}
+
+.graph-node.is-up rect {
+  stroke: var(--done);
+}
+
+.graph-node.is-asleep rect {
+  stroke: var(--idle);
+  stroke-dasharray: 4 3;
+}
+
+.graph-node.is-down rect {
+  stroke: var(--blocked);
+}
+
+.queue-entry {
+  font-size: 12px;
+}
+
+.graph-node .queue-entry.is-held {
+  fill: var(--working);
+}
+
+.graph-pass {
+  fill: var(--start);
+  offset-distance: 0%;
+  opacity: 0;
+  animation: graph-pass-travel 900ms ease-in-out 1 both;
+}
+
+@keyframes graph-pass-travel {
+  0% {
+    offset-distance: 0%;
+    opacity: 1;
+  }
+  90% {
+    offset-distance: 100%;
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graph-pass {
+    display: none;
+  }
+
+  .edge-count {
+    display: inline;
+  }
+}

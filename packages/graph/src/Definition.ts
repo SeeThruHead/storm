@@ -75,7 +75,10 @@ export type NodeKind = typeof NodeKind.Type
 export const EdgeKind = Schema.Literals(["talks", "spawns", "takes", "opens", "wakes", "reports"])
 export type EdgeKind = typeof EdgeKind.Type
 
-export const Edge = Schema.Struct({ kind: EdgeKind, from: NodeName, to: NodeName })
+export const Shown = Schema.Literals(["always", "on-request", "never"])
+export type Shown = typeof Shown.Type
+
+export const Edge = Schema.Struct({ kind: EdgeKind, from: NodeName, to: NodeName, shown: Schema.optionalKey(Shown) })
 export type Edge = typeof Edge.Type
 
 export const Definition = Schema.Struct({
