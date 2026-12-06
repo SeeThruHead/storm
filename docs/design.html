@@ -485,13 +485,16 @@ blockedGoesUp: <span class="t-typ">Node</span>.<span class="t-call">code</span>(
 <h3>A process per slice, shared by default</h3>
 <p>A process (team shape, mapping, automations) is its own graph value, not a carved-out part of one big graph. A slice names the process it runs; by default every slice names your shared preset, and any slice may name its own instead, such as Homelab as a lead with workers or Work as a chat per worktree. The node builds what you see by merging the graphs it may see (the monoid merge, with each slice's nodes prefixed by the slice), so derive and the law work on one graph as before. Work and home is one case of this: the work graph lives in the work Mac's cluster, and a home node only ever receives what the work Mac chooses to send (a message to a home agent, or a running count if you turn that on), so at home a work slice is at most a number. Each agent's card carries its machine, a slice's roll-up counts machines ("5 agents on 2 machines"), and an unreachable machine's agents show as unreachable with when they were last seen.</p>
 
+<h3>The screen narrows left to right</h3>
+<p>The sidebar picks the slice, the cards pick the agent, and every panel to the right of the cards is about that agent: its chat, its board (its PR, worktree, queue and history) and its session history. The slice-wide board shows only when no agent is singled out (selecting the slice itself, or Esc from the cards). This is a rule of derive, not of one layout: whatever the mapping puts in each place, a panel never shows more than the selection to its left.</p>
+
 <h3>Session history: search every past session, then reopen or resume it</h3>
 <p>Orca's Agent Session History panel searches past agent sessions by scope (workspace, project, all) and machine, with a filter and indexing progress. Its "AI vault" behind it has one scanner per harness (Claude, Codex, Antigravity, Gemini, Cursor and about a dozen more), a parse cache, and resume with a handoff prompt. Storm does the same across the cluster, replacing what aihist and the chat-history server do today:</p>
 <ul>
 <li><strong>Sessions owns it.</strong> Sessions already knows where each harness keeps its transcripts and how to resume one, so it owns the scanners, the per-machine index and "reopen" (read-only, rendered as chat) and "resume" (a live session again, through the <code>Chat</code> service's layer for that harness, or a handoff prompt into another harness). Conversation stays pure: it turns any transcript, live or past, into chat blocks.</li>
 <li><strong>Each machine indexes its own,</strong> since there is no central store. A search fans out to every reachable machine; each answers from its own index, and unreachable machines are listed as such, not silently missing.</li>
 <li><strong>One-way still holds:</strong> the work Mac's index never answers a home machine. Searching from the work Mac covers work and home; searching from home covers home.</li>
-<li><strong>Scope follows the screen:</strong> the selected slice by default, then all slices, filterable by agent, harness and machine.</li>
+<li><strong>Scope follows the selected agent:</strong> looking at the PM, the panel shows the PM's own past sessions, across every harness and machine it has run on. It is not a slice-wide search.</li>
 </ul>
 
 <h3>Voice and keyboard, never only the mouse</h3>
