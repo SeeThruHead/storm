@@ -6,6 +6,7 @@ import {
   DateTime,
   Duration,
   Effect,
+  HashSet,
   Layer,
   Option,
   PubSub,
@@ -194,6 +195,12 @@ export const flowCycle: ReadonlyArray<readonly [seconds: number, moment: Moment]
 
 const nodesOf = (definition: Definition): ReadonlyArray<NodeName> => Object.keys(definition.nodes).map(node)
 
+const agentsOf = (definition: Definition): ReadonlyArray<NodeName> =>
+  nodesOf(definition).filter((name) => definition.nodes[name]?._tag === "Agent")
+
+const stillAwake = (awake: HashSet.HashSet<NodeName>, flow: Flow): HashSet.HashSet<NodeName> =>
+  flow._tag === "NodeAsleep" || flow._tag === "NodeDown" ? HashSet.remove(awake, flow.node) : awake
+
 const changeOf = (edit: Edit): ReadonlyArray<Moment> => {
   switch (edit._tag) {
     case "AddNode":
@@ -217,8 +224,14 @@ export const layer = Layer.effect(
     const current = yield* SubscriptionRef.make(first)
     const moving = yield* PubSub.unbounded<Flow>()
     const waiting = yield* Ref.make(Waiting.none)
+    const awake = yield* Ref.make(HashSet.fromIterable(agentsOf(first)))
     yield* Stream.fromPubSub(moving).pipe(
-      Stream.runForEach((flow) => Ref.update(waiting, (now) => Waiting.step(now, flow))),
+      Stream.runForEach((flow) =>
+        Effect.andThen(
+          Ref.update(waiting, (now) => Waiting.step(now, flow)),
+          Ref.update(awake, (now) => stillAwake(now, flow))
+        )
+      ),
       Effect.forkScoped({ startImmediately: true })
     )
 
@@ -236,7 +249,9 @@ export const layer = Layer.effect(
       Fake.step(
         researchArrives,
         Effect.andThen(
-          SubscriptionRef.update(current, (definition) => merge(definition, grown)),
+          SubscriptionRef.update(current, (definition) => merge(definition, grown)).pipe(
+            Effect.andThen(Ref.update(awake, (now) => HashSet.union(now, HashSet.fromIterable(agentsOf(grown)))))
+          ),
           emit(upMoments)
         )
       )
@@ -286,6 +301,11 @@ export const layer = Layer.effect(
       yield* Performance.arrived("hop", hopName(message), message.id, message.at)
     })
 
+    const openedIfAwake = Effect.fnUntraced(function* (message: Message) {
+      const now = yield* Ref.get(awake)
+      if (HashSet.has(now, message.to)) yield* opened(message)
+    })
+
     const passOn = Effect.fnUntraced(function* (definition: Definition, message: Message) {
       yield* Performance.departed("hop", hopName(message), message.id, message.at)
       yield* decideOn(definition, message)
@@ -298,6 +318,7 @@ export const layer = Layer.effect(
       yield* Effect.sleep(answerDelay)
       const forwarded = yield* Effect.forEach(onward, (hop) => letter(message.to, hop, message.text))
       yield* Effect.sleep(answerDelay)
+      yield* Effect.forEach(forwarded, openedIfAwake)
       yield* Effect.forEach(forwarded, (sent) => enqueueFrom(definition, sent))
     })
 

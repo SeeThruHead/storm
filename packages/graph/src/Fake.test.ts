@@ -144,6 +144,33 @@ describe("the Graph fake", () => {
       }).pipe(Effect.provide(Fake.layer))
   )
 
+  it.effect("an awake agent opens a letter passed on to it, and an asleep one leaves it on its way", () =>
+    Effect.gen(function* () {
+      const graph = yield* Graph
+      const keeper = NodeName.make("homelab-keeper")
+      const worker = NodeName.make("homelab-worker")
+      yield* TestClock.adjust(Duration.seconds(18))
+      yield* graph.apply({ _tag: "Connect", edge: { kind: "talks", from: keeper, to: worker } }, owner)
+      const watching = yield* graph.flow.pipe(
+        Stream.filter((flow) => flow._tag === "LetterOpened"),
+        Stream.interruptWhen(Effect.sleep(Duration.times(Fake.answerDelay, 5))),
+        Stream.runCollect,
+        Effect.forkScoped
+      )
+      yield* TestClock.adjust(Duration.millis(1))
+      yield* graph.sendFromWindow(NodeName.make("storm-window"), "for the lead", owner)
+      yield* graph.sendFromWindow(NodeName.make("homelab-window"), "for the sleeping worker", owner)
+      yield* TestClock.adjust(Duration.times(Fake.answerDelay, 5))
+      const opened = yield* Fiber.join(watching)
+      const by = Array.from(opened).flatMap((flow): ReadonlyArray<string> =>
+        flow._tag === "LetterOpened" ? [flow.node] : []
+      )
+
+      assert.includeMembers(by, ["storm-pm", "storm-lead", "homelab-keeper"])
+      assert.notInclude(by, "homelab-worker")
+    }).pipe(Effect.scoped, Effect.provide(Fake.layer))
+  )
+
   it.effect("flows along the edges in the same order every cycle, research coming up on the way", () =>
     Effect.gen(function* () {
       const watching = yield* watchFlow(8 + 5 + 8)
