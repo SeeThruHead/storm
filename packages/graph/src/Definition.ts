@@ -46,10 +46,25 @@ export const Schedule = Schema.TaggedStruct("Schedule", {
 
 export const Terminal = Schema.TaggedStruct("Terminal", { ...placed, owner: NodeName, display: Schema.NonEmptyString })
 
-export const Node = Schema.Union([Human, Group, Agent, Pool, Queue, Machine, Schedule, Terminal])
+export const Window = Schema.TaggedStruct("Window", { ...placed, owner: NodeName })
+
+export const Channel = Schema.TaggedStruct("Channel", { ...placed, display: Schema.NonEmptyString })
+
+export const Node = Schema.Union([Human, Group, Agent, Pool, Queue, Machine, Schedule, Terminal, Window, Channel])
 export type Node = typeof Node.Type
 
-export const NodeKind = Schema.Literals(["Human", "Group", "Agent", "Pool", "Queue", "Machine", "Schedule", "Terminal"])
+export const NodeKind = Schema.Literals([
+  "Human",
+  "Group",
+  "Agent",
+  "Pool",
+  "Queue",
+  "Machine",
+  "Schedule",
+  "Terminal",
+  "Window",
+  "Channel"
+])
 export type NodeKind = typeof NodeKind.Type
 
 export const EdgeKind = Schema.Literals(["talks", "spawns", "takes", "opens", "wakes"])

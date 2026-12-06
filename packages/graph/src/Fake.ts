@@ -122,7 +122,9 @@ const mapping = {
     },
     { when: { kind: ["Queue", "Machine", "Schedule"] }, place: { sidebar: { as: "hidden" }, strip: { as: "board" } } },
     { when: { kind: ["Human"] }, place: { sidebar: { as: "hidden" } } },
-    { when: { kind: ["Terminal"] }, place: { sidebar: { as: "hidden" }, strip: { as: "attached" } } }
+    { when: { kind: ["Terminal"] }, place: { sidebar: { as: "hidden" }, strip: { as: "attached" } } },
+    { when: { kind: ["Window"] }, place: { sidebar: { as: "hidden" }, strip: { as: "hidden" } } },
+    { when: { kind: ["Channel"] }, place: { sidebar: { as: "hidden" }, strip: { as: "board" } } }
   ]
 }
 
