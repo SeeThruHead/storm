@@ -2,6 +2,7 @@ import { expect } from "@playwright/test"
 import type { Page } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
 import { test } from "./fixtures.ts"
+import { refusedOnSharedStorm } from "./sharedStorm.ts"
 
 const { When, Then } = createBdd(test)
 
@@ -9,7 +10,8 @@ const panes = (page: Page) => page.locator(".terminal-pane")
 
 const lastPane = (page: Page) => panes(page).last()
 
-When(/^I open (\d+) terminal panes?$/, async ({ page }, count: string) => {
+When(/^I open (\d+) terminal panes?$/, async ({ page, baseURL }, count: string) => {
+  refusedOnSharedStorm(page, baseURL)
   await Array.from({ length: Number(count) }).reduce<Promise<void>>(async (before, _, index) => {
     await before
     await page.keyboard.press("Control+a")
@@ -46,7 +48,8 @@ When("I close every terminal pane", async ({ page }) => {
 
 const firstPane = (page: Page) => panes(page).first()
 
-When("I open another terminal pane", async ({ page }) => {
+When("I open another terminal pane", async ({ page, baseURL }) => {
+  refusedOnSharedStorm(page, baseURL)
   const before = await panes(page).count()
   await page.keyboard.press("Control+a")
   await page.keyboard.press("%")

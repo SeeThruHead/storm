@@ -1,8 +1,8 @@
 Feature: Terminal panes
 
   Background:
-    Given Storm is running
-    When I open it
+    Given a Storm of its own is running
+    When I open my own Storm
 
   Scenario: A dev server started in a pane keeps serving across a browser reload
     When I press Ctrl+A
@@ -32,7 +32,7 @@ Feature: Terminal panes
 
   Scenario: A terminal pane keeps working after the connection drops
     Given the line to the server can be cut
-    When I open it
+    When I open my own Storm
     And I open 1 terminal pane
     And the line to the server is cut and comes back
     And I type "echo typed-after-the-drop" in the last pane
@@ -42,7 +42,7 @@ Feature: Terminal panes
 
   Scenario: What the shell prints reaches the pane byte for byte
     Given what the server sends to the page is recorded
-    When I open it
+    When I open my own Storm
     And I open 1 terminal pane
     And the shell in the last pane prints colour codes, accented letters and a bell
     Then the last pane received what the shell printed, byte for byte

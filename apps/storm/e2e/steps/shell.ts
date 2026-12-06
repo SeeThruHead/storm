@@ -2,6 +2,7 @@ import { expect } from "@playwright/test"
 import type { Page } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
 import { test } from "./fixtures.ts"
+import { refusedOnSharedStorm } from "./sharedStorm.ts"
 
 const { Given, When, Then } = createBdd(test)
 
@@ -85,7 +86,8 @@ When("I press Ctrl+A", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: "Ctrl+A keys" })).toBeVisible()
 })
 
-When("I press {string}", async ({ page }, key: string) => {
+When("I press {string}", async ({ page, baseURL }, key: string) => {
+  if (key === "%") refusedOnSharedStorm(page, baseURL)
   await page.keyboard.press(key)
 })
 
