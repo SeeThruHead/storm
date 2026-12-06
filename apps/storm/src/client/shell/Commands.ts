@@ -1,4 +1,5 @@
-import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
+import { FactId, NodeName, TerminalId } from "@storm/kernel/Ids.ts"
+import { Fact } from "@storm/timeline/Fact.ts"
 import { Effect, Option, Schema } from "effect"
 import type { Message } from "@storm/graph/NodeKind.ts"
 import {
@@ -14,6 +15,8 @@ import {
   isWired
 } from "./Derive.ts"
 import { Live, Page } from "./Live.ts"
+import type { LiveState } from "./Live.ts"
+import { Category, Since } from "./TimelineRows.ts"
 import { StormApi } from "./StormApi.ts"
 
 export type Command<A, I> = {
@@ -239,4 +242,75 @@ export const stepPrompt = define(
     if (target === undefined) return
     yield* live.commands.promptPicked(target)
   })
+)
+
+const isAgent = (state: LiveState, node: NodeName): boolean => state.graph.nodes[node]?._tag === "Agent"
+
+const chatFor = (state: LiveState, from: NodeName, to: NodeName): Option.Option<NodeName> =>
+  Option.orElse(
+    Option.liftPredicate(to, (node) => isAgent(state, node)),
+    () => Option.liftPredicate(from, (node) => isAgent(state, node))
+  )
+
+const openChat = Effect.fn("Commands.openChat")(function* (slice: NodeName, agent: Option.Option<NodeName>) {
+  const live = yield* Live
+  yield* live.commands.slicePicked(slice)
+  yield* Option.match(agent, { onNone: () => Effect.void, onSome: live.commands.agentPicked })
+})
+
+const openTerminal = Effect.fn("Commands.openTerminal")(function* (id: TerminalId) {
+  const live = yield* Live
+  const state = yield* live.state.get
+  const terminal = state.terminals.find((known) => known.id === id)
+  if (terminal === undefined) return
+  yield* live.commands.agentPicked(terminal.owner)
+  if (!state.viewer.shownTerminals.includes(terminal.owner)) yield* live.commands.terminalsShown(terminal.owner)
+  yield* live.commands.panePicked(id)
+})
+
+const follow = Effect.fn("Commands.follow")(function* (fact: Fact) {
+  const live = yield* Live
+  const state = yield* live.state.get
+  const ref = fact.ref
+  if (ref._tag === "MessageRef") return yield* openChat(fact.slice, chatFor(state, ref.from, ref.to))
+  if (ref._tag === "TerminalRef") return yield* openTerminal(ref.terminal)
+  if (ref._tag === "RoomRef") return yield* openChat(ref.slice, Option.none())
+})
+
+export const openFact = define(
+  "timeline.open",
+  Schema.Struct({ fact: FactId }),
+  Effect.fn("Commands.openFact")(function* ({ fact }: { readonly fact: FactId }) {
+    const live = yield* Live
+    const state = yield* live.state.get
+    const found = state.facts.find((known) => known.id === fact)
+    if (found === undefined) return
+    yield* follow(found)
+  })
+)
+
+export const toggleTimelineKind = define("timeline.kind", Schema.Struct({ kind: Category }), ({ kind }) =>
+  Effect.flatMap(Effect.service(Live), (live) => live.commands.timelineKindToggled(kind))
+)
+
+export const setTimelineAgent = define(
+  "timeline.agent",
+  Schema.Struct({ agent: Schema.NullOr(Schema.String) }),
+  ({ agent }) => Effect.flatMap(Effect.service(Live), (live) => live.commands.timelineAgentSet(agent))
+)
+
+export const setTimelineSince = define("timeline.since", Schema.Struct({ since: Since }), ({ since }) =>
+  Effect.flatMap(Effect.service(Live), (live) => live.commands.timelineSinceSet(since))
+)
+
+export const pauseTimeline = define("timeline.pause", Schema.Struct({ paused: Schema.Boolean }), ({ paused }) =>
+  Effect.flatMap(Effect.service(Live), (live) => live.commands.timelinePaused(paused))
+)
+
+export const catchUpTimeline = define("timeline.catch-up", Schema.Struct({}), () =>
+  Effect.flatMap(Effect.service(Live), (live) => live.commands.timelineCaughtUp({}))
+)
+
+export const recordFact = define("timeline.record", Schema.Struct({ fact: Fact }), ({ fact }) =>
+  Effect.flatMap(Effect.service(Live), (live) => live.commands.factArrived(fact))
 )

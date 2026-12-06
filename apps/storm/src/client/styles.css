@@ -310,3 +310,160 @@ body,
   padding: 8px 10px;
   font: inherit;
 }
+
+[data-theme="dark"] {
+  --kind-message: #7fb2ff;
+  --kind-tool: #a8aab0;
+  --kind-code: #ec8fd2;
+  --kind-ci: #5ec8db;
+  --kind-ask: #f3a25b;
+  --kind-error: #f88d7e;
+  --kind-deploy: #86cf98;
+  --kind-plan: #d9c260;
+}
+
+[data-theme="light"] {
+  --kind-message: #1f4c9e;
+  --kind-tool: #4b4d52;
+  --kind-code: #8c2670;
+  --kind-ci: #075a6c;
+  --kind-ask: #844203;
+  --kind-error: #972616;
+  --kind-deploy: #1a5c31;
+  --kind-plan: #614e00;
+}
+
+[data-kind="message"] {
+  --kind: var(--kind-message);
+}
+[data-kind="tool"] {
+  --kind: var(--kind-tool);
+}
+[data-kind="code"] {
+  --kind: var(--kind-code);
+}
+[data-kind="ci"] {
+  --kind: var(--kind-ci);
+}
+[data-kind="ask"] {
+  --kind: var(--kind-ask);
+}
+[data-kind="error"] {
+  --kind: var(--kind-error);
+}
+[data-kind="deploy"] {
+  --kind: var(--kind-deploy);
+}
+[data-kind="plan"] {
+  --kind: var(--kind-plan);
+}
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+
+.tl-filters,
+.tl-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.tl-chip,
+.tl-follow,
+.tl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tl-chip .tl-icon {
+  color: var(--kind);
+}
+
+.tl-chip[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--kind) 18%, transparent);
+  color: var(--strong);
+}
+
+.tl-pill {
+  align-self: center;
+  background: var(--selected);
+  color: var(--strong);
+}
+
+.tl-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tl-day {
+  margin: 12px 0 4px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.tl-row {
+  display: grid;
+  grid-template-columns: 3.2rem 16px 9rem 4.5rem 1fr;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 3px 6px;
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+}
+
+button.tl-row {
+  cursor: pointer;
+}
+
+button.tl-row:hover {
+  background: var(--hover);
+}
+
+.tl-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--kind);
+}
+
+.tl-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-actor {
+  overflow: hidden;
+  color: var(--strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-kind {
+  color: var(--kind);
+  font-size: 0.8rem;
+}
+
+.tl-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

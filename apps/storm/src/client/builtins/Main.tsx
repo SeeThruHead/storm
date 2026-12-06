@@ -24,6 +24,8 @@ const pageTitle = (state: LiveState): string => (state.viewer.page === null ? ""
 
 const terminalPane = ComponentName.make("storm/terminal")
 
+const timelinePlacement: Placement = { component: ComponentName.make("storm/timeline"), options: {} }
+
 const placementOf = (terminal: Terminal): Placement => ({ component: terminalPane, options: { terminal: terminal.id } })
 
 export const Main = define({
@@ -36,7 +38,8 @@ export const Main = define({
       Effect.fnUntraced(function* () {
         const sdk = yield* Sdk
         return {
-          onPage: sdk.live.select((state) => state.viewer.page !== null),
+          onPage: sdk.live.select((state) => state.viewer.page !== null && state.viewer.page !== "timeline"),
+          onTimeline: sdk.live.select((state) => state.viewer.page === "timeline"),
           onChat: sdk.live.select((state) => state.viewer.page === null),
           pageTitle: sdk.live.select(pageTitle),
           chat: Reactive.succeed(chatPlacement),
@@ -52,6 +55,9 @@ export const Main = define({
           <h2>{props.pageTitle}</h2>
           <p class="muted">This page arrives with its own ticket.</p>
         </section>
+      </Show>
+      <Show when={props.onTimeline}>
+        <Mount placement={Reactive.succeed(timelinePlacement)} />
       </Show>
       <Show when={props.onChat}>
         <Mount placement={props.chat} />

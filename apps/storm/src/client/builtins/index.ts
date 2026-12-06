@@ -7,6 +7,7 @@ import { Main } from "./Main.tsx"
 import { Pages } from "./Pages.tsx"
 import { Sidebar } from "./Sidebar.tsx"
 import { Strip } from "./Strip.tsx"
+import { Timeline } from "./Timeline.tsx"
 import { TerminalPane } from "./TerminalPane.tsx"
 
 export const builtins: Registry = [
@@ -18,5 +19,6 @@ export const builtins: Registry = [
   Main,
   Chat,
   AgentPanel,
-  TerminalPane
+  TerminalPane,
+  Timeline
 ].map((component) => component.registered)
