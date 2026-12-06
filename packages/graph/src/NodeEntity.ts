@@ -30,12 +30,7 @@ export const layer = GraphNode.toLayer(
     const deliver = Effect.fn("GraphNode.deliver")(function* (message: Message) {
       const attempts = yield* network.attempt(message)
       if (attempts > maxAttempts) return yield* network.park(message, attempts - 1)
-      const now = yield* DateTime.now
-      yield* Performance.record({
-        kind: "hop",
-        name: `${message.from} to ${message.to}`,
-        millis: Math.max(0, Duration.toMillis(DateTime.distance(message.at, now)))
-      })
+      yield* Performance.since("hop", `${message.from} to ${message.to}`, message.at)
       yield* behaviour.receive(context, message)
       yield* network.settle(message)
     })

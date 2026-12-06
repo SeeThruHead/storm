@@ -1,3 +1,4 @@
+import * as Performance from "@storm/framework/Performance.ts"
 import * as Fake from "@storm/framework/Fake.ts"
 import { MessageId, NodeName, generateId } from "@storm/kernel/Ids.ts"
 import {
@@ -217,8 +218,11 @@ export const layer = Layer.effect(
     })
 
     const passOn = Effect.fnUntraced(function* (definition: Definition, message: Message) {
-      yield* Effect.sleep(answerDelay)
-      yield* letter(message.to, { to: message.from, along: message.along }, `Got it: ${message.text}`)
+      yield* Performance.since("hop", `${message.from} to ${message.to}`, message.at)
+      yield* Effect.sleep(answerDelay).pipe(
+        Effect.andThen(letter(message.to, { to: message.from, along: message.along }, `Got it: ${message.text}`)),
+        Performance.timed("turn", message.to)
+      )
       const onward = hops(definition, message.to).filter((hop) => isOnward(definition, message, hop))
       yield* Effect.sleep(answerDelay)
       const forwarded = yield* Effect.forEach(onward, (hop) => letter(message.to, hop, message.text))

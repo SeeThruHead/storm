@@ -5,6 +5,7 @@ import { ColumnsLayout } from "./Columns.tsx"
 import { Header } from "./Header.tsx"
 import { LiveGraph } from "./LiveGraph.tsx"
 import { Main } from "./Main.tsx"
+import { PerformancePanel } from "./PerformancePanel.tsx"
 import { Pages } from "./Pages.tsx"
 import { Sidebar } from "./Sidebar.tsx"
 import { Strip } from "./Strip.tsx"
@@ -22,5 +23,6 @@ export const builtins: Registry = [
   AgentPanel,
   TerminalPane,
   Timeline,
-  LiveGraph
+  LiveGraph,
+  PerformancePanel
 ].map((component) => component.registered)

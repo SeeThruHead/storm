@@ -314,3 +314,11 @@ export const catchUpTimeline = define("timeline.catch-up", Schema.Struct({}), ()
 export const recordFact = define("timeline.record", Schema.Struct({ fact: Fact }), ({ fact }) =>
   Effect.flatMap(Effect.service(Live), (live) => live.commands.factArrived(fact))
 )
+
+export const togglePerformance = define("performance.toggle", Schema.Struct({}), () =>
+  Effect.gen(function* () {
+    const live = yield* Live
+    const state = yield* live.state.get
+    yield* live.commands.performanceShown(!state.viewer.performance)
+  })
+)

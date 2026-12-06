@@ -12,7 +12,8 @@ import {
   splitPane,
   stepAgent,
   stepPrompt,
-  toggleTheme
+  toggleTheme,
+  togglePerformance
 } from "./Commands.ts"
 import type { Live } from "./Live.ts"
 import type { StormApi } from "./StormApi.ts"
@@ -54,6 +55,7 @@ export const bindings: ReadonlyArray<Binding> = [
   bind("Pages", "/", "search", ["/"])(openPage, () => ({ page: "search" as const })),
   bind("Widgets", "l", "light or dark", ["l"])(toggleTheme, () => ({})),
   bind("Widgets", "L", "next layout", ["L"])(nextScreen, () => ({})),
+  bind("Widgets", "P", "performance numbers", ["P"])(togglePerformance, () => ({})),
   bind("Panes", "%", "split into a shell", ["%"])(splitPane, () => ({})),
   bind("Panes", "x", "close the pane", ["x"])(closePane, () => ({})),
   bind("Panes", "t", "the agent's terminals", ["t"])(showTerminals, () => ({}))

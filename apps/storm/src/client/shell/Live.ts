@@ -28,7 +28,8 @@ export const Viewer = Schema.Struct({
   pane: Schema.NullOr(TerminalId),
   shownTerminals: Schema.Array(NodeName),
   prompt: Schema.NullOr(Schema.String),
-  timeline: Reading
+  timeline: Reading,
+  performance: Schema.Boolean
 })
 export type Viewer = typeof Viewer.Type
 
@@ -72,7 +73,8 @@ export const initialState: LiveState = {
     pane: null,
     shownTerminals: [],
     prompt: null,
-    timeline: everything
+    timeline: everything,
+    performance: false
   }
 }
 
@@ -145,6 +147,9 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
       viewing(state, { page })
     ),
     themeSet: Store.action(Theme, (state: LiveState, theme: Theme): LiveState => viewing(state, { theme })),
+    performanceShown: Store.action(Schema.Boolean, (state: LiveState, performance: boolean): LiveState =>
+      viewing(state, { performance })
+    ),
     prefixSet: Store.action(Schema.Boolean, (state: LiveState, prefix: boolean): LiveState =>
       viewing(state, { prefix })
     ),

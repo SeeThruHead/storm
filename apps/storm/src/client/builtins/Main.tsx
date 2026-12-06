@@ -32,6 +32,8 @@ const terminalPane = ComponentName.make("storm/terminal")
 
 const timelinePlacement: Placement = { component: ComponentName.make("storm/timeline"), options: {} }
 
+const performancePlacement: Placement = { component: ComponentName.make("storm/performance"), options: {} }
+
 const placementOf = (terminal: Terminal): Placement => ({ component: terminalPane, options: { terminal: terminal.id } })
 
 export const Main = define({
@@ -51,12 +53,16 @@ export const Main = define({
           pageTitle: sdk.live.select(pageTitle),
           chat: Reactive.succeed(chatPlacement),
           panes: sdk.live.select(panes),
-          split: sdk.live.select((state) => panes(state).length > 0)
+          split: sdk.live.select((state) => panes(state).length > 0),
+          performance: sdk.live.select((state) => state.viewer.performance)
         }
       })
     )
   )((props) => (
     <div class="stage-host">
+      <Show when={props.performance}>
+        <Mount placement={Reactive.succeed(performancePlacement)} />
+      </Show>
       <Show when={props.onPage}>
         <section class="stage-area" aria-label={props.pageTitle}>
           <h2>{props.pageTitle}</h2>

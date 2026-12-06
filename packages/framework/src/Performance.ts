@@ -1,8 +1,9 @@
-import { Clock, Context, Duration, Effect, Layer, Ref, Schedule, Schema, Stream } from "effect"
+import { Clock, Context, DateTime, Duration, Effect, Layer, Ref, Schedule, Stream } from "effect"
 import { RpcMiddleware } from "effect/rpc"
 import type { Rpc } from "effect/rpc"
 import * as Action from "./Action.ts"
 import * as Figures from "./Figures.ts"
+import { PerformanceActions } from "./PerformanceActions.ts"
 import type { Figure, MeasureKind, Sample } from "./Figures.ts"
 
 export type Recorder = {
@@ -31,6 +32,11 @@ export const layer = Layer.effect(
 export const record = (sample: Sample) =>
   Effect.flatMap(Effect.service(Performance), (recorder) => recorder.record(sample))
 
+export const since = (kind: MeasureKind, name: string, at: DateTime.Utc) =>
+  Effect.flatMap(DateTime.now, (now) =>
+    record({ kind, name, millis: Math.max(0, Duration.toMillis(DateTime.distance(at, now))) })
+  )
+
 export const timed =
   (kind: MeasureKind, name: string) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
@@ -50,16 +56,6 @@ export const timedLayer = Layer.succeed(Timed, (handled, { rpc }) =>
 )
 
 export const refresh = Duration.seconds(1)
-
-export const WatchPerformance = Action.stream("WatchPerformance", {
-  description:
-    "The server's measured figures each second: RPC handler time, message latency per edge and agent turn time, each with p50, p95 and max over its recent samples.",
-  payload: Schema.Void,
-  success: Schema.Array(Figures.Figure),
-  error: Schema.Never
-})
-
-export const PerformanceActions = Action.group(WatchPerformance)
 
 export const handlers = PerformanceActions.toLayer(
   Effect.succeed(

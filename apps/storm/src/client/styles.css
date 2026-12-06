@@ -583,3 +583,39 @@ button.tl-row:hover {
     display: inline;
   }
 }
+
+.performance {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 20;
+  max-width: min(560px, calc(100vw - 32px));
+  max-height: 60vh;
+  overflow: auto;
+  padding: 12px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  color: var(--strong);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+
+  h2 {
+    margin: 0 0 8px;
+    font-size: 14px;
+  }
+
+  table {
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  th,
+  td {
+    padding: 4px 8px;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  tr[data-over="true"] {
+    background: color-mix(in srgb, var(--danger, #d9534f) 22%, transparent);
+  }
+}
