@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storm, round 4: slices, the team, and the PM's chat</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #0e0e0d;
+  --panel: #131312;
+  --surface: #181816;
+  --raised: #1f1f1c;
+  --hover: #272724;
+  --line: rgba(255, 250, 235, 0.07);
+  --text: #dddbd4;
+  --strong: #ffffff;
+  --muted: #9b988e;
+  --faint: #86837a;
+  --accent: #f0a63a;
+  --accent-text: #f5b95e;
+  --accent-ink: #1a1305;
+  --accent-soft: rgba(240, 166, 58, 0.14);
+  --ok: #54c98a;
+  --ok-text: #74d8a1;
+  --ok-soft: rgba(84, 201, 138, 0.13);
+  --warn: #e3b04e;
+  --warn-text: #ecc36f;
+  --bad: #f2645b;
+  --bad-text: #ff8a82;
+  --sleep: #57554f;
+  --start: #a98bff;
+  --add-bg: rgba(84, 201, 138, 0.12);
+  --add-fg: #84e0ad;
+  --del-bg: rgba(242, 100, 91, 0.13);
+  --del-fg: #ff9a92;
+  --term-bg: #0a0a09;
+  --term-fg: #e6e4de;
+  --term-dim: #8d95a5;
+  --code-kw: #e09ad2;
+  --code-str: #9fd9a8;
+  --code-num: #f0c26b;
+  --code-call: #9ebcff;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Source Code Pro", ui-monospace, Menlo, monospace;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --pad-x: 20px;
+}
+[data-theme="light"] {
+  --bg: #f4f3f0;
+  --panel: #ecebe7;
+  --surface: #fbfbf9;
+  --raised: #eceae5;
+  --hover: #e1dfd9;
+  --line: rgba(30, 30, 25, 0.1);
+  --text: #26251f;
+  --strong: #0f0e0b;
+  --muted: #615f57;
+  --faint: #6f6c64;
+  --accent: #b86e00;
+  --accent-text: #8f5500;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(184, 110, 0, 0.12);
+  --ok: #2e9a5f;
+  --ok-text: #1c7044;
+  --ok-soft: rgba(46, 154, 95, 0.13);
+  --warn: #c9881a;
+  --warn-text: #8a5806;
+  --bad: #d4423a;
+  --bad-text: #ae2c25;
+  --sleep: #aaa79f;
+  --start: #7c55e6;
+  --add-bg: #e3f2e6;
+  --add-fg: #1c7044;
+  --del-bg: #f9e5e3;
+  --del-fg: #ae2c25;
+  --term-bg: #161615;
+  --code-kw: #8a3a84;
+  --code-str: #2b7438;
+  --code-num: #8f5500;
+  --code-call: #2d5ba3;
+  --scrim: rgba(10, 10, 8, 0.4);
+  --shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+body { overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; text-align: left; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mono { font-family: var(--font-mono); }
+.muted { color: var(--muted); }
+.strong { color: var(--strong); font-weight: 600; }
+.grow { flex: 1; min-width: 0; }
+.bot { flex: none; image-rendering: pixelated; display: block; }
+.me { display: inline-grid; place-items: center; border-radius: 30%; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 12px; flex: none; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; border-radius: var(--radius); background: var(--hover); color: var(--strong); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.btn:hover { filter: brightness(1.15); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); }
+.icon-btn { width: 30px; height: 30px; border-radius: var(--radius); display: grid; place-items: center; color: var(--muted); flex: none; }
+.icon-btn svg { width: 17px; height: 17px; }
+.icon-btn:hover { background: var(--hover); color: var(--strong); }
+.icon-btn.send { color: var(--accent); }
+.icon-btn.tiny { width: 22px; height: 22px; }
+.icon-btn.tiny svg { width: 13px; height: 13px; }
+kbd { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-radius: 5px; background: var(--raised); color: var(--strong); }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; display: inline-block; }
+.st-working { background: var(--ok); }
+.st-churning { background: var(--warn); animation: pulse 1.4s ease-in-out infinite; }
+.st-starting { background: var(--start); animation: pulse 0.8s ease-in-out infinite; }
+.st-asleep { background: var(--sleep); }
+.st-none { background: transparent; box-shadow: inset 0 0 0 1px var(--faint); }
+@keyframes pulse { 50% { opacity: 0.4; } }
+@keyframes appear { from { opacity: 0; transform: translateY(-4px); background: var(--accent-soft); } to { opacity: 1; transform: none; } }
+.fresh { animation: appear 1s ease-out; }
+
+.app { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100vh; height: 100dvh; }
+.side { background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+.side-top { display: flex; align-items: center; gap: 8px; padding: 16px 18px 10px; }
+.brand { font-family: var(--font-mono); font-weight: 700; letter-spacing: 0.16em; color: var(--accent-text); font-size: 12.5px; }
+.slices { flex: 1; overflow-y: auto; padding: 4px 10px 16px; display: grid; gap: 2px; align-content: start; }
+.slice { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 12px; align-items: center; width: 100%; padding: 10px; border-radius: var(--radius-lg); }
+.slice:hover { background: var(--hover); }
+.slice.on { background: var(--raised); }
+.slice .bot { grid-row: span 3; align-self: start; margin-top: 2px; }
+.sl-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sl-name { font-weight: 600; color: var(--strong); font-size: 14px; white-space: nowrap; }
+.sl-heads { margin-left: auto; display: flex; gap: 2px; }
+.sl-roll { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text); }
+.sl-roll .dot { width: 6px; height: 6px; }
+.sl-now { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-foot { display: flex; align-items: center; gap: 4px; padding: 8px 12px 12px; }
+
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); position: relative; }
+.head { display: flex; align-items: center; gap: 10px; padding: 14px var(--pad-x) 0; min-height: 50px; }
+.head-name { color: var(--strong); font-size: 15px; font-weight: 600; white-space: nowrap; }
+.head-roll { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mob { display: none; }
+.team { display: flex; gap: 8px; padding: 12px var(--pad-x) 6px; flex-wrap: wrap; }
+.card { flex: 1 1 160px; max-width: 250px; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 1px 10px; align-items: center; padding: 8px 11px; border-radius: var(--radius-lg); background: var(--surface); min-width: 0; }
+.card:hover { background: var(--raised); }
+.card.on { background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.card .bot { grid-row: span 2; }
+.card-top { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.card-name { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-time { margin-left: auto; font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
+.card-on { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+.card-on .txt { overflow: hidden; text-overflow: ellipsis; }
+
+.panes { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 6px 12px 12px; }
+.pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: var(--radius-lg); }
+.pane.term-pane { background: var(--term-bg); overflow: hidden; }
+.panes.split .pane.focus.term-pane { box-shadow: 0 0 0 1px var(--accent-soft); }
+.pane-head { display: flex; align-items: center; gap: 8px; padding: 7px 8px 3px 14px; font-size: 12px; color: var(--term-dim); font-family: var(--font-mono); }
+.pane-head b { color: var(--term-fg); font-weight: 600; }
+.pane-head .icon-btn { color: var(--term-dim); }
+.pane-head .icon-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.term { flex: 1; overflow: auto; color: var(--term-fg); font-family: var(--font-mono); font-size: 13px; line-height: 1.6; padding: 6px 16px 16px; white-space: pre-wrap; word-break: break-word; }
+.t-dim { color: var(--term-dim); } .t-ok { color: #6fdc9c; } .t-bad { color: #ff8a8a; } .t-acc { color: #f0b46a; } .t-vio { color: #c8a6ff; } .t-warn { color: #f5c96b; } .t-b { color: #ffffff; font-weight: 600; }
+.cursor { display: inline-block; width: 8px; height: 15px; vertical-align: text-bottom; background: var(--term-fg); animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.tx { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 8px 12px; }
+.tx-inner { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.msg { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
+.msg-av { padding-top: 2px; }
+.who { font-size: 13px; font-weight: 600; color: var(--strong); }
+.who time { font-weight: 400; color: var(--faint); font-size: 12px; margin-left: 8px; }
+.blk { margin-left: 40px; background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; }
+.blk-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; font-size: 13px; min-width: 0; }
+.blk-head .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.blk-head:hover { background: var(--raised); }
+.chev { color: var(--faint); font-size: 16px; line-height: 1; width: 10px; transition: transform 150ms; display: inline-block; }
+.chev.open { transform: rotate(90deg); }
+.pill { font-size: 12px; font-family: var(--font-mono); padding: 1px 8px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-text); flex: none; }
+.ok-word { font-size: 12px; color: var(--ok-text); }
+.add-n { font-size: 12px; font-family: var(--font-mono); color: var(--add-fg); }
+.del-n { font-size: 12px; font-family: var(--font-mono); color: var(--del-fg); }
+.code { margin: 0; padding: 4px 0 10px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.65; overflow-x: auto; white-space: pre; color: var(--text); }
+.term-code { background: var(--term-bg); color: var(--term-fg); padding: 10px 14px; }
+.dl { display: block; padding: 0 14px; min-width: max-content; }
+.dl.add { background: var(--add-bg); } .dl.del { background: var(--del-bg); } .dl.hunk { color: var(--faint); }
+.dl .sig { display: inline-block; width: 16px; color: var(--faint); user-select: none; }
+.dl.add .sig { color: var(--add-fg); } .dl.del .sig { color: var(--del-fg); }
+.k { color: var(--code-kw); } .s { color: var(--code-str); } .n { color: var(--code-num); } .c { color: var(--code-call); }
+.todo { list-style: none; margin: 0; padding: 2px 12px 12px; display: grid; gap: 6px; font-size: 13px; }
+.todo li { display: flex; gap: 10px; align-items: center; }
+.todo li.done { color: var(--muted); }
+.tick { width: 16px; height: 16px; border-radius: 5px; background: var(--hover); display: grid; place-items: center; flex: none; color: var(--accent-ink); }
+.tick.on { background: var(--ok); }
+.tick svg { width: 11px; height: 11px; }
+.shot { max-width: 460px; margin: 0 12px 10px; border-radius: var(--radius); overflow: hidden; background: var(--term-bg); }
+.shot svg { display: block; width: 100%; height: auto; }
+.shot-cap { padding: 0 12px 10px; font-size: 12px; color: var(--muted); }
+.ask { padding: 12px 14px; display: grid; gap: 10px; }
+.ask-q { display: flex; gap: 10px; align-items: flex-start; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.secret-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.secret-row input { flex: 1 1 180px; min-width: 0; height: 30px; border: 0; border-radius: var(--radius); background: var(--raised); color: var(--strong); padding: 0 10px; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.1em; }
+.stored { display: flex; gap: 8px; align-items: center; color: var(--ok-text); font-size: 12.5px; }
+.stored svg { width: 14px; height: 14px; }
+.fold { margin-left: 40px; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); padding: 2px 0; }
+.fold:hover { color: var(--strong); }
+.fold-list { margin-left: 40px; display: grid; gap: 6px; padding: 2px 0 2px 14px; box-shadow: inset 2px 0 0 var(--line); font-size: 13px; }
+.fold-row { display: grid; grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr); gap: 8px; align-items: center; }
+.fold-row .mono { font-size: 12px; white-space: nowrap; }
+.typing { margin-left: 40px; color: var(--muted); font-size: 13px; }
+.typing i { display: inline-block; width: 4px; height: 4px; margin-left: 3px; border-radius: 50%; background: var(--muted); animation: pulse 1s infinite; }
+.composer { padding: 4px 8px 4px; max-width: 776px; width: 100%; margin: 0 auto; }
+.composer-box { display: flex; align-items: flex-end; gap: 4px; background: var(--surface); border-radius: 14px; padding: 6px; }
+.composer-box:focus-within { box-shadow: 0 0 0 1.5px var(--accent); }
+.composer-box textarea { flex: 1; resize: none; border: 0; background: none; color: var(--text); font: inherit; min-height: 30px; max-height: 140px; padding: 5px 4px; outline: none; min-width: 0; }
+.prefix { position: absolute; right: 18px; bottom: 18px; z-index: 5; }
+
+.overlay { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 30; padding: 16px; }
+.dialog { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); padding: 20px; width: min(440px, 100%); max-height: 90vh; overflow-y: auto; }
+.dialog h2 { margin: 0 0 4px; font-size: 16px; color: var(--strong); }
+.dialog p { margin: 0 0 12px; }
+.dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 12px 0 16px; font-size: 13px; }
+.dialog dd { margin: 0; }
+.scrim { display: none; }
+
+@media (max-width: 760px) {
+  :root { --pad-x: 14px; }
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 20; transform: translateX(-102%); transition: transform 200ms ease; box-shadow: var(--shadow); }
+  .side.open { transform: none; }
+  .scrim { display: block; position: fixed; inset: 0; background: var(--scrim); z-index: 15; }
+  .mob { display: grid; margin-left: -6px; }
+  .head { padding-top: 8px; }
+  .team { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding-top: 8px; }
+  .card { max-width: none; padding: 7px 9px; }
+  .panes { padding: 4px 6px 8px; }
+  .panes.split { flex-direction: column; }
+  .blk, .fold, .fold-list, .typing { margin-left: 0; }
+  .msg { grid-template-columns: 24px minmax(0, 1fr); gap: 10px; }
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const BASE_GRAPH = {
+  nodes: {
+    shane: { kind: "human", name: "Shane" },
+    storm: { kind: "group", level: "slice", name: "Storm" },
+    "storm-pm": { kind: "agent", in: "storm", role: "PM" },
+    "storm-lead": { kind: "agent", in: "storm", role: "lead" },
+    "storm-workers": { kind: "pool", in: "storm", role: "worker", size: 3 },
+    tickets: { kind: "queue", in: "storm", name: "tickets" },
+    pr: { kind: "machine", in: "storm", name: "PR lifecycle" },
+    nightly: { kind: "schedule", in: "storm", name: "nightly check" },
+    homelab: { kind: "group", level: "slice", name: "Homelab" },
+    "homelab-keeper": { kind: "agent", in: "homelab", role: "lead" },
+    "homelab-worker": { kind: "agent", in: "homelab", role: "worker" },
+    media: { kind: "group", level: "slice", name: "Media" },
+    "media-lead": { kind: "agent", in: "media", role: "lead" },
+    "media-encoder": { kind: "agent", in: "media", role: "worker" },
+    trm: { kind: "group", level: "slice", name: "TRM", boundary: "work" },
+    "trm-pm": { kind: "agent", in: "trm", role: "PM", boundary: "work" },
+  },
+  edges: [
+    { kind: "talks", from: "shane", to: "storm-pm" },
+    { kind: "talks", from: "storm-pm", to: "storm-lead" },
+    { kind: "spawns", from: "storm-lead", to: "storm-workers" },
+    { kind: "takes", from: "storm-workers", to: "tickets" },
+    { kind: "opens", from: "storm-workers", to: "pr" },
+    { kind: "wakes", from: "nightly", to: "storm-lead" },
+    { kind: "talks", from: "shane", to: "homelab-keeper" },
+    { kind: "spawns", from: "homelab-keeper", to: "homelab-worker" },
+    { kind: "talks", from: "shane", to: "media-lead" },
+    { kind: "spawns", from: "media-lead", to: "media-encoder" },
+    { kind: "talks", from: "trm-pm", to: "shane" },
+  ],
+};
+
+const GROWTH = [
+  { at: 16, nodes: { research: { kind: "group", level: "slice", name: "Research" }, "research-lead": { kind: "agent", in: "research", role: "lead" }, "research-scout": { kind: "agent", in: "research", role: "worker" } },
+    edges: [{ kind: "talks", from: "shane", to: "research-lead" }, { kind: "spawns", from: "research-lead", to: "research-scout" }] },
+];
+const graphAt = (clock) => GROWTH.filter((g) => g.at <= clock).reduce((acc, g) => ({ nodes: { ...acc.nodes, ...g.nodes }, edges: [...acc.edges, ...g.edges] }), BASE_GRAPH);
+
+const MAPPING = {
+  key: "slices",
+  name: "Slices only",
+  rules: [
+    { when: { level: "slice" }, then: { sidebar: { as: "entry", rollup: "running" } } },
+    { when: { under: "slice", kind: ["agent", "pool"] }, then: { sidebar: { as: "rollup" }, strip: { as: "card", size: "short" } } },
+    { when: { kind: ["queue", "machine", "schedule"] }, then: { sidebar: { as: "hidden" }, strip: { as: "hidden" } } },
+    { when: { kind: "human" }, then: { sidebar: { as: "hidden" } } },
+  ],
+};
+
+const Option = { of: (v) => (v === null || v === undefined || v === false ? [] : [v]) };
+const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const attr = (v) => esc(v).replace(/"/g, "&quot;");
+const act = (a) => `data-act="${attr(JSON.stringify(a))}"`;
+const cx = (...names) => names.filter(Boolean).join(" ");
+const uniq = (xs) => [...new Set(xs)];
+const dur = (secs) => secs < 60 ? `${secs}s` : secs < 3600 ? `${Math.floor(secs / 60)}m` : `${Math.floor(secs / 3600)}h ${Math.floor((secs % 3600) / 60)}m`;
+const hashParts = location.hash.slice(1).split(",");
+const flag = (word) => hashParts.includes(word);
+const hashValue = (key) => (hashParts.find((p) => p.startsWith(`${key}=`)) ?? "").slice(key.length + 1) || null;
+
+const ancestors = (g, id) => g.nodes[id].in ? [g.nodes[id].in, ...ancestors(g, g.nodes[id].in)] : [];
+const groupOf = (g, id) => ancestors(g, id).find((a) => g.nodes[a].kind === "group") ?? null;
+const labelOf = (g, id) => g.nodes[id]?.name ?? id;
+const crossesBoundary = (g, viewer, id) => [id, ...ancestors(g, id)].some((x) => g.nodes[x].boundary !== undefined && g.nodes[x].boundary !== g.nodes[viewer].boundary);
+const mayView = (g, viewer, id) => id in g.nodes && !crossesBoundary(g, viewer, id);
+const RUNNABLE = ["agent", "pool"];
+
+const MATCH = {
+  level: (ctx, id, v) => ctx.g.nodes[id].level === v,
+  under: (ctx, id, v) => ancestors(ctx.g, id).some((a) => ctx.g.nodes[a].level === v),
+  kind: (ctx, id, v) => [v].flat().includes(ctx.g.nodes[id].kind),
+};
+const matches = (ctx, when, id) => Object.entries(when).every(([k, v]) => MATCH[k](ctx, id, v));
+const SLOTS = ["sidebar", "strip"];
+const placeNode = (ctx, rules, id) => Object.fromEntries(SLOTS.flatMap((slot) =>
+  Option.of(rules.findIndex((r) => r.then[slot] && matches(ctx, r.when, id))).filter((i) => i >= 0).map((i) => [slot, { ...rules[i].then[slot], rule: i + 1 }])));
+
+const POOLS = { "storm-workers": ["storm-worker-1", "storm-worker-2", "storm-worker-3"] };
+const instancesOf = (g, live, id) => g.nodes[id].kind === "pool" ? live.pools[id] ?? [] : [id];
+const isRunning = (live, inst) => Boolean(live.status[inst]) && live.status[inst].state !== "asleep";
+
+const derive = (g, mapping, live, viewer) => {
+  const ctx = { g, viewer };
+  const ids = Object.keys(g.nodes).filter((id) => mayView(g, viewer, id));
+  const placed = Object.fromEntries(ids.map((id) => [id, placeNode(ctx, mapping.rules, id)]));
+  const entries = ids.filter((id) => placed[id].sidebar?.as === "entry");
+  const rolled = ids.filter((id) => placed[id].sidebar?.as === "rollup").map((id) => ({ id, into: ancestors(g, id).find((a) => entries.includes(a)) ?? null }));
+  const membersOf = (id) => rolled.filter((r) => r.into === id && RUNNABLE.includes(g.nodes[r.id].kind)).map((r) => r.id);
+  const instances = (id) => membersOf(id).flatMap((m) => instancesOf(g, live, m));
+  return {
+    sidebar: entries.map((id) => ({ id, members: membersOf(id), instances: instances(id), running: instances(id).filter((i) => isRunning(live, i)).length })),
+    strip: Object.fromEntries(entries.map((id) => [id, ids.filter((x) => placed[x].strip?.as === "card" && groupOf(g, x) === id).flatMap((x) => instancesOf(g, live, x))])),
+    rolled,
+    hidden: ids.flatMap((id) => SLOTS.filter((slot) => placed[id][slot]?.as === "hidden").map(() => id)),
+    withheld: Object.keys(g.nodes).filter((id) => !ids.includes(id)),
+  };
+};
+
+const checkView = (g, view, viewer) => {
+  const shown = [...view.sidebar.map((e) => e.id), ...Object.keys(view.strip).flatMap((k) => view.strip[k]).map((i) => ownerOf(i))];
+  const visible = Object.keys(g.nodes).filter((id) => mayView(g, viewer, id));
+  const counted = view.rolled.filter((r) => r.into !== null).map((r) => r.id);
+  const unplaced = visible.filter((id) => !shown.includes(id) && !counted.includes(id) && !view.hidden.includes(id)).map((id) => `${id} is not placed and no rule hides it`);
+  const leaks = uniq(shown).filter((id) => !mayView(g, viewer, id)).map((id) => `${id} appears, but authority hides it`);
+  return { ok: unplaced.length + leaks.length === 0, failures: [...unplaced, ...leaks] };
+};
+
+const HEADS = {
+  mega: ["....dddd....", "..ddhhhhdd..", ".dhhhhaahhd.", ".dhhhhaahhd.", "dhhddddddhhd", "dhdwesswedhd", "dhdwesswedhd", "dhdssssssdhd", "dhdssddssdhd", ".ddhssssdhd.", "..dddddddd..", "............"],
+  visor: [".....dd.....", ".....ad.....", "..dddddddd..", ".dhhhhhhhhd.", ".dhddddddhd.", ".dhdweewdhd.", ".dhddddddhd.", ".dhhhhhhhhd.", ".dhhsdsdhhd.", "..dddddddd..", "...dh..hd...", "............"],
+  round: ["...dddddd...", "..dhhhhhhd..", ".dhhaahhhhd.", "dhhhhhhhhhhd", "dhwwwhhwwwhd", "dhweehheewhd", "dhhhhhhhhhhd", "dhhhsssshhhd", ".dhhhhhhhhd.", "..dddddddd..", "....d..d....", "............"],
+  spike: ["..d......d..", "..dd....dd..", "..dhddddhd..", ".dhhhhhhhhd.", "dhhhaahhhhhd", "dhddddddddhd", "dhdwesswedhd", "dhdssssssdhd", "dhdssddssdhd", ".dhdssssdhd.", "..dddddddd..", "............"],
+  cap: ["............", "...dddddd...", "..dhhhhhhd..", ".dhhhhhhaad.", "dddddddddddd", ".dswesswesd.", ".dssssssssd.", ".dsssddsssd.", "..dssssssd..", "...dddddd...", "....dhhd....", "............"],
+};
+const LOOKS = {
+  storm: { head: "spike", h: "#2f7fe0", a: "#9fe3ff", s: "#f6c9a0" },
+  homelab: { head: "cap", h: "#c29a1f", a: "#fff1b8", s: "#f6d2ad" },
+  media: { head: "mega", h: "#d9578a", a: "#ffd1e3", s: "#f6c9a0" },
+  research: { head: "spike", h: "#2a9d8f", a: "#c9fff6", s: "#f6d2ad" },
+  "storm-pm": { head: "mega", h: "#3b8cf0", a: "#a8e8ff", s: "#f6c9a0", harness: "claude-code" },
+  "storm-lead": { head: "visor", h: "#e07a2f", a: "#ffd7a8", s: "#ffe9cf", harness: "claude-code" },
+  "storm-worker-1": { head: "round", h: "#2f9e66", a: "#c6f5dc", s: "#e6fff1", harness: "claude-code" },
+  "storm-worker-2": { head: "cap", h: "#cf3f3f", a: "#ffd27a", s: "#f6c9a0", harness: "codex" },
+  "storm-worker-3": { head: "spike", h: "#7c55e6", a: "#e2d4ff", s: "#efe8ff", harness: "claude-code" },
+  "homelab-keeper": { head: "round", h: "#c29a1f", a: "#fff1b8", s: "#fff8dc", harness: "claude-code" },
+  "homelab-worker": { head: "visor", h: "#5f7590", a: "#dbe6f3", s: "#eef3f9", harness: "pi" },
+  "media-lead": { head: "mega", h: "#d9578a", a: "#ffd1e3", s: "#f6c9a0", harness: "claude-code" },
+  "media-encoder": { head: "round", h: "#2a9d8f", a: "#c9fff6", s: "#e6fffb", harness: "codex" },
+  "research-lead": { head: "cap", h: "#3fa7b5", a: "#d2f7fb", s: "#f6c9a0", harness: "claude-code" },
+  "research-scout": { head: "visor", h: "#9a6b3f", a: "#f5dcc0", s: "#fbeee0", harness: "claude-code" },
+};
+const robot = (id, px) => {
+  const a = LOOKS[id] ?? { head: "round", h: "#777", a: "#ccc", s: "#eee" };
+  const fill = { d: "#141821", h: a.h, a: a.a, s: a.s, w: "#ffffff", e: "#16213f" };
+  const rects = HEADS[a.head].flatMap((row, y) => [...row].map((ch, x) => fill[ch] ? `<rect x="${x}" y="${y}" width="1" height="1" fill="${fill[ch]}"/>` : ""));
+  return `<svg class="bot" width="${px}" height="${px}" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true">${rects.join("")}</svg>`;
+};
+const avatar = (who, px) => LOOKS[who] ? robot(who, px) : `<span class="me" style="width:${px}px;height:${px}px">S</span>`;
+
+const TIMELINES = {
+  "storm-pm": { base: 1260, steps: [[0, "working", "Keeping the primitives work moving"]] },
+  "storm-lead": { base: 754, steps: [[0, "working", "Reviewing the event log PR"]] },
+  "storm-worker-1": { base: 1930, steps: [[0, "working", ""]] },
+  "storm-worker-2": { base: 412, steps: [[0, "churning", ""], [24, "working", ""]] },
+  "storm-worker-3": { base: 0, steps: [[8, "starting", "Starting in a fresh worktree"], [11, "working", ""]] },
+  "homelab-keeper": { base: 330, steps: [[0, "working", "Rotating the Gitea runner token"]] },
+  "homelab-worker": { base: 1220, steps: [[0, "churning", "Pinning image digests for media"]] },
+  "media-lead": { base: 9100, steps: [[0, "asleep", "Nothing queued since Sunday's encodes"]] },
+  "media-encoder": { base: 2710, steps: [[0, "working", "Encoding Akira to AV1, 61%"]] },
+  "research-lead": { base: 0, steps: [[16, "starting", "Starting: compare terminal servers"], [18, "working", "Reading how Zellij keeps sessions alive"]] },
+  "research-scout": { base: 0, steps: [[20, "starting", "Starting in ~/code/storm"], [22, "working", "Cloning herdr-core and reach"]] },
+};
+const TICKETS = {
+  "ST-128": "Kernel branded ids", "ST-129": "Actor and clock helpers", "ST-130": "Lint fixtures runner",
+  "ST-131": "Event log as a plain SQL table", "ST-134": "no-casts lint fixture", "ST-136": "Gitea CI workflow",
+  "ST-137": "Work queue dead letter", "ST-138": "Topic fan-out for channels",
+};
+const DOING = { "storm-worker-1": "ST-131", "storm-worker-2": "ST-134", "storm-worker-3": "ST-136" };
+const WORKTREE = { "storm-worker-1": "storm/.wt/st-131", "storm-worker-2": "storm/.wt/st-134", "storm-worker-3": "storm/.wt/st-136" };
+
+const statusAt = (clock, id) => {
+  const t = TIMELINES[id];
+  const started = t.steps.filter(([at]) => at <= clock);
+  return Option.of(started[started.length - 1]).map(([at, state, on]) => ({
+    state,
+    on: on || (DOING[id] ? `${DOING[id]} ${TICKETS[DOING[id]]}` : "Waiting for the next ticket"),
+    since: t.base + clock - at,
+    fresh: t.steps[0][0] > 0 && clock - t.steps[0][0] < 6,
+  }))[0] ?? null;
+};
+const liveOf = (clock) => ({
+  status: Object.fromEntries(Object.keys(TIMELINES).map((id) => [id, statusAt(clock, id)])),
+  pools: Object.fromEntries(Object.entries(POOLS).map(([pool, ids]) => [pool, ids.filter((id) => statusAt(clock, id))])),
+});
+const ownerOf = (id) => Object.keys(POOLS).find((p) => POOLS[p].includes(id)) ?? id;
+const sliceOf = (g, id) => groupOf(g, ownerOf(id));
+const homeAgent = (g, slice, view) => (view.strip[slice] ?? []).find((i) => g.edges.some((e) => e.kind === "talks" && e.from === "shane" && e.to === ownerOf(i))) ?? (view.strip[slice] ?? [])[0];
+
+const FOLDED = [
+  ["storm-lead", "storm-worker-1", "Take ST-131: the event log as a plain SQL table, append-only, ids unique."],
+  ["storm-worker-1", "storm-lead", "Claimed ST-131. Worktree up, tests green on main."],
+  ["storm-lead", "storm-worker-2", "ST-134: the no-casts fixture misses generic casts."],
+  ["storm-worker-2", "storm-lead", "Reproduced. One report missing at line 14."],
+  ["storm-worker-1", "storm-lead", "Append and projection update commit in one transaction. Property test added."],
+  ["storm-lead", "storm-worker-1", "Good. Open the PR when the replay test passes."],
+  ["storm-worker-1", "storm-lead", "PR opened: primitives event log."],
+  ["storm-lead", "storm-pm", "Two PRs in review, a third worker starting on CI."],
+];
+const PM_TX = [
+  { type: "text", id: "m1", who: "Shane", time: "09:38", text: "Where are we on the primitives package?" },
+  { type: "text", id: "m2", who: "storm-pm", time: "09:38", text: "storm-lead has the workers on it. The event log and the work queue are in review; the state machine wrapper is next." },
+  { type: "folded", id: "f1", between: "storm-lead and the workers", items: FOLDED },
+  { type: "tool", id: "t1", tool: "Bash", summary: "bun run moon run primitives:test", output: [
+    ["t-dim", "$ bun run moon run primitives:test"],
+    ["t-ok", "  pass  EventLog appends rows and replays in order (4)"],
+    ["t-ok", "  pass  WorkQueue claims once per id (6)"],
+    ["", "  Tests 10 passed   1.41s"],
+  ] },
+  { type: "diff", id: "d1", file: "packages/primitives/src/WorkQueue.ts", add: 3, del: 1, lines: [
+    ["hunk", "@@ -18,7 +18,9 @@ export const WorkQueue"],
+    ["", "  const take = Effect.fn(\"WorkQueue.take\")(function* (queue: QueueName) {"],
+    ["del", "    return yield* store.take(queue)"],
+    ["add", "    const item = yield* store.take(queue)"],
+    ["add", "    yield* Effect.annotateCurrentSpan(\"item\", item.id)"],
+    ["add", "    return item"],
+    ["", "  })"],
+  ] },
+  { type: "image", id: "i1", who: "storm-pm", time: "09:41", text: "The first trace from the queue, after the span change:", caption: "trace.png, WorkQueue.take across 3 workers, 14 spans" },
+  { type: "todo", id: "td1", title: "Primitives, first cut", items: [
+    [true, "EventLog as a plain SQL table"], [true, "WorkQueue with claim once per id"], [true, "Inbox with wake rules"],
+    [false, "Machine with typed transitions"], [false, "Ask slot with a timeout"], [false, "Projection rebuilt on start"],
+  ] },
+  { type: "question", id: "q1", who: "storm-lead", text: "Should the work queue dead-letter after 3 or 5 retries?", options: ["3 retries", "5 retries", "Ask me each time"] },
+  { type: "secret", id: "k1", who: "storm-lead", name: "Gitea runner token", path: "shared/gitea/runner-token", text: "needs the Gitea runner token so the next worker can register the CI runner for ST-136." },
+];
+const otherTx = (clock, id) => {
+  const st = statusAt(clock, id);
+  return [
+    { type: "text", id: "a1", who: "Shane", time: "08:02", text: "What are you on?" },
+    { type: "text", id: "a2", who: id, time: "08:02", text: st ? `${st.on}.` : "Not started yet." },
+    { type: "tool", id: "a3", tool: "Read", summary: id.includes("worker") ? "packages/lint/house-rules.ts" : "AGENTS.md", output: [["t-dim", "Read 212 lines"]] },
+    { type: "tool", id: "a4", tool: "Bash", summary: "bun run check:affected", output: [["t-ok", "  pass  typecheck, lint, test"], ["t-dim", "  3 projects, 2 cached"]] },
+    { type: "text", id: "a5", who: id, time: "08:05", text: "Next is the full check, then I report up." },
+  ];
+};
+const blocksFor = (s, id) => [...(id === "storm-pm" ? PM_TX : otherTx(s.clock, id)), ...(s.sent[id] || [])];
+
+const shellFor = (id) => {
+  const dir = `~/code/${WORKTREE[id] ?? (sliceOf(graphAt(99), id) ?? "storm")}`;
+  const prompt = (cmd) => [["t-ok", "sth@STHDEV"], ["t-dim", ` ${dir} `], ["t-acc", "% "], ["", cmd]];
+  return [
+    [["t-dim", `zsh in ${id}'s worktree`]],
+    prompt("git log --oneline -3"),
+    [["t-warn", "e27e3ff "], ["", "Add mockup round 3"]],
+    [["t-warn", "8830528 "], ["", "Design page: the hierarchy is data"]],
+    [["t-warn", "f339962 "], ["", "Design page: the 20-graph gallery"]],
+    prompt("bun run check:affected"),
+    [["t-ok", "  pass "], ["", "primitives:typecheck  primitives:lint  primitives:test"]],
+    [["t-dim", "  Tasks 3 completed, 2 cached   2.1s"]],
+    prompt(""),
+  ];
+};
+
+const initialAgent = hashValue("agent");
+const initial = {
+  theme: flag("light") ? "light" : "dark",
+  clock: flag("later") ? 30 : 0,
+  slice: initialAgent ? sliceOf(graphAt(99), initialAgent) : "storm",
+  chat: initialAgent ?? "storm-pm",
+  term: flag("split") ? initialAgent ?? "storm-pm" : null,
+  focus: flag("split") ? "term" : "chat",
+  prefix: false,
+  help: flag("keys"),
+  drawer: flag("drawer"),
+  open: flag("open") ? { "storm-pm:f1": true } : {},
+  answers: {},
+  stored: {},
+  sent: {},
+  pending: null,
+  scrollTick: 0,
+};
+
+const screenOf = (s) => {
+  const g = graphAt(s.clock);
+  const live = liveOf(s.clock);
+  const view = derive(g, MAPPING, live, "shane");
+  return { g, live, view, law: checkView(g, view, "shane") };
+};
+
+const pickSlice = (s, slice) => ({ ...s, slice, chat: homeAgent(screenOf(s).g, slice, screenOf(s).view), drawer: false, focus: "chat" });
+const pickAgent = (s, id) => ({ ...s, chat: id, slice: sliceOf(screenOf(s).g, id), focus: "chat" });
+const stepAgent = (dir) => (s) => {
+  const team = screenOf(s).view.strip[s.slice] ?? [];
+  return team.length === 0 ? s : pickAgent(s, team[(team.indexOf(s.chat) + dir + team.length) % team.length]);
+};
+const stepSlice = (s) => {
+  const slices = screenOf(s).view.sidebar.map((e) => e.id);
+  return pickSlice(s, slices[(slices.indexOf(s.slice) + 1) % slices.length]);
+};
+const split = (s) => s.term ? { ...s, focus: "term" } : { ...s, term: s.chat, focus: "term" };
+const closeTerm = (s) => ({ ...s, term: null, focus: "chat" });
+const resolvePending = (s) => !s.pending ? s : {
+  ...s, pending: null, scrollTick: s.scrollTick + 1,
+  sent: { ...s.sent, [s.pending]: [...(s.sent[s.pending] || []), { type: "text", id: `r${s.clock}`, who: s.pending, time: "now", text: "Got it, folding that into what I'm doing." }] },
+};
+
+const PREFIX = {
+  "%": split,
+  x: closeTerm,
+  o: (s) => s.term ? { ...s, focus: s.focus === "chat" ? "term" : "chat" } : s,
+  n: stepAgent(1),
+  p: stepAgent(-1),
+  s: stepSlice,
+  d: (s) => ({ ...s, theme: s.theme === "dark" ? "light" : "dark" }),
+  "?": (s) => ({ ...s, help: true }),
+};
+
+const REDUCERS = {
+  noop: (s) => s,
+  tick: (s) => resolvePending({ ...s, clock: s.clock + 2 }),
+  slice: (s, a) => pickSlice(s, a.id),
+  agent: (s, a) => pickAgent(s, a.id),
+  drawer: (s) => ({ ...s, drawer: !s.drawer }),
+  theme: (s) => ({ ...s, theme: s.theme === "dark" ? "light" : "dark" }),
+  help: (s) => ({ ...s, help: !s.help, prefix: false }),
+  escape: (s) => ({ ...s, help: false, prefix: false, drawer: false }),
+  prefix: (s) => ({ ...s, prefix: true }),
+  prefixKey: (s, a) => (PREFIX[a.key] || ((x) => x))({ ...s, prefix: false }),
+  closeTerm,
+  focus: (s, a) => s.focus === a.pane ? s : { ...s, focus: a.pane },
+  toggle: (s, a) => ({ ...s, open: { ...s.open, [a.id]: !s.open[a.id] } }),
+  answer: (s, a) => ({ ...s, answers: { ...s.answers, [a.id]: a.value } }),
+  stored: (s, a) => ({ ...s, stored: { ...s.stored, [a.id]: true } }),
+  send: (s, a) => !a.text.trim() ? s : {
+    ...s, pending: a.agent, scrollTick: s.scrollTick + 1,
+    sent: { ...s.sent, [a.agent]: [...(s.sent[a.agent] || []), { type: "text", id: `u${s.clock}-${(s.sent[a.agent] || []).length}`, who: "Shane", time: "now", text: a.text.trim() }] },
+  },
+};
+const reduce = (s, a) => (REDUCERS[a.type] || ((x) => x))(s, a);
+
+const ICONS = {
+  send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 12l16-8-6 16-3-7z"/></svg>',
+  attach: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/></svg>',
+  menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+};
+
+const hlTs = (line) => line.replace(/("(?:[^"\\]|\\.)*")|\b(const|return|yield|function|export|import|from|type)\b|\b(\d+)\b|([A-Za-z_]\w*)(?=\()|([^"A-Za-z_\d]+|[A-Za-z_]\w*)/g,
+  (m, str, kw, num, call, rest) => str ? `<span class="s">${esc(str)}</span>` : kw ? `<span class="k">${kw}</span>` : num ? `<span class="n">${num}</span>` : call ? `<span class="c">${call}</span>` : esc(rest));
+const termLine = (parts) => parts.map(([c, t]) => c ? `<span class="${c}">${esc(t)}</span>` : esc(t)).join("");
+
+const SPANS = [[0, 0, 300, "WorkQueue.take", "#9ebcff"], [1, 12, 90, "store.take", "#6fdc9c"], [1, 110, 70, "annotate", "#f0b46a"], [2, 24, 60, "sql select", "#c8a6ff"], [2, 120, 62, "sql update", "#c8a6ff"], [3, 190, 96, "handler", "#6fdc9c"], [4, 200, 54, "append", "#f5c96b"], [4, 260, 42, "commit", "#f5c96b"]];
+const traceSvg = () => `<svg viewBox="0 0 320 112" role="img" aria-label="A trace waterfall of WorkQueue.take">
+<rect width="320" height="112" fill="#0a0a09"/>
+${[0, 80, 160, 240].map((x) => `<rect x="${x + 10}" y="0" width="0.5" height="112" fill="#2a2a26"/>`).join("")}
+${SPANS.map(([row, x, w, label, color]) => `<rect x="${x + 10}" y="${row * 20 + 8}" width="${w}" height="13" rx="2" fill="${color}" opacity="0.85"/><text x="${x + 14}" y="${row * 20 + 18}" font-size="8.5" font-family="monospace" fill="#0a0a09">${label}</text>`).join("")}
+</svg>`;
+
+const msg = (b) => `
+<div class="msg">
+  <div class="msg-av">${avatar(b.who, 28)}</div>
+  <div><div class="who">${esc(b.who)}<time>${esc(b.time)}</time></div><div>${esc(b.text)}</div></div>
+</div>`;
+const BLOCKS = {
+  text: (s, b) => msg(b),
+  tool: (s, b, key) => `
+<div class="blk">
+  <button class="blk-head" ${act({ type: "toggle", id: key })}><span class="${cx("chev", s.open[key] && "open")}">›</span><span class="pill">${esc(b.tool)}</span><span class="grow mono">${esc(b.summary)}</span><span class="ok-word">done</span></button>
+  ${s.open[key] ? `<pre class="code term-code">${b.output.map(([c, t]) => termLine([[c, t]])).join("\n")}</pre>` : ""}
+</div>`,
+  diff: (s, b) => `
+<div class="blk">
+  <div class="blk-head"><span class="pill">diff</span><span class="grow mono">${esc(b.file)}</span><span class="add-n">+${b.add}</span><span class="del-n">-${b.del}</span></div>
+  <pre class="code">${b.lines.map(([k, t]) => `<span class="${cx("dl", k)}"><span class="sig">${k === "add" ? "+" : k === "del" ? "-" : " "}</span>${k === "hunk" ? esc(t) : hlTs(t)}</span>`).join("")}</pre>
+</div>`,
+  image: (s, b) => `${msg(b)}
+<div class="blk"><div class="shot">${traceSvg()}</div><div class="shot-cap">${esc(b.caption)}</div></div>`,
+  todo: (s, b) => `
+<div class="blk">
+  <div class="blk-head"><span class="pill">plan</span><span class="grow">${esc(b.title)}</span><span class="muted mono">${b.items.filter(([d]) => d).length} of ${b.items.length}</span></div>
+  <ul class="todo">${b.items.map(([d, t]) => `<li class="${d ? "done" : ""}"><span class="${cx("tick", d && "on")}">${d ? ICONS.check : ""}</span>${esc(t)}</li>`).join("")}</ul>
+</div>`,
+  question: (s, b, key) => `
+<div class="blk ask">
+  <div class="ask-q">${avatar(b.who, 20)}<span><b class="strong">${esc(b.who)}</b> asks: ${esc(b.text)}</span></div>
+  ${s.answers[key] ? `<div class="muted">You answered <b class="strong">${esc(s.answers[key])}</b>.</div>` : `<div class="opts">${b.options.map((o, i) => `<button class="${cx("btn", i === 0 && "primary")}" ${act({ type: "answer", id: key, value: o })}>${esc(o)}</button>`).join("")}</div>`}
+</div>`,
+  secret: (s, b, key) => `
+<div class="blk ask">
+  <div class="ask-q">${avatar(b.who, 20)}<span><b class="strong">${esc(b.who)}</b> ${esc(b.text)}</span></div>
+  ${s.stored[key] ? `<div class="stored">${ICONS.lock}<span>${esc(b.name)} stored in OpenBao at <span class="mono">${esc(b.path)}</span>. It is never shown again.</span></div>` : `<div class="secret-row"><input type="password" id="secret-${attr(b.id)}" data-keep autocomplete="off" placeholder="${attr(b.name)}" aria-label="${attr(b.name)}"><button class="btn primary" ${act({ type: "storeSecret", id: key, input: `secret-${b.id}` })}>Store it</button></div>`}
+</div>`,
+  folded: (s, b, key) => `
+<button class="fold" ${act({ type: "toggle", id: key })}><span class="${cx("chev", s.open[key] && "open")}">›</span>${b.items.length} messages between ${esc(b.between)}</button>
+${s.open[key] ? `<div class="fold-list">${b.items.map(([f, t, m]) => `<div class="fold-row">${avatar(f, 16)}<span class="mono muted">${esc(f)} to ${esc(t)}</span><span>${esc(m)}</span></div>`).join("")}</div>` : ""}`,
+};
+
+const chatPane = (s) => `
+<section class="${cx("pane", s.focus === "chat" && "focus")}" ${act({ type: "focus", pane: "chat" })}>
+  <div class="tx" id="tx" data-scroll>
+    <div class="tx-inner">
+      ${blocksFor(s, s.chat).map((b) => BLOCKS[b.type](s, b, `${s.chat}:${b.id}`)).join("")}
+      ${s.pending === s.chat ? `<div class="typing">${esc(s.chat)} is typing<i></i><i></i><i></i></div>` : ""}
+    </div>
+  </div>
+  <div class="composer"><div class="composer-box">
+    <button class="icon-btn" title="Attach" aria-label="Attach a file">${ICONS.attach}</button>
+    <textarea id="composer" data-keep data-agent="${attr(s.chat)}" rows="1" placeholder="Message ${attr(s.chat)}"></textarea>
+    <button class="icon-btn send" ${act({ type: "sendFrom", input: "composer", agent: s.chat })} aria-label="Send">${ICONS.send}</button>
+  </div></div>
+</section>`;
+const termPane = (s) => `
+<section class="${cx("pane term-pane", s.focus === "term" && "focus")}" ${act({ type: "focus", pane: "term" })}>
+  <div class="pane-head">${avatar(s.term, 14)}<b>zsh</b><span class="grow">${esc(s.term)}</span><button class="icon-btn tiny" ${act({ type: "closeTerm" })} title="Close (Ctrl+A x)" aria-label="Close terminal">${ICONS.close}</button></div>
+  <div class="term" id="term" data-scroll>${shellFor(s.term).map(termLine).join("\n")}<span class="cursor"></span></div>
+</section>`;
+
+const slice = (ctx, e) => {
+  const lead = e.instances.map((i) => ctx.live.status[i]).find((st) => st && st.state !== "asleep") ?? ctx.live.status[e.instances[0]];
+  const fresh = GROWTH.some((g) => e.id in g.nodes && ctx.s.clock - g.at < 6);
+  return `
+<button class="${cx("slice", ctx.s.slice === e.id && "on", fresh && "fresh")}" ${act({ type: "slice", id: e.id })}>
+  ${robot(e.id, 34)}
+  <span class="sl-top"><span class="sl-name">${esc(labelOf(ctx.g, e.id))}</span><span class="sl-heads">${e.instances.map((i) => `<span title="${attr(i)}" style="opacity:${isRunning(ctx.live, i) ? 1 : 0.35}">${robot(i, 14)}</span>`).join("")}</span></span>
+  <span class="sl-roll"><span class="dot ${e.running ? "st-working" : "st-asleep"}"></span>${e.running} ${e.running === 1 ? "agent" : "agents"} running</span>
+  <span class="sl-now">${esc(lead ? lead.on : "Nothing running")}</span>
+</button>`;
+};
+const sidebar = (ctx) => `
+<aside class="${cx("side", ctx.s.drawer && "open")}">
+  <div class="side-top"><span class="brand">STORM</span><span class="grow"></span><span class="mono muted" style="font-size:11.5px">STHDEV</span></div>
+  <nav class="slices" id="slices" data-scroll aria-label="Slices">${ctx.view.sidebar.map((e) => slice(ctx, e)).join("")}</nav>
+  <div class="side-foot"><button class="icon-btn" ${act({ type: "theme" })} title="Light or dark" aria-label="Light or dark">${ICONS.moon}</button></div>
+</aside>
+${ctx.s.drawer ? `<div class="scrim" ${act({ type: "drawer" })}></div>` : ""}`;
+
+const card = (ctx, inst) => {
+  const st = ctx.live.status[inst];
+  return `
+<button class="${cx("card", ctx.s.chat === inst && "on", st && st.fresh && "fresh")}" ${act({ type: "agent", id: inst })}>
+  ${robot(inst, 26)}
+  <span class="card-top"><span class="card-name">${esc(inst)}</span><span class="card-time">${st ? dur(st.since) : ""}</span></span>
+  <span class="card-on"><span class="dot st-${st ? st.state : "none"}"></span><span class="txt">${esc(st ? st.on : "Not started")}</span></span>
+</button>`;
+};
+
+const keysDialog = () => `
+<div class="overlay" ${act({ type: "escape" })}>
+  <div class="dialog" role="dialog" aria-label="Keys" ${act({ type: "noop" })}>
+    <h2>Keys</h2>
+    <p class="muted">Like tmux: press <kbd>Ctrl</kbd> <kbd>a</kbd>, let go, then a key.</p>
+    <dl>
+      <dt><kbd>^a</kbd> <kbd>%</kbd></dt><dd>Split: a terminal opens beside this chat</dd>
+      <dt><kbd>^a</kbd> <kbd>x</kbd></dt><dd>Close the terminal</dd>
+      <dt><kbd>^a</kbd> <kbd>o</kbd></dt><dd>Move between chat and terminal</dd>
+      <dt><kbd>^a</kbd> <kbd>n</kbd> <kbd>p</kbd></dt><dd>Next or previous agent in this slice</dd>
+      <dt><kbd>^a</kbd> <kbd>s</kbd></dt><dd>Next slice</dd>
+      <dt><kbd>^a</kbd> <kbd>d</kbd></dt><dd>Light or dark</dd>
+      <dt><kbd>?</kbd></dt><dd>This list</dd>
+    </dl>
+    <button class="btn primary" ${act({ type: "escape" })}>Done</button>
+  </div>
+</div>`;
+
+const view = (s) => {
+  const ctx = { s, ...screenOf(s) };
+  const entry = ctx.view.sidebar.find((e) => e.id === s.slice) ?? { running: 0, instances: [] };
+  const team = ctx.view.strip[s.slice] ?? [];
+  return `
+<div class="app" data-mapping="${MAPPING.key}" data-law="${ctx.law.ok ? "holds" : attr(ctx.law.failures.join("; "))}">
+  ${sidebar(ctx)}
+  <main class="main">
+    <div class="head">
+      <button class="icon-btn mob" ${act({ type: "drawer" })} aria-label="Slices">${ICONS.menu}</button>
+      <span class="head-name">${esc(labelOf(ctx.g, s.slice))}</span>
+      <span class="head-roll">${entry.running} of ${entry.instances.length} agents running</span>
+    </div>
+    <div class="team" aria-label="Team">${team.map((i) => card(ctx, i)).join("")}</div>
+    <div class="${cx("panes", s.term && "split")}">${chatPane(s)}${s.term ? termPane(s) : ""}</div>
+    ${s.prefix ? '<kbd class="prefix">^a</kbd>' : ""}
+  </main>
+</div>
+${s.help ? keysDialog() : ""}`;
+};
+
+const root = document.getElementById("root");
+const post = (a) => window.postMessage({ storm: a }, "*");
+const byId = (id) => document.getElementById(id);
+const snapshot = () => ({
+  focus: document.activeElement && document.activeElement.id ? document.activeElement.id : null,
+  values: [...document.querySelectorAll("[data-keep]")].map((el) => [el.id, el.value]),
+  scrolls: [...document.querySelectorAll("[data-scroll]")].map((el) => [el.id, el.scrollTop]),
+});
+const restore = (snap, toEnd) => {
+  snap.values.forEach(([id, v]) => Option.of(byId(id)).forEach((el) => { el.value = v; }));
+  snap.scrolls.forEach(([id, top]) => Option.of(byId(id)).forEach((el) => el.scrollTo(0, top)));
+  Option.of(toEnd && byId("tx")).forEach((el) => el.scrollTo(0, el.scrollHeight));
+  Option.of(snap.focus && byId(snap.focus)).forEach((el) => el.focus({ preventScroll: true }));
+};
+const takeValue = (id) => Option.of(byId(id)).map((el) => {
+  const v = el.value;
+  el.value = "";
+  return v;
+})[0] ?? "";
+const BOUNDARY = {
+  sendFrom: (a) => ({ type: "send", agent: a.agent, text: takeValue(a.input) }),
+  storeSecret: (a) => takeValue(a.input).length > 0 ? { type: "stored", id: a.id } : null,
+};
+const translate = (a) => (BOUNDARY[a.type] || ((x) => x))(a);
+const keyAction = (s, e) => {
+  const inField = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
+  if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return null;
+  if (e.ctrlKey && e.key === "a" && (!inField || e.target.value === "")) return { type: "prefix" };
+  if (s.prefix) return { type: "prefixKey", key: e.key };
+  if (e.key === "Escape") return { type: "escape" };
+  if (!inField && e.key === "?") return { type: "help" };
+  if (e.target.id === "composer" && e.key === "Enter" && !e.shiftKey) return { type: "sendFrom", input: "composer", agent: e.target.dataset.agent };
+  if (e.target.type === "password" && e.key === "Enter") return { type: "storeSecret", id: `storm-pm:${e.target.id.slice(7)}`, input: e.target.id };
+  return null;
+};
+
+const mount = () => {
+  const run = (s, prev) => {
+    const snap = snapshot();
+    document.documentElement.setAttribute("data-theme", s.theme);
+    root.innerHTML = view(s);
+    restore(snap, s.scrollTick !== prev.scrollTick || s.chat !== prev.chat);
+    window.onmessage = (e) => Option.of(e.data && e.data.storm).map((a) => reduce(s, a)).filter((next) => next !== s).forEach((next) => run(next, s));
+    document.onclick = (e) => Option.of(e.target.closest("[data-act]")).forEach((el) => Option.of(translate(JSON.parse(el.dataset.act))).forEach(post));
+    window.onkeydown = (e) => Option.of(keyAction(s, e)).forEach((a) => {
+      e.preventDefault();
+      Option.of(translate(a)).forEach(post);
+    });
+  };
+  run(initial, { ...initial, scrollTick: -1 });
+  setInterval(() => post({ type: "tick" }), 2000);
+};
+mount();
+</script>
+</body>
+</html>
