@@ -10,7 +10,7 @@ const serverSide = [
 ]
 
 const contexts =
-  /\/packages\/(graph|sessions|comms|work|artifacts|timeline|inbox|kernel)\/src\/(Fake|Handlers|Sessions|Graph|TerminalsFake|Terminals|Flow)/
+  /\/packages\/(graph|sessions|comms|work|artifacts|timeline|inbox|kernel)\/src\/(Fake|Handlers|Sessions|Graph|TerminalsFake|Terminals|Flow|keeper\/)/
 
 const isServerSide = (id: string): boolean => serverSide.some((part) => id.includes(part)) || contexts.test(id)
 

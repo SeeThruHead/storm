@@ -1,7 +1,7 @@
 import { KeyPopup } from "@storm/design-system/components/KeyPopup.tsx"
 import { ThemeStyle } from "@storm/design-system/components/ThemeStyle.tsx"
 import { Effect, Option } from "effect"
-import { Events, Reactive, Show, compose, withEffectProps, withProps } from "spar"
+import { Events, Handle, Reactive, Show, compose, withEffectProps, withProps } from "spar"
 import { currentScreen } from "./Derive.ts"
 import type { Screen } from "./Layout.ts"
 import { bindings, isPrefix, keyGroups, pressed } from "./Keys.ts"
@@ -20,6 +20,7 @@ export const Shell = compose(
       const live = yield* Live
       const api = yield* StormApi
       const prefix = Reactive.map(live.state, (state) => state.viewer.prefix)
+      const keys = yield* Handle.make
       const run = (press: string) =>
         Effect.andThen(
           live.commands.prefixSet(false),
@@ -28,7 +29,8 @@ export const Shell = compose(
       const onKey = Effect.fnUntraced(function* (event: KeyboardEvent) {
         if (isPrefix(event)) {
           yield* Effect.sync(() => event.preventDefault())
-          return yield* live.commands.prefixSet(true)
+          yield* live.commands.prefixSet(true)
+          return yield* Handle.focus(keys)
         }
         const waiting = yield* prefix.get
         if (!waiting || ignored(event.key)) return
@@ -38,6 +40,7 @@ export const Shell = compose(
       yield* Events.onDocument("keydown", onKey)
       return {
         prefix,
+        keys,
         theme: Reactive.map(live.state, (state) => state.viewer.theme),
         screen: yield* Reactive.mapBy(
           (screen: Screen) => screen.name,
@@ -55,7 +58,7 @@ export const Shell = compose(
     <ThemeStyle />
     {props.screen}
     <Show when={props.prefix}>
-      <div class="keys-layer">
+      <div class="keys-layer" tabIndex={-1} ref={props.keys}>
         <KeyPopup prefix="Ctrl+A" groups={groups} onKey={props.onPress} />
       </div>
     </Show>

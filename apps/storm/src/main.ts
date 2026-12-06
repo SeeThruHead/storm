@@ -35,7 +35,7 @@ const server = Layer.unwrap(
   Effect.gen(function* () {
     const { port, hostname, dist, backend, real } = yield* settings
     const claude = yield* agents
-    const backing = backend === "real" ? Real.layer({ ...real, agents: claude }) : Fakes.layer
+    const backing = backend === "real" ? Real.layer({ ...real, agents: claude }) : Fakes.withKeeper(real)
 
     return HttpRouter.serve(Layer.mergeAll(Api.routes, Client.routes(dist))).pipe(
       Layer.provide(backing),
