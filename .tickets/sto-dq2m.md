@@ -1,6 +1,6 @@
 ---
 id: sto-dq2m
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T04:42:53Z
