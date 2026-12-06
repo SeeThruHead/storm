@@ -19,6 +19,8 @@ import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as AgentKind from "./AgentKind.ts"
 import * as Secrets from "./Secrets.ts"
+import * as Tokens from "./Tokens.ts"
+import * as Vault from "@storm/identity/Vault.ts"
 import * as AgentStates from "./AgentStates.ts"
 import * as AgentSessions from "./AgentSessions.ts"
 import * as Keeper from "./Keeper.ts"
@@ -76,8 +78,12 @@ const live = Effect.fn("Real.live")(function* (settings: Settings, claude: Optio
   )
 
   const inbox = LogInbox.layer.pipe(Layer.provide(nodes))
+  const tokens = Tokens.layer.pipe(
+    Layer.provide(Vault.files(path.join(settings.data, "secrets"))),
+    Layer.provide(nodes)
+  )
 
-  return Layer.mergeAll(timeline, sessions, inbox, Comms.layer, Work.layer, Artifacts.layer)
+  return Layer.mergeAll(timeline, sessions, inbox, tokens, Comms.layer, Work.layer, Artifacts.layer)
 })
 
 const composed = (settings: Settings, claude: Option.Option<Layer.Layer<ClaudeCode>>) =>

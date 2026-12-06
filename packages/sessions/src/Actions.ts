@@ -1,3 +1,4 @@
+import { Identified } from "@storm/framework/Identity.ts"
 import * as Action from "@storm/framework/Action.ts"
 import { EntryId, NodeName, SessionId } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
@@ -64,4 +65,4 @@ export const SessionsActions = Action.group(
   WatchTranscript,
   AnswerQuestion,
   StoreSecret
-)
+).middleware(Identified)

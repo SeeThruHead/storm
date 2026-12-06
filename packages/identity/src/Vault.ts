@@ -1,5 +1,5 @@
 import type { NodeName } from "@storm/kernel/Ids.ts"
-import { Context, Effect, FileSystem, Layer, Path, Redacted, Ref, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Path, Redacted, Schema } from "effect"
 
 export const SecretName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_-]{0,63}$/)).pipe(
   Schema.brand("SecretName")
@@ -50,22 +50,3 @@ export const files = (root: string) =>
       return Vault.of({ path, put, read })
     })
   )
-
-const memoryPath = (agent: NodeName, name: SecretName) => `memory:${agent}/${name}`
-
-export const memory = Layer.effect(
-  Vault,
-  Effect.gen(function* () {
-    const kept = yield* Ref.make<ReadonlyMap<string, Redacted.Redacted>>(new Map())
-
-    return Vault.of({
-      path: memoryPath,
-      put: (agent, name, value) => Ref.update(kept, (all) => new Map([...all, [memoryPath(agent, name), value]])),
-      read: (agent, name) =>
-        Ref.get(kept).pipe(
-          Effect.flatMap((all) => Effect.fromNullishOr(all.get(memoryPath(agent, name)))),
-          Effect.mapError(() => new VaultUnavailable({ message: `No secret named ${name} for ${agent}` }))
-        )
-    })
-  })
-)

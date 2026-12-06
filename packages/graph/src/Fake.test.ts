@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { owner } from "@storm/kernel/Actor.testing.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Duration, Effect, Fiber, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -116,10 +117,10 @@ describe("the Graph fake", () => {
           Effect.forkScoped
         )
         yield* TestClock.adjust(Duration.millis(1))
-        const sent = yield* graph.sendFromWindow(NodeName.make("storm-window"), "ship the sidebar")
+        const sent = yield* graph.sendFromWindow(NodeName.make("storm-window"), "ship the sidebar", owner)
         yield* TestClock.adjust(Duration.times(Fake.answerDelay, 3))
         const seen = yield* Fiber.join(watching)
-        const refused = yield* Effect.flip(graph.sendFromWindow(NodeName.make("shane"), "hello"))
+        const refused = yield* Effect.flip(graph.sendFromWindow(NodeName.make("shane"), "hello", owner))
 
         assert.deepStrictEqual(
           sent.map((message) => message.to),
@@ -173,14 +174,17 @@ describe("the Graph fake", () => {
       const reviewer = NodeName.make("storm-reviewer")
       const edge = { kind: "talks", from: NodeName.make("storm-lead"), to: reviewer } as const
 
-      yield* graph.apply({
-        _tag: "AddNode",
-        name: reviewer,
-        node: { _tag: "Agent", in: NodeName.make("storm"), role: Role.make("reviewer") }
-      })
-      const wired = yield* graph.apply({ _tag: "Connect", edge })
-      const removed = yield* graph.apply({ _tag: "RemoveNode", name: reviewer })
-      const refused = yield* Effect.flip(graph.apply({ _tag: "Connect", edge }))
+      yield* graph.apply(
+        {
+          _tag: "AddNode",
+          name: reviewer,
+          node: { _tag: "Agent", in: NodeName.make("storm"), role: Role.make("reviewer") }
+        },
+        owner
+      )
+      const wired = yield* graph.apply({ _tag: "Connect", edge }, owner)
+      const removed = yield* graph.apply({ _tag: "RemoveNode", name: reviewer }, owner)
+      const refused = yield* Effect.flip(graph.apply({ _tag: "Connect", edge }, owner))
       const seen = yield* Fiber.join(watching)
       const now = yield* graph.definition
 

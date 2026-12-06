@@ -135,7 +135,9 @@ const said = (key: string, who: NodeName, text: string, at: DateTime.Utc, mine: 
 const fromMessage =
   (window: NodeName) =>
   (message: MessageSent): Timed =>
-    said(messageKey(message), message.from, message.text, message.at, message.from === window)
+    message.sender?._tag === "Node"
+      ? said(messageKey(message), message.sender.node, message.text, message.at, false)
+      : said(messageKey(message), message.from, message.text, message.at, message.from === window)
 
 type ToolEntry = Extract<TranscriptEntry, { readonly _tag: "ToolCall" }>
 
@@ -167,17 +169,32 @@ const chatter = (who: NodeName, key: string, at: DateTime.Utc, from: string, to:
   item: { _tag: "Chatter", key, who, lines: [{ key, from, to, text }] }
 })
 
-const letterHead = /^([a-z0-9][a-z0-9-]*(?: \(again\))?): /
+const letterHead = /^([a-z0-9][a-z0-9-]*(?: \(again\))?)(?: \(typed by ([a-z0-9][a-z0-9-]*)\))?: /
 
-const sender = (text: string): { readonly from: string; readonly rest: string } | null => {
-  const head = letterHead.exec(text)?.[1]
-  return head === undefined ? null : { from: head, rest: text.slice(head.length + 2) }
+const readNode = Schema.decodeUnknownOption(NodeName)
+
+type Heard = { readonly from: string; readonly by: Option.Option<NodeName>; readonly rest: string }
+
+const sender = (text: string): Heard | null => {
+  const head = letterHead.exec(text)
+  const from = head?.[1]
+  if (head === null || from === undefined) return null
+
+  return { from, by: readNode(head[2]), rest: text.slice(head[0].length) }
 }
 
-const userTurn = ({ window, agent }: Context, entry: Extract<TranscriptEntry, { readonly _tag: "UserTurn" }>) => {
+type UserEntry = Extract<TranscriptEntry, { readonly _tag: "UserTurn" }>
+
+const fromWindow = (window: NodeName, entry: UserEntry, heard: Heard): Timed =>
+  Option.match(heard.by, {
+    onNone: () => said(entry.id, window, heard.rest, entry.at, true),
+    onSome: (typist) => said(entry.id, typist, heard.rest, entry.at, false)
+  })
+
+const userTurn = ({ window, agent }: Context, entry: UserEntry) => {
   const heard = sender(entry.text)
   if (heard === null || heard.from.endsWith(againMark)) return []
-  if (heard.from === window) return [said(entry.id, window, heard.rest, entry.at, true)]
+  if (heard.from === window) return [fromWindow(window, entry, heard)]
   return [chatter(agent, entry.id, entry.at, heard.from, agent, heard.rest)]
 }
 

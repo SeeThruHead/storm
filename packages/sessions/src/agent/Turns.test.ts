@@ -5,8 +5,8 @@ import * as Turns from "./Turns.ts"
 
 describe("Turns", () => {
   it.prop(
-    "reads back exactly who sent a prompt, what they said and whether it came again",
-    { from: NodeName, text: Schema.String, again: Schema.Boolean },
+    "reads back exactly who sent a prompt, who typed it, what they said and whether it came again",
+    { from: NodeName, text: Schema.String, again: Schema.Boolean, by: Schema.optionalKey(NodeName) },
     (said) => {
       assert.deepStrictEqual(Turns.heard(Turns.prompt(said)), Option.some(said))
     }

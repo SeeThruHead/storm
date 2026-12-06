@@ -1,3 +1,4 @@
+import { Actor } from "@storm/kernel/Actor.ts"
 import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { FactKind } from "@storm/primitives/Fact.ts"
 import type { StoredFact } from "@storm/primitives/Fact.ts"
@@ -12,7 +13,8 @@ export const MessageSent = Schema.TaggedStruct("MessageSent", {
   to: NodeName,
   along: EdgeKind,
   text: Schema.NonEmptyString,
-  id: Schema.optionalKey(MessageId)
+  id: Schema.optionalKey(MessageId),
+  sender: Schema.optionalKey(Actor)
 })
 
 export const ItemEnqueued = Schema.TaggedStruct("ItemEnqueued", {

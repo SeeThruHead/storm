@@ -1,4 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
+import { NodeActor } from "@storm/kernel/Actor.ts"
+import { owner } from "@storm/kernel/Actor.testing.ts"
 import { EntryId, NodeName } from "@storm/kernel/Ids.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { DateTime, Schema } from "effect"
@@ -106,6 +108,20 @@ describe("thread", () => {
     assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries }, [])), [
       "me: Are you there?",
       "chatter: storm-lead>storm-pm Status?"
+    ])
+  })
+
+  it("shows a message an agent typed into the window as that agent, live and after a reload, never as Shane", () => {
+    const typed = { ...sent(window, pm, "Testing the chat", 1), sender: NodeActor.make({ node: lead }) }
+    const byShane = { ...sent(window, pm, "Thanks", 2), sender: owner }
+    const entries: ReadonlyArray<TranscriptEntry> = [
+      { _tag: "UserTurn", id: entryId(1), at: at(3), text: "storm-window (typed by storm-lead): After the reload" }
+    ]
+
+    assert.deepStrictEqual(shape(thread(window, [typed, byShane], { agent: pm, session: null, entries }, [])), [
+      "storm-lead: Testing the chat",
+      "me: Thanks",
+      "storm-lead: After the reload"
     ])
   })
 

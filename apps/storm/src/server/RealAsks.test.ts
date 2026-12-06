@@ -2,6 +2,7 @@ import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { client, serve } from "@storm/framework/Server.testing.ts"
 import { Graph } from "@storm/graph/Graph.ts"
+import { owner } from "@storm/kernel/Actor.testing.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
@@ -110,14 +111,14 @@ describe("questions and secrets in the real composition", () => {
           const [conversation] = yield* sessions.sessions(stormPm)
           const opened = yield* Effect.fromNullishOr(conversation)
 
-          yield* storm.sendFromWindow(window, "Where should the picker go?")
+          yield* storm.sendFromWindow(window, "Where should the picker go?", owner)
           const question = yield* firstOf(sessions.transcript(opened.id), "Question")
           const whileAsking = yield* sessions.agents
           const unanswered = yield* Ref.get(claude.results)
-          yield* sessions.answer(opened.id, question.id, "Composer")
+          yield* sessions.answer(opened.id, question.id, "Composer", owner)
           const answered = yield* firstOf(sessions.transcript(opened.id), "Answered")
           const results = yield* eventually(Ref.get(claude.results), (all) => all.length >= 1)
-          const twice = yield* Effect.flip(sessions.answer(opened.id, question.id, "Rail"))
+          const twice = yield* Effect.flip(sessions.answer(opened.id, question.id, "Rail", owner))
 
           assert.deepStrictEqual([question.question, question.options], ["Rail or composer?", ["Rail", "Composer"]])
           assert.deepStrictEqual(
@@ -226,7 +227,7 @@ describe("a late answer to an agent Shane is not wired to", () => {
           const [conversation] = yield* sessions.sessions(worker)
           const opened = yield* Effect.fromNullishOr(conversation)
 
-          yield* storm.sendFromWindow(window, "Get the worker on the picker.")
+          yield* storm.sendFromWindow(window, "Get the worker on the picker.", owner)
           const question = yield* firstOf(sessions.transcript(opened.id), "Question")
 
           return { session: opened.id, question: question.id }
@@ -235,7 +236,7 @@ describe("a late answer to an agent Shane is not wired to", () => {
         const refused = yield* Effect.gen(function* () {
           const sessions = yield* Sessions
           const expired = yield* firstOf(sessions.transcript(asked.session), "AskExpired")
-          const refusal = yield* Effect.flip(sessions.answer(asked.session, asked.question, "main"))
+          const refusal = yield* Effect.flip(sessions.answer(asked.session, asked.question, "main", owner))
 
           return { expired, refusal }
         }).pipe(Effect.provide(composed))
@@ -276,7 +277,7 @@ describe("a late answer to an agent wired to Shane's window", () => {
           const [conversation] = yield* sessions.sessions(stormPm)
           const opened = yield* Effect.fromNullishOr(conversation)
 
-          yield* storm.sendFromWindow(window, "Can we ship the picker?")
+          yield* storm.sendFromWindow(window, "Can we ship the picker?", owner)
           const question = yield* firstOf(sessions.transcript(opened.id), "Question")
 
           return { session: opened.id, question: question.id }
@@ -285,7 +286,7 @@ describe("a late answer to an agent wired to Shane's window", () => {
         const heard = yield* Effect.gen(function* () {
           const sessions = yield* Sessions
           yield* firstOf(sessions.transcript(asked.session), "AskExpired")
-          yield* sessions.answer(asked.session, asked.question, "Yes, today")
+          yield* sessions.answer(asked.session, asked.question, "Yes, today", owner)
           const answered = yield* firstOf(sessions.transcript(asked.session), "Answered")
           const results = yield* eventually(Ref.get(claude.results), (all) =>
             all.some((result) => result.tool === "tell_storm_window")

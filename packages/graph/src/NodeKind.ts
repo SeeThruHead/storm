@@ -1,3 +1,4 @@
+import { Actor } from "@storm/kernel/Actor.ts"
 import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { Option, Scope, Stream } from "effect"
@@ -11,9 +12,13 @@ export const Message = Schema.Struct({
   to: NodeName,
   along: EdgeKind,
   at: Schema.DateTimeUtc,
-  text: Schema.NonEmptyString
+  text: Schema.NonEmptyString,
+  sender: Schema.optionalKey(Actor)
 })
 export type Message = typeof Message.Type
+
+export const signedBy = (sender: Actor | undefined): { readonly sender?: Actor } =>
+  sender === undefined ? {} : { sender }
 
 export class NoOutlet extends Schema.TaggedError<NoOutlet, { readonly brand: unique symbol }>()("NoOutlet", {
   from: NodeName,
@@ -41,7 +46,7 @@ export type Outlet = {
   readonly to: NodeName
   readonly along: EdgeKind
   readonly kind: NodeKind
-  readonly send: (text: string) => Effect.Effect<Message, NoOutlet | Undelivered>
+  readonly send: (text: string, sender?: Actor) => Effect.Effect<Message, NoOutlet | Undelivered>
   readonly take?: () => Effect.Effect<Option.Option<QueueItem>, NoOutlet | Undelivered>
 }
 

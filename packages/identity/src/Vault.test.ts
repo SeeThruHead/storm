@@ -2,7 +2,8 @@ import { BunServices } from "@effect/platform-bun"
 import { describe, expect, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Effect, FileSystem, Layer, Redacted, Schema } from "effect"
-import { SecretName, Vault, files, memory } from "./Vault.ts"
+import { SecretName, Vault, files } from "./Vault.ts"
+import { memory } from "./VaultMemory.ts"
 
 const agent = NodeName.make("storm-pm")
 

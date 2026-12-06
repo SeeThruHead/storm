@@ -7,6 +7,7 @@ import { type APIRequestContext, expect } from "@playwright/test"
 
 export type OwnStorm = {
   readonly url: string
+  readonly data: string
   readonly restartServer: () => Promise<void>
   readonly startNewerHolder: () => Promise<void>
   readonly firstHolderExits: () => Promise<void>
@@ -69,6 +70,7 @@ export const ownStorm = async (
 
   return {
     url,
+    data,
     restartServer: async () => {
       await Promise.all([...servers].map(stopped))
       servers.clear()

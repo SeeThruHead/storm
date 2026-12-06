@@ -14,7 +14,7 @@ import type { EditRefused } from "./Edit.ts"
 import { Flow, flowKind, isFlow } from "./Flow.ts"
 import { editMadeKind, editOf, encodeEditMade } from "./GraphFacts.ts"
 import { GraphNode } from "./Mailbox.ts"
-import { NoOutlet, NotParked, Undelivered } from "./NodeKind.ts"
+import { NoOutlet, NotParked, Undelivered, signedBy } from "./NodeKind.ts"
 import type { Message, NodeContext, Outlet } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
 import type { Hop } from "./Route.ts"
@@ -159,18 +159,19 @@ export class Network extends Context.Service<
           return next
         })
 
-        const sendAlong = Effect.fn("Network.send")(function* (from: NodeName, hop: Hop, text: string) {
+        const sendAlong = Effect.fn("Network.send")(function* (from: NodeName, hop: Hop, text: string, sender?: Actor) {
           const current = yield* SubscriptionRef.get(definition)
           if (!hops(current, from).some(sameHop(hop))) {
             return yield* new NoOutlet({ from, to: hop.to, along: hop.along })
           }
           const id = yield* newId(MessageId)
           const at = yield* DateTime.now
-          const message: Message = { id, from, to: hop.to, along: hop.along, at, text }
+          const signed = signedBy(sender)
+          const message: Message = { id, from, to: hop.to, along: hop.along, at, text, ...signed }
           yield* clientFor(hop.to)
             .Deliver(message, { discard: true })
             .pipe(Effect.mapError((error) => new Undelivered({ to: hop.to, reason: error._tag })))
-          yield* record({ _tag: "MessageSent", at, from, to: hop.to, along: hop.along, text, id })
+          yield* record({ _tag: "MessageSent", at, from, to: hop.to, along: hop.along, text, id, ...signed })
 
           return message
         })
@@ -196,7 +197,7 @@ export class Network extends Context.Service<
               Option.map(Option.fromNullishOr(current.nodes[hop.to]), (node) => ({
                 ...hop,
                 kind: node._tag,
-                send: (text: string) => sendAlong(from, hop, text),
+                send: (text: string, sender?: Actor) => sendAlong(from, hop, text, sender),
                 ...(isTakeable(hop, node) ? { take: () => takeAlong(from, hop) } : {})
               }))
             )

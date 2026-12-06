@@ -3,7 +3,10 @@ import * as Artifacts from "@storm/artifacts/Fake.ts"
 import * as Comms from "@storm/comms/Fake.ts"
 import * as Graph from "@storm/graph/Fake.ts"
 import { Graph as GraphService } from "@storm/graph/Graph.ts"
+import type { MessageSent } from "@storm/graph/Flow.ts"
 import * as Inbox from "@storm/inbox/Fake.ts"
+import * as Vault from "@storm/identity/Vault.ts"
+import type { Principals } from "@storm/framework/Identity.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
@@ -16,6 +19,7 @@ import * as Work from "@storm/work/Fake.ts"
 import { Effect, Layer, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as Keeper from "./Keeper.ts"
+import * as Tokens from "./Tokens.ts"
 import * as LogTimeline from "./LogTimeline.ts"
 import * as TerminalFacts from "./TerminalFacts.ts"
 
@@ -26,13 +30,18 @@ const timeline = LogTimeline.over(Timeline.layer, NodeName.make("shane")).pipe(
   Layer.provideMerge(Graph.layer)
 )
 
+const typedBy = (message: typeof MessageSent.Type): string =>
+  message.sender?._tag === "Node" ? ` (typed by ${message.sender.node})` : ""
+
+const letterOf = (message: typeof MessageSent.Type): string => `${message.from}${typedBy(message)}: ${message.text}`
+
 const lettersHeard = Layer.effectDiscard(
   Effect.gen(function* () {
     const graph = yield* GraphService
     const letters = yield* Sessions.Letters
     yield* Effect.forkScoped(
       Stream.runForEach(graph.flow, (moment) =>
-        moment._tag === "MessageSent" ? letters.heard(moment.to, `${moment.from}: ${moment.text}`) : Effect.void
+        moment._tag === "MessageSent" ? letters.heard(moment.to, letterOf(moment)) : Effect.void
       )
     )
   })
@@ -43,21 +52,30 @@ const sessionsHearing = Layer.effect(SessionsService, Effect.service(SessionsSer
   Layer.provide(Graph.layer)
 )
 
-const withTerminals = <E, R>(terminals: Layer.Layer<Terminals, E, R>) =>
-  Layer.mergeAll(
-    timeline,
-    Comms.layer,
-    Work.layer,
-    Artifacts.layer,
-    Inbox.layer,
-    sessionsHearing,
-    TerminalFacts.over(terminals)
-  ).pipe(Layer.provide(facts))
+const withTerminals = <E, R, PE, PR>(
+  terminals: Layer.Layer<Terminals, E, R>,
+  principals: Layer.Layer<Principals, PE, PR>
+) =>
+  principals.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        timeline,
+        Comms.layer,
+        Work.layer,
+        Artifacts.layer,
+        Inbox.layer,
+        sessionsHearing,
+        TerminalFacts.over(terminals)
+      ).pipe(Layer.provide(facts))
+    )
+  )
 
-export const layer = withTerminals(TerminalsFake.layer).pipe(Layer.provide(SecureRandom.layerWebCrypto))
+export const layer = withTerminals(TerminalsFake.layer, Tokens.untokened).pipe(
+  Layer.provide(SecureRandom.layerWebCrypto)
+)
 
 export const withKeeper = (settings: Keeper.Settings) =>
-  withTerminals(Keeper.layer(settings)).pipe(
+  withTerminals(Keeper.layer(settings), Tokens.layer.pipe(Layer.provide(Vault.files(`${settings.data}/secrets`)))).pipe(
     Layer.provide(BunServices.layer),
     Layer.provide(SecureRandom.layerWebCrypto)
   )

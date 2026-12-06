@@ -21,7 +21,8 @@ import { applyAll } from "./Edit.ts"
 import type { Edit, EditRefused } from "./Edit.ts"
 import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
-import { NotAWindow, Unconnected } from "./NodeKind.ts"
+import type { Actor } from "@storm/kernel/Actor.ts"
+import { NotAWindow, Unconnected, signedBy } from "./NodeKind.ts"
 import type { Message } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
 import * as Waiting from "./Waiting.ts"
@@ -223,11 +224,21 @@ export const layer = Layer.effect(
     const random = yield* SecureRandom.SecureRandom
     const newMessageId = generateId(MessageId).pipe(Effect.provideService(SecureRandom.SecureRandom, random))
 
-    const letter = Effect.fnUntraced(function* (from: NodeName, hop: Hop, text: string) {
+    const letter = Effect.fnUntraced(function* (from: NodeName, hop: Hop, text: string, sender?: Actor) {
       const id = yield* newMessageId
       const at = yield* DateTime.now
-      const message: Message = { id, from, to: hop.to, along: hop.along, at, text }
-      yield* PubSub.publish(moving, { _tag: "MessageSent", at, from, to: hop.to, along: hop.along, text, id })
+      const signed = signedBy(sender)
+      const message: Message = { id, from, to: hop.to, along: hop.along, at, text, ...signed }
+      yield* PubSub.publish(moving, {
+        _tag: "MessageSent",
+        at,
+        from,
+        to: hop.to,
+        along: hop.along,
+        text,
+        id,
+        ...signed
+      })
 
       return message
     })
@@ -257,13 +268,13 @@ export const layer = Layer.effect(
       )
     })
 
-    const sendFromWindow = Effect.fn("Graph.sendFromWindow")(function* (window: NodeName, text: string) {
+    const sendFromWindow = Effect.fn("Graph.sendFromWindow")(function* (window: NodeName, text: string, sender: Actor) {
       const definition = yield* SubscriptionRef.get(current)
       if (definition.nodes[window]?._tag !== "Window") return yield* new NotAWindow({ node: window })
       const outward = hops(definition, window)
       if (!Arr.isReadonlyArrayNonEmpty(outward)) return yield* new Unconnected({ window })
       yield* dawdle(text)
-      const sent = yield* Effect.forEach(outward, (hop) => letter(window, hop, text))
+      const sent = yield* Effect.forEach(outward, (hop) => letter(window, hop, text, sender))
       yield* Effect.forEach(sent, (message) => Effect.forkIn(passOn(definition, message), scope))
 
       return sent
@@ -272,14 +283,15 @@ export const layer = Layer.effect(
     const sendFromWindowTo = Effect.fn("Graph.sendFromWindowTo")(function* (
       window: NodeName,
       to: NodeName,
-      text: string
+      text: string,
+      sender: Actor
     ) {
       const definition = yield* SubscriptionRef.get(current)
       if (definition.nodes[window]?._tag !== "Window") return yield* new NotAWindow({ node: window })
       const hop = yield* Effect.fromOption(Arr.findFirst(hops(definition, window), (one) => one.to === to)).pipe(
         Effect.mapError(() => new Unconnected({ window }))
       )
-      const sent = yield* letter(window, hop, text)
+      const sent = yield* letter(window, hop, text, sender)
       yield* Effect.forkIn(passOn(definition, sent), scope)
 
       return sent

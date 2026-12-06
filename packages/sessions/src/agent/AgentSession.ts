@@ -30,6 +30,7 @@ export type Letter = {
   readonly id: LetterId
   readonly from: NodeName
   readonly text: string
+  readonly by?: NodeName
 }
 
 export type AgentSpec = {
@@ -94,12 +95,19 @@ const stamp = Effect.gen(function* () {
   return { id, at }
 })
 
+const saidOf = (letter: Letter, again: boolean): Turns.Said => ({
+  from: letter.from,
+  text: letter.text,
+  again,
+  ...(letter.by === undefined ? {} : { by: letter.by })
+})
+
 const userTurn = (letter: Letter, again: boolean) =>
   stamp.pipe(
     Effect.map((entry): TranscriptEntry => ({
       _tag: "UserTurn",
       ...entry,
-      text: Turns.userText({ from: letter.from, text: letter.text, again })
+      text: Turns.userText(saidOf(letter, again))
     }))
   )
 
@@ -167,7 +175,7 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
     yield* Queue.offer(inFlight, pending.done)
     yield* publish(userTurn(pending.letter, again))
 
-    return Turns.prompt({ from: pending.letter.from, text: pending.letter.text, again })
+    return Turns.prompt(saidOf(pending.letter, again))
   })
 
   const prompts = Stream.fromQueue(letters).pipe(

@@ -1,3 +1,4 @@
+import { CurrentActor } from "@storm/framework/Identity.ts"
 import { Effect } from "effect"
 import { GraphActions } from "./Actions.ts"
 import { Graph } from "./Graph.ts"
@@ -12,13 +13,14 @@ export const handlers = GraphActions.toLayer(
       ListSlices: () => graph.slices,
       GetMapping: () => graph.mapping,
       ListProcesses: () => graph.processes,
-      ApplyEdit: ({ edit }) => graph.apply(edit),
-      ApplyEdits: ({ edits }) => graph.applyAll(edits),
+      ApplyEdit: ({ edit }) => Effect.flatMap(Effect.service(CurrentActor), (by) => graph.apply(edit, by)),
+      ApplyEdits: ({ edits }) => Effect.flatMap(Effect.service(CurrentActor), (by) => graph.applyAll(edits, by)),
       SetMapping: ({ mapping }) => graph.setMapping(mapping),
       WatchMapping: () => graph.mappingChanges,
       GetWaiting: ({ node }) => graph.waitingAt(node),
       WatchFlow: () => graph.flow,
-      SendFromWindow: ({ window, text }) => graph.sendFromWindow(window, text)
+      SendFromWindow: ({ window, text }) =>
+        Effect.flatMap(Effect.service(CurrentActor), (sender) => graph.sendFromWindow(window, text, sender))
     })
   })
 )

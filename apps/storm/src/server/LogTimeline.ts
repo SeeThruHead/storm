@@ -61,10 +61,20 @@ const byNode = (node: NodeName, kind: FactKind, text: string, ref: Option.Option
 const message = (id: MessageId | undefined, from: NodeName, to: NodeName): Option.Option<Ref> =>
   Option.map(Option.fromNullishOr(id), (found) => ({ _tag: "MessageRef", id: found, from, to }))
 
+const sentMessage = (flow: Extract<Flow, { readonly _tag: "MessageSent" }>): Said => {
+  const ref = message(flow.id, flow.from, flow.to)
+  if (flow.sender === undefined) return byNode(flow.from, "message", `to ${flow.to}: ${flow.text}`, ref)
+
+  return {
+    ...byNode(flow.from, "message", `through ${flow.from} to ${flow.to}: ${flow.text}`, ref),
+    actor: flow.sender
+  }
+}
+
 const saidOfFlow = (flow: Flow): Said => {
   switch (flow._tag) {
     case "MessageSent":
-      return byNode(flow.from, "message", `to ${flow.to}: ${flow.text}`, message(flow.id, flow.from, flow.to))
+      return sentMessage(flow)
     case "ItemEnqueued":
       return byNode(flow.queue, "queue", `enqueued ${flow.item}`)
     case "ItemTaken":

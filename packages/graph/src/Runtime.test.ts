@@ -1,9 +1,12 @@
 import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import * as Performance from "@storm/framework/Performance.ts"
+import { NodeActor } from "@storm/kernel/Actor.ts"
+import { owner } from "@storm/kernel/Actor.testing.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
+import { EditMade, editMadeKind } from "./GraphFacts.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import { Deferred, Duration, Effect, FileSystem, Layer, Option, Ref, Schedule, Schema, Stream, Fiber } from "effect"
 import { TestRunner } from "effect/cluster"
@@ -15,6 +18,8 @@ import type { Edit } from "./Edit.ts"
 import { isFlow } from "./Flow.ts"
 import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
+
+const lead = NodeActor.make({ node: NodeName.make("storm-lead") })
 import { Network, maxAttempts } from "./Network.ts"
 import { NodeKinds, room } from "./NodeKind.ts"
 import type { Behaviour, Message } from "./NodeKind.ts"
@@ -86,6 +91,8 @@ const everyKind = (seen: Ref.Ref<ReadonlyArray<Message>>, overrides: Partial<Rec
     Channel: recordingRoom(seen),
     ...overrides
   })
+
+const editMadeOf = Schema.decodeUnknownOption(Schema.toCodecJson(EditMade))
 
 const factsIn = (filename: string) => FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(filename)))
 
@@ -168,7 +175,10 @@ describe("Graph runtime", () => {
       yield* Effect.gen(function* () {
         const graph = yield* Graph
         const outlet = yield* outletOf("storm-window", "storm-pm")
-        yield* graph.apply({ _tag: "Cut", edge: { kind: "talks", from: node("storm-window"), to: node("storm-pm") } })
+        yield* graph.apply(
+          { _tag: "Cut", edge: { kind: "talks", from: node("storm-window"), to: node("storm-pm") } },
+          owner
+        )
         const refused = yield* Effect.flip(outlet.send("still there?"))
         const sent = yield* sentCount
         const outlets = yield* outletOf("storm-window", "storm-pm").pipe(Effect.option)
@@ -177,6 +187,29 @@ describe("Graph runtime", () => {
         assert.strictEqual(sent, 0)
         assert.isTrue(Option.isNone(outlets))
       }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+    })
+  )
+
+  it.live("signs each edit in the fact log with the actor who made it", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      const editor = NodeActor.make({ node: node("storm-editor") })
+      const signers = yield* Effect.gen(function* () {
+        const graph = yield* Graph
+        const log = yield* FactLog
+        yield* graph.apply(
+          { _tag: "Cut", edge: { kind: "talks", from: node("storm-window"), to: node("storm-pm") } },
+          editor
+        )
+        const facts = yield* log.after(start, Number.MAX_SAFE_INTEGER).pipe(Effect.orDie)
+
+        return facts
+          .filter((fact) => fact.kind === editMadeKind)
+          .flatMap((fact) => Option.toArray(editMadeOf(fact.data)))
+          .map((made) => made.by)
+      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+
+      assert.deepStrictEqual(signers, [editor])
     })
   )
 
@@ -266,17 +299,17 @@ describe("Graph runtime", () => {
     })
   )
 
-  it.live("a window sends only where its edges go: to its PM, and nowhere once the edge is cut", () =>
+  it.live("a window sends only where its edges go, signed by whoever typed it, and nowhere once the edge is cut", () =>
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])
       yield* Effect.gen(function* () {
         const graph = yield* Graph
         const window = node("storm-window")
-        const sent = yield* graph.sendFromWindow(window, "can the sidebar ship today?")
+        const sent = yield* graph.sendFromWindow(window, "can the sidebar ship today?", lead)
         const received = yield* until(Ref.get(seen), (messages) => messages.length >= 1)
-        const notWindow = yield* Effect.flip(graph.sendFromWindow(node("storm-pm"), "hello"))
-        yield* graph.apply({ _tag: "Cut", edge: { kind: "talks", from: window, to: node("storm-pm") } })
-        const cut = yield* Effect.flip(graph.sendFromWindow(window, "still there?"))
+        const notWindow = yield* Effect.flip(graph.sendFromWindow(node("storm-pm"), "hello", lead))
+        yield* graph.apply({ _tag: "Cut", edge: { kind: "talks", from: window, to: node("storm-pm") } }, owner)
+        const cut = yield* Effect.flip(graph.sendFromWindow(window, "still there?", lead))
 
         assert.deepStrictEqual(
           sent.map((message) => [message.from, message.to, message.along]),
@@ -285,6 +318,10 @@ describe("Graph runtime", () => {
         assert.deepStrictEqual(
           received.map((message) => message.id),
           sent.map((message) => message.id)
+        )
+        assert.deepStrictEqual(
+          received.map((message) => message.sender),
+          [lead]
         )
         assert.strictEqual(notWindow._tag, "NotAWindow")
         assert.strictEqual(cut._tag, "Unconnected")
@@ -298,10 +335,10 @@ describe("Graph runtime", () => {
       yield* Effect.gen(function* () {
         const graph = yield* Graph
         const window = node("storm-window")
-        const sent = yield* graph.sendFromWindowTo(window, node("storm-pm"), "your earlier question: yes")
+        const sent = yield* graph.sendFromWindowTo(window, node("storm-pm"), "your earlier question: yes", lead)
         const received = yield* until(Ref.get(seen), (messages) => messages.length >= 1)
-        const elsewhere = yield* Effect.flip(graph.sendFromWindowTo(window, node("storm-lead"), "hello"))
-        const notWindow = yield* Effect.flip(graph.sendFromWindowTo(node("storm-pm"), window, "hello"))
+        const elsewhere = yield* Effect.flip(graph.sendFromWindowTo(window, node("storm-lead"), "hello", lead))
+        const notWindow = yield* Effect.flip(graph.sendFromWindowTo(node("storm-pm"), window, "hello", lead))
 
         assert.deepStrictEqual(
           [sent.from, sent.to, sent.text],
@@ -400,7 +437,7 @@ describe("Graph runtime", () => {
 
       const sent = yield* Effect.gen(function* () {
         const graph = yield* Graph
-        yield* graph.apply({ _tag: "Connect", edge })
+        yield* graph.apply({ _tag: "Connect", edge }, owner)
         const message = yield* sendVia("storm-window", "storm-lead", "are you there")
         yield* Deferred.await(holding)
 
@@ -541,7 +578,7 @@ describe("Graph runtime law", () => {
           const current = yield* live.definition
           const change = changeFor(op, current)
           if (change === undefined) return
-          const next = yield* Effect.option(live.apply(change))
+          const next = yield* Effect.option(live.apply(change, owner))
           yield* Ref.update(definitions, (all) => [...all, ...Option.toArray(next)])
         })
 

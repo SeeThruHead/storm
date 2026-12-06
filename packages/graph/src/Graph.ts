@@ -1,3 +1,4 @@
+import type { Actor } from "@storm/kernel/Actor.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import { Context } from "effect"
 import type { Array, Effect, Stream } from "effect"
@@ -17,11 +18,20 @@ export class Graph extends Context.Service<
     readonly mappingChanges: Stream.Stream<Mapping>
     readonly setMapping: (mapping: Mapping) => Effect.Effect<Mapping, MappingUnsaved>
     readonly processes: Effect.Effect<Processes>
-    readonly apply: (edit: Edit) => Effect.Effect<Definition, EditRefused>
-    readonly applyAll: (edits: Array.NonEmptyReadonlyArray<Edit>) => Effect.Effect<Definition, EditRefused>
+    readonly apply: (edit: Edit, by: Actor) => Effect.Effect<Definition, EditRefused>
+    readonly applyAll: (edits: Array.NonEmptyReadonlyArray<Edit>, by: Actor) => Effect.Effect<Definition, EditRefused>
     readonly flow: Stream.Stream<Flow>
     readonly waitingAt: (node: NodeName) => Effect.Effect<WaitingAt>
-    readonly sendFromWindow: (window: NodeName, text: string) => Effect.Effect<ReadonlyArray<Message>, WindowRefused>
-    readonly sendFromWindowTo: (window: NodeName, to: NodeName, text: string) => Effect.Effect<Message, WindowRefused>
+    readonly sendFromWindow: (
+      window: NodeName,
+      text: string,
+      sender: Actor
+    ) => Effect.Effect<ReadonlyArray<Message>, WindowRefused>
+    readonly sendFromWindowTo: (
+      window: NodeName,
+      to: NodeName,
+      text: string,
+      sender: Actor
+    ) => Effect.Effect<Message, WindowRefused>
   }
 >()("@storm/graph/Graph") {}

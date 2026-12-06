@@ -14,6 +14,7 @@ import { encodeMappingSet, mappingOf, mappingSetKind } from "./GraphFacts.ts"
 import { Graph } from "./Graph.ts"
 import * as NodeEntity from "./NodeEntity.ts"
 import { Network, nodeName } from "./Network.ts"
+import type { Actor } from "@storm/kernel/Actor.ts"
 import { NotAWindow, Unconnected } from "./NodeKind.ts"
 import { expand } from "./Preset.ts"
 import * as Waiting from "./Waiting.ts"
@@ -68,29 +69,34 @@ const live = (options: Options) =>
         return Waiting.at(flows.reduce(Waiting.step, Waiting.none), node)
       })
 
-      const applyAll = (edits: Arr.NonEmptyReadonlyArray<Edit>) =>
+      const applyAll = (edits: Arr.NonEmptyReadonlyArray<Edit>, editor: Actor) =>
         network
-          .apply(edits, by)
+          .apply(edits, editor)
           .pipe(Effect.mapError((error) => (error._tag === "EditRefused" ? error : unsaved(edits))))
 
       const current = yield* SubscriptionRef.get(network.definition)
       const names = yield* Effect.forEach(Object.keys(current.nodes), nodeName)
       yield* Effect.forEach(names, network.wake)
 
-      const sendFromWindow = Effect.fn("Graph.sendFromWindow")(function* (window: NodeName, text: string) {
+      const sendFromWindow = Effect.fn("Graph.sendFromWindow")(function* (
+        window: NodeName,
+        text: string,
+        sender: Actor
+      ) {
         const context = network.contextFor(window)
         const node = yield* context.node
         if (!Option.exists(node, isWindow)) return yield* new NotAWindow({ node: window })
         const outlets = yield* context.outlets
         if (!Arr.isReadonlyArrayNonEmpty(outlets)) return yield* new Unconnected({ window })
 
-        return yield* Effect.forEach(outlets, (outlet) => outlet.send(text))
+        return yield* Effect.forEach(outlets, (outlet) => outlet.send(text, sender))
       })
 
       const sendFromWindowTo = Effect.fn("Graph.sendFromWindowTo")(function* (
         window: NodeName,
         to: NodeName,
-        text: string
+        text: string,
+        sender: Actor
       ) {
         const context = network.contextFor(window)
         const node = yield* context.node
@@ -100,7 +106,7 @@ const live = (options: Options) =>
           Effect.mapError(() => new Unconnected({ window }))
         )
 
-        return yield* outlet.send(text)
+        return yield* outlet.send(text, sender)
       })
 
       return Graph.of({
@@ -113,7 +119,7 @@ const live = (options: Options) =>
         mappingChanges: SubscriptionRef.changes(mapping),
         setMapping,
         processes: Effect.succeed(options.processes),
-        apply: (edit: Edit) => applyAll([edit]),
+        apply: (edit: Edit, editor: Actor) => applyAll([edit], editor),
         applyAll,
         flow: log.appended.pipe(
           Stream.filter(isFlow),

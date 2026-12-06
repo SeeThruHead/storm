@@ -1,3 +1,4 @@
+import type { Actor } from "@storm/kernel/Actor.ts"
 import { Graph } from "@storm/graph/Graph.ts"
 import type { Definition } from "@storm/graph/Definition.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
@@ -52,13 +53,13 @@ const windowsIn = (graph: Definition): ReadonlyArray<NodeName> =>
 const undelivered = (agent: NodeName) =>
   new LetterUndelivered({ agent, message: `No window has an edge to ${agent}, so the letter could not be sent.` })
 
-const lettersThrough = (graph: Graph["Service"]) =>
+const lettersThrough = (graph: Graph["Service"], by: Actor) =>
   Letters.of({
     send: (agent, text) =>
       graph.definition.pipe(
         Effect.flatMap((definition) =>
           Effect.firstSuccessOf([
-            ...windowsIn(definition).map((window) => graph.sendFromWindowTo(window, agent, text)),
+            ...windowsIn(definition).map((window) => graph.sendFromWindowTo(window, agent, text, by)),
             Effect.fail(undelivered(agent))
           ])
         ),
@@ -104,7 +105,6 @@ export const layer = (options: Options) =>
       const log = yield* FactLog
       const states = yield* AgentStates
       const asks = yield* Asks
-      const letters = lettersThrough(graph)
       const services = yield* Effect.context<FileSystem.FileSystem | Path.Path | SecureRandom.SecureRandom>()
       const conversations = log.state(FactLedger.conversations).pipe(Effect.orDie)
       const claudeSessions = (agent: NodeName) =>
@@ -176,25 +176,34 @@ export const layer = (options: Options) =>
           )
         )
 
-      const answer = Effect.fn("AgentSessions.answer")(function* (session: SessionId, question: EntryId, text: string) {
+      const answer = Effect.fn("AgentSessions.answer")(function* (
+        session: SessionId,
+        question: EntryId,
+        text: string,
+        by: Actor
+      ) {
         const conversation = yield* ownerOf(session)
 
         yield* asks
           .answer(conversation.agent, question, text)
-          .pipe(Effect.provideService(Letters, letters), Effect.mapError(answerRefusal(session, question)))
+          .pipe(
+            Effect.provideService(Letters, lettersThrough(graph, by)),
+            Effect.mapError(answerRefusal(session, question))
+          )
       })
 
       const storeSecret = Effect.fn("AgentSessions.storeSecret")(function* (
         session: SessionId,
         request: EntryId,
-        value: Redacted.Redacted
+        value: Redacted.Redacted,
+        by: Actor
       ) {
         const conversation = yield* ownerOf(session)
 
         yield* asks
           .store(conversation.agent, request, value)
           .pipe(
-            Effect.provideService(Letters, letters),
+            Effect.provideService(Letters, lettersThrough(graph, by)),
             Effect.catchTag("SecretNotStored", Effect.die),
             Effect.mapError(secretRefusal(session, request))
           )

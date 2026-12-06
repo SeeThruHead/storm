@@ -12,17 +12,17 @@ Feature: Timeline
       | storm-queue  | Plan    | enqueued Ship the timeline                 |
       | storm-pm     | Message | to storm-lead: Ship the timeline           |
       | storm-pm     | Message | to storm-window: Got it: Ship the timeline |
-      | storm-window | Message | to storm-pm: Ship the timeline             |
+      | Shane        | Message | through storm-window to storm-pm: Ship the timeline |
     When I show only the "Plan" kind
     Then the rows about "Ship the timeline" are, newest first:
       | actor       | kind | text                       |
       | storm-queue | Plan | enqueued Ship the timeline |
     When I show every kind again
-    And I show only what "storm-window" did
+    And I show only what "Shane" did
     Then the rows about "Ship the timeline" are, newest first:
       | actor        | kind    | text                           |
-      | storm-window | Message | to storm-pm: Ship the timeline |
-    When I open the row "to storm-pm: Ship the timeline"
+      | Shane | Message | through storm-window to storm-pm: Ship the timeline |
+    When I open the row "through storm-window to storm-pm: Ship the timeline"
     Then I see my message "Ship the timeline" in the chat
 
   Scenario: The timeline opened from a team shows that team, and Everything shows all of it

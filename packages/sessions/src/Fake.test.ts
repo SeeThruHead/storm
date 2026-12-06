@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { owner } from "@storm/kernel/Actor.testing.ts"
 import { EntryId, NodeName, SessionId } from "@storm/kernel/Ids.ts"
 import { Duration, Effect, Fiber, Layer, Redacted, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -114,9 +115,9 @@ describe("the Sessions fake", () => {
       const question =
         Array.from(seeded).find((entry) => entry._tag === "Question")?.id ?? (yield* Effect.die("no question"))
 
-      yield* sessions.answer(session, question, "The composer")
-      const again = yield* Effect.flip(sessions.answer(session, question, "The message rail"))
-      const unknown = yield* Effect.flip(sessions.answer(session, EntryId.make(session), "Either"))
+      yield* sessions.answer(session, question, "The composer", owner)
+      const again = yield* Effect.flip(sessions.answer(session, question, "The message rail", owner))
+      const unknown = yield* Effect.flip(sessions.answer(session, EntryId.make(session), "Either", owner))
       const answered = yield* sessions.transcript(session).pipe(
         Stream.takeUntil((entry) => entry._tag === "Answered"),
         Stream.runCollect
@@ -142,8 +143,8 @@ describe("the Sessions fake", () => {
       const request =
         Array.from(seeded).find((entry) => entry._tag === "SecretAsked")?.id ?? (yield* Effect.die("no ask"))
 
-      yield* sessions.storeSecret(session, request, Redacted.make("token-value-77"))
-      const again = yield* Effect.flip(sessions.storeSecret(session, request, Redacted.make("token-value-77")))
+      yield* sessions.storeSecret(session, request, Redacted.make("token-value-77"), owner)
+      const again = yield* Effect.flip(sessions.storeSecret(session, request, Redacted.make("token-value-77"), owner))
       const stored = yield* sessions.transcript(session).pipe(
         Stream.takeUntil((entry) => entry._tag === "SecretStored"),
         Stream.runCollect

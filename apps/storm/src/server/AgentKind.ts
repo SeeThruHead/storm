@@ -74,10 +74,14 @@ const workdirOf = (node: Option.Option<Node>) =>
     { onNone: () => ({}), onSome: (workdir) => ({ workdir }) }
   )
 
+const typist = (message: Message): { readonly by?: NodeName } =>
+  message.sender?._tag === "Node" ? { by: message.sender.node } : {}
+
 const letterOf = (message: Message): AgentSession.Letter => ({
   id: AgentSession.LetterId.make(message.id),
   from: message.from,
-  text: message.text
+  text: message.text,
+  ...typist(message)
 })
 
 export const make = Effect.gen(function* () {

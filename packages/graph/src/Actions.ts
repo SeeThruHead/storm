@@ -1,3 +1,4 @@
+import { Identified } from "@storm/framework/Identity.ts"
 import * as Action from "@storm/framework/Action.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
@@ -109,4 +110,4 @@ export const GraphActions = Action.group(
   GetWaiting,
   WatchFlow,
   SendFromWindow
-)
+).middleware(Identified)
