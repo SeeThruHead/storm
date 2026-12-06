@@ -173,6 +173,10 @@ A side panel to search and reopen past agent sessions, scoped to this workspace,
 - **Marked events.** Agents have standing guidance to emit events that go nowhere but the Timeline ("here's the decision I made"), and the Timeline filters by kind (decisions, or whatever else).
 - **The taxonomy lives in the graph.** "What kind of events can a node send out? What shared events might you want, which ones custom? So many things here become part of the configuration of your particular agent setup." Each node kind declares the events it emits; a graph adds shared and custom kinds; the Timeline's filters come from that taxonomy, not from a fixed list in Storm.
 
+## Spar's devtools, and debugging your own graph (Shane, 6 Dec)
+- **Spar's devtools on, even in production.** "I want to see the telemetry and all the state changes of Spar, especially the front end to back end connection. Spar's devtools is essentially my OTel viewer for my apps now, because it watches the traces from the front end all the way to the back end."
+- **A mode for evaluating and debugging your graph.** Separate from Spar's devtools, which debug Storm itself: "evaluating and debugging your own agent graph, agent process, agent config, whatever you want to call it. I don't know if that's a developer mode, because you're not developing Storm; you're configuring it and need to evaluate and debug it."
+
 ## Storm is agnostic (Shane, 6 Dec)
 "Storm is completely and entirely agnostic to everything. It's really just nodes in a graph. How you annotate those nodes and how you write their messages is entirely up to you. We'll give you a bunch of components to do it, and a bunch of canned scenarios, setups, different configs that work well. But at the end of the day it's up to you to call things what you want, to hook up the plumbing to the components. It's really a you thing."
 
