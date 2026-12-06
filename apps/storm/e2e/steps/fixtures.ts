@@ -1,6 +1,9 @@
 import { once } from "node:events"
 import { createServer } from "node:net"
+import type { WebSocketRoute } from "@playwright/test"
 import { test as base } from "playwright-bdd"
+
+type Line = { readonly cut: () => Promise<void> }
 
 const freePort = async (): Promise<number> => {
   const server = createServer().listen(0, "127.0.0.1")
@@ -12,9 +15,22 @@ const freePort = async (): Promise<number> => {
   return address.port
 }
 
-export const test = base.extend<{ devPort: number }>({
+export const test = base.extend<{ devPort: number; line: Line }>({
   devPort: async ({ request }, use) => {
     await use(await freePort())
     await request.dispose()
+  },
+  line: async ({ page }, use) => {
+    const open = new Set<WebSocketRoute>()
+    await page.routeWebSocket(/\/rpc\/ws$/, (socket) => {
+      socket.connectToServer()
+      open.add(socket)
+      socket.onClose(() => open.delete(socket))
+    })
+    await use({
+      cut: async () => {
+        await Promise.all([...open].map((socket) => socket.close({ code: 1006, reason: "the line was cut" })))
+      }
+    })
   }
 })

@@ -7,11 +7,16 @@ import { Handle, compose, withEffectProps, withProps } from "spar"
 import { pickPane, refreshTerminalList } from "../shell/Commands.ts"
 import { define, noEvents } from "../shell/Component.ts"
 import type { LiveState } from "../shell/Live.ts"
+import { reconnecting } from "../shell/Reconnect.ts"
 import { Sdk } from "../shell/Sdk.ts"
 
 const Options = Schema.Struct({ terminal: TerminalId })
 
 const encoder = new TextEncoder()
+
+const fullReset = encoder.encode("\u001bc")
+
+const isDisconnected = (error: { readonly _tag: string }): boolean => error._tag === "RpcClientError"
 
 const shown = (chunk: TerminalChunk): Uint8Array =>
   chunk._tag === "Exited" ? encoder.encode(`\r\n[exited with code ${chunk.code}]\r\n`) : chunk.bytes
@@ -32,8 +37,14 @@ const titleOf =
 const wired = Effect.fnUntraced(function* (sdk: typeof Sdk.Service, id: TerminalId, screen: Screen) {
   const { call } = sdk.actions
 
-  yield* call(AttachTerminal, { id }).pipe(
-    Stream.runForEach((chunk) => screen.write(shown(chunk))),
+  const attached = Effect.andThen(
+    screen.write(fullReset),
+    call(AttachTerminal, { id }).pipe(Stream.runForEach((chunk) => screen.write(shown(chunk))))
+  )
+
+  yield* attached.pipe(
+    Effect.tapCause((cause) => Effect.logWarning(`Lost terminal ${id}, attaching again`, cause)),
+    Effect.retry({ schedule: reconnecting, while: isDisconnected }),
     Effect.andThen(sdk.commands.run(refreshTerminalList, {})),
     warned(`Lost terminal ${id}`),
     Effect.forkScoped

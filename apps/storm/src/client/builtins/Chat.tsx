@@ -14,6 +14,7 @@ import { pickPrompt, resend, send } from "../shell/Commands.ts"
 import { define, noEvents } from "../shell/Component.ts"
 import { chatAgent, composerHint, currentSlice, isWired, windowOf } from "../shell/Derive.ts"
 import type { LiveState } from "../shell/Live.ts"
+import { reconnecting } from "../shell/Reconnect.ts"
 import { Sdk } from "../shell/Sdk.ts"
 import { noTranscript, thread } from "../shell/Thread.ts"
 import type { Ask, Call, ChatItem, Said, Secret, Sending, Transcript } from "../shell/Thread.ts"
@@ -246,6 +247,11 @@ const transcriptOf = (sdk: Sdk["Service"], agent: NodeName | null): Stream.Strea
     Stream.tapCause((cause) =>
       Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logWarning("The transcript stopped", cause)
     ),
+    Stream.catchIf(
+      (error) => error._tag !== "RpcClientError",
+      () => Stream.make(empty)
+    ),
+    Stream.retry(reconnecting),
     Stream.catchCause(() => Stream.make(empty))
   )
 }

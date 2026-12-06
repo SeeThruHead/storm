@@ -1,12 +1,13 @@
-import { Effect, Layer, Schedule, Stream } from "effect"
+import { Effect, Layer, Stream } from "effect"
 import { Live } from "./Live.ts"
+import { reconnecting } from "./Reconnect.ts"
 import { isMessageSent } from "./Thread.ts"
 import { StormApi } from "./StormApi.ts"
 
 const kept = <A, E>(name: string, work: Effect.Effect<A, E>) =>
   work.pipe(
     Effect.tapCause((cause) => Effect.logWarning(`${name} stopped, trying again`, cause)),
-    Effect.retry(Schedule.spaced("2 seconds")),
+    Effect.retry(reconnecting),
     Effect.forkScoped
   )
 

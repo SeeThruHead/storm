@@ -1,0 +1,11 @@
+Feature: One connection to the server
+
+  Background:
+    Given Storm is running
+    And the line to the server can be cut
+    When I open it
+
+  Scenario: After the connection drops, the browser reconnects and the chat answers again
+    When the line to the server is cut and comes back
+    And I send "After the drop"
+    Then "storm-pm" replies "Got it: After the drop"

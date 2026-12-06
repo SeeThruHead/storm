@@ -1,0 +1,45 @@
+import { expect } from "@playwright/test"
+import type { Page } from "@playwright/test"
+import { createBdd } from "playwright-bdd"
+import { test } from "./fixtures.ts"
+
+const { When, Then } = createBdd(test)
+
+const panes = (page: Page) => page.locator(".terminal-pane")
+
+const lastPane = (page: Page) => panes(page).last()
+
+When(/^I open (\d+) terminal panes?$/, async ({ page }, count: string) => {
+  await Array.from({ length: Number(count) }).reduce<Promise<void>>(async (before, _, index) => {
+    await before
+    await page.keyboard.press("Control+a")
+    await page.keyboard.press("%")
+    await expect(panes(page)).toHaveCount(index + 1)
+  }, Promise.resolve())
+})
+
+Then("{int} terminal panes are open", async ({ page }, count: number) => {
+  await expect(panes(page)).toHaveCount(count)
+  await expect(lastPane(page).locator(".xterm-rows")).toBeVisible()
+})
+
+When("I type {string} in the last pane", async ({ page }, text: string) => {
+  await lastPane(page).locator(".terminal-host").click()
+  await page.keyboard.type(text)
+  await page.keyboard.press("Enter")
+})
+
+Then("the last pane shows {string}", async ({ page }, text: string) => {
+  await expect(lastPane(page).locator(".xterm-rows")).toContainText(text, { timeout: 15_000 })
+})
+
+When("I close every terminal pane", async ({ page }) => {
+  const count = await panes(page).count()
+  await Array.from({ length: Number(count) }).reduce<Promise<void>>(async (before, _, index) => {
+    await before
+    await lastPane(page).locator(".terminal-host").click()
+    await page.keyboard.press("Control+a")
+    await page.keyboard.press("x")
+    await expect(panes(page)).toHaveCount(count - index - 1)
+  }, Promise.resolve())
+})

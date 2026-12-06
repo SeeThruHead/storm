@@ -10,12 +10,13 @@ import * as Client from "./shell/Client.ts"
 import { isPrefix } from "./shell/Keys.ts"
 import { Shell } from "./shell/Shell.tsx"
 import { StormApi } from "./shell/StormApi.ts"
+import { socketPath } from "@storm/framework/RpcPaths.ts"
 
 const program = Effect.gen(function* () {
   const target = yield* Effect.fromNullishOr(document.getElementById("root"))
   const layer = Client.layer(
     builtins,
-    StormApi.layerHttp(`${location.origin}/rpc`),
+    StormApi.layerSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${socketPath}`),
     Xterm.layer({ look: shane, reserved: isPrefix })
   )
 
