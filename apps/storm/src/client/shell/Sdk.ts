@@ -10,6 +10,7 @@ import type { Placement } from "./Layout.ts"
 import { Live } from "./Live.ts"
 import type { LiveState } from "./Live.ts"
 import { StormApi } from "./StormApi.ts"
+import { OutboxSender } from "./OutboxSender.ts"
 import { Screens } from "@storm/terminal/Screen.ts"
 import type { Screen } from "@storm/terminal/Screen.ts"
 
@@ -73,6 +74,7 @@ export const layer = (mount: Mount) =>
     Effect.gen(function* () {
       const api = yield* StormApi
       const live = yield* Live
+      const outbox = yield* OutboxSender
       const bus = yield* PubSub.unbounded<Published>()
       const screens = yield* Screens
 
@@ -114,7 +116,13 @@ export const layer = (mount: Mount) =>
         actions: { call: (action, payload) => api.call(action._tag, payload) },
         commands: {
           run: (command, args) =>
-            command.run(args).pipe(Effect.provideService(Live, live), Effect.provideService(StormApi, api))
+            command
+              .run(args)
+              .pipe(
+                Effect.provideService(Live, live),
+                Effect.provideService(StormApi, api),
+                Effect.provideService(OutboxSender, outbox)
+              )
         },
         live: { select: (selector) => Reactive.map(live.state, selector) },
         events: { publish, latest },

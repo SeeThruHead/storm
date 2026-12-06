@@ -2,10 +2,11 @@ import { Item, Tab } from "@storm/inbox/Item.ts"
 import { InboxItemId, NodeName } from "@storm/kernel/Ids.ts"
 import { DateTime, Effect, Option, Schema } from "effect"
 import { chatFor, define, openChat } from "./Commands.ts"
+import type { Needs } from "./Commands.ts"
 import { current, inAnHour, moved, shown, tomorrowAtNine } from "./InboxRows.ts"
 import { Live } from "./Live.ts"
 import type { LiveState } from "./Live.ts"
-import { StormApi } from "./StormApi.ts"
+import { OutboxSender } from "./OutboxSender.ts"
 
 export const SnoozeFor = Schema.Literals(["hour", "tomorrow"])
 export type SnoozeFor = typeof SnoozeFor.Type
@@ -47,7 +48,7 @@ const movedBy = Effect.fn("InboxCommands.movedBy")(function* (by: -1 | 1) {
 
 export const moveInbox = define("inbox.move", Schema.Struct({ by: Schema.Literals([-1, 1]) }), ({ by }) => movedBy(by))
 
-const onFocused = <E>(what: string, act: (item: Item) => Effect.Effect<void, E, Live | StormApi>) =>
+const onFocused = <E>(what: string, act: (item: Item) => Effect.Effect<void, E, Needs>) =>
   Effect.gen(function* () {
     const live = yield* Live
     yield* ticked
@@ -58,7 +59,10 @@ const onFocused = <E>(what: string, act: (item: Item) => Effect.Effect<void, E, 
     Effect.ignore
   )
 
-const leaving = Effect.fn("InboxCommands.leaving")(function* <E>(item: Item, act: Effect.Effect<unknown, E, StormApi>) {
+const leaving = Effect.fn("InboxCommands.leaving")(function* <E>(
+  item: Item,
+  act: Effect.Effect<unknown, E, OutboxSender>
+) {
   const live = yield* Live
   const state = yield* live.state.get
   const list = listOf(state)
@@ -69,7 +73,7 @@ const leaving = Effect.fn("InboxCommands.leaving")(function* <E>(item: Item, act
 })
 
 const marked = (item: Item, action: "MarkRead" | "MarkDone" | "Reopen") =>
-  Effect.flatMap(StormApi, ({ call }) => call(action, { item: item.id }))
+  Effect.flatMap(Effect.service(OutboxSender), (outbox) => outbox.queue({ _tag: action, payload: { item: item.id } }))
 
 export const readInboxItem = define("inbox.read", Schema.Struct({}), () =>
   onFocused("mark the item read", (item) => Effect.asVoid(marked(item, "MarkRead")))
@@ -91,9 +95,9 @@ const untilFor = Effect.fn("InboxCommands.untilFor")(function* (snooze: SnoozeFo
 })
 
 const snoozed = Effect.fn("InboxCommands.snoozed")(function* (item: Item, snooze: SnoozeFor) {
-  const { call } = yield* StormApi
+  const outbox = yield* OutboxSender
   const until = yield* untilFor(snooze)
-  yield* call("Snooze", { item: item.id, until })
+  yield* outbox.queue({ _tag: "Snooze", payload: { item: item.id, until } })
 })
 
 export const snoozeInboxItem = define("inbox.snooze", Schema.Struct({ for: SnoozeFor }), (args) =>

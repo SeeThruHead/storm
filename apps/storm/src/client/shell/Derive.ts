@@ -1,9 +1,12 @@
 import { canReach } from "@storm/graph/Route.ts"
 import { noTranscript, thread } from "./Thread.ts"
-import type { ChatItem, Said, Transcript } from "./Thread.ts"
+import type { ChatItem, Outgoing, Said, Transcript } from "./Thread.ts"
+import { mine } from "./Outbox.ts"
+import type { Pending } from "./Outbox.ts"
 import type { Definition, Mapping, Node, Slice } from "@storm/graph/Definition.ts"
 import { slicesOf } from "@storm/graph/Definition.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
+import type { EntryId } from "@storm/kernel/Ids.ts"
 import type { AgentState, Status } from "@storm/sessions/Session.ts"
 import { isRunning } from "@storm/sessions/Session.ts"
 import type { Terminal } from "@storm/sessions/Terminal.ts"
@@ -206,11 +209,35 @@ const currentTranscript = (state: LiveState): Transcript =>
     ? state.transcript
     : noTranscript
 
+const isSendFrom =
+  (window: NodeName) =>
+  (item: Pending): boolean =>
+    item.action._tag === "SendFromWindow" && item.action.payload.window === window
+
+const outgoingOf = (item: Pending): ReadonlyArray<Outgoing> =>
+  item.action._tag === "SendFromWindow"
+    ? [
+        {
+          key: item.key,
+          text: item.action.payload.text,
+          failed: item.state._tag === "Failed" ? item.state.reason : null
+        }
+      ]
+    : []
+
+const outgoingIn = (state: LiveState, window: NodeName): ReadonlyArray<Outgoing> =>
+  state.me === null ? [] : mine(state.outbox, state.me).filter(isSendFrom(window)).flatMap(outgoingOf)
+
 export const chatItems = (state: LiveState): ReadonlyArray<ChatItem> =>
   Option.match(windowOf(state), {
     onNone: () => [],
     onSome: (window) =>
-      thread(window, Object.values(state.messages), currentTranscript(state), isWired(state) ? state.outbox : [])
+      thread(
+        window,
+        Object.values(state.messages),
+        currentTranscript(state),
+        isWired(state) ? outgoingIn(state, window) : []
+      )
   })
 
 export type Prompt = { readonly id: string; readonly label: string; readonly reply: string }
@@ -227,3 +254,15 @@ export const prompts = (state: LiveState): ReadonlyArray<Prompt> => {
 export const promptKeys = (state: LiveState): ReadonlyArray<string> => prompts(state).map((prompt) => prompt.id)
 
 export const chatSession = (state: LiveState): string | null => currentTranscript(state).session
+
+const isAnswerTo =
+  (question: EntryId) =>
+  (item: Pending): boolean =>
+    item.action._tag === "AnswerQuestion" && item.action.payload.question === question
+
+export const answerRefusal =
+  (question: EntryId) =>
+  (state: LiveState): string => {
+    const failed = state.outbox.find(isAnswerTo(question))?.state
+    return failed?._tag === "Failed" ? failed.reason : ""
+  }

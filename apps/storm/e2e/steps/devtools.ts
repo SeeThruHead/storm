@@ -26,12 +26,12 @@ const bars = (page: Page) =>
       all.map((bar) => `${bar.getAttribute("data-where")} ${bar.querySelector("strong")?.textContent}`)
     )
 
-When("I open the trace of the command that queued {string}", async ({ page }, text: string) => {
+When("I open the trace of the command that queued my first message", async ({ page }) => {
   const row = page
     .getByRole("region", { name: "Everything that happened" })
     .locator("ol li")
-    .filter({ hasText: "storm/client/Live/sendQueued" })
-    .filter({ hasText: text })
+    .filter({ hasText: 'storm/client/Live/outboxIs [{"key"' })
+    .first()
   await row.getByRole("button", { name: /^Trace / }).click()
 })
 

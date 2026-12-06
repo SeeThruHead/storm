@@ -16,7 +16,11 @@ import { test as base } from "playwright-bdd"
 import { notJudgedTag, timingsIn, timingsSaved } from "../budgets.ts"
 import { type FreshStorm, type OwnStorm, freshStorm, ownStorm, sharedDataFor } from "../ownStorm.ts"
 
-type Line = { readonly cut: () => Promise<void> }
+type Line = {
+  readonly cut: () => Promise<void>
+  readonly down: () => Promise<void>
+  readonly up: () => void
+}
 
 type Said = { readonly at: number; readonly kind: string; readonly text: string; readonly where: string }
 
@@ -162,14 +166,25 @@ export const test = base.extend<{
   },
   line: async ({ page }, use) => {
     const open = new Set<WebSocketRoute>()
-    await page.routeWebSocket(/\/rpc\/ws$/, (socket) => {
+    const lineDown = new Set<"down">()
+    const closeAll = () =>
+      Promise.all([...open].map((socket) => socket.close({ code: 1006, reason: "the line was cut" })))
+    await page.routeWebSocket(/\/rpc\/ws$/, async (socket) => {
+      if (lineDown.has("down")) return socket.close({ code: 1006, reason: "the line is down" })
       socket.connectToServer()
       open.add(socket)
       socket.onClose(() => open.delete(socket))
     })
     await use({
       cut: async () => {
-        await Promise.all([...open].map((socket) => socket.close({ code: 1006, reason: "the line was cut" })))
+        await closeAll()
+      },
+      down: async () => {
+        lineDown.add("down")
+        await closeAll()
+      },
+      up: () => {
+        lineDown.delete("down")
       }
     })
   }

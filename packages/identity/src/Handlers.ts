@@ -35,7 +35,8 @@ export const handlers = IdentityActions.toLayer(
           )
         ),
       MintLoginCode: () => Effect.flatMap(Effect.service(CurrentActor), logins.mintCode),
-      RotateOwnerToken: () => Effect.flatMap(Effect.service(CurrentActor), logins.rotate)
+      RotateOwnerToken: () => Effect.flatMap(Effect.service(CurrentActor), logins.rotate),
+      WhoAmI: () => Effect.service(CurrentActor)
     })
   })
 )

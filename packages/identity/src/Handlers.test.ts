@@ -65,5 +65,17 @@ layer(serve(IdentityActions, handlers.pipe(Layer.provide([memory, logins])), pri
         assert.deepStrictEqual(still, Option.some({ theme: "light", performance: true }))
       })
     )
+
+    served.effect("each caller learns who Storm takes it to be from its own token", () =>
+      Effect.gen(function* () {
+        const api = yield* client(IdentityActions, Option.none())
+
+        const ownerIs = yield* api.WhoAmI(undefined, asOwner)
+        const leadIs = yield* api.WhoAmI(undefined, asLead)
+
+        assert.deepStrictEqual(ownerIs, owner)
+        assert.deepStrictEqual(leadIs, NodeActor.make({ node: lead }))
+      })
+    )
   }
 )

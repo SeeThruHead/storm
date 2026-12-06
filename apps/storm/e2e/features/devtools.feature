@@ -9,8 +9,8 @@ Feature: Spar's devtools in the built Storm
     When I press Ctrl+A then "D"
     Then Spar's devtools are open
     When I send "Trace this send"
-    And I open the trace of the command that queued "Trace this send"
-    Then the trace runs through "page Commands.send", "page SendFromWindow", "backend SendFromWindow", "backend Graph.sendFromWindow" and "page storm/client/Live/sendSettled"
+    And I open the trace of the command that queued my first message
+    Then the trace runs through "page Commands.send", "page SendFromWindow", "backend SendFromWindow", "backend Graph.sendFromWindow" and "page storm/client/Live/messagesSent"
     When I press Ctrl+A then "D"
     Then Spar's devtools are hidden
 

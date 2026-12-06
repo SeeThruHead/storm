@@ -1001,3 +1001,35 @@ button.tl-row:hover {
     margin-inline-end: 0 !important;
   }
 }
+
+.outbox-status {
+  position: fixed;
+  inset: auto auto 12px 12px;
+  z-index: 25;
+  display: grid;
+  gap: 6px;
+  max-width: min(420px, calc(100vw - 24px));
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.outbox-status p {
+  margin: 0;
+}
+
+.outbox-failed {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outbox-failed-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}

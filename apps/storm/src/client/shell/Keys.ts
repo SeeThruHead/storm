@@ -1,6 +1,6 @@
 import type { KeyGroup } from "@storm/design-system/components/KeyPopup.tsx"
 import { Effect } from "effect"
-import type { Command } from "./Commands.ts"
+import type { Command, Needs } from "./Commands.ts"
 import {
   closePane,
   nextScreen,
@@ -15,10 +15,8 @@ import {
   stepPrompt,
   toggleDevtools
 } from "./Commands.ts"
-import type { Live } from "./Live.ts"
 import type { Arrival } from "./Presses.ts"
 import { togglePerformance, toggleTheme } from "./PreferencesCommands.ts"
-import type { StormApi } from "./StormApi.ts"
 
 export type Binding = {
   readonly group: string
@@ -26,7 +24,7 @@ export type Binding = {
   readonly label: string
   readonly presses: ReadonlyArray<string>
   readonly needs: ReadonlyArray<Arrival>
-  readonly run: (press: string) => Effect.Effect<void, never, Live | StormApi>
+  readonly run: (press: string) => Effect.Effect<void, never, Needs>
 }
 
 const bind =
@@ -93,7 +91,7 @@ export const needsOf =
   (press: string): ReadonlyArray<Arrival> =>
     bindingFor(all, press)?.needs ?? []
 
-export const runPress = (all: ReadonlyArray<Binding>, press: string): Effect.Effect<void, never, Live | StormApi> =>
+export const runPress = (all: ReadonlyArray<Binding>, press: string): Effect.Effect<void, never, Needs> =>
   bindingFor(all, press)?.run(press) ?? Effect.void
 
 export const isPrefix = (event: KeyboardEvent): boolean => event.ctrlKey && event.key.toLowerCase() === "a"

@@ -1,3 +1,4 @@
+import { Actor } from "@storm/kernel/Actor.ts"
 import { Definition, Mapping, Processes, empty } from "@storm/graph/Definition.ts"
 import { MessageSent } from "@storm/graph/Flow.ts"
 import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
@@ -13,7 +14,9 @@ import { Screen, ScreenName } from "./Layout.ts"
 import { standard, screens } from "./Screens.ts"
 import { Editor, idle } from "./GraphEditing.ts"
 import { InboxReading, openTab } from "./InboxRows.ts"
-import { Outgoing, Transcript, messageKey, noTranscript } from "./Thread.ts"
+import { Pending } from "./Outbox.ts"
+import type { Outbox } from "./Outbox.ts"
+import { Transcript, messageKey, noTranscript } from "./Thread.ts"
 import type { MessageSent as Sent } from "./Thread.ts"
 import {
   Category,
@@ -62,8 +65,8 @@ export const LiveState = Schema.Struct({
   screens: Schema.Array(Screen),
   terminals: Schema.Array(Terminal),
   messages: Schema.Record(Schema.String, MessageSent),
-  outbox: Schema.Array(Outgoing),
-  sent: Schema.Int,
+  outbox: Schema.Array(Pending),
+  me: Schema.NullOr(Actor),
   facts: Schema.Array(Fact),
   pendingMarks: PendingMarks,
   inbox: Schema.Array(Item),
@@ -90,7 +93,7 @@ export const initialState: LiveState = {
   terminals: [],
   messages: {},
   outbox: [],
-  sent: 0,
+  me: null,
   facts: [],
   pendingMarks: {},
   inbox: [],
@@ -117,12 +120,6 @@ export const initialState: LiveState = {
     editor: idle
   }
 }
-
-export const Settled = Schema.Struct({ key: Schema.String, messages: Schema.Array(MessageSent) })
-export type Settled = typeof Settled.Type
-
-export const Failed = Schema.Struct({ key: Schema.String, reason: Schema.String })
-export type Failed = typeof Failed.Type
 
 const isWindow = (state: LiveState, node: NodeName): boolean => state.graph.nodes[node]?._tag === "Window"
 
@@ -171,22 +168,14 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
         ? { ...state, messages: { ...state.messages, [messageKey(message)]: message } }
         : state
     ),
-    sendQueued: Store.action(Outgoing, (state: LiveState, outgoing: Outgoing): LiveState => ({
+    signedIn: Store.action(Actor, (state: LiveState, me: Actor): LiveState => ({ ...state, me })),
+    outboxIs: Store.action(Schema.Array(Pending), (state: LiveState, outbox: Outbox): LiveState => ({
       ...state,
-      outbox: [...state.outbox.filter((queued) => queued.key !== outgoing.key), outgoing],
-      sent: state.sent + 1
+      outbox
     })),
-    sendSettled: Store.action(Settled, (state: LiveState, settled: Settled): LiveState => ({
+    messagesSent: Store.action(Schema.Array(MessageSent), (state: LiveState, sent: ReadonlyArray<Sent>): LiveState => ({
       ...state,
-      outbox: state.outbox.filter((queued) => queued.key !== settled.key),
-      messages: settled.messages.reduce(
-        (seen, message) => ({ ...seen, [messageKey(message)]: message }),
-        state.messages
-      )
-    })),
-    sendFailed: Store.action(Failed, (state: LiveState, failed: Failed): LiveState => ({
-      ...state,
-      outbox: state.outbox.map((queued) => (queued.key === failed.key ? { ...queued, failed: failed.reason } : queued))
+      messages: sent.reduce((seen, message) => ({ ...seen, [messageKey(message)]: message }), state.messages)
     })),
     screensLoaded: Store.action(Schema.Array(Screen), (state: LiveState, loaded: ReadonlyArray<Screen>): LiveState => ({
       ...state,

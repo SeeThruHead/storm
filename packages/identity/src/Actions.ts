@@ -1,5 +1,6 @@
 import * as Action from "@storm/framework/Action.ts"
 import { Identified } from "@storm/framework/Identity.ts"
+import { Actor } from "@storm/kernel/Actor.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
 import { LoginCode, LoginRefused } from "./LoginCode.ts"
@@ -37,9 +38,18 @@ export const RotateOwnerToken = Action.command("RotateOwnerToken", {
   error: LoginRefused
 })
 
+export const WhoAmI = Action.query("WhoAmI", {
+  description:
+    "Who Storm takes the caller to be, from the token the request carries. A browser asks so it acts only for its own signed-in actor.",
+  payload: Schema.Void,
+  success: Actor,
+  error: Schema.Never
+})
+
 export const IdentityActions = Action.group(
   WatchPreferences,
   SetPreferences,
   MintLoginCode,
-  RotateOwnerToken
+  RotateOwnerToken,
+  WhoAmI
 ).middleware(Identified)

@@ -7,6 +7,7 @@ import type { Screen } from "./Layout.ts"
 import { bindings, isPrefix, keyGroups } from "./Keys.ts"
 import { Live } from "./Live.ts"
 import { Mount } from "./Mount.tsx"
+import { OutboxStatus } from "./OutboxStatus.tsx"
 import { queuePress } from "./PressQueue.ts"
 import { waitingLine } from "./Presses.ts"
 
@@ -55,6 +56,7 @@ export const Shell = Effect.fn("Shell")(
       <div class="storm" data-theme={props.theme} data-motion={props.motion}>
         <ThemeStyle />
         {props.screen}
+        <OutboxStatus />
         {props.waiting === null ? null : (
           <p class="press-waiting" role="status">
             {props.waiting}

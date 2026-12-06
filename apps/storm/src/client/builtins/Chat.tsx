@@ -2,15 +2,25 @@ import { Message } from "@storm/design-system/components/Message.tsx"
 import { QuestionBlock, SecretBlock, ToolCard } from "@storm/design-system/components/Blocks.tsx"
 import { MessageRail } from "@storm/design-system/components/Rail.tsx"
 import { SessionId } from "@storm/kernel/Ids.ts"
-import { AnswerQuestion, StoreSecret } from "@storm/sessions/Actions.ts"
+import type { ActionKey } from "@storm/kernel/Ids.ts"
+import { StoreSecret } from "@storm/sessions/Actions.ts"
 import { DateTime, Effect, Option, Predicate, Redacted, Schema, Stream } from "effect"
 import { Events, Props, Reactive, UiState, View } from "spar"
 import type { Action } from "spar"
 import { memberFace } from "../faces.ts"
 import { PictureRow } from "./Picture.tsx"
-import { pickPrompt, resend, send } from "../shell/Commands.ts"
+import { answerQuestion, pickPrompt, retryAction, send } from "../shell/Commands.ts"
 import { define, noEvents } from "../shell/Component.ts"
-import { chatAgent, chatItems, chatSession, composerHint, currentSlice, isWired, prompts } from "../shell/Derive.ts"
+import {
+  answerRefusal,
+  chatAgent,
+  chatItems,
+  chatSession,
+  composerHint,
+  currentSlice,
+  isWired,
+  prompts
+} from "../shell/Derive.ts"
 import type { LiveState } from "../shell/Live.ts"
 import { Sdk } from "../shell/Sdk.ts"
 import type { Ask, Call, ChatItem, Details, Line, Said, Secret } from "../shell/Thread.ts"
@@ -215,17 +225,15 @@ const AskRow = Effect.fn("AskRow")(
     const sdk = yield* Sdk
     const first = yield* props.ask.get
     const slice = yield* props.slice.get
-    const refusal = yield* refusedState
     const onAnswer = (picked: string) =>
       Effect.flatMap(props.session.get, (session) =>
         session === null
           ? Effect.void
-          : sdk.actions
-              .call(AnswerQuestion, { session: SessionId.make(session), question: first.entry, answer: picked })
-              .pipe(
-                Effect.catchTag("NotWiredToWindow", showRefusal(refusal)),
-                Effect.catchCause((cause) => Effect.logWarning("Could not answer the question", cause))
-              )
+          : sdk.commands.run(answerQuestion, {
+              session: SessionId.make(session),
+              question: first.entry,
+              answer: picked
+            })
       )
     return {
       face: memberFace(slice, first.who),
@@ -235,7 +243,7 @@ const AskRow = Effect.fn("AskRow")(
       answer: Reactive.map(props.ask, (now) => now.answer),
       armed: Reactive.map(props.ask, (now) => now.answer === null && !now.expired),
       onAnswer,
-      refusal: UiState.value(refusal)
+      refusal: sdk.live.select(answerRefusal(first.entry))
     }
   },
   Effect.map(
@@ -289,7 +297,7 @@ const SecretRow = Effect.fn("SecretRow")(
       path: first.path,
       stored: Reactive.map(props.secret, (now) => now.stored),
       onStore,
-      refusal: UiState.value(refusal)
+      refusal: sdk.live.select(answerRefusal(first.entry))
     }
   },
   Effect.map(
@@ -313,7 +321,7 @@ const SecretRow = Effect.fn("SecretRow")(
 const rowOf = Effect.fnUntraced(function* (props: {
   readonly item: Reactive.Reactive<ChatItem>
   readonly slice: Reactive.Reactive<string>
-  readonly onRetry: (key: string) => Action
+  readonly onRetry: (key: ActionKey) => Action
   readonly session: Reactive.Reactive<string | null>
 }) {
   const first = yield* props.item.get
@@ -364,7 +372,7 @@ const ChatRow = Effect.fn("ChatRow")(
   function* (props: {
     readonly item: Reactive.Reactive<ChatItem>
     readonly slice: Reactive.Reactive<string>
-    readonly onRetry: (key: string) => Action
+    readonly onRetry: (key: ActionKey) => Action
     readonly session: Reactive.Reactive<string | null>
   }) {
     const first = yield* props.item.get
@@ -414,7 +422,7 @@ export const Chat = define({
         ),
         wired: sdk.live.select(isWired),
         placeholder: sdk.live.select(composerHint),
-        onRetry: (key: string) => sdk.commands.run(resend, { key }),
+        onRetry: (key: ActionKey) => sdk.commands.run(retryAction, { key }),
         onJump: (key: string) => sdk.commands.run(pickPrompt, { key }),
         onType: (event: Event & { readonly currentTarget: HTMLTextAreaElement }) =>
           UiState.set(draft, event.currentTarget.value),

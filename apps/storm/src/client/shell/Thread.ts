@@ -1,5 +1,5 @@
 import { MessageSent } from "@storm/graph/Flow.ts"
-import { NodeName, SessionId } from "@storm/kernel/Ids.ts"
+import { ActionKey, NodeName, SessionId } from "@storm/kernel/Ids.ts"
 import type { EntryId } from "@storm/kernel/Ids.ts"
 import { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { DateTime, Option, Schema } from "effect"
@@ -7,7 +7,7 @@ import { DateTime, Option, Schema } from "effect"
 export type MessageSent = typeof MessageSent.Type
 
 export const Outgoing = Schema.Struct({
-  key: Schema.String,
+  key: ActionKey,
   text: Schema.NonEmptyString,
   failed: Schema.NullOr(Schema.String)
 })
@@ -32,7 +32,7 @@ export type Tools = { readonly _tag: "Tools"; readonly key: string; readonly cal
 
 export type Sending = {
   readonly _tag: "Sending"
-  readonly key: string
+  readonly key: ActionKey
   readonly text: string
   readonly failed: string | null
 }

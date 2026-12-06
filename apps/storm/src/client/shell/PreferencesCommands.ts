@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { define } from "./Commands.ts"
 import { Live } from "./Live.ts"
 import type { Viewer } from "./Live.ts"
-import { StormApi } from "./StormApi.ts"
+import { OutboxSender } from "./OutboxSender.ts"
 
 const preferencesOf = (viewer: Viewer): Preferences => ({
   theme: viewer.theme,
@@ -13,14 +13,11 @@ const preferencesOf = (viewer: Viewer): Preferences => ({
 
 const saved = Effect.fn("PreferencesCommands.saved")(function* (change: (viewer: Viewer) => Preferences) {
   const live = yield* Live
-  const { call } = yield* StormApi
+  const outbox = yield* OutboxSender
   const state = yield* live.state.get
   const preferences = { ...preferencesOf(state.viewer), ...change(state.viewer) }
   yield* live.commands.preferencesLoaded(preferences)
-  yield* call("SetPreferences", { preferences }).pipe(
-    Effect.tapCause((cause) => Effect.logWarning("Your settings were not saved", cause)),
-    Effect.ignore
-  )
+  yield* outbox.queue({ _tag: "SetPreferences", payload: { preferences } })
 })
 
 export const setPreferences = define(

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeActor } from "@storm/kernel/Actor.ts"
 import { owner } from "@storm/kernel/Actor.testing.ts"
-import { EntryId, MessageId, NodeName } from "@storm/kernel/Ids.ts"
+import { ActionKey, EntryId, MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { DateTime, Schema } from "effect"
 import { thread } from "./Thread.ts"
@@ -66,7 +66,13 @@ describe("thread", () => {
           { _tag: "AgentTurn", id: entryId(4), at: at(7), text: "Here is the plan" }
         ]
       },
-      [{ key: "out-0", text: "And the rail", failed: null }]
+      [
+        {
+          key: Schema.decodeSync(ActionKey)("0190a000-0000-7000-8000-000000000001"),
+          text: "And the rail",
+          failed: null
+        }
+      ]
     )
 
     assert.deepStrictEqual(shape(items), [

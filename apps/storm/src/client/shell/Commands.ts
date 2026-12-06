@@ -1,10 +1,10 @@
+import { AnswerQuestion } from "@storm/sessions/Actions.ts"
 import { EventKind } from "@storm/graph/Events.ts"
-import { EventId, FactId, MarkId, NodeName, TerminalId, generateId } from "@storm/kernel/Ids.ts"
+import { ActionKey, EventId, FactId, MarkId, NodeName, TerminalId, generateId } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { EventKindName, Fact } from "@storm/timeline/Fact.ts"
 import { SecureRandom } from "effect/crypto"
 import { Effect, Option, Schema } from "effect"
-import type { Message } from "@storm/graph/NodeKind.ts"
 import {
   chatAgent,
   closing,
@@ -23,17 +23,22 @@ import { Category, Level, Since } from "./TimelineRows.ts"
 import type { PendingMark } from "./TimelineRows.ts"
 import { markSaved } from "./Marking.ts"
 import { StormApi } from "./StormApi.ts"
+import type { UserAction } from "./Outbox.ts"
+import { OutboxSender } from "./OutboxSender.ts"
+import { refreshTerminals } from "./TerminalList.ts"
+
+export type Needs = Live | StormApi | OutboxSender
 
 export type Command<A, I> = {
   readonly name: string
   readonly args: Schema.Codec<A, I>
-  readonly run: (args: A) => Effect.Effect<void, never, Live | StormApi>
+  readonly run: (args: A) => Effect.Effect<void, never, Needs>
 }
 
 export const define = <A, I>(
   name: string,
   args: Schema.Codec<A, I>,
-  run: (args: A) => Effect.Effect<void, never, Live | StormApi>
+  run: (args: A) => Effect.Effect<void, never, Needs>
 ): Command<A, I> => ({
   name,
   args,
@@ -128,53 +133,36 @@ export const nextScreen = define("screen.next", Schema.Struct({}), () =>
 
 const startingSize = { cols: 80, rows: 24 }
 
-export const refreshTerminals = Effect.gen(function* () {
-  const { call } = yield* StormApi
-  const live = yield* Live
-  const terminals = yield* call("ListTerminals", {})
-  yield* live.commands.terminalsLoaded(terminals)
-}).pipe(
-  Effect.tapCause((cause) => Effect.logWarning("Could not list terminals", cause)),
-  Effect.ignore
-)
+const queued = (action: UserAction) => Effect.flatMap(Effect.service(OutboxSender), (outbox) => outbox.queue(action))
 
 export const splitPane = define("pane.split", Schema.Struct({}), () =>
   Effect.gen(function* () {
-    const { call } = yield* StormApi
     const live = yield* Live
     const state = yield* live.state.get
     const owner = windowOwner(state)
     if (Option.isNone(owner)) return
     const folder = paneFolder(state)
     const title = Option.match(chatAgent(state), { onNone: () => "shell", onSome: (agent) => `shell for ${agent}` })
-    const started = yield* call("StartTerminal", {
-      owner: owner.value,
-      size: startingSize,
-      title,
-      ...Option.match(folder, { onNone: () => ({}), onSome: (cwd) => ({ cwd }) })
+    yield* queued({
+      _tag: "StartTerminal",
+      payload: {
+        owner: owner.value,
+        size: startingSize,
+        title,
+        ...Option.match(folder, { onNone: () => ({}), onSome: (cwd) => ({ cwd }) })
+      }
     })
-    yield* refreshTerminals
-    yield* live.commands.panePicked(started.id)
-  }).pipe(
-    Effect.tapCause((cause) => Effect.logWarning("Could not split a pane", cause)),
-    Effect.ignore
-  )
+  })
 )
 
 export const closePane = define("pane.close", Schema.Struct({}), () =>
   Effect.gen(function* () {
-    const { call } = yield* StormApi
     const live = yield* Live
     const state = yield* live.state.get
     const pane = closing(state)
     if (Option.isNone(pane)) return
-    yield* call("StopTerminal", { id: pane.value.id })
-    yield* refreshTerminals
-    yield* live.commands.panePicked(null)
-  }).pipe(
-    Effect.tapCause((cause) => Effect.logWarning("Could not close a pane", cause)),
-    Effect.ignore
-  )
+    yield* queued({ _tag: "StopTerminal", payload: { id: pane.value.id } })
+  })
 )
 
 export const showTerminals = define("terminals.show", Schema.Struct({}), () =>
@@ -194,29 +182,6 @@ export const pickPane = define("pane.pick", Schema.Struct({ pane: TerminalId }),
   Effect.flatMap(Effect.service(Live), (live) => live.commands.panePicked(pane))
 )
 
-const refusals: Readonly<Record<string, string>> = {
-  NotAWindow: "This is not a window, so nothing can be sent from it.",
-  Unconnected: "This window has no edges yet, so a message would go nowhere.",
-  NoOutlet: "An edge out of this window has nothing listening on it.",
-  Undelivered: "The message could not be delivered."
-}
-
-const refusalOf = (error: { readonly _tag: string }): string =>
-  refusals[error._tag] ?? "The server could not be reached."
-
-const toSent = (message: Message) => ({ _tag: "MessageSent" as const, ...message })
-
-const deliver = Effect.fn("Commands.deliver")(function* (key: string, window: NodeName, text: string) {
-  const live = yield* Live
-  const { call } = yield* StormApi
-  yield* call("SendFromWindow", { window, text }).pipe(
-    Effect.matchEffect({
-      onFailure: (error) => live.commands.sendFailed({ key, reason: refusalOf(error) }),
-      onSuccess: (messages) => live.commands.sendSettled({ key, messages: messages.map(toSent) })
-    })
-  )
-})
-
 export const send = define(
   "chat.send",
   Schema.Struct({ text: Schema.NonEmptyString }),
@@ -225,24 +190,16 @@ export const send = define(
     const state = yield* live.state.get
     const window = windowOf(state)
     if (Option.isNone(window) || !isWired(state)) return
-    const key = `out-${state.sent}`
-    yield* live.commands.sendQueued({ key, text, failed: null })
-    yield* deliver(key, window.value, text)
+    yield* queued({ _tag: "SendFromWindow", payload: { window: window.value, text } })
   })
 )
 
-export const resend = define(
-  "chat.resend",
-  Schema.Struct({ key: Schema.String }),
-  Effect.fn("Commands.resend")(function* ({ key }: { readonly key: string }) {
-    const live = yield* Live
-    const state = yield* live.state.get
-    const queued = state.outbox.find((outgoing) => outgoing.key === key)
-    const window = windowOf(state)
-    if (queued === undefined || Option.isNone(window)) return
-    yield* live.commands.sendQueued({ ...queued, failed: null })
-    yield* deliver(key, window.value, queued.text)
-  })
+export const retryAction = define("outbox.retry", Schema.Struct({ key: ActionKey }), ({ key }) =>
+  Effect.flatMap(Effect.service(OutboxSender), (outbox) => outbox.retry(key))
+)
+
+export const discardAction = define("outbox.discard", Schema.Struct({ key: ActionKey }), ({ key }) =>
+  Effect.flatMap(Effect.service(OutboxSender), (outbox) => outbox.discard(key))
 )
 
 export const pickPrompt = define("prompt.pick", Schema.Struct({ key: Schema.String }), ({ key }) =>
@@ -393,4 +350,8 @@ export const toggleDevtools = define("devtools.toggle", Schema.Struct({}), () =>
   Effect.sync(() => {
     document.dispatchEvent(new KeyboardEvent("keydown", devtoolsShortcut))
   })
+)
+
+export const answerQuestion = define("question.answer", AnswerQuestion.payloadSchema, (payload) =>
+  queued({ _tag: "AnswerQuestion", payload })
 )
