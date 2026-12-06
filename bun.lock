@@ -330,6 +330,7 @@
         "@modelcontextprotocol/sdk": "1.32.2",
         "@storm/framework": "workspace:*",
         "@storm/kernel": "workspace:*",
+        "@storm/primitives": "workspace:*",
         "effect": "4.2.0",
         "zod": "4.6.7",
       },

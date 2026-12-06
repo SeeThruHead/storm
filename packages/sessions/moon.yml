@@ -12,6 +12,8 @@ fileGroups:
     - /packages/kernel/src/**/*
     - /packages/framework/package.json
     - /packages/framework/src/**/*
+    - /packages/primitives/package.json
+    - /packages/primitives/src/**/*
 tasks:
   typecheck:
     command: bun run typecheck
