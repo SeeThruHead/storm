@@ -11,7 +11,7 @@ export const handlers = TerminalActions.toLayer(
     const startedOnce = Once.keyed(StartTerminal)
 
     return TerminalActions.of({
-      StartTerminal: ({ key, ...request }) => startedOnce(key, terminals.start(request)),
+      StartTerminal: ({ key, ...request }) => startedOnce({ key }, terminals.start(request)),
       ListTerminals: ({ owner }) => terminals.list(Option.fromNullishOr(owner)),
       AttachTerminal: ({ id }) => terminals.attach(id),
       WriteTerminal: ({ id, bytes, order }) =>

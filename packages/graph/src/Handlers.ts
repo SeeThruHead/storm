@@ -22,15 +22,17 @@ export const handlers = GraphActions.toLayer(
       WatchMapping: () => graph.mappingChanges,
       GetWaiting: ({ node }) => graph.waitingAt(node),
       WatchFlow: () => graph.flow,
-      SendFromWindow: ({ window, text, key }) =>
+      SendFromWindow: (request) =>
         sentOnce(
-          key,
-          Effect.flatMap(Effect.service(CurrentActor), (sender) => graph.sendFromWindow(window, text, sender))
+          request,
+          Effect.flatMap(Effect.service(CurrentActor), (sender) =>
+            graph.sendFromWindow(request.window, request.text, sender)
+          )
         ),
       GetTaxonomy: () => graph.taxonomy,
       MarkEvent: (request) =>
         markedOnce(
-          request.id,
+          request,
           Effect.flatMap(Effect.service(CurrentActor), (by) => graph.mark(request, by))
         )
     })

@@ -1,6 +1,6 @@
 import { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 import { ActionKey, EventId, MarkId } from "@storm/kernel/Ids.ts"
-import { KeyReused } from "@storm/framework/KeyReused.ts"
+import * as Keyed from "@storm/framework/Keyed.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { EventKind, KindEntry, MarkRefused } from "./Events.ts"
 import { EventMarked } from "./Flow.ts"
@@ -95,12 +95,13 @@ export const WatchFlow = Action.stream("WatchFlow", {
   error: Schema.Never
 })
 
-export const SendFromWindow = Action.command("SendFromWindow", {
+export const SendFromWindow = Keyed.command("SendFromWindow", {
   description:
     "Send what someone typed in a window. It goes along every edge out of that window and nowhere else, one message per edge. Sent with a key, it is done at most once: the same key again answers with the first result.",
   payload: Schema.Struct({ window: NodeName, text: Schema.NonEmptyString, key: Schema.optionalKey(ActionKey) }),
   success: Schema.Array(Message),
-  error: Schema.Union([WindowRefused, KeyReused])
+  error: WindowRefused,
+  keyedBy: "key"
 })
 
 export const GetTaxonomy = Action.query("GetTaxonomy", {
@@ -111,7 +112,7 @@ export const GetTaxonomy = Action.query("GetTaxonomy", {
   error: Schema.Never
 })
 
-export const MarkEvent = Action.command("MarkEvent", {
+export const MarkEvent = Keyed.command("MarkEvent", {
   description:
     "Mark a recorded event with one of the marks its kind declares in the graph's taxonomy (a decision: fine, question or terrible), with an optional note. Marking again replaces the mark. A mark sent with an id is kept at most once: the same id again answers with the mark already made.",
   payload: Schema.Struct({
@@ -122,7 +123,8 @@ export const MarkEvent = Action.command("MarkEvent", {
     id: Schema.optionalKey(MarkId)
   }),
   success: EventMarked,
-  error: Schema.Union([MarkRefused, FactUnrecorded, KeyReused])
+  error: Schema.Union([MarkRefused, FactUnrecorded]),
+  keyedBy: "id"
 })
 
 export const GraphActions = Action.group(

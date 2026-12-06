@@ -6,6 +6,7 @@ import { Array as Arr, Duration, Effect, FileSystem, HashMap, Layer, Option, Pat
 import { TestClock } from "effect/testing"
 import { ActionKeysRepo } from "./ActionKeysRepo.ts"
 import { CurrentActor } from "./Identity.ts"
+import * as Keyed from "./Keyed.ts"
 import { KeyReused } from "./KeyReused.ts"
 import { ActionKeys, keyed, keptFor } from "./Once.ts"
 
@@ -24,9 +25,21 @@ const stranger = SystemActor.make({ name: "stranger" })
 
 const inMemory = ActionKeys.layer.pipe(Layer.provide(ActionKeysRepo.memory))
 
-const Said = { _tag: "Say", successSchema: Schema.Struct({ said: Schema.String, run: Schema.Int }) }
+const saying = {
+  description: "Say something.",
+  payload: Schema.Struct({ key: Schema.optionalKey(ActionKey) }),
+  success: Schema.Struct({ said: Schema.String, run: Schema.Int }),
+  error: Schema.Never,
+  keyedBy: "key"
+} as const
 
-const said = keyed(Said)
+const Say = Keyed.command("Say", saying)
+
+const Shout = Keyed.command("Shout", saying)
+
+const said = keyed(Say)
+
+const shown = (answer: { readonly said: string; readonly run: number }) => [answer.said, answer.run]
 
 const counted = (runs: Ref.Ref<number>, text: string) =>
   Effect.map(
@@ -41,11 +54,11 @@ describe("an action sent with a key", () => {
     Effect.gen(function* () {
       const runs = yield* Ref.make(0)
 
-      const first = yield* said(key, counted(runs, "hello"))
-      const again = yield* said(key, counted(runs, "something else"))
+      const first = yield* said({ key }, counted(runs, "hello"))
+      const again = yield* said({ key }, counted(runs, "something else"))
 
       assert.deepStrictEqual(again, first)
-      assert.deepStrictEqual(first, { said: "hello", run: 1 })
+      assert.deepStrictEqual(shown(first), ["hello", 1])
       const total = yield* Ref.get(runs)
       assert.strictEqual(total, 1)
     }).pipe(asShane, Effect.provide(inMemory))
@@ -55,8 +68,8 @@ describe("an action sent with a key", () => {
     Effect.gen(function* () {
       const runs = yield* Ref.make(0)
 
-      yield* said(undefined, counted(runs, "hello"))
-      yield* said(undefined, counted(runs, "hello"))
+      yield* said({}, counted(runs, "hello"))
+      yield* said({}, counted(runs, "hello"))
 
       const total = yield* Ref.get(runs)
       assert.strictEqual(total, 2)
@@ -67,23 +80,23 @@ describe("an action sent with a key", () => {
     Effect.gen(function* () {
       const runs = yield* Ref.make(0)
 
-      const failed = yield* Effect.flip(said(key, Effect.andThen(counted(runs, "hello"), Effect.fail("down"))))
-      const retried = yield* said(key, counted(runs, "hello"))
+      const failed = yield* Effect.flip(said({ key }, Effect.andThen(counted(runs, "hello"), Effect.fail("down"))))
+      const retried = yield* said({ key }, counted(runs, "hello"))
 
       assert.strictEqual(failed, "down")
-      assert.deepStrictEqual(retried, { said: "hello", run: 2 })
+      assert.deepStrictEqual(shown(retried), ["hello", 2])
     }).pipe(asShane, Effect.provide(inMemory))
   )
 
   it.effect("refuses its key from someone else or for another action, and never hands over the first result", () =>
     Effect.gen(function* () {
       const runs = yield* Ref.make(0)
-      yield* said(key, counted(runs, "hello"))
+      yield* said({ key }, counted(runs, "hello"))
 
       const fromStranger = yield* Effect.flip(
-        said(key, counted(runs, "hello")).pipe(Effect.provideService(CurrentActor, stranger))
+        said({ key }, counted(runs, "hello")).pipe(Effect.provideService(CurrentActor, stranger))
       )
-      const forAnother = yield* Effect.flip(keyed({ ...Said, _tag: "Shout" })(key, counted(runs, "HELLO")))
+      const forAnother = yield* Effect.flip(keyed(Shout)({ key }, counted(runs, "HELLO")))
 
       assert.isTrue(Schema.is(KeyReused)(fromStranger))
       assert.isTrue(Schema.is(KeyReused)(forAnother))
@@ -100,8 +113,8 @@ describe("an action sent with a key", () => {
       const stored = ActionKeys.layer.pipe(Layer.provide(ActionKeysRepo.sqlite(path.join(folder, "keys.db"))))
       const runs = yield* Ref.make(0)
 
-      const first = yield* said(key, counted(runs, "hello")).pipe(Effect.provide(stored))
-      const afterRestart = yield* said(key, counted(runs, "hello")).pipe(Effect.provide(stored))
+      const first = yield* said({ key }, counted(runs, "hello")).pipe(Effect.provide(stored))
+      const afterRestart = yield* said({ key }, counted(runs, "hello")).pipe(Effect.provide(stored))
 
       assert.deepStrictEqual(afterRestart, first)
       const total = yield* Ref.get(runs)
@@ -112,13 +125,13 @@ describe("an action sent with a key", () => {
   it.effect("is forgotten after thirty days, and not before", () =>
     Effect.gen(function* () {
       const runs = yield* Ref.make(0)
-      yield* said(key, counted(runs, "hello"))
+      yield* said({ key }, counted(runs, "hello"))
 
       yield* TestClock.adjust(Duration.subtract(keptFor, Duration.days(1)))
-      yield* said(key, counted(runs, "hello"))
+      yield* said({ key }, counted(runs, "hello"))
       const withinWindow = yield* Ref.get(runs)
       yield* TestClock.adjust(Duration.days(2))
-      yield* said(key, counted(runs, "hello"))
+      yield* said({ key }, counted(runs, "hello"))
 
       assert.strictEqual(withinWindow, 1)
       const total = yield* Ref.get(runs)
@@ -144,7 +157,7 @@ describe("an action sent with a key", () => {
           )
         const sent = picks.map((pick) => keys[pick] ?? key)
 
-        const answers = yield* Effect.forEach(sent, (picked) => said(picked, ranFor(picked)), {
+        const answers = yield* Effect.forEach(sent, (picked) => said({ key: picked }, ranFor(picked)), {
           concurrency: "unbounded"
         })
 
@@ -154,8 +167,8 @@ describe("an action sent with a key", () => {
           Arr.dedupe(sent).map(() => Option.some(1))
         )
         assert.deepStrictEqual(
-          answers,
-          sent.map((picked) => ({ said: picked, run: 1 }))
+          answers.map(shown),
+          sent.map((picked) => [picked, 1])
         )
       }).pipe(asShane, Effect.provide(inMemory))
   )

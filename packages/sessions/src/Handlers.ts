@@ -15,15 +15,19 @@ export const handlers = SessionsActions.toLayer(
       WatchStatuses: () => sessions.statuses,
       ListSessions: ({ agent }) => sessions.sessions(agent),
       WatchTranscript: ({ session }) => sessions.transcript(session),
-      AnswerQuestion: ({ session, question, answer, key }) =>
+      AnswerQuestion: (request) =>
         answeredOnce(
-          key,
-          Effect.flatMap(Effect.service(CurrentActor), (by) => sessions.answer(session, question, answer, by))
+          request,
+          Effect.flatMap(Effect.service(CurrentActor), (by) =>
+            sessions.answer(request.session, request.question, request.answer, by)
+          )
         ),
-      StoreSecret: ({ session, request, value, key }) =>
+      StoreSecret: (secret) =>
         storedOnce(
-          key,
-          Effect.flatMap(Effect.service(CurrentActor), (by) => sessions.storeSecret(session, request, value, by))
+          secret,
+          Effect.flatMap(Effect.service(CurrentActor), (by) =>
+            sessions.storeSecret(secret.session, secret.request, secret.value, by)
+          )
         )
     })
   })

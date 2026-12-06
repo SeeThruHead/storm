@@ -89,7 +89,7 @@ describe("a mark whose answer is lost", () => {
       )
       yield* Effect.yieldNow
       const keys = yield* Once.ActionKeys
-      const marked = Once.keyed(MarkEvent)(request.id, graph.mark(request, owner)).pipe(
+      const marked = Once.keyed(MarkEvent)(request, graph.mark(request, owner)).pipe(
         Effect.provideService(Once.ActionKeys, keys)
       )
       const notice = yield* settled(markSaved(Effect.andThen(marked, lostOnce)))

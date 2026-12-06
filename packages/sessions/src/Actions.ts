@@ -1,7 +1,7 @@
 import { Identified } from "@storm/framework/Identity.ts"
 import * as Action from "@storm/framework/Action.ts"
 import { ActionKey, EntryId, NodeName, SessionId } from "@storm/kernel/Ids.ts"
-import { KeyReused } from "@storm/framework/KeyReused.ts"
+import * as Keyed from "@storm/framework/Keyed.ts"
 import { Schema } from "effect"
 import {
   AgentNotFound,
@@ -43,7 +43,7 @@ export const WatchTranscript = Action.stream("WatchTranscript", {
   error: SessionNotFound
 })
 
-export const AnswerQuestion = Action.command("AnswerQuestion", {
+export const AnswerQuestion = Keyed.command("AnswerQuestion", {
   description:
     "Answer a question an agent asked in its session. The answer goes back to the agent as its ask's result. Sent with a key, it is done at most once: the same key again answers with the first result.",
   payload: Schema.Struct({
@@ -53,10 +53,11 @@ export const AnswerQuestion = Action.command("AnswerQuestion", {
     key: Schema.optionalKey(ActionKey)
   }),
   success: Schema.Void,
-  error: Schema.Union([AnswerRefused, KeyReused])
+  error: AnswerRefused,
+  keyedBy: "key"
 })
 
-export const StoreSecret = Action.command("StoreSecret", {
+export const StoreSecret = Keyed.command("StoreSecret", {
   description:
     "Store a secret an agent asked for. The value goes to the vault only; the transcript records that it was stored, never the value. Sent with a key, it is done at most once: the same key again answers with the first result.",
   payload: Schema.Struct({
@@ -66,7 +67,8 @@ export const StoreSecret = Action.command("StoreSecret", {
     key: Schema.optionalKey(ActionKey)
   }),
   success: Schema.Void,
-  error: Schema.Union([SecretRefused, KeyReused])
+  error: SecretRefused,
+  keyedBy: "key"
 })
 
 export const SessionsActions = Action.group(

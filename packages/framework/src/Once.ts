@@ -1,4 +1,5 @@
 import { Actor } from "@storm/kernel/Actor.ts"
+import type { Brand } from "effect"
 import {
   Context,
   DateTime,
@@ -9,13 +10,15 @@ import {
   HashMap,
   Layer,
   Option,
+  Predicate,
   Schedule,
   Schema,
   SynchronizedRef
 } from "effect"
-import { ActionKeysRepo } from "./ActionKeysRepo.ts"
-import type { Kept, OnceKey } from "./ActionKeysRepo.ts"
+import { ActionKeysRepo, OnceKey } from "./ActionKeysRepo.ts"
+import type { Kept } from "./ActionKeysRepo.ts"
 import { CurrentActor } from "./Identity.ts"
+import { KeyedBy } from "./Keyed.ts"
 import { KeyReused } from "./KeyReused.ts"
 
 export const keptFor = Duration.days(30)
@@ -132,19 +135,33 @@ export class ActionKeys extends Context.Service<
   static readonly sqlite = (filename: string) => ActionKeys.layer.pipe(Layer.provide(ActionKeysRepo.sqlite(filename)))
 }
 
-export const keyed = <S extends Schema.Top>(action: { readonly _tag: string; readonly successSchema: S }) => {
+const decodeKey = Schema.decodeUnknownOption(OnceKey)
+
+const keyIn = (payload: object, field: string | undefined): Option.Option<OnceKey> => {
+  if (field === undefined) return Option.none()
+  if (!Predicate.hasProperty(payload, field)) return Option.none()
+
+  return decodeKey(payload[field])
+}
+
+export const keyed = <S extends Schema.Top & { readonly Type: Brand.Brand<"KeptOnce"> }>(action: {
+  readonly _tag: string
+  readonly successSchema: S
+  readonly annotations: Context.Context<never>
+}) => {
+  const field = Context.get(action.annotations, KeyedBy)
   const codec = Schema.fromJsonString(Schema.toCodecJson(action.successSchema))
-  const encoded = Schema.encodeEffect(codec)
+  const encoded = Schema.encodeUnknownEffect(codec)
   const decoded = Schema.decodeEffect(codec)
 
-  return Effect.fnUntraced(function* <E, R>(key: OnceKey | undefined, run: Effect.Effect<S["Type"], E, R>) {
-    if (key === undefined) return yield* run
+  return Effect.fnUntraced(function* <E, R>(
+    payload: object,
+    run: Effect.Effect<Brand.Brand.Unbranded<S["Type"]>, E, R>
+  ) {
+    const key = keyIn(payload, field)
+    const done = Effect.flatMap(run, (value) => Effect.orDie(encoded(value)))
     const keys = yield* ActionKeys
-    const result = yield* keys.once(
-      key,
-      action._tag,
-      Effect.flatMap(run, (value) => Effect.orDie(encoded(value)))
-    )
+    const result = Option.isNone(key) ? yield* done : yield* keys.once(key.value, action._tag, done)
 
     return yield* Effect.orDie(decoded(result))
   })
