@@ -61,7 +61,7 @@ tasks:
     inputs: ["@group(client)", "package.json", "@group(upstream)"]
     outputs: ["dist"]
   e2e:
-    command: bun run e2e
+    command: bun run e2e:built
     deps: [build]
     inputs:
       [
