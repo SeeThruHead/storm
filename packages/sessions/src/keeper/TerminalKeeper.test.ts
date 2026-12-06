@@ -335,6 +335,23 @@ describe("TerminalKeeper", () => {
     )
   )
 
+  it.live("output that keeps arriving after the program exits is all recorded before it is shown exited", () =>
+    withKeeper(() =>
+      Effect.gen(function* () {
+        const terminal = yield* run([
+          "sh",
+          "-c",
+          "trap '' HUP; (for tick in 1 2 3; do sleep 0.6; echo tick$tick; done) & exit 0"
+        ])
+        const terminals = yield* Terminals
+        const chunks = yield* collect(terminals.attach(terminal.id))
+
+        assert.isTrue(contains(allBytes(chunks), encoder.encode("tick3")))
+        assert.strictEqual(chunks.at(-1)?._tag, "Exited")
+      })
+    )
+  )
+
   it.live("scrollback is mirrored to disk and stays bounded", () =>
     withKeeper(
       Effect.fnUntraced(function* (directory: string) {

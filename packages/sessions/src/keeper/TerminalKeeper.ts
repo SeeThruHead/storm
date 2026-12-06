@@ -79,6 +79,8 @@ type Plan = {
 
 const drainGrace = "1 second"
 
+const drainLimit = "10 seconds"
+
 const activeEvery = 5_000
 
 const folderEvery = "10 seconds"
@@ -234,11 +236,22 @@ export const layer = (
           Effect.andThen(Deferred.succeed(kept.finished, code))
         )
 
+      const drained: (kept: Kept, pump: Fiber.Fiber<void>) => Effect.Effect<void> = Effect.fnUntraced(function* (
+        kept: Kept,
+        pump: Fiber.Fiber<void>
+      ) {
+        const before = yield* Ref.get(kept.snapshot)
+        const joined = yield* Fiber.join(pump).pipe(Effect.timeoutOption(drainGrace))
+        const after = yield* Ref.get(kept.snapshot)
+        if (Option.isSome(joined) || after.scrollback === before.scrollback) return
+        yield* drained(kept, pump)
+      })
+
       const watch = Effect.fn("TerminalKeeper.watch")(function* (kept: Kept, file: ScrollbackFile.ScrollbackFile) {
         const pump = yield* kept.pty.output.pipe(Stream.runForEach(record(kept, file)), Effect.forkScoped)
         const code = yield* kept.pty.exited
 
-        yield* Fiber.join(pump).pipe(Effect.timeoutOption(drainGrace))
+        yield* drained(kept, pump).pipe(Effect.timeoutOption(drainLimit))
         yield* finish(kept, code)
       })
 
