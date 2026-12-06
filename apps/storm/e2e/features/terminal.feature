@@ -39,3 +39,12 @@ Feature: Terminal panes
     Then the last pane shows "typed-after-the-drop"
     When I close every terminal pane
     Then there is no terminal pane
+
+  Scenario: What the shell prints reaches the pane byte for byte
+    Given what the server sends to the page is recorded
+    When I open it
+    And I open 1 terminal pane
+    And the shell in the last pane prints colour codes, accented letters and a bell
+    Then the last pane received what the shell printed, byte for byte
+    When I close every terminal pane
+    Then there is no terminal pane

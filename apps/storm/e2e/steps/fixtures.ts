@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { join } from "node:path"
 import type { BrowserContext, WebSocketRoute } from "@playwright/test"
+import { Option, Schema } from "effect"
 import { test as base } from "playwright-bdd"
 import { type FreshStorm, type OwnStorm, freshStorm, ownStorm, sharedDataFor } from "../ownStorm.ts"
 
@@ -28,7 +29,31 @@ const freePort = async (): Promise<number> => {
   return address.port
 }
 
-export const test = base.extend<{ devPort: number; fresh: FreshStorm; line: Line; own: OwnStorm }>({
+type Heard = { readonly output: () => Buffer }
+
+const Output = Schema.TaggedStruct("Output", { bytes: Schema.String })
+
+const Chunk = Schema.fromJsonString(Schema.TaggedStruct("Chunk", { values: Schema.Array(Schema.Unknown) }))
+
+const outputOf = (value: unknown): ReadonlyArray<Buffer> =>
+  Option.match(Schema.decodeUnknownOption(Output)(value), {
+    onNone: () => [],
+    onSome: (output) => [Buffer.from(output.bytes, "base64")]
+  })
+
+const outputIn = (line: string): ReadonlyArray<Buffer> =>
+  Option.match(Schema.decodeOption(Chunk)(line), {
+    onNone: () => [],
+    onSome: (chunk) => chunk.values.flatMap(outputOf)
+  })
+
+const outputInFrame = (payload: string | Buffer): ReadonlyArray<Buffer> =>
+  String(payload)
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .flatMap(outputIn)
+
+export const test = base.extend<{ devPort: number; fresh: FreshStorm; heard: Heard; line: Line; own: OwnStorm }>({
   context: async ({ context, baseURL }, use) => {
     await loggedIn(context, sharedData(baseURL), baseURL ?? "")
     await use(context)
@@ -50,6 +75,13 @@ export const test = base.extend<{ devPort: number; fresh: FreshStorm; line: Line
   devPort: async ({ request }, use) => {
     await use(await freePort())
     await request.dispose()
+  },
+  heard: async ({ page }, use) => {
+    const frames = new Set<ReadonlyArray<Buffer>>()
+    page.on("websocket", (socket) => {
+      socket.on("framereceived", (frame) => frames.add(outputInFrame(frame.payload)))
+    })
+    await use({ output: () => Buffer.concat([...frames].flat()) })
   },
   line: async ({ page }, use) => {
     const open = new Set<WebSocketRoute>()
