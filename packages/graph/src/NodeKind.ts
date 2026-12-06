@@ -26,6 +26,17 @@ export class Undelivered extends Schema.TaggedError<Undelivered, { readonly bran
   reason: Schema.String
 }) {}
 
+export class NotAWindow extends Schema.TaggedError<NotAWindow, { readonly brand: unique symbol }>()("NotAWindow", {
+  node: NodeName
+}) {}
+
+export class Unconnected extends Schema.TaggedError<Unconnected, { readonly brand: unique symbol }>()("Unconnected", {
+  window: NodeName
+}) {}
+
+export const WindowRefused = Schema.Union([NotAWindow, Unconnected, NoOutlet, Undelivered])
+export type WindowRefused = typeof WindowRefused.Type
+
 export type Outlet = {
   readonly to: NodeName
   readonly along: EdgeKind

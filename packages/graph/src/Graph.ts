@@ -1,8 +1,10 @@
+import type { NodeName } from "@storm/kernel/Ids.ts"
 import { Context } from "effect"
 import type { Effect, Stream } from "effect"
 import type { Definition, Mapping, Processes, Slice } from "./Definition.ts"
 import type { Edit, EditRefused } from "./Edit.ts"
 import type { Flow } from "./Flow.ts"
+import type { Message, WindowRefused } from "./NodeKind.ts"
 
 export class Graph extends Context.Service<
   Graph,
@@ -14,5 +16,6 @@ export class Graph extends Context.Service<
     readonly processes: Effect.Effect<Processes>
     readonly apply: (edit: Edit) => Effect.Effect<Definition, EditRefused>
     readonly flow: Stream.Stream<Flow>
+    readonly sendFromWindow: (window: NodeName, text: string) => Effect.Effect<ReadonlyArray<Message>, WindowRefused>
   }
 >()("@storm/graph/Graph") {}

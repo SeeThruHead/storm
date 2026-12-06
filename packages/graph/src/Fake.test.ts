@@ -35,6 +35,14 @@ const describeFlow = (flow: Flow): string => {
   }
 }
 
+const mentionsSidebar = (flow: Flow): boolean => textOf(flow).includes("ship the sidebar")
+
+const textOf = (flow: Flow): string => {
+  if (flow._tag === "MessageSent") return flow.text
+  if (flow._tag === "ItemEnqueued") return flow.item
+  return ""
+}
+
 const watchFlow = Effect.fnUntraced(function* (count: number) {
   const graph = yield* Graph
 
@@ -94,16 +102,47 @@ describe("the Graph fake", () => {
     }).pipe(Effect.provide(Fake.layer))
   )
 
+  it.effect(
+    "a message typed in the storm window reaches the PM, who answers, passes it on, and the lead queues it",
+    () =>
+      Effect.gen(function* () {
+        const graph = yield* Graph
+        const watching = yield* graph.flow.pipe(
+          Stream.filter(mentionsSidebar),
+          Stream.take(4),
+          Stream.runCollect,
+          Effect.forkScoped
+        )
+        yield* TestClock.adjust(Duration.millis(1))
+        const sent = yield* graph.sendFromWindow(NodeName.make("storm-window"), "ship the sidebar")
+        yield* TestClock.adjust(Duration.times(Fake.answerDelay, 3))
+        const seen = yield* Fiber.join(watching)
+        const refused = yield* Effect.flip(graph.sendFromWindow(NodeName.make("shane"), "hello"))
+
+        assert.deepStrictEqual(
+          sent.map((message) => message.to),
+          ["storm-pm"]
+        )
+        assert.deepStrictEqual(Array.from(seen).map(describeFlow), [
+          "storm-window -talks-> storm-pm",
+          "storm-pm -talks-> storm-window",
+          "storm-pm -talks-> storm-lead",
+          "ship the sidebar into storm-queue"
+        ])
+        assert.strictEqual(refused._tag, "NotAWindow")
+      }).pipe(Effect.provide(Fake.layer))
+  )
+
   it.effect("flows along the edges in the same order every cycle, research coming up on the way", () =>
     Effect.gen(function* () {
-      const watching = yield* watchFlow(8 + 4 + 8)
+      const watching = yield* watchFlow(8 + 5 + 8)
 
       yield* TestClock.adjust(Duration.times(Fake.flowPeriod, 2))
       const seen = yield* Fiber.join(watching)
       const cycle = [
         "shane -talks-> storm-pm",
         "storm-pm -talks-> storm-lead",
-        "ST-140 into tickets",
+        "ST-140 into storm-queue",
         "storm-workers takes ST-140",
         "pr open to review",
         "nightly -wakes-> storm-lead"
@@ -115,6 +154,7 @@ describe("the Graph fake", () => {
         "research-pm up",
         "research-scout up",
         "research-questions up",
+        "research-window up",
         "homelab-worker asleep",
         "pr review to merged",
         ...cycle,

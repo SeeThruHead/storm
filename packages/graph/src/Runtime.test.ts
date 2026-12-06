@@ -263,6 +263,32 @@ describe("Graph runtime", () => {
     })
   )
 
+  it.live("a window sends only where its edges go: to its PM, and nowhere once the edge is cut", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      yield* Effect.gen(function* () {
+        const graph = yield* Graph
+        const window = node("storm-window")
+        const sent = yield* graph.sendFromWindow(window, "can the sidebar ship today?")
+        const received = yield* until(Ref.get(seen), (messages) => messages.length >= 1)
+        const notWindow = yield* Effect.flip(graph.sendFromWindow(node("storm-pm"), "hello"))
+        yield* graph.apply({ _tag: "Cut", edge: { kind: "talks", from: window, to: node("storm-pm") } })
+        const cut = yield* Effect.flip(graph.sendFromWindow(window, "still there?"))
+
+        assert.deepStrictEqual(
+          sent.map((message) => [message.from, message.to, message.along]),
+          [[window, node("storm-pm"), "talks"]]
+        )
+        assert.deepStrictEqual(
+          received.map((message) => message.id),
+          sent.map((message) => message.id)
+        )
+        assert.strictEqual(notWindow._tag, "NotAWindow")
+        assert.strictEqual(cut._tag, "Unconnected")
+      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+    })
+  )
+
   it.live("a queue hands each item the lead fed it to exactly one of many concurrent takers", () =>
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])

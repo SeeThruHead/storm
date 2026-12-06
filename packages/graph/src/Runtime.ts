@@ -1,14 +1,15 @@
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
-import { Effect, Layer, Schema, Stream, SubscriptionRef } from "effect"
+import { Array as Arr, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { slicesOf } from "./Definition.ts"
-import type { Definition, Mapping, Processes } from "./Definition.ts"
+import type { Definition, Mapping, Node, Processes } from "./Definition.ts"
 import { EditRefused } from "./Edit.ts"
 import type { Edit } from "./Edit.ts"
 import { Flow, isFlow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
 import * as NodeEntity from "./NodeEntity.ts"
 import { Network, nodeName } from "./Network.ts"
+import { NotAWindow, Unconnected } from "./NodeKind.ts"
 import { expand } from "./Preset.ts"
 
 export type Options = {
@@ -17,6 +18,8 @@ export type Options = {
   readonly mapping: Mapping
   readonly processes: Processes
 }
+
+const isWindow = (node: Node): boolean => node._tag === "Window"
 
 const unsaved = (edit: Edit) => new EditRefused({ edit, message: "The edit could not be saved, so it was not made." })
 
@@ -31,6 +34,16 @@ const live = (options: Options) =>
       const names = yield* Effect.forEach(Object.keys(current.nodes), nodeName)
       yield* Effect.forEach(names, network.wake)
 
+      const sendFromWindow = Effect.fn("Graph.sendFromWindow")(function* (window: NodeName, text: string) {
+        const context = network.contextFor(window)
+        const node = yield* context.node
+        if (!Option.exists(node, isWindow)) return yield* new NotAWindow({ node: window })
+        const outlets = yield* context.outlets
+        if (!Arr.isReadonlyArrayNonEmpty(outlets)) return yield* new Unconnected({ window })
+
+        return yield* Effect.forEach(outlets, (outlet) => outlet.send(text))
+      })
+
       return Graph.of({
         definition: SubscriptionRef.get(network.definition),
         definitionChanges: SubscriptionRef.changes(network.definition),
@@ -44,7 +57,8 @@ const live = (options: Options) =>
         flow: log.appended.pipe(
           Stream.filter(isFlow),
           Stream.mapEffect((fact) => decodeFlow(fact.data).pipe(Effect.orDie))
-        )
+        ),
+        sendFromWindow
       })
     })
   )

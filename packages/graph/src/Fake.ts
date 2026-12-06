@@ -1,11 +1,27 @@
 import * as Fake from "@storm/framework/Fake.ts"
-import { NodeName } from "@storm/kernel/Ids.ts"
-import { DateTime, Duration, Effect, Layer, PubSub, Result, Schema, Stream, SubscriptionRef } from "effect"
+import { MessageId, NodeName, generateId } from "@storm/kernel/Ids.ts"
+import {
+  Array as Arr,
+  DateTime,
+  Duration,
+  Effect,
+  Layer,
+  PubSub,
+  Result,
+  Schema,
+  Stream,
+  SubscriptionRef
+} from "effect"
+import { SecureRandom } from "effect/crypto"
 import { Definition, merge, slicesOf } from "./Definition.ts"
 import { apply } from "./Edit.ts"
 import type { Edit, EditRefused } from "./Edit.ts"
 import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
+import { NotAWindow, Unconnected } from "./NodeKind.ts"
+import type { Message } from "./NodeKind.ts"
+import { hops } from "./Route.ts"
+import type { Hop } from "./Route.ts"
 import { mapping, processes } from "./Defaults.ts"
 
 const slice = (display: string, extra: object = {}) => ({
@@ -25,7 +41,8 @@ const start = {
     "storm-pm": agent("storm", "PM"),
     "storm-lead": agent("storm", "lead"),
     "storm-workers": { _tag: "Pool", in: "storm", role: "worker", size: 3 },
-    tickets: queue("storm", "tickets"),
+    "storm-window": { _tag: "Window", in: "storm", owner: "shane" },
+    "storm-queue": queue("storm", "tickets"),
     pr: { _tag: "Machine", in: "storm", display: "PR lifecycle" },
     nightly: { _tag: "Schedule", in: "storm", display: "nightly check", cron: "0 7 * * *" },
     "storm-worker-3-dev": { _tag: "Terminal", in: "storm", owner: "storm-worker-3", display: "dev server" },
@@ -33,10 +50,12 @@ const start = {
     "homelab-keeper": agent("homelab", "lead"),
     "homelab-worker": agent("homelab", "worker"),
     "homelab-queue": queue("homelab", "stack tasks"),
+    "homelab-window": { _tag: "Window", in: "homelab", owner: "shane" },
     media: slice("Media"),
     "media-pm": agent("media", "PM"),
     "media-encoder": agent("media", "worker"),
     "encode-queue": queue("media", "encode queue"),
+    "media-window": { _tag: "Window", in: "media", owner: "shane" },
     atlas: slice("Atlas", { boundary: "work", process: "chat-per-worktree" }),
     "wt-checkout-retry": agent("atlas", "worktree"),
     "wt-search-facets": agent("atlas", "worktree"),
@@ -46,13 +65,19 @@ const start = {
     "beacon-lead": agent("beacon", "lead"),
     "beacon-worker": agent("beacon", "worker"),
     "beacon-tickets": queue("beacon", "tickets"),
-    "beacon-pr": { _tag: "Machine", in: "beacon", display: "PR lifecycle" }
+    "beacon-pr": { _tag: "Machine", in: "beacon", display: "PR lifecycle" },
+    "beacon-window": { _tag: "Window", in: "beacon", owner: "shane" }
   },
   edges: [
     { kind: "talks", from: "shane", to: "storm-pm" },
     { kind: "talks", from: "storm-pm", to: "storm-lead" },
     { kind: "spawns", from: "storm-lead", to: "storm-workers" },
-    { kind: "takes", from: "storm-workers", to: "tickets" },
+    { kind: "takes", from: "storm-workers", to: "storm-queue" },
+    { kind: "talks", from: "storm-lead", to: "storm-queue" },
+    { kind: "talks", from: "storm-window", to: "storm-pm" },
+    { kind: "talks", from: "homelab-window", to: "homelab-keeper" },
+    { kind: "talks", from: "media-window", to: "media-pm" },
+    { kind: "talks", from: "beacon-window", to: "beacon-pm" },
     { kind: "opens", from: "storm-workers", to: "pr" },
     { kind: "opens", from: "storm-workers", to: "storm-worker-3-dev" },
     { kind: "wakes", from: "nightly", to: "storm-lead" },
@@ -75,17 +100,24 @@ const research = {
     research: slice("Research"),
     "research-pm": agent("research", "PM"),
     "research-scout": agent("research", "worker"),
-    "research-questions": queue("research", "open questions")
+    "research-questions": queue("research", "open questions"),
+    "research-window": { _tag: "Window", in: "research", owner: "shane" }
   },
   edges: [
     { kind: "talks", from: "shane", to: "research-pm" },
-    { kind: "spawns", from: "research-pm", to: "research-scout" }
+    { kind: "spawns", from: "research-pm", to: "research-scout" },
+    { kind: "talks", from: "research-window", to: "research-pm" }
   ]
 }
 
 export const researchArrives = Duration.seconds(16)
 
 export const flowPeriod = Duration.seconds(20)
+
+export const answerDelay = Duration.seconds(1)
+
+const isOnward = (definition: Definition, message: Message, hop: Hop): boolean =>
+  hop.along === "talks" && hop.to !== message.from && definition.nodes[hop.to]?._tag === "Agent"
 
 type Moment = (at: DateTime.Utc) => Flow
 
@@ -105,8 +137,8 @@ const talks =
 export const flowCycle: ReadonlyArray<readonly [seconds: number, moment: Moment]> = [
   [1, talks("shane", "storm-pm", "Can the sidebar ship today?")],
   [3, talks("storm-pm", "storm-lead", "Shane wants the sidebar today")],
-  [5, (at) => ({ _tag: "ItemEnqueued", at, queue: node("tickets"), item: "ST-140" })],
-  [7, (at) => ({ _tag: "ItemTaken", at, queue: node("tickets"), by: node("storm-workers"), item: "ST-140" })],
+  [5, (at) => ({ _tag: "ItemEnqueued", at, queue: node("storm-queue"), item: "ST-140" })],
+  [7, (at) => ({ _tag: "ItemTaken", at, queue: node("storm-queue"), by: node("storm-workers"), item: "ST-140" })],
   [11, (at) => ({ _tag: "MachineChanged", at, machine: node("pr"), from: "open", to: "review", subject: "PR 214" })],
   [
     14,
@@ -171,6 +203,50 @@ export const layer = Layer.effect(
       flowCycle.map(([seconds, moment]) => Fake.step(Duration.seconds(seconds), emit([moment])))
     )
 
+    const scope = yield* Effect.scope
+    const random = yield* SecureRandom.SecureRandom
+    const newMessageId = generateId(MessageId).pipe(Effect.provideService(SecureRandom.SecureRandom, random))
+
+    const letter = Effect.fnUntraced(function* (from: NodeName, hop: Hop, text: string) {
+      const id = yield* newMessageId
+      const at = yield* DateTime.now
+      const message: Message = { id, from, to: hop.to, along: hop.along, at, text }
+      yield* PubSub.publish(moving, { _tag: "MessageSent", at, from, to: hop.to, along: hop.along, text, id })
+
+      return message
+    })
+
+    const passOn = Effect.fnUntraced(function* (definition: Definition, message: Message) {
+      yield* Effect.sleep(answerDelay)
+      yield* letter(message.to, { to: message.from, along: message.along }, `Got it: ${message.text}`)
+      const onward = hops(definition, message.to).filter((hop) => isOnward(definition, message, hop))
+      yield* Effect.sleep(answerDelay)
+      const forwarded = yield* Effect.forEach(onward, (hop) => letter(message.to, hop, message.text))
+      yield* Effect.sleep(answerDelay)
+      yield* Effect.forEach(forwarded, (sent) => enqueueFrom(definition, sent))
+    })
+
+    const enqueueFrom = Effect.fnUntraced(function* (definition: Definition, message: Message) {
+      const queues = hops(definition, message.to).filter((hop) => definition.nodes[hop.to]?._tag === "Queue")
+      const at = yield* DateTime.now
+      yield* Effect.forEach(queues, (hop) =>
+        Effect.flatMap(newMessageId, (id) =>
+          PubSub.publish(moving, { _tag: "ItemEnqueued", at, queue: hop.to, item: message.text, id })
+        )
+      )
+    })
+
+    const sendFromWindow = Effect.fn("Graph.sendFromWindow")(function* (window: NodeName, text: string) {
+      const definition = yield* SubscriptionRef.get(current)
+      if (definition.nodes[window]?._tag !== "Window") return yield* new NotAWindow({ node: window })
+      const outward = hops(definition, window)
+      if (!Arr.isReadonlyArrayNonEmpty(outward)) return yield* new Unconnected({ window })
+      const sent = yield* Effect.forEach(outward, (hop) => letter(window, hop, text))
+      yield* Effect.forEach(sent, (message) => Effect.forkIn(passOn(definition, message), scope))
+
+      return sent
+    })
+
     const rewire = Effect.fn("Graph.apply")(function* (edit: Edit) {
       const applied = yield* SubscriptionRef.modify(
         current,
@@ -193,7 +269,8 @@ export const layer = Layer.effect(
       mapping: Effect.succeed(placement),
       processes: Effect.succeed(known),
       apply: rewire,
-      flow: Stream.fromPubSub(moving)
+      flow: Stream.fromPubSub(moving),
+      sendFromWindow
     })
   })
-)
+).pipe(Layer.provide(SecureRandom.layerWebCrypto))

@@ -1,8 +1,10 @@
 import * as Action from "@storm/framework/Action.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
 import { Definition, Mapping, Processes, Slice } from "./Definition.ts"
 import { Edit, EditRefused } from "./Edit.ts"
 import { Flow } from "./Flow.ts"
+import { Message, WindowRefused } from "./NodeKind.ts"
 
 export const GetGraph = Action.query("GetGraph", {
   description: "The graph as it is instantiated now: its nodes, their groups and the edges messages travel along.",
@@ -55,6 +57,14 @@ export const WatchFlow = Action.stream("WatchFlow", {
   error: Schema.Never
 })
 
+export const SendFromWindow = Action.command("SendFromWindow", {
+  description:
+    "Send what someone typed in a window. It goes along every edge out of that window and nowhere else, one message per edge.",
+  payload: Schema.Struct({ window: NodeName, text: Schema.NonEmptyString }),
+  success: Schema.Array(Message),
+  error: WindowRefused
+})
+
 export const GraphActions = Action.group(
   GetGraph,
   WatchGraph,
@@ -62,5 +72,6 @@ export const GraphActions = Action.group(
   GetMapping,
   ListProcesses,
   ApplyEdit,
-  WatchFlow
+  WatchFlow,
+  SendFromWindow
 )
