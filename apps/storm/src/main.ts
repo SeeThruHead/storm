@@ -1,5 +1,5 @@
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
-import { Config, Effect, Layer, Option } from "effect"
+import { Config, Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter } from "effect/http"
 import { Command, Flag } from "effect/cli"
@@ -8,6 +8,7 @@ import { NodeName } from "@storm/kernel/Ids.ts"
 import * as Login from "./server/Login.ts"
 
 import * as Web from "./server/Web.ts"
+import * as PortFile from "./server/PortFile.ts"
 import * as Fakes from "./server/Fakes.ts"
 import * as Keeper from "./server/Keeper.ts"
 import * as Real from "./server/Real.ts"
@@ -21,9 +22,11 @@ const home = Config.String("HOME")
 
 const streamsCloseWithin = "2 seconds"
 
+const ListenPort = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 65535 }))
+
 const settings = Config.all({
   role: Config.Literals(["server", "holder"], "STORM_ROLE").pipe(Config.withDefault("server")),
-  port: Config.Port("STORM_PORT").pipe(Config.withDefault(4310)),
+  port: Config.schema(ListenPort, "STORM_PORT").pipe(Config.withDefault(4310)),
   hostname: Config.String("STORM_HOST").pipe(Config.withDefault("127.0.0.1")),
   dist: Config.String("STORM_CLIENT_DIR").pipe(Config.withDefault(here("../dist"))),
   backend: Config.Literals(["fake", "real"], "STORM_BACKEND").pipe(Config.withDefault("fake")),
@@ -52,7 +55,7 @@ const web = Effect.gen(function* () {
   const claude = yield* agents
   const backing = backend === "real" ? Real.layer({ ...real, agents: claude }) : Fakes.withKeeper(real)
 
-  return HttpRouter.serve(Web.routes(dist)).pipe(
+  return Layer.merge(HttpRouter.serve(Web.routes(dist)), PortFile.layer(real.data)).pipe(
     Layer.provide(backing),
     Layer.provide(BunHttpServer.layer({ port, hostname, gracefulShutdownTimeout: streamsCloseWithin })),
     Layer.provide(Performance.layer),

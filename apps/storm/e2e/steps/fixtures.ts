@@ -138,13 +138,13 @@ export const test = base.extend<{
     await consoleKept(testInfo, [...said])
   },
   fresh: async ({ request, context, judged }, use, testInfo) => {
-    const storm = await freshStorm(request, await freePort())
+    const storm = await freshStorm(request)
     await loggedIn(context, storm.data, storm.url)
     await use(storm)
     await stoppedWithSamples(storm, request, judged, testInfo)
   },
   own: async ({ request, context, judged }, use, testInfo) => {
-    const storm = await ownStorm(request, await freePort(), "held")
+    const storm = await ownStorm(request, "held")
     await loggedIn(context, storm.data, storm.url)
     await use(storm)
     await stoppedWithSamples(storm, request, judged, testInfo)

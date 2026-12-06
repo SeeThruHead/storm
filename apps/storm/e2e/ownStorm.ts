@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process"
 import { once } from "node:events"
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type APIRequestContext, expect } from "@playwright/test"
@@ -60,6 +60,13 @@ const killed = async (child: ChildProcess): Promise<void> => {
 
 const ownerTokenFile = (data: string): string => join(data, "secrets", "shane", "storm-token")
 
+const portFile = (data: string): string => join(data, "port")
+
+const urlFor = (port: number): string => `http://127.0.0.1:${port}/`
+
+const portIn = (data: string): number | undefined =>
+  existsSync(portFile(data)) ? Number(readFileSync(portFile(data), "utf8")) : undefined
+
 const hasExited = (child: ChildProcess): boolean => child.exitCode !== null || child.signalCode !== null
 
 const answersTo = (request: APIRequestContext, url: string, token: string): Promise<boolean> =>
@@ -68,25 +75,21 @@ const answersTo = (request: APIRequestContext, url: string, token: string): Prom
     () => false
   )
 
-type Readiness = "ready" | "no owner token yet" | "not answering to its own owner token"
+type Readiness = "ready" | "no port yet" | "no owner token yet" | "not answering to its own owner token"
 
-const readiness = async (request: APIRequestContext, url: string, data: string): Promise<Readiness> => {
+const readiness = async (request: APIRequestContext, data: string): Promise<Readiness> => {
+  const port = portIn(data)
+  if (port === undefined) return "no port yet"
   if (!existsSync(ownerTokenFile(data))) return "no owner token yet"
   const token = readFileSync(ownerTokenFile(data), "utf8")
-  return (await answersTo(request, url, token)) ? "ready" : "not answering to its own owner token"
+  return (await answersTo(request, urlFor(port), token)) ? "ready" : "not answering to its own owner token"
 }
 
 type Outcome = "ready" | "its server exited" | "it never answered to its own owner token"
 
-const answering = async (
-  request: APIRequestContext,
-  url: string,
-  data: string,
-  server: ChildProcess,
-  output: Output
-): Promise<void> => {
+const answering = async (request: APIRequestContext, data: string, server: ChildProcess): Promise<Outcome> => {
   const polled = expect
-    .poll(() => readiness(request, url, data), { timeout: readyWithin })
+    .poll(() => readiness(request, data), { timeout: readyWithin })
     .toBe("ready")
     .then(
       (): Outcome => "ready",
@@ -95,38 +98,64 @@ const answering = async (
   const ended = hasExited(server)
     ? Promise.resolve<Outcome>("its server exited")
     : once(server, "exit").then((): Outcome => "its server exited")
-  const outcome = await Promise.race([polled, ended])
-  if (outcome === "ready") return
+  return Promise.race([polled, ended])
+}
+
+type Serving = { readonly server: ChildProcess; readonly outcome: Outcome }
+
+const serving = async (
+  request: APIRequestContext,
+  env: Readonly<Record<string, string>>,
+  data: string,
+  port: number,
+  output: Output
+): Promise<Serving> => {
+  rmSync(portFile(data), { force: true })
+  const server = started("server", { ...env, STORM_PORT: String(port) }, output)
+  return { server, outcome: await answering(request, data, server) }
+}
+
+const servingOn = async (
+  request: APIRequestContext,
+  env: Readonly<Record<string, string>>,
+  data: string,
+  ports: ReadonlyArray<number>,
+  output: Output
+): Promise<ChildProcess> => {
+  const [port = 0, ...rest] = ports
+  const tried = await serving(request, env, data, port, output)
+  if (tried.outcome === "ready") return tried.server
+  if (tried.outcome === "its server exited" && rest.length > 0) return servingOn(request, env, data, rest, output)
   throw new Error(
-    `The Storm at ${url} with data ${data} never answered as itself: ${outcome}. Its output:\n${textOf(output)}`
+    `The Storm with data ${data} never answered as itself: ${tried.outcome}. Its output:\n${textOf(output)}`
   )
 }
 
-export const ownStorm = async (
-  request: APIRequestContext,
-  port: number,
-  terminals: "held" | "in-process"
-): Promise<OwnStorm> => {
+const currentUrl = (data: string): string => urlFor(portIn(data) ?? 0)
+
+const anyPort = [0]
+
+const samePortFirst = (data: string): ReadonlyArray<number> => [portIn(data) ?? 0, 0]
+
+export const ownStorm = async (request: APIRequestContext, terminals: "held" | "in-process"): Promise<OwnStorm> => {
   const data = mkdtempSync(join(tmpdir(), "storm-own-"))
-  const env = { STORM_PORT: String(port), STORM_DATA_DIR: data, STORM_TERMINALS: terminals }
-  const url = `http://127.0.0.1:${port}/`
+  const env = { STORM_DATA_DIR: data, STORM_TERMINALS: terminals }
   const output: Output = new Set()
   const first = started("holder", env, output)
   const holders = new Set<ChildProcess>([first])
-  const firstServer = started("server", env, output)
-  const servers = new Set<ChildProcess>([firstServer])
-  await answering(request, url, data, firstServer, output)
+  const servers = new Set<ChildProcess>([await servingOn(request, env, data, anyPort, output)])
 
   return {
-    url,
+    get url() {
+      return currentUrl(data)
+    },
     output: () => textOf(output),
     data,
     restartServer: async () => {
+      const ports = samePortFirst(data)
       await Promise.all([...servers].map(stopped))
       servers.clear()
-      const server = started("server", env, output)
-      servers.add(server)
-      await answering(request, url, data, server, output)
+      servers.add(await servingOn(request, env, data, ports, output))
     },
     startNewerHolder: async () => {
       const before = socketsIn(data)
@@ -137,14 +166,13 @@ export const ownStorm = async (
       await expect.poll(() => first.exitCode, { timeout: readyWithin }).toBe(0)
     },
     reboot: async () => {
+      const ports = samePortFirst(data)
       const everything = [...servers, ...holders]
       await Promise.all(everything.map(killed))
       servers.clear()
       holders.clear()
       holders.add(started("holder", env, output))
-      const server = started("server", env, output)
-      servers.add(server)
-      await answering(request, url, data, server, output)
+      servers.add(await servingOn(request, env, data, ports, output))
     },
     stop: async () => {
       await Promise.all([...servers].map(stopped))
@@ -160,16 +188,11 @@ export type FreshStorm = {
   readonly stop: () => Promise<void>
 }
 
-export const freshStorm = async (request: APIRequestContext, port: number): Promise<FreshStorm> => {
+export const freshStorm = async (request: APIRequestContext): Promise<FreshStorm> => {
   const data = mkdtempSync(join(tmpdir(), "storm-fresh-"))
-  const url = `http://127.0.0.1:${port}/`
   const output: Output = new Set()
-  const server = started(
-    "server",
-    { STORM_PORT: String(port), STORM_DATA_DIR: data, STORM_TERMINALS: "in-process" },
-    output
-  )
-  await answering(request, url, data, server, output)
+  const env = { STORM_DATA_DIR: data, STORM_TERMINALS: "in-process" }
+  const server = await servingOn(request, env, data, anyPort, output)
 
-  return { url, data, output: () => textOf(output), stop: () => stopped(server) }
+  return { url: currentUrl(data), data, output: () => textOf(output), stop: () => stopped(server) }
 }
