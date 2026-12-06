@@ -1,7 +1,7 @@
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
-import { Bytes, Config, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from "effect"
+import { Bytes, Config, Effect, FileSystem, Layer, Option, Path, Schedule, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, HttpClient } from "effect/http"
 import type { TerminalChunk } from "../Terminal.ts"
@@ -30,7 +30,8 @@ const keeperIn = Effect.fnUntraced(function* (directory: string) {
     scrollbackLimit,
     env: { PATH: path, TERM: "xterm-256color", PS1: "$ " },
     shell: ["bash", "--norc", "--noprofile", "-i"],
-    home
+    home,
+    folderEvery: "100 millis"
   }).pipe(Layer.provide(Layer.mergeAll(BunServices.layer, SecureRandom.layerWebCrypto)))
 })
 
@@ -440,6 +441,41 @@ describe("TerminalKeeper", () => {
 
         assert.deepStrictEqual(shown.at(-1), { _tag: "Exited", code: 1 })
         assert.strictEqual(retried, 0)
+      })
+    )
+  )
+
+  it.live("a shell comes back in the folder it was last in, not the one it started in", () =>
+    withRestarts(
+      Effect.fnUntraced(function* (directory, keeper) {
+        const fs = yield* FileSystem.FileSystem
+        const moved = `${directory}/moved`
+        yield* fs.makeDirectory(moved)
+        const before = yield* keeper(
+          Effect.gen(function* () {
+            const terminal = yield* startIn(directory, undefined)
+            yield* type(terminal.id, "cd moved && echo cd-$((1 + 1))")
+            yield* attachUntil(terminal.id, "cd-2")
+            yield* fs.readFileString(`${directory}/${terminal.id}.json`).pipe(
+              Effect.filterOrFail((text) => text.includes(moved)),
+              Effect.retry(Schedule.max([Schedule.spaced("50 millis"), Schedule.during("5 seconds")]))
+            )
+
+            return terminal
+          })
+        )
+        const after = yield* keeper(
+          Effect.gen(function* () {
+            yield* TerminalKeeper.restore(directory)
+            yield* type(before.id, "pwd; echo here-$((2 + 1))")
+
+            const seen = yield* attachUntil(before.id, "here-3")
+
+            return decoder.decode(seen)
+          })
+        )
+
+        assert.include(after, `${moved}\r\n`)
       })
     )
   )

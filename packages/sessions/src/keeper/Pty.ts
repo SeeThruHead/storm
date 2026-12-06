@@ -21,6 +21,7 @@ export type PtySpec = {
 }
 
 export type Pty = {
+  readonly pid: number
   readonly output: Stream.Stream<Uint8Array>
   readonly exited: Effect.Effect<number>
   readonly hangUp: Effect.Effect<number>
@@ -132,6 +133,7 @@ export const spawn: (spec: PtySpec) => Effect.Effect<Pty, PtySpawnFailed, Scope.
     const { child, terminal } = yield* Effect.acquireRelease(spawnIn(spec, output), release)
 
     return {
+      pid: child.pid,
       output: Stream.fromQueue(output),
       exited: exitCodeOf(child),
       hangUp: hangUpGroup(child),

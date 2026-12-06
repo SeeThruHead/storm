@@ -11,7 +11,8 @@ export type RecordState = typeof RecordState.Type
 export const KeptRecord = Schema.Struct({
   terminal: Terminal,
   state: RecordState,
-  lastActive: Schema.Int
+  lastActive: Schema.Int,
+  folder: Schema.optional(Schema.NonEmptyString)
 })
 export type KeptRecord = typeof KeptRecord.Type
 
@@ -20,6 +21,7 @@ export const RecordFile = Schema.fromJsonString(KeptRecord)
 export type Restore = {
   readonly record: KeptRecord
   readonly command: ReadonlyArray<string>
+  readonly cwd: string
   readonly note: string
 }
 
@@ -46,6 +48,8 @@ const resumed = (program: Program, command: ReadonlyArray<string>): ReadonlyArra
 
 const groupOf = (record: KeptRecord) => `${programOf(record.terminal.command)}\u0000${record.terminal.cwd}`
 
+const folderOf = (record: KeptRecord) => record.folder ?? record.terminal.cwd
+
 const mostRecentFirst = (left: KeptRecord, right: KeptRecord) => right.lastActive - left.lastActive
 
 const isLatestOfGroup = (record: KeptRecord, running: ReadonlyArray<KeptRecord>) =>
@@ -58,12 +62,13 @@ const restoreOf =
   (running: ReadonlyArray<KeptRecord>) =>
   (record: KeptRecord): Restore => {
     const program = programOf(record.terminal.command)
-    if (program === "other") return { record, command: record.terminal.command, note: restoredNote }
+    if (program === "other")
+      return { record, cwd: folderOf(record), command: record.terminal.command, note: restoredNote }
     if (isLatestOfGroup(record, running)) {
-      return { record, command: resumed(program, record.terminal.command), note: restoredNote }
+      return { record, cwd: folderOf(record), command: resumed(program, record.terminal.command), note: restoredNote }
     }
 
-    return { record, command: record.terminal.command, note: freshNote }
+    return { record, cwd: folderOf(record), command: record.terminal.command, note: freshNote }
   }
 
 export const plan = (records: ReadonlyArray<KeptRecord>): ReadonlyArray<Restore> => {

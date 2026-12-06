@@ -7,6 +7,7 @@ const Spec = Schema.Struct({
   program: Schema.Literals(["claude", "/usr/local/bin/claude", "codex", "bash"]),
   cwd: Schema.Literals(["/home/sth/a", "/home/sth/b"]),
   state: Schema.Literals(["Running", "Exited", "Stopped"]),
+  folder: Schema.optional(Schema.Literals(["/home/sth/a/moved", "/tmp"])),
   lastActive: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))
 })
 
@@ -26,7 +27,8 @@ const recordOf = (spec: typeof Spec.Type, at: number): KeptRecord => ({
     state: { _tag: "Running" }
   },
   state: spec.state === "Exited" ? { _tag: "Exited", code: 0 } : { _tag: spec.state },
-  lastActive: spec.lastActive
+  lastActive: spec.lastActive,
+  ...(spec.folder === undefined ? {} : { folder: spec.folder })
 })
 
 const recordsOf = (specs: ReadonlyArray<typeof Spec.Type>) => specs.map(recordOf)
@@ -80,6 +82,16 @@ describe("Restore.plan", () => {
         assert.strictEqual(restore.note, restoredNote)
       })
   })
+
+  it.prop(
+    "a terminal comes back in the folder it was last seen in, or where it started when none was seen",
+    { specs: Specs },
+    ({ specs }) => {
+      plan(recordsOf(specs)).forEach((restore) => {
+        assert.strictEqual(restore.cwd, restore.record.folder ?? restore.record.terminal.cwd)
+      })
+    }
+  )
 
   it("resumes claude with --continue and codex with resume --last", () => {
     const [claude, codex] = plan(

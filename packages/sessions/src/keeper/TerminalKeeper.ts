@@ -3,16 +3,18 @@ import {
   Bytes,
   Clock,
   Deferred,
+  Duration,
   Effect,
   Exit,
   Fiber,
-  type FileSystem,
+  FileSystem,
   HashMap,
   Layer,
   Option,
   Path,
   PubSub,
   Ref,
+  Schedule,
   Schema,
   Scope,
   Semaphore,
@@ -43,6 +45,7 @@ export type KeeperOptions = {
   readonly env: Readonly<Record<string, string>>
   readonly shell: Pty.Command
   readonly home: string
+  readonly folderEvery?: Duration.Input
 }
 
 type Snapshot = {
@@ -66,6 +69,7 @@ type Recorded = {
   readonly state: Restore.RecordState
   readonly lastActive: number
   readonly writtenAt: number
+  readonly folder: string | undefined
 }
 
 type Plan = {
@@ -76,6 +80,8 @@ type Plan = {
 const drainGrace = "1 second"
 
 const activeEvery = 5_000
+
+const folderEvery = "10 seconds"
 
 const encoder = new TextEncoder()
 
@@ -159,7 +165,8 @@ export const layer = (
         Records.write(options.directory, {
           terminal: kept.terminal,
           state: recorded.state,
-          lastActive: recorded.lastActive
+          lastActive: recorded.lastActive,
+          ...(recorded.folder === undefined ? {} : { folder: recorded.folder })
         }).pipe(Effect.provide(services))
 
       const recordAs = Effect.fn("TerminalKeeper.recordAs")(function* (kept: Kept, state: Restore.RecordState) {
@@ -186,6 +193,29 @@ export const layer = (
           kept.lock.withPermit,
           Effect.andThen(noteActive(kept))
         )
+
+      const folderNow = (kept: Kept) =>
+        FileSystem.FileSystem.use((fs) => fs.readLink(`/proc/${kept.pty.pid}/cwd`)).pipe(
+          Effect.option,
+          Effect.provide(services)
+        )
+
+      const folderSampled = Effect.fn("TerminalKeeper.folderSampled")(function* (kept: Kept) {
+        const now = yield* folderNow(kept)
+        const before = yield* Ref.get(kept.recorded)
+        if (Option.isNone(now) || now.value === (before.folder ?? kept.terminal.cwd)) return
+        const recorded = yield* Ref.updateAndGet(kept.recorded, (was) => ({ ...was, folder: now.value }))
+        yield* written(kept, recorded)
+      })
+
+      const everyFolderSampled = Ref.get(terminals).pipe(
+        Effect.flatMap((all) => Effect.forEach(HashMap.toValues(all), folderSampled, { discard: true }))
+      )
+
+      yield* everyFolderSampled.pipe(
+        Effect.repeat(Schedule.spaced(options.folderEvery ?? folderEvery)),
+        Effect.forkScoped
+      )
 
       const exitRecorded = Effect.fn("TerminalKeeper.exitRecorded")(function* (kept: Kept, code: number) {
         const { state } = yield* Ref.get(kept.recorded)
@@ -239,7 +269,12 @@ export const layer = (
           live,
           lock: yield* Semaphore.make(1),
           finished: yield* Deferred.make<number>(),
-          recorded: yield* Ref.make<Recorded>({ state: { _tag: "Running" }, lastActive: now, writtenAt: now }),
+          recorded: yield* Ref.make<Recorded>({
+            state: { _tag: "Running" },
+            lastActive: now,
+            writtenAt: now,
+            folder: undefined
+          }),
           snapshot: yield* Ref.make<Snapshot>({
             scrollback,
             size: terminal.size,
@@ -335,12 +370,12 @@ export const restore = Effect.fn("TerminalKeeper.restore")(function* (directory:
   const restores = Restore.plan(records)
   yield* Effect.forEach(
     restores,
-    ({ record, command, note }) =>
+    ({ record, command, cwd, note }) =>
       terminals
         .start({
           owner: record.terminal.owner,
           command,
-          cwd: record.terminal.cwd,
+          cwd,
           size: record.terminal.size,
           title: record.terminal.title,
           restoring: { id: record.terminal.id, node: record.terminal.node, note }
