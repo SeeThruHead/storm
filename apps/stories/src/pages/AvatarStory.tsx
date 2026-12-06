@@ -1,10 +1,10 @@
-import { View } from "spar"
+import { compose, withProps } from "spar"
 import { Avatar } from "@storm/design-system/components/Avatar.tsx"
 import { faces } from "@storm/design-system/samples.ts"
-import { StoryCase, StoryFrame, StoryParams } from "../StoryFrame.tsx"
+import { StoryCase, StoryFrame } from "../StoryFrame.tsx"
 
-export const AvatarStory = View.make("AvatarStory", StoryParams.fields, ({ theme }) => (
-  <StoryFrame title="Avatar" theme={theme ?? "dark"}>
+export const AvatarStory = compose(withProps({}))(() => (
+  <StoryFrame title="Avatar">
     <StoryCase title="Characters from each slice's set">
       <Avatar face={faces.stormSlice} size={32} />
       <Avatar face={faces.stormLead} size={32} />

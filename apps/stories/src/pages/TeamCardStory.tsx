@@ -12,10 +12,10 @@ import {
   TeamCard
 } from "@storm/design-system/components/TeamCard.tsx"
 import { faces } from "@storm/design-system/samples.ts"
-import { StoryCase, StoryFrame, StoryParams } from "../StoryFrame.tsx"
+import { StoryCase, StoryFrame } from "../StoryFrame.tsx"
 
-export const TeamCardStory = compose(withProps(StoryParams.fields))((props) => (
-  <StoryFrame title="Team card" theme={props.theme ?? "dark"}>
+export const TeamCardStory = compose(withProps({}))(() => (
+  <StoryFrame title="Team card">
     <StoryCase title="Picked, working, asleep, unreachable and not started">
       <TeamCard picked={true} onPick={Effect.void}>
         <Avatar face={faces.stormLead} size={32} />

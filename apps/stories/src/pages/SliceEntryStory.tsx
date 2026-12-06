@@ -11,10 +11,10 @@ import {
   SliceTop
 } from "@storm/design-system/components/SliceEntry.tsx"
 import { faces } from "@storm/design-system/samples.ts"
-import { StoryCase, StoryFrame, StoryParams } from "../StoryFrame.tsx"
+import { StoryCase, StoryFrame } from "../StoryFrame.tsx"
 
-export const SliceEntryStory = compose(withProps(StoryParams.fields))((props) => (
-  <StoryFrame title="Sidebar entry" theme={props.theme ?? "dark"}>
+export const SliceEntryStory = compose(withProps({}))(() => (
+  <StoryFrame title="Sidebar entry">
     <StoryCase title="Current, idle, new and unreachable">
       <nav class="story-sidebar" aria-label="Slices">
         <SliceEntry current={true} onSelect={Effect.void}>

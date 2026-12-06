@@ -2,17 +2,12 @@ import { Schema } from "effect"
 import { View } from "spar"
 import { Content } from "@storm/design-system/content.ts"
 import { ThemeStyle } from "@storm/design-system/components/ThemeStyle.tsx"
-import { ThemeName } from "@storm/design-system/tokens.ts"
-
-export const StoryParams = Schema.Struct({ theme: Schema.optional(ThemeName) })
-
-export type StoryParams = typeof StoryParams.Type
 
 export const StoryFrame = View.make(
   "StoryFrame",
-  { title: Schema.String, theme: ThemeName, children: Content },
-  ({ title, theme, children }) => (
-    <div class="story" data-theme={theme}>
+  { title: Schema.String, children: Content },
+  ({ title, children }) => (
+    <div class="story">
       <ThemeStyle />
       <main class="story-main">
         <h1>{title}</h1>

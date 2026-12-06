@@ -1,9 +1,9 @@
-import { View } from "spar"
+import { compose, withProps } from "spar"
 import { Panel, PanelBody, PanelHead, PanelSub, PanelTools } from "@storm/design-system/components/Panel.tsx"
-import { StoryCase, StoryFrame, StoryParams } from "../StoryFrame.tsx"
+import { StoryCase, StoryFrame } from "../StoryFrame.tsx"
 
-export const PanelStory = View.make("PanelStory", StoryParams.fields, ({ theme }) => (
-  <StoryFrame title="Panel" theme={theme ?? "dark"}>
+export const PanelStory = compose(withProps({}))(() => (
+  <StoryFrame title="Panel">
     <StoryCase title="With a header, a note and tools">
       <Panel label="Board">
         <PanelHead title="Board">

@@ -6,7 +6,7 @@ import { StoryFrame } from "./StoryFrame.tsx"
 const listed = Reactive.succeed(stories)
 
 export const Index = compose(withProps({}))(() => (
-  <StoryFrame title="Storm design system" theme="dark">
+  <StoryFrame title="Storm design system">
     <ul class="story-index">
       <For each={listed} by={(story) => story.path}>
         {(story) => (
@@ -20,7 +20,7 @@ export const Index = compose(withProps({}))(() => (
 ))
 
 export const Missing = View.make("Missing", { path: Schema.String }, ({ path }) => (
-  <StoryFrame title="No such story" theme="dark">
+  <StoryFrame title="No such story">
     <p role="alert">There is no story at {path}.</p>
   </StoryFrame>
 ))
