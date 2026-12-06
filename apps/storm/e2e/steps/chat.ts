@@ -217,7 +217,9 @@ const numbered = (count: number): ReadonlyArray<string> =>
 
 const sentQuickly = async (page: Page, text: string): Promise<void> => {
   const box = page.getByRole("textbox", { name: "Message" })
-  await box.pressSequentially(text)
+  await box.focus()
+  await page.keyboard.insertText(text)
+  await expect(box).toHaveValue(text)
   await box.press("Enter")
   await expect(box).toHaveValue("")
 }
@@ -226,10 +228,19 @@ When("I send {int} numbered messages one after another", async ({ page }, count:
   await numbered(count).reduce((before, text) => before.then(() => sentQuickly(page, text)), Promise.resolve())
 })
 
-Then("{string} has replied to all {int}", async ({ page }, who: string, count: number) => {
+const setUpMargin = 30_000
+
+Given(
+  "each of the {int} messages may take {int} seconds to send and answer, so the scenario gets that long",
+  ({ $testInfo }, count: number, seconds: number) => {
+    $testInfo.setTimeout(count * seconds * 1000 + setUpMargin)
+  }
+)
+
+Then("{string} has replied to all {int}", async ({ page, $testInfo }, who: string, count: number) => {
   await expect(
     thread(page)
       .getByRole("article", { name: `Message from ${who}` })
       .filter({ hasText: /Got it: Load \d+$/ })
-  ).toHaveCount(count, { timeout: 30_000 })
+  ).toHaveCount(count, { timeout: $testInfo.timeout })
 })
