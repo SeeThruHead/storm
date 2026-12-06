@@ -24,10 +24,14 @@ Given("Storm is running", async ({ request }) => {
   expect(answer.ok()).toBe(true)
 })
 
-When("I open it", async ({ page }) => {
-  await page.goto("/")
+export const openedAt = async (page: Page, url: string) => {
+  await page.goto(url)
   await expect(slices(page)).toBeVisible()
   await expect(sliceButton(page, "storm-pm")).toHaveAttribute("aria-current", "true")
+}
+
+When("I open it", async ({ page }) => {
+  await openedAt(page, "/")
 })
 
 Then("the columns run left to right as {string}", async ({ page }, order: string) => {

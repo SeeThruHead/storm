@@ -1,8 +1,8 @@
 Feature: Chatting with a leader
 
   Background:
-    Given Storm is running
-    When I open it
+    Given a Storm of its own is running
+    When I open my own Storm
 
   Scenario: A message is sent and the reply streams in
     Then the composer asks for a message to "storm-pm"
@@ -14,17 +14,19 @@ Feature: Chatting with a leader
   Scenario: Jumping between my messages by keyboard
     When I send "First question"
     And I send "Second question"
-    Then the rail lists "First question" once and "Second question" once
-    When I walk with Ctrl+A then "[" until "First question" is current
-    And I walk with Ctrl+A then "]" until "Second question" is current
+    Then the rail lists exactly "First question, Second question"
+    When I press Ctrl+A then "["
+    Then the rail marks "First question" as current
+    When I press Ctrl+A then "]"
     Then the rail marks "Second question" as current
 
   Scenario: Jumping back by keyboard to a message sent before a reload
     When I send "Sent before the reload"
     And I reload the browser
     And I send "Sent after the reload"
-    Then the rail lists "Sent before the reload" once and "Sent after the reload" once
-    When I walk with Ctrl+A then "[" until "Sent before the reload" is current
+    Then the rail lists exactly "Sent before the reload, Sent after the reload"
+    When I press Ctrl+A then "["
+    Then the rail marks "Sent before the reload" as current
     Then the rail marks "Sent before the reload" as current
 
   Scenario: A card on the team strip opens that agent's own chat

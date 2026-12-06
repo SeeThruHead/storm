@@ -1,8 +1,10 @@
 import { expect } from "@playwright/test"
 import type { Page } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
+import { test } from "./fixtures.ts"
+import { openedAt } from "./shell.ts"
 
-const { When, Then } = createBdd()
+const { Given, When, Then } = createBdd(test)
 
 const thread = (page: Page) => page.getByRole("log", { name: "Messages" })
 
@@ -186,24 +188,18 @@ Then("the current sidebar entry shows {string} with its face", async ({ page }, 
   await expect(entry.getByRole("img", { name: new RegExp(`^${who}, `) })).toBeVisible()
 })
 
-const stepUntil = async (page: Page, key: string, label: string, left: number): Promise<boolean> => {
-  if ((await railEntry(page, label).getAttribute("aria-current")) === "true") return true
-  if (left === 0) return false
-  const popup = page.getByRole("dialog", { name: "Ctrl+A keys" })
-  await thread(page).focus()
-  await page.keyboard.press("Control+a")
-  await expect(popup).toBeVisible()
-  await page.keyboard.press(key)
-  await expect(popup).toBeHidden()
-  return stepUntil(page, key, label, left - 1)
-}
-
-When("I walk with Ctrl+A then {string} until {string} is current", async ({ page }, key: string, label: string) => {
-  const ticks = await page.getByRole("navigation", { name: "Your messages" }).getByRole("button").count()
-  expect(await stepUntil(page, key, label, ticks)).toBe(true)
+Given("a Storm of its own is running", async ({ fresh }) => {
+  expect(fresh.url).toMatch(/^http:/)
 })
 
-Then("the rail lists {string} once and {string} once", async ({ page }, first: string, second: string) => {
-  await expect(railEntry(page, first)).toHaveCount(1)
-  await expect(railEntry(page, second)).toHaveCount(1)
+When("I open my own Storm", async ({ page, fresh }) => {
+  await openedAt(page, fresh.url)
+})
+
+Then("the rail lists exactly {string}", async ({ page }, sent: string) => {
+  const labels = sent.split(", ")
+  const ticks = page.getByRole("navigation", { name: "Your messages" }).getByRole("button")
+  await expect
+    .poll(() => ticks.evaluateAll((all) => all.map((tick) => tick.getAttribute("aria-label"))))
+    .toEqual(labels.map((label, index) => `Message ${index + 1} of ${labels.length}: ${label}`))
 })

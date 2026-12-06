@@ -98,3 +98,14 @@ export const ownStorm = async (
     }
   }
 }
+
+export type FreshStorm = { readonly url: string; readonly stop: () => Promise<void> }
+
+export const freshStorm = async (request: APIRequestContext, port: number): Promise<FreshStorm> => {
+  const data = mkdtempSync(join(tmpdir(), "storm-fresh-"))
+  const url = `http://127.0.0.1:${port}/`
+  const server = started("server", { STORM_PORT: String(port), STORM_DATA_DIR: data, STORM_TERMINALS: "in-process" })
+  await answering(request, url)
+
+  return { url, stop: () => stopped(server) }
+}
