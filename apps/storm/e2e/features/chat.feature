@@ -8,6 +8,7 @@ Feature: Chatting with a slice's leader
     When I send "Plan the chat screen"
     Then I see my message "Plan the chat screen" in the chat
     And "storm-pm" replies "Got it: Plan the chat screen"
+    And "storm-pm" has the same face in the chat as on the team strip
 
   Scenario: Jumping between my messages by keyboard
     When I send "First question"

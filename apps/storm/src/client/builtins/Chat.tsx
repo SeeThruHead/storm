@@ -27,13 +27,17 @@ const sliceName = (state: LiveState): string =>
   Option.match(currentSlice(state), { onNone: () => "", onSome: (slice) => slice.node })
 
 const SaidMessage = compose(
-  withProps({ said: Props.Reactive(Schema.Any), slice: Schema.String }),
+  withProps({ said: Props.Reactive(Schema.Any), slice: Props.Reactive(Schema.String) }),
   withEffectProps(
-    Effect.fnUntraced(function* (props: { readonly said: Reactive.Reactive<Said>; readonly slice: string }) {
+    Effect.fnUntraced(function* (props: {
+      readonly said: Reactive.Reactive<Said>
+      readonly slice: Reactive.Reactive<string>
+    }) {
       const first = yield* props.said.get
+      const slice = yield* props.slice.get
       return {
         body: yield* View.child(Message, {
-          face: first.mine ? { _tag: "Me" } : memberFace(props.slice, first.who),
+          face: first.mine ? { _tag: "Me" } : memberFace(slice, first.who),
           who: first.mine ? "Shane" : first.who,
           time: clock(first.at),
           children: Reactive.map(props.said, (item) => item.text)
@@ -99,11 +103,15 @@ const SendingRow = compose(withProps({ sending: Props.Reactive(Schema.Any), onRe
 ))
 
 const ChatRow = compose(
-  withProps({ item: Props.Reactive(Schema.Any), slice: Schema.String, onRetry: Props.Callback(Schema.String) }),
+  withProps({
+    item: Props.Reactive(Schema.Any),
+    slice: Props.Reactive(Schema.String),
+    onRetry: Props.Callback(Schema.String)
+  }),
   withEffectProps(
     Effect.fnUntraced(function* (props: {
       readonly item: Reactive.Reactive<ChatItem>
-      readonly slice: string
+      readonly slice: Reactive.Reactive<string>
       readonly onRetry: (key: string) => Action
     }) {
       const first = yield* props.item.get
@@ -208,7 +216,7 @@ export const Chat = define({
           items,
           prompts: Reactive.map(items, promptsOf),
           active,
-          slice: yield* sdk.live.select(sliceName).get,
+          slice: sdk.live.select(sliceName),
           draft,
           heading: sdk.live.select((state) =>
             Option.match(chatAgent(state), { onNone: () => "Chat", onSome: (picked) => `Chat with ${picked}` })

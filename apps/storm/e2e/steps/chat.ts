@@ -37,3 +37,13 @@ Then("the rail marks {string} as current", async ({ page }, label: string) => {
   const rail = page.getByRole("navigation", { name: "Your messages" })
   await expect(rail.getByRole("button", { name: new RegExp(`: ${label}$`) })).toHaveAttribute("aria-current", "true")
 })
+
+Then("{string} has the same face in the chat as on the team strip", async ({ page }, who: string) => {
+  const onStrip = page.getByRole("region", { name: "Team" }).getByRole("img", { name: new RegExp(`^${who}, `) })
+  const inChat = thread(page)
+    .getByRole("article", { name: `Message from ${who}` })
+    .last()
+    .getByRole("img")
+  await expect(onStrip).toHaveCount(1)
+  await expect(inChat).toHaveAttribute("src", (await onStrip.getAttribute("src")) ?? "missing")
+})
