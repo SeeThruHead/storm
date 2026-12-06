@@ -306,3 +306,39 @@ describe("the Timeline's kinds, read from the graph's taxonomy", () => {
     }
   )
 })
+
+describe("quiet kinds", () => {
+  const withRenewals: ReadonlyArray<Fact> = [
+    ...facts,
+    fact(4, "lease", "worker", "2026-12-06T10:20:00Z"),
+    fact(5, "queue", "storm-queue", "2026-12-06T10:30:00Z")
+  ]
+  const lease = Category.make("lease")
+
+  it("the default view leaves out renewals, and keeps the queue's own rows, a lapsed release among them", () => {
+    const shown = texts(lines(everything, withRenewals, stored))
+
+    assert.notInclude(shown, "worker lease 4")
+    assert.include(shown, "storm-queue queue 5")
+  })
+
+  it("showing the Lease kind shows the renewals", () => {
+    assert.deepStrictEqual(texts(lines({ ...everything, kinds: [lease] }, withRenewals, stored)), ["worker lease 4"])
+  })
+
+  it("the Lease kind still offers its filter, with its count", () => {
+    const offered = counts(everything, withRenewals, stored).map((count) => count.label)
+
+    assert.include(offered, "Lease 1")
+  })
+
+  it("a graph that relabels the Lease kind keeps it quiet unless it says otherwise", () => {
+    const relabelled = taxonomyOf(graphWith({ lease: { label: "Kept", description: "", emittedBy: ["Agent"] } }))
+    const loud = taxonomyOf(
+      graphWith({ lease: { label: "Kept", description: "", emittedBy: ["Agent"], quiet: false } })
+    )
+
+    assert.notInclude(texts(lines(everything, withRenewals, relabelled)), "worker lease 4")
+    assert.include(texts(lines(everything, withRenewals, loud)), "worker lease 4")
+  })
+})

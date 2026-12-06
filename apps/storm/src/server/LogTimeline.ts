@@ -99,7 +99,7 @@ const saidOfFlow = (flow: Flow): Said => {
     case "ItemReleased":
       return byNode(flow.by, "queue", releasedText(flow))
     case "ItemRenewed":
-      return byNode(flow.holder, "queue", `kept ${flow.item} from ${flow.queue}, still working on it`)
+      return byNode(flow.holder, "lease", `kept ${flow.item} from ${flow.queue}, still working on it`)
     case "MachineChanged":
       return byNode(flow.machine, "node", `${flow.subject}: ${flow.from} to ${flow.to}`)
     case "NodeUp":

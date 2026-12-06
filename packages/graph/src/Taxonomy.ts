@@ -32,6 +32,8 @@ const coversOf = (covers: ReadonlyArray<StoredKind> | undefined): { readonly cov
 
 const iconOf = (icon: IconName | undefined): { readonly icon?: IconName } => (icon === undefined ? {} : { icon })
 
+const quietOf = (quiet: boolean | undefined): { readonly quiet?: boolean } => (quiet === undefined ? {} : { quiet })
+
 const declared = (definition: Definition): ReadonlyArray<KindEntry> =>
   Object.entries(definition.events ?? {}).map(([kind, spec]) => ({
     kind: KindName.make(kind),
@@ -39,7 +41,8 @@ const declared = (definition: Definition): ReadonlyArray<KindEntry> =>
     description: spec.description,
     marks: spec.marks ?? [],
     ...coversOf(spec.covers),
-    ...iconOf(spec.icon)
+    ...iconOf(spec.icon),
+    ...quietOf(spec.quiet)
   }))
 
 const overriding =
@@ -52,7 +55,8 @@ const overriding =
         onSome: (entry) => ({
           ...entry,
           ...coversOf(entry.covers ?? category.covers),
-          ...iconOf(entry.icon ?? category.icon)
+          ...iconOf(entry.icon ?? category.icon),
+          ...quietOf(entry.quiet ?? category.quiet)
         })
       }
     )

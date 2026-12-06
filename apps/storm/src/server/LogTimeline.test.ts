@@ -102,6 +102,27 @@ describe("the timeline over the fact log", () => {
     }).pipe(Effect.provide(services), Effect.scoped)
   )
 
+  it.live("a renewal is a Lease row by its holder, and a lapsed release stays a queue row naming why", () =>
+    Effect.gen(function* () {
+      const at = yield* DateTime.now
+      const id = yield* generateId(MessageId)
+      const about = { at, queue: node("storm-queue"), holder: node("worker"), item: "ST-140", id }
+      const renewed = yield* encodeFlow({ _tag: "ItemRenewed", ...about, until: at }).pipe(Effect.orDie)
+      const lapsed = yield* encodeFlow({ _tag: "ItemReleased", ...about, by: node("storm-queue"), lapsed: at }).pipe(
+        Effect.orDie
+      )
+      const renewal = yield* Effect.flatMap(entry(flowKind, renewed), read)
+      const release = yield* Effect.flatMap(entry(flowKind, lapsed), read)
+
+      assert.deepStrictEqual([renewal.kind, renewal.actor], ["lease", { _tag: "Node", node: node("worker") }])
+      assert.strictEqual(release.kind, "queue")
+      assert.strictEqual(
+        release.text,
+        "put ST-140 back in storm-queue, taking it from worker, whose lease ran out with no progress"
+      )
+    }).pipe(Effect.provide(services), Effect.scoped)
+  )
+
   it.live("a graph edit is a node row by the graph, in the edited node's slice", () =>
     Effect.gen(function* () {
       const fact = yield* Effect.flatMap(entry(editKind, { _tag: "RemoveNode", name: "storm-lead" }), read)

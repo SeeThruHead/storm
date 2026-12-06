@@ -22,6 +22,9 @@ export const labelOf = (taxonomy: ReadonlyArray<KindEntry>, category: Category):
 export const iconOf = (taxonomy: ReadonlyArray<KindEntry>, category: Category): IconName =>
   entryFor(taxonomy, category)?.icon ?? "page"
 
+export const isQuiet = (taxonomy: ReadonlyArray<KindEntry>, category: Category): boolean =>
+  entryFor(taxonomy, category)?.quiet === true
+
 export const marksFor = (taxonomy: ReadonlyArray<KindEntry>, category: Category): ReadonlyArray<string> =>
   entryFor(taxonomy, category)?.marks ?? []
 
@@ -134,7 +137,9 @@ const ofKind =
   (taxonomy: ReadonlyArray<KindEntry>) =>
   (reading: Reading) =>
   (fact: Fact): boolean =>
-    reading.kinds.length === 0 || reading.kinds.includes(categoryOf(taxonomy)(fact))
+    reading.kinds.length === 0
+      ? !isQuiet(taxonomy, categoryOf(taxonomy)(fact))
+      : reading.kinds.includes(categoryOf(taxonomy)(fact))
 
 const seenOf = (reading: Reading, facts: ReadonlyArray<Fact>): ReadonlyArray<Fact> =>
   facts.slice(0, reading.seen ?? facts.length)

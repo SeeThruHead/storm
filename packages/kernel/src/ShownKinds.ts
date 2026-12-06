@@ -13,6 +13,7 @@ export const factKinds = [
   "session",
   "terminal",
   "mark",
+  "lease",
   "other"
 ] as const
 

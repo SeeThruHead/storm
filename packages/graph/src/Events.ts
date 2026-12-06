@@ -15,7 +15,8 @@ export const KindEntry = Schema.Struct({
   description: Schema.String,
   marks: Schema.Array(Mark),
   covers: Schema.optionalKey(Schema.Array(StoredKind)),
-  icon: Schema.optionalKey(IconName)
+  icon: Schema.optionalKey(IconName),
+  quiet: Schema.optionalKey(Schema.Boolean)
 })
 export type KindEntry = typeof KindEntry.Type
 
@@ -24,14 +25,16 @@ const category = (
   icon: IconName,
   label: string,
   description: string,
-  covers: ReadonlyArray<StoredKind>
+  covers: ReadonlyArray<StoredKind>,
+  quiet = false
 ): KindEntry => ({
   kind: KindName.make(kind),
   label,
   description,
   marks: [],
   covers,
-  icon
+  icon,
+  ...(quiet ? { quiet } : {})
 })
 
 export const storedCategories: ReadonlyArray<KindEntry> = [
@@ -51,7 +54,15 @@ export const storedCategories: ReadonlyArray<KindEntry> = [
   category("ask", "question", "Ask", "Questions an agent asked.", []),
   category("error", "alert", "Error", "Something that failed.", ["error"]),
   category("deploy", "rocket", "Deploy", "A release going out.", ["deploy"]),
-  category("plan", "page", "Plan", "Tickets, documents and queued work.", ["ticket", "doc", "queue"])
+  category("plan", "page", "Plan", "Tickets, documents and queued work.", ["ticket", "doc", "queue"]),
+  category(
+    "lease",
+    "page",
+    "Lease",
+    "A holder keeping a queue item it is still working on. Left out unless you show this kind.",
+    ["lease"],
+    true
+  )
 ]
 
 export const isCategoryName = (name: string): boolean => storedCategories.some((entry) => entry.kind === name)
@@ -71,7 +82,8 @@ export const EventSpec = Schema.Struct({
   emittedBy: Schema.Array(Schema.NonEmptyString),
   marks: Schema.optionalKey(Schema.Array(Mark)),
   covers: Schema.optionalKey(Schema.Array(StoredKind)),
-  icon: Schema.optionalKey(IconName)
+  icon: Schema.optionalKey(IconName),
+  quiet: Schema.optionalKey(Schema.Boolean)
 })
 export type EventSpec = typeof EventSpec.Type
 
