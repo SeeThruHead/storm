@@ -34,7 +34,8 @@ export const team = (slice: NodeName, owner: NodeName): Definition => {
       edge("takes", at("workers"), at("queue")),
       edge("talks", at("pm"), at("room")),
       edge("talks", at("lead"), at("room")),
-      edge("talks", at("workers"), at("room"))
+      edge("talks", at("workers"), at("room")),
+      edge("reports", at("workers"), at("lead"))
     ]
   }
 }

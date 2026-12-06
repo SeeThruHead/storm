@@ -3,7 +3,7 @@ import { NodeName } from "@storm/kernel/Ids.ts"
 import { Definition } from "./Definition.ts"
 import type { Edge } from "./Definition.ts"
 import { team } from "./Preset.ts"
-import { canReach, hops } from "./Route.ts"
+import { canReach, hops, isTwoWay } from "./Route.ts"
 import type { Hop } from "./Route.ts"
 
 const namesIn = (definition: Definition): ReadonlyArray<NodeName> =>
@@ -11,52 +11,45 @@ const namesIn = (definition: Definition): ReadonlyArray<NodeName> =>
     (name) => NodeName.make(name)
   )
 
-const joins =
-  (from: NodeName, hop: Hop) =>
-  (edge: Edge): boolean =>
-    edge.kind === hop.along && [edge.from, edge.to].includes(from) && [edge.from, edge.to].includes(hop.to)
-
 const leaves =
   (from: NodeName, hop: Hop) =>
   (edge: Edge): boolean =>
     edge.kind === hop.along && edge.from === from && edge.to === hop.to
 
-const isChannel = (definition: Definition, name: NodeName): boolean => definition.nodes[name]?._tag === "Channel"
+const answers =
+  (from: NodeName, hop: Hop) =>
+  (edge: Edge): boolean =>
+    edge.kind === hop.along && isTwoWay(edge.kind) && edge.from === hop.to && edge.to === from
+
+const isAllowed = (definition: Definition, from: NodeName, hop: Hop): boolean =>
+  definition.edges.some((edge) => leaves(from, hop)(edge) || answers(from, hop)(edge))
 
 const node = (name: string) => NodeName.make(name)
 
 describe("Route.hops", () => {
   it.prop(
-    "never hands a message to a node no edge joins to the sender",
+    "hands a message only along an edge leaving the sender, or back along a two-way edge",
     { definition: Definition },
     ({ definition }) => {
       namesIn(definition).forEach((from) =>
-        hops(definition, from).forEach((hop) => assert.isTrue(definition.edges.some(joins(from, hop))))
+        hops(definition, from).forEach((hop) => assert.isTrue(isAllowed(definition, from, hop)))
       )
     }
   )
 
-  it.prop(
-    "only a room hands messages back along an edge pointing at it",
-    { definition: Definition },
-    ({ definition }) => {
-      namesIn(definition)
-        .filter((from) => !isChannel(definition, from))
-        .forEach((from) =>
-          hops(definition, from).forEach((hop) => assert.isTrue(definition.edges.some(leaves(from, hop))))
-        )
-    }
-  )
+  it.prop("gives every edge an outlet at its from end", { definition: Definition }, ({ definition }) => {
+    definition.edges.forEach((edge) => assert.isTrue(canReach(definition, edge.from, edge.to)))
+  })
 
-  it("in the preset, the window reaches only the PM and the room reaches every member", () => {
+  it("in the preset, the window and the PM talk, the room reaches every member, and workers report to the lead", () => {
     const crew = team(node("storm"), node("shane"))
+    const reach = (from: string) => hops(crew, node(from)).map((hop) => hop.to)
 
-    assert.deepStrictEqual(hops(crew, node("storm-window")), [{ to: node("storm-pm"), along: "talks" }])
-    assert.sameMembers(
-      hops(crew, node("storm-room")).map((hop) => hop.to),
-      [node("storm-pm"), node("storm-lead"), node("storm-workers")]
-    )
+    assert.deepStrictEqual(reach("storm-window"), [node("storm-pm")])
+    assert.sameMembers(reach("storm-room"), [node("storm-pm"), node("storm-lead"), node("storm-workers")])
+    assert.sameMembers(reach("storm-workers"), [node("storm-queue"), node("storm-room"), node("storm-lead")])
+    assert.isTrue(canReach(crew, node("storm-pm"), node("storm-window")))
     assert.isFalse(canReach(crew, node("storm-window"), node("storm-lead")))
-    assert.isFalse(canReach(crew, node("storm-pm"), node("storm-window")))
+    assert.isFalse(canReach(crew, node("storm-queue"), node("storm-workers")))
   })
 })
