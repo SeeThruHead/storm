@@ -1,10 +1,14 @@
 import * as Fake from "@storm/framework/Fake.ts"
 import { FactId, generateId } from "@storm/kernel/Ids.ts"
-import { DateTime, Duration, Effect, Layer, Schema, Stream, SubscriptionRef } from "effect"
+import { DateTime, Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Fact, matches, newestFirst } from "./Fact.ts"
 import type { FactFilter, FactKind } from "./Fact.ts"
+import type { TimelineCursor } from "./Actions.ts"
+import { countsOf, latestMarks, markedAs, pageOf } from "./Paging.ts"
 import { Timeline } from "./Timeline.ts"
+
+const pageSize = 500
 
 type Line = readonly [ago: number, slice: string, actor: string, kind: FactKind, text: string, ref: object]
 
@@ -78,6 +82,20 @@ export const layer = Layer.effect(
 
         return newestFirst(all.filter(matches(filter)))
       }),
+      page: Effect.fn("Timeline.page")(function* (filter: FactFilter, before: Option.Option<TimelineCursor>) {
+        const all = yield* SubscriptionRef.get(facts)
+        const marks = latestMarks(newestFirst(all).toReversed())
+        const shown = newestFirst(all.filter(matches(filter)).filter(markedAs(filter, marks)))
+        const page = pageOf(shown, before, pageSize)
+
+        return Option.isNone(before) ? { ...page, counts: countsOf(all) } : page
+      }),
+      factsFromNow: (filter) =>
+        Stream.unwrap(
+          Effect.map(SubscriptionRef.get(facts), (now) =>
+            SubscriptionRef.changes(facts).pipe(Fake.appended, Stream.drop(now.length), Stream.filter(matches(filter)))
+          )
+        ),
       factsLive: (filter) =>
         SubscriptionRef.changes(facts).pipe(
           Stream.map((all) => newestFirst(all).toReversed()),

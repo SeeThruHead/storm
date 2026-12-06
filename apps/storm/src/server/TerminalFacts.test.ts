@@ -23,7 +23,7 @@ const shared = Layer.mergeAll(
 
 const composed = Layer.mergeAll(
   TerminalFacts.over(TerminalsFake.layer),
-  LogTimeline.over(LogTimeline.nothingElse, NodeName.make("shane")).pipe(Layer.provide(LogTimeline.fromLog))
+  LogTimeline.layer(NodeName.make("shane"))
 ).pipe(Layer.provideMerge(shared))
 
 describe("terminal starts and stops on the timeline", () => {

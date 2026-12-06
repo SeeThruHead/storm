@@ -73,7 +73,7 @@ const services = Layer.mergeAll(
   SecureRandom.layerWebCrypto
 )
 
-const timeline = LogTimeline.over(LogTimeline.nothingElse, home).pipe(Layer.provide(LogTimeline.fromLog))
+const timeline = LogTimeline.layer(home)
 
 const texts = (facts: ReadonlyArray<{ readonly text: string }>) => facts.map((fact) => fact.text)
 

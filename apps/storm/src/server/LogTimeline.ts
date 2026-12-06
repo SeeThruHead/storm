@@ -4,20 +4,23 @@ import { Flow, flowKind } from "@storm/graph/Flow.ts"
 import { Graph } from "@storm/graph/Graph.ts"
 import { EditMade, MappingSet, editKind, editMadeKind, mappingSetKind } from "@storm/graph/GraphFacts.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
-import { FactId, generateId } from "@storm/kernel/Ids.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import type { MessageId, TerminalId } from "@storm/kernel/Ids.ts"
 import type { Ref } from "@storm/kernel/Ref.ts"
-import { start } from "@storm/primitives/Fact.ts"
-import type { NewFact } from "@storm/primitives/Fact.ts"
-import { FactLog } from "@storm/primitives/FactLog.ts"
+import { FactKind, Seq, start } from "@storm/primitives/Fact.ts"
+import type { NewFact, StoredFact } from "@storm/primitives/Fact.ts"
+import { FactLog, pageSize, register } from "@storm/primitives/FactLog.ts"
+import type { Registered } from "@storm/primitives/FactLog.ts"
+import * as Projection from "@storm/primitives/Projection.ts"
 import { LetterBegun, SessionStarted, letterBegun, sessionStarted } from "@storm/sessions/agent/FactLedger.ts"
-import { matches } from "@storm/timeline/Fact.ts"
-import { EventKindName } from "@storm/timeline/Fact.ts"
-import type { EventDetail, Fact, FactFilter, MarkDetail, ShownKind } from "@storm/timeline/Fact.ts"
+import { TimelineCursor } from "@storm/timeline/Actions.ts"
+import type { Page } from "@storm/timeline/Actions.ts"
+import * as Counts from "@storm/timeline/Counts.ts"
+import { EventKindName, Fact, matches } from "@storm/timeline/Fact.ts"
+import type { EventDetail, FactFilter, MarkDetail, ShownKind } from "@storm/timeline/Fact.ts"
+import { countOf, unmarked } from "@storm/timeline/Paging.ts"
 import { Timeline } from "@storm/timeline/Timeline.ts"
-import { Chunk, Context, Effect, HashSet, Layer, Option, PubSub, Ref as Cell, Schema, Stream } from "effect"
-import { SecureRandom } from "effect/crypto"
+import { Effect, HashMap, Layer, Option, Ref as Cell, Schema, Stream } from "effect"
 import { asPerson, peopleIn } from "./People.ts"
 import {
   TerminalFact,
@@ -26,11 +29,6 @@ import {
   terminalStarted,
   terminalStopped
 } from "./TerminalFacts.ts"
-
-export class LogSource extends Context.Service<
-  LogSource,
-  { readonly past: Effect.Effect<ReadonlyArray<NewFact>>; readonly live: Stream.Stream<NewFact> }
->()("storm/server/LogSource") {}
 
 const parentOf = (definition: Definition, name: NodeName): Option.Option<NodeName> => {
   const node = definition.nodes[name]
@@ -242,7 +240,7 @@ const saidOf = (entry: NewFact): Said =>
     () => plain(entry)
   )
 
-export const factOf = (definition: Definition, home: NodeName, entry: NewFact): Fact => {
+const readFact = (definition: Definition, home: NodeName, entry: NewFact): Fact => {
   const said = saidOf(entry)
   const { about, kind, text, ref, event, marked } = said
   const actor = asPerson(peopleIn(definition))(said.actor)
@@ -264,112 +262,182 @@ export const factOf = (definition: Definition, home: NodeName, entry: NewFact): 
   }
 }
 
-export const fromLog = Layer.effect(
-  LogSource,
-  Effect.gen(function* () {
-    const log = yield* FactLog
+export const seededKind = FactKind.make("timeline.seeded")
 
-    return LogSource.of({
-      past: log.after(start, Number.MAX_SAFE_INTEGER).pipe(Effect.orDie),
-      live: log.appended
+const decodeSeeded = Schema.decodeUnknownOption(Schema.toCodecJson(Fact))
+
+const seededOf = (entry: NewFact): Option.Option<Fact> =>
+  entry.kind === seededKind ? decodeSeeded(entry.data) : Option.none()
+
+export const factOf = (definition: Definition, home: NodeName, entry: NewFact): Fact =>
+  Option.getOrElse(seededOf(entry), () => readFact(definition, home, entry))
+
+const actorName = (actor: Actor): string => {
+  if (actor._tag === "Node") return actor.node
+  if (actor._tag === "Person") return actor.handle
+
+  return actor.name
+}
+
+const countOfEntry =
+  (home: NodeName) =>
+  (entry: NewFact): Counts.Counts =>
+    Option.match(seededOf(entry), {
+      onSome: countOf,
+      onNone: () => {
+        const said = saidOf(entry)
+        const place = Option.getOrElse(said.about, () => home)
+        return Counts.one(
+          entry.at.epochMilliseconds,
+          Counts.countKey(said.marked?.kind ?? said.kind, actorName(said.actor), place)
+        )
+      }
     })
+
+export const countsProjection = (home: NodeName) =>
+  Projection.make({
+    name: Projection.ProjectionName.make("timeline-counts"),
+    state: Schema.toCodecJson(Counts.Counts),
+    initial: Counts.empty,
+    step: (counts: Counts.Counts, entry: StoredFact) => Counts.combine(counts, countOfEntry(home)(entry))
   })
-)
 
-const encodeFlow = Schema.encodeEffect(Schema.toCodecJson(Flow))
+const Marked = Schema.Struct({ seq: Seq, mark: Schema.String })
+type Marked = typeof Marked.Type
 
-export const fromLogAndGraph = Layer.effect(
-  LogSource,
-  Effect.gen(function* () {
-    const graph = yield* Graph
-    const log = yield* FactLog
-    const random = yield* SecureRandom.SecureRandom
-    const newId = generateId(FactId).pipe(Effect.provideService(SecureRandom.SecureRandom, random))
+const MarkIndex = Schema.HashMap(Schema.String, Marked)
+type MarkIndex = typeof MarkIndex.Type
 
-    const entryOf = Effect.fnUntraced(function* (flow: Flow) {
-      const id = yield* newId
-      const data = yield* encodeFlow(flow).pipe(Effect.orDie)
-      const entry: NewFact = { id, at: flow.at, kind: flowKind, data }
+const markedIn = (index: MarkIndex, entry: StoredFact, said: Pick<Fact, "event" | "marked">): MarkIndex => {
+  if (said.event !== undefined) return HashMap.set(index, said.event.id, { seq: entry.seq, mark: unmarked })
+  if (said.marked === undefined) return index
+  const { event, mark } = said.marked
+  return HashMap.modify(index, event, (was) => ({ ...was, mark }))
+}
 
-      return entry
-    })
+export const marksProjection = Projection.make({
+  name: Projection.ProjectionName.make("timeline-marks"),
+  state: Schema.toCodecJson(MarkIndex),
+  initial: HashMap.empty<string, Marked>(),
+  step: (index: MarkIndex, entry: StoredFact) =>
+    markedIn(
+      index,
+      entry,
+      Option.getOrElse(seededOf(entry), () => saidOf(entry))
+    )
+})
 
-    return LogSource.of({
-      past: log.after(start, Number.MAX_SAFE_INTEGER).pipe(Effect.orDie),
-      live: Stream.merge(log.appended, graph.flow.pipe(Stream.mapEffect(entryOf)))
-    })
-  })
-)
+export const projections = (home: NodeName): ReadonlyArray<Registered> => [
+  register(countsProjection(home)),
+  register(marksProjection)
+]
 
-type Kept = { readonly facts: Chunk.Chunk<Fact>; readonly ids: HashSet.HashSet<string> }
+const cursorOf = (seq: Seq): TimelineCursor => TimelineCursor.make(seq)
 
-type Keeping = readonly [fresh: Chunk.Chunk<Fact>, kept: Kept]
+const seqOf = (before: Option.Option<TimelineCursor>): Seq =>
+  Seq.make(Option.getOrElse(before, () => Number.MAX_SAFE_INTEGER))
 
-const nothingKept: Kept = { facts: Chunk.empty(), ids: HashSet.empty() }
+const newestFirst = (facts: ReadonlyArray<Fact>): ReadonlyArray<Fact> =>
+  facts.toSorted((left, right) => right.at.epochMilliseconds - left.at.epochMilliseconds)
 
-const keptWith = ([found, now]: Keeping, fact: Fact): Keeping =>
-  HashSet.has(now.ids, fact.id)
-    ? [found, now]
-    : [Chunk.append(found, fact), { facts: Chunk.append(now.facts, fact), ids: HashSet.add(now.ids, fact.id) }]
+const olderThan = (entries: ReadonlyArray<{ readonly seq: Seq }>, full: boolean): Option.Option<TimelineCursor> =>
+  full ? Option.map(Option.fromNullishOr(entries.at(-1)), (last) => cursorOf(last.seq)) : Option.none()
 
-const keptMore = (kept: Kept, more: ReadonlyArray<Fact>): Keeping =>
-  more.reduce<Keeping>(keptWith, [Chunk.empty(), kept])
+const withOlder = (facts: ReadonlyArray<Fact>, older: Option.Option<TimelineCursor>): Page =>
+  Option.match(older, { onNone: () => ({ facts }), onSome: (cursor) => ({ facts, older: cursor }) })
 
-const oldestFirst = (facts: ReadonlyArray<Fact>): ReadonlyArray<Fact> =>
-  facts.toSorted((left, right) => left.at.epochMilliseconds - right.at.epochMilliseconds)
+const chosenIn = (index: MarkIndex, marks: ReadonlyArray<string>, before: Seq): ReadonlyArray<Marked> =>
+  Array.from(HashMap.values(index))
+    .filter((entry) => entry.seq < before && marks.includes(entry.mark))
+    .toSorted((left, right) => right.seq - left.seq)
 
-const newestFirst = (facts: ReadonlyArray<Fact>): ReadonlyArray<Fact> => oldestFirst(facts).toReversed()
-
-export const over = <E, R>(base: Layer.Layer<Timeline, E, R>, home: NodeName) =>
+export const layer = (home: NodeName) =>
   Layer.effect(
     Timeline,
     Effect.gen(function* () {
-      const others = yield* Timeline
-      const source = yield* LogSource
+      const log = yield* FactLog
       const graph = yield* Graph
-      const kept = yield* Cell.make(nothingKept)
-      const arrived = yield* PubSub.unbounded<Fact>()
 
-      const keep = Effect.fn("LogTimeline.keep")(function* (entries: ReadonlyArray<NewFact>) {
+      const shown = Effect.fnUntraced(function* (entries: ReadonlyArray<StoredFact>, filter: FactFilter) {
         const definition = yield* graph.definition
-        const facts = entries.map((entry) => factOf(definition, home, entry))
-        const fresh = yield* Cell.modify(kept, (now) => keptMore(now, facts))
-        yield* PubSub.publishAll(arrived, fresh)
+
+        return entries.map((entry) => factOf(definition, home, entry)).filter(matches(filter))
       })
 
-      yield* source.live.pipe(
-        Stream.runForEach((entry) => keep([entry])),
-        Effect.forkScoped({ startImmediately: true })
-      )
-      yield* Effect.flatMap(source.past, keep)
+      const shownLive = (entries: Stream.Stream<StoredFact>, filter: FactFilter) =>
+        entries.pipe(
+          Stream.mapEffect((entry) => shown([entry], filter)),
+          Stream.flattenIterable
+        )
 
-      const logFacts = (filter: FactFilter) =>
-        Effect.map(Cell.get(kept), (now) => Chunk.toReadonlyArray(now.facts).filter(matches(filter)))
+      const everything = log.facts(start).pipe(Stream.orDie)
 
-      const logFactsLive = (filter: FactFilter) =>
+      const facts = Effect.fn("LogTimeline.facts")(function* (filter: FactFilter) {
+        const all = yield* shownLive(everything, filter).pipe(Stream.runCollect)
+
+        return newestFirst(Array.from(all))
+      })
+
+      const factsLive = (filter: FactFilter) =>
         Stream.unwrap(
           Effect.gen(function* () {
-            const subscription = yield* PubSub.subscribe(arrived)
-            const snapshot = yield* Cell.get(kept)
+            const live = yield* log.watch
+            const reached = yield* Cell.make(start)
+            const past = everything.pipe(Stream.tap((entry) => Cell.set(reached, entry.seq)))
+            const fresh = live.pipe(
+              Stream.filterEffect((entry) => Effect.map(Cell.get(reached), (seq) => entry.seq > seq))
+            )
 
-            return Stream.concat(
-              Stream.fromIterable(oldestFirst(Chunk.toReadonlyArray(snapshot.facts))),
-              Stream.fromSubscription(subscription).pipe(Stream.filter((fact) => !HashSet.has(snapshot.ids, fact.id)))
-            ).pipe(Stream.filter(matches(filter)))
+            return shownLive(Stream.concat(past, fresh), filter)
           })
         )
 
+      const logPage = Effect.fnUntraced(function* (filter: FactFilter, before: Option.Option<TimelineCursor>) {
+        const entries = yield* log.before(seqOf(before), pageSize).pipe(Effect.orDie)
+        const found = yield* shown(entries, filter)
+
+        return withOlder(found, olderThan(entries, entries.length === pageSize))
+      })
+
+      const markedPage = Effect.fnUntraced(function* (
+        filter: FactFilter,
+        marks: ReadonlyArray<string>,
+        before: Option.Option<TimelineCursor>
+      ) {
+        const index = yield* log.state(marksProjection).pipe(Effect.orDie)
+        const chosen = chosenIn(index, marks, seqOf(before))
+        const taken = chosen.slice(0, pageSize)
+        const entries = yield* log.at(taken.map((entry) => entry.seq)).pipe(Effect.orDie)
+        const found = yield* shown(entries, filter)
+
+        return withOlder(found, olderThan(taken, chosen.length > pageSize))
+      })
+
+      const countsNow = Effect.fnUntraced(function* () {
+        const counts = yield* log.state(countsProjection(home)).pipe(Effect.orDie)
+        const definition = yield* graph.definition
+
+        return Counts.rekeyed(counts, (key) => {
+          const { kind, actor, place } = Counts.partsOf(key)
+          return Counts.countKey(kind, actor, sliceOf(definition, NodeName.make(place)))
+        })
+      })
+
+      const page = Effect.fn("LogTimeline.page")(function* (filter: FactFilter, before: Option.Option<TimelineCursor>) {
+        const found = yield* filter.marks === undefined
+          ? logPage(filter, before)
+          : markedPage(filter, filter.marks, before)
+        if (Option.isSome(before)) return found
+        const counts = yield* countsNow()
+
+        return { ...found, counts }
+      })
+
       return Timeline.of({
-        facts: (filter) =>
-          Effect.map(Effect.all([others.facts(filter), logFacts(filter)]), ([theirs, ours]) =>
-            newestFirst([...theirs.toReversed(), ...ours])
-          ),
-        factsLive: (filter) => Stream.merge(others.factsLive(filter), logFactsLive(filter))
+        facts,
+        factsLive,
+        factsFromNow: (filter) => shownLive(log.appended, filter),
+        page
       })
     })
-  ).pipe(Layer.provide(base))
-
-export const nothingElse = Layer.succeed(
-  Timeline,
-  Timeline.of({ facts: () => Effect.succeed([]), factsLive: () => Stream.empty })
-)
+  )

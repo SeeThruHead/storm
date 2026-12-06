@@ -10,7 +10,8 @@ const fieldsOf = (filter: FactFilter): ReadonlyArray<FactFilter> =>
     filter.kinds === undefined ? undefined : { kinds: filter.kinds },
     filter.slice === undefined ? undefined : { slice: filter.slice },
     filter.actor === undefined ? undefined : { actor: filter.actor },
-    filter.since === undefined ? undefined : { since: filter.since }
+    filter.since === undefined ? undefined : { since: filter.since },
+    filter.countedKinds === undefined ? undefined : { countedKinds: filter.countedKinds }
   ].filter((field) => field !== undefined)
 
 describe("FactFilter", () => {

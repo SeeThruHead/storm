@@ -7,6 +7,7 @@ import { FactKind, ReaderName, Seq } from "./Fact.ts"
 import type { NewFact, StoredFact } from "./Fact.ts"
 import { FactLog, appendSurely, pageSize, register } from "./FactLog.ts"
 import { Outage, forever, withOutage } from "./FactLog.testing.ts"
+import type { FactLogUnavailable } from "./FactLog.ts"
 import { FactLogRepo, FactStoreError } from "./FactLogRepo.ts"
 import * as Projection from "./Projection.ts"
 
@@ -342,5 +343,36 @@ describe("appending surely", () => {
       assert.strictEqual(error._tag, "FactUnrecorded")
       assert.deepStrictEqual(error.kinds, ["node.up"])
     }).pipe(Effect.provide(outageLog))
+  )
+})
+
+const walkedBack = (
+  log: typeof FactLog.Service,
+  size: number,
+  from: Seq,
+  walked: ReadonlyArray<StoredFact>
+): Effect.Effect<ReadonlyArray<StoredFact>, FactLogUnavailable> =>
+  Effect.flatMap(log.before(from, size), (page) => {
+    const oldest = page.at(-1)
+    if (oldest === undefined || page.length < size) return Effect.succeed([...walked, ...page])
+    return walkedBack(log, size, oldest.seq, [...walked, ...page])
+  })
+
+describe("FactLog read backwards", () => {
+  it.effect.prop(
+    "walking back a page at a time gives every fact once, newest first, and at gives exactly the positions asked",
+    { batches: Batches, size: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 7 })) },
+    ({ batches, size }) =>
+      Effect.gen(function* () {
+        const log = yield* FactLog
+        yield* log.append(batches.flat().map(factOf))
+        const whole = yield* log.after(Seq.make(0), Number.MAX_SAFE_INTEGER)
+        const back = yield* walkedBack(log, size, Seq.make(Number.MAX_SAFE_INTEGER), [])
+        const picked = whole.filter((_, index) => index % 2 === 0)
+        const found = yield* log.at(picked.map((fact) => fact.seq))
+
+        assert.deepStrictEqual(ids(back), ids(whole).toReversed())
+        assert.deepStrictEqual(ids(found), ids(picked).toReversed())
+      }).pipe(Effect.provide(logAt(":memory:")))
   )
 })

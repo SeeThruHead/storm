@@ -38,6 +38,8 @@ export class FactLogRepo extends Context.Service<
   {
     readonly insert: (facts: ReadonlyArray<NewFact>) => Effect.Effect<ReadonlyArray<StoredFact>, FactStoreError>
     readonly after: (seq: Seq, limit: number) => Effect.Effect<ReadonlyArray<StoredFact>, FactStoreError>
+    readonly before: (seq: Seq, limit: number) => Effect.Effect<ReadonlyArray<StoredFact>, FactStoreError>
+    readonly at: (seqs: ReadonlyArray<Seq>) => Effect.Effect<ReadonlyArray<StoredFact>, FactStoreError>
     readonly cursor: (reader: ReaderName) => Effect.Effect<Option.Option<Seq>, FactStoreError>
     readonly advance: (reader: ReaderName, seq: Seq) => Effect.Effect<void, FactStoreError>
     readonly saved: (name: ProjectionName) => Effect.Effect<Option.Option<Saved>, FactStoreError>
@@ -57,6 +59,18 @@ export class FactLogRepo extends Context.Service<
         Request: Schema.Struct({ seq: Seq, limit: Schema.Int }),
         Result: StoredRow,
         execute: ({ seq, limit }) => sql`select * from facts where seq > ${seq} order by seq limit ${limit}`
+      })
+
+      const before = SqlSchema.findAll({
+        Request: Schema.Struct({ seq: Seq, limit: Schema.Int }),
+        Result: StoredRow,
+        execute: ({ seq, limit }) => sql`select * from facts where seq < ${seq} order by seq desc limit ${limit}`
+      })
+
+      const at = SqlSchema.findAll({
+        Request: Schema.Array(Seq),
+        Result: StoredRow,
+        execute: (seqs) => sql`select * from facts where ${sql.in("seq", seqs)} order by seq desc`
       })
 
       const cursor = SqlSchema.findOneOption({
@@ -82,6 +96,23 @@ export class FactLogRepo extends Context.Service<
             return decoded.map(toStored)
           },
           Effect.mapError(failed("insert"))
+        ),
+        before: Effect.fn("FactLogRepo.before")(
+          function* (seq: Seq, limit: number) {
+            const rows = yield* before({ seq, limit })
+
+            return rows.map(toStored)
+          },
+          Effect.mapError(failed("before"))
+        ),
+        at: Effect.fn("FactLogRepo.at")(
+          function* (seqs: ReadonlyArray<Seq>) {
+            if (seqs.length === 0) return []
+            const rows = yield* at(seqs)
+
+            return rows.map(toStored)
+          },
+          Effect.mapError(failed("at"))
         ),
         after: Effect.fn("FactLogRepo.after")(
           function* (seq: Seq, limit: number) {

@@ -1,6 +1,10 @@
 import * as Action from "@storm/framework/Action.ts"
 import { Schema } from "effect"
+import { Counts } from "./Counts.ts"
 import { Fact, FactFilter } from "./Fact.ts"
+
+export const TimelineCursor = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("TimelineCursor"))
+export type TimelineCursor = typeof TimelineCursor.Type
 
 export const ListFacts = Action.query("ListFacts", {
   description: "What happened, newest first, filtered by kind, slice, agent and time.",
@@ -10,10 +14,26 @@ export const ListFacts = Action.query("ListFacts", {
 })
 
 export const WatchFacts = Action.stream("WatchFacts", {
-  description: "The facts that match the filter, oldest first, then each new one as it happens.",
-  payload: Schema.Struct({ filter: FactFilter }),
+  description:
+    "The facts that match the filter, oldest first, then each new one as it happens; with fromNow, only the new ones.",
+  payload: Schema.Struct({ filter: FactFilter, fromNow: Schema.optionalKey(Schema.Boolean) }),
   success: Fact,
   error: Schema.Never
 })
 
-export const TimelineActions = Action.group(ListFacts, WatchFacts)
+export const Page = Schema.Struct({
+  facts: Schema.Array(Fact),
+  older: Schema.optionalKey(TimelineCursor),
+  counts: Schema.optionalKey(Counts)
+})
+export type Page = typeof Page.Type
+
+export const FactsPage = Action.query("FactsPage", {
+  description:
+    "One page of what happened, newest first, from before the cursor; older is where the next page starts, absent at the beginning. The first page also carries the counts by kind, actor and slice.",
+  payload: Schema.Struct({ filter: FactFilter, before: Schema.optionalKey(TimelineCursor) }),
+  success: Page,
+  error: Schema.Never
+})
+
+export const TimelineActions = Action.group(ListFacts, WatchFacts, FactsPage)

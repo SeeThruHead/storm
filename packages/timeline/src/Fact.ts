@@ -48,9 +48,20 @@ export const FactFilter = Schema.Struct({
   kinds: Schema.optionalKey(Schema.Array(ShownKind)),
   slice: Schema.optionalKey(NodeName),
   actor: Schema.optionalKey(NodeName),
-  since: Schema.optionalKey(Schema.DateTimeUtc)
+  since: Schema.optionalKey(Schema.DateTimeUtc),
+  countedKinds: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+  marks: Schema.optionalKey(Schema.Array(Schema.NonEmptyString))
 })
 export type FactFilter = typeof FactFilter.Type
+
+export const countedKind = (fact: Fact): string => fact.marked?.kind ?? fact.kind
+
+export const actorNameOf = (fact: Fact): string => {
+  if (fact.actor._tag === "Node") return fact.actor.node
+  if (fact.actor._tag === "Person") return fact.actor.handle
+
+  return fact.actor.name
+}
 
 const sameName = (left: string, right: string): boolean => left === right
 
@@ -65,7 +76,8 @@ const checks = (filter: FactFilter): ReadonlyArray<(fact: Fact) => boolean> => [
   (fact) => filter.kinds === undefined || filter.kinds.includes(fact.kind),
   (fact) => filter.slice === undefined || fact.slice === filter.slice,
   (fact) => filter.actor === undefined || actedBy(fact, filter.actor),
-  (fact) => filter.since === undefined || DateTime.isGreaterThanOrEqualTo(fact.at, filter.since)
+  (fact) => filter.since === undefined || DateTime.isGreaterThanOrEqualTo(fact.at, filter.since),
+  (fact) => filter.countedKinds === undefined || filter.countedKinds.includes(countedKind(fact))
 ]
 
 export const matches =

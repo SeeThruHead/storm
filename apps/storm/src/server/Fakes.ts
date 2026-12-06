@@ -11,28 +11,27 @@ import * as PreferencesStore from "@storm/identity/PreferencesStore.ts"
 import * as VaultMemory from "@storm/identity/VaultMemory.ts"
 import type { Logins } from "@storm/identity/Logins.ts"
 import type { Principals } from "@storm/framework/Identity.ts"
-import { NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import * as Sessions from "@storm/sessions/Fake.ts"
 import { Sessions as SessionsService } from "@storm/sessions/Sessions.ts"
 import type { Terminals } from "@storm/sessions/Terminals.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
-import * as Timeline from "@storm/timeline/Fake.ts"
+
 import * as Work from "@storm/work/Fake.ts"
 import { Effect, Layer, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as Keeper from "./Keeper.ts"
 import * as Tokens from "./Tokens.ts"
 import * as LogTimeline from "./LogTimeline.ts"
+import * as SeededTimeline from "./SeededTimeline.ts"
 import * as TerminalFacts from "./TerminalFacts.ts"
 
-const facts = FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(":memory:")))
-
-const timeline = LogTimeline.over(Timeline.layer, NodeName.make("shane")).pipe(
-  Layer.provide(LogTimeline.fromLogAndGraph),
-  Layer.provideMerge(Graph.layer)
+const facts = FactLog.layer(LogTimeline.projections(SeededTimeline.home)).pipe(
+  Layer.provide(FactLogRepo.sqlite(":memory:"))
 )
+
+const timeline = SeededTimeline.layer(SeededTimeline.home).pipe(Layer.provideMerge(Graph.layer))
 
 const typedBy = (message: typeof MessageSent.Type): string =>
   message.sender?._tag === "Node" ? ` (typed by ${message.sender.node})` : ""
