@@ -43,3 +43,11 @@ Feature: Chatting with a slice's leader
     Then I see a folded "Talk with storm-lead" card in the chat
     When I open the "Talk with storm-lead" card
     Then it shows "storm-lead to storm-pm" saying "On it, after the rail lands"
+
+  Scenario: What the leader sent is one message, its send and narration folded behind it
+    Then "storm-pm" says a message starting "The rail goes first."
+    And I see a folded "tell_storm_window" card in the chat
+    And no message says "I replied to storm-window with the plan's path."
+    When I open the "tell_storm_window" card
+    Then it shows "note" saying "I replied to storm-window with the plan's path."
+    And nothing in the chat runs past its right edge

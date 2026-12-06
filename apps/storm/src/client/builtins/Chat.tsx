@@ -7,7 +7,7 @@ import type { NodeName } from "@storm/kernel/Ids.ts"
 import { AnswerQuestion, ListSessions, StoreSecret, WatchTranscript } from "@storm/sessions/Actions.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { Cause, DateTime, Effect, Option, Predicate, Redacted, Schema, Stream } from "effect"
-import { Events, For, Props, Reactive, UiState, View, compose, withEffectProps, withProps } from "spar"
+import { Events, For, Props, Reactive, Show, UiState, View, compose, withEffectProps, withProps } from "spar"
 import type { Action } from "spar"
 import { memberFace } from "../faces.ts"
 import { pickPrompt, resend, send } from "../shell/Commands.ts"
@@ -16,7 +16,7 @@ import { chatAgent, composerHint, currentSlice, isWired, windowOf } from "../she
 import type { LiveState } from "../shell/Live.ts"
 import { Sdk } from "../shell/Sdk.ts"
 import { noTranscript, thread } from "../shell/Thread.ts"
-import type { Ask, Call, ChatItem, Line, Said, Secret, Sending, Transcript } from "../shell/Thread.ts"
+import type { Ask, Call, ChatItem, Details, Line, Said, Secret, Sending, Transcript } from "../shell/Thread.ts"
 
 const NoOptions = Schema.Struct({})
 
@@ -24,6 +24,59 @@ const clock = (at: DateTime.Utc): string => DateTime.formatIso(at).slice(11, 16)
 
 const sliceName = (state: LiveState): string =>
   Option.match(currentSlice(state), { onNone: () => "", onSome: (slice) => slice.node })
+
+const noDetails: Details = { calls: [], notes: [] }
+
+const detailsTitle = (details: Details): string => details.calls.map((call) => call.tool).join(", ")
+
+const detailsSummary = (details: Details): string =>
+  details.notes.length === 0
+    ? "sent"
+    : `sent, ${details.notes.length === 1 ? "1 note" : `${details.notes.length} notes`}`
+
+const DetailsCard = compose(
+  withProps({
+    details: Props.Reactive(Schema.Any),
+    calls: Props.Reactive(Schema.Array(Schema.Any)),
+    notes: Props.Reactive(Schema.Array(Schema.String))
+  }),
+  withEffectProps(
+    Effect.fnUntraced(function* (props: { readonly details: Reactive.Reactive<Details> }) {
+      const open = yield* UiState.make("open", Schema.Boolean, false)
+      const first = yield* props.details.get
+      return { open, onToggle: UiState.update(open, (now: boolean) => !now), title: detailsTitle(first) }
+    })
+  )
+)((props) => (
+  <div class="chat-tools chat-details">
+    <ToolCard
+      tool={props.title}
+      summary={Reactive.map(props.details, detailsSummary)}
+      state="done"
+      open={props.open}
+      onToggle={props.onToggle}
+    >
+      <ul class="tool-calls">
+        <For each={props.calls} by={(call) => call.key}>
+          {(call) => (
+            <li>
+              <span class="pill">{Reactive.map(call, (now) => now.tool)}</span>
+              <span class="mono">{Reactive.map(call, (now) => now.summary)}</span>
+            </li>
+          )}
+        </For>
+        <For each={props.notes} by={(note) => note}>
+          {(note) => (
+            <li>
+              <span class="pill">note</span>
+              <span>{note}</span>
+            </li>
+          )}
+        </For>
+      </ul>
+    </ToolCard>
+  </div>
+))
 
 const SaidMessage = compose(
   withProps({ said: Props.Reactive(Schema.Any), slice: Props.Reactive(Schema.String) }),
@@ -40,11 +93,24 @@ const SaidMessage = compose(
           who: first.mine ? "Shane" : first.who,
           time: clock(first.at),
           children: Reactive.map(props.said, (item) => item.text)
-        })
+        }),
+        hasDetails: Reactive.map(props.said, (item) => item.details !== null),
+        details: Reactive.map(props.said, (item) => item.details ?? noDetails)
       }
     })
   )
-)((props) => <>{props.body}</>)
+)((props) => (
+  <>
+    {props.body}
+    <Show when={props.hasDetails}>
+      <DetailsCard
+        details={props.details}
+        calls={Reactive.map(props.details, (details: Details) => details.calls)}
+        notes={Reactive.map(props.details, (details: Details) => details.notes)}
+      />
+    </Show>
+  </>
+))
 
 const toolTitle = (calls: ReadonlyArray<Call>): string =>
   calls.length === 1 ? (calls[0]?.tool ?? "Tool") : `${calls.length} tools`

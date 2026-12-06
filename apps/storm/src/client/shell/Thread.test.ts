@@ -3,7 +3,7 @@ import { EntryId, NodeName } from "@storm/kernel/Ids.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { DateTime, Schema } from "effect"
 import { thread } from "./Thread.ts"
-import type { ChatItem, MessageSent } from "./Thread.ts"
+import type { ChatItem, MessageSent, Said } from "./Thread.ts"
 
 const window = Schema.decodeSync(NodeName)("storm-window")
 const pm = Schema.decodeSync(NodeName)("storm-pm")
@@ -30,9 +30,14 @@ const tool = (n: number, name: string, second: number): TranscriptEntry => ({
   summary: `${name} ran`
 })
 
+const detailsOf = (item: Said): string =>
+  item.details === null
+    ? ""
+    : ` [${[...item.details.calls.map((call) => call.tool), ...item.details.notes.map((note) => `note: ${note}`)].join("; ")}]`
+
 const shape = (items: ReadonlyArray<ChatItem>): ReadonlyArray<string> =>
   items.map((item) => {
-    if (item._tag === "Said") return `${item.mine ? "me" : item.who}: ${item.text}`
+    if (item._tag === "Said") return `${item.mine ? "me" : item.who}: ${item.text}${detailsOf(item)}`
     if (item._tag === "Tools") return `tools: ${item.calls.map((call) => call.tool).join(", ")}`
     if (item._tag === "Ask") return `asks: ${item.question} -> ${item.answer ?? "unanswered"}`
     if (item._tag === "Secret") return `secret: ${item.name} ${item.stored ? "stored" : "wanted"}`
@@ -93,7 +98,8 @@ describe("thread", () => {
     const entries: ReadonlyArray<TranscriptEntry> = [
       { _tag: "UserTurn", id: entryId(1), at: at(1), text: "storm-window: Are you there?" },
       { _tag: "UserTurn", id: entryId(2), at: at(2), text: "storm-window (again): Are you there?" },
-      { _tag: "UserTurn", id: entryId(3), at: at(3), text: "storm-lead: Status?" }
+      { _tag: "UserTurn", id: entryId(3), at: at(3), text: "storm-lead: Status?" },
+      { _tag: "UserTurn", id: entryId(4), at: at(4), text: "Write the brief for slices: keep it short" }
     ]
 
     assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries }, [])), [
@@ -117,13 +123,12 @@ describe("thread", () => {
 
     assert.deepStrictEqual(shape(thread(window, messages, { agent: pm, session: null, entries }, [])), [
       "me: ok",
-      "storm-pm: Hello",
-      "tools: tell_storm_window",
+      "storm-pm: Hello [tell_storm_window]",
       "me: ok"
     ])
   })
 
-  it("shows what the agent told the window as its message, with the tool call folded behind it", () => {
+  it("shows what the agent told the window as its message, with the tool call inside it", () => {
     const entries: ReadonlyArray<TranscriptEntry> = [
       tool(1, "read", 1),
       { _tag: "ToolCall", id: entryId(2), at: at(2), tool: "tell_storm_window", summary: '{"text":"Loud and clear"}' }
@@ -131,8 +136,7 @@ describe("thread", () => {
 
     assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries }, [])), [
       "tools: read",
-      "storm-pm: Loud and clear",
-      "tools: tell_storm_window"
+      "storm-pm: Loud and clear [tell_storm_window]"
     ])
   })
 
@@ -168,9 +172,29 @@ describe("thread", () => {
 
     assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries }, [])), [
       "chatter: storm-pm>storm-lead Take sto-toui | storm-lead>storm-pm On it",
-      "storm-pm: The lead has it",
-      "tools: tell_storm_window",
+      "storm-pm: The lead has it [tell_storm_window]",
       "chatter: storm-lead>storm-pm Pushed"
+    ])
+  })
+
+  it("folds the turn that narrates a send into the sent message, and keeps a later turn apart", () => {
+    const entries: ReadonlyArray<TranscriptEntry> = [
+      {
+        _tag: "ToolCall",
+        id: entryId(1),
+        at: at(1),
+        tool: "tell_storm_window",
+        summary: '{"text":"Works end to end"}'
+      },
+      { _tag: "AgentTurn", id: entryId(2), at: at(2), text: "I replied to storm-window with the line." },
+      tool(3, "bash", 3),
+      { _tag: "AgentTurn", id: entryId(4), at: at(4), text: "Tests pass too." }
+    ]
+
+    assert.deepStrictEqual(shape(thread(window, [], { agent: pm, session: null, entries }, [])), [
+      "storm-pm: Works end to end [tell_storm_window; note: I replied to storm-window with the line.]",
+      "tools: bash",
+      "storm-pm: Tests pass too."
     ])
   })
 })

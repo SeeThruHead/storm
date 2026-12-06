@@ -319,6 +319,9 @@ const rows: Readonly<Record<string, ReadonlyArray<Row>>> = {
   ]
 }
 
+const planDigest =
+  "sha512:124b88dd0ea755e1e39ce9f401b36354f1ab3893a7fa67c19f78afc2f000cda8c4c454798d0627228e3ac128ed7b585c99d76920657273487734d060d0793b8e"
+
 export const workerThreeStarts = Duration.seconds(8)
 
 const agentsKnown = Object.keys(timelines).map((name) => NodeName.make(name))
@@ -463,6 +466,13 @@ export const layer = Layer.effect(
             summary: '{"text":"Take the chat screen after the rail"}'
           },
           { _tag: "UserTurn", at: asked, text: "storm-lead: On it, after the rail lands" },
+          {
+            _tag: "ToolCall",
+            at: asked,
+            tool: "tell_storm_window",
+            summary: `{"text":"The rail goes first. Its plan's digest is ${planDigest}"}`
+          },
+          { _tag: "AgentTurn", at: asked, text: "I replied to storm-window with the plan's path." },
           {
             _tag: "Question",
             at: asked,
