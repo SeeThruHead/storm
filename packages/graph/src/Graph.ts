@@ -17,5 +17,6 @@ export class Graph extends Context.Service<
     readonly apply: (edit: Edit) => Effect.Effect<Definition, EditRefused>
     readonly flow: Stream.Stream<Flow>
     readonly sendFromWindow: (window: NodeName, text: string) => Effect.Effect<ReadonlyArray<Message>, WindowRefused>
+    readonly sendFromWindowTo: (window: NodeName, to: NodeName, text: string) => Effect.Effect<Message, WindowRefused>
   }
 >()("@storm/graph/Graph") {}

@@ -42,6 +42,7 @@
         "@storm/design-system": "workspace:*",
         "@storm/framework": "workspace:*",
         "@storm/graph": "workspace:*",
+        "@storm/identity": "workspace:*",
         "@storm/inbox": "workspace:*",
         "@storm/kernel": "workspace:*",
         "@storm/primitives": "workspace:*",
@@ -233,9 +234,11 @@
     "packages/identity": {
       "name": "@storm/identity",
       "dependencies": {
+        "@storm/kernel": "workspace:*",
         "effect": "4.2.0",
       },
       "devDependencies": {
+        "@effect/platform-bun": "4.2.0",
         "@effect/tsgo": "0.76.0",
         "@effect/vitest": "4.2.0",
         "@storm/lint": "workspace:*",

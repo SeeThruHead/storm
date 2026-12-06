@@ -292,6 +292,31 @@ describe("Graph runtime", () => {
     })
   )
 
+  it.live("a window sends to one named node only along its own edge, and refuses a node it has no edge to", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+      yield* Effect.gen(function* () {
+        const graph = yield* Graph
+        const window = node("storm-window")
+        const sent = yield* graph.sendFromWindowTo(window, node("storm-pm"), "your earlier question: yes")
+        const received = yield* until(Ref.get(seen), (messages) => messages.length >= 1)
+        const elsewhere = yield* Effect.flip(graph.sendFromWindowTo(window, node("storm-lead"), "hello"))
+        const notWindow = yield* Effect.flip(graph.sendFromWindowTo(node("storm-pm"), window, "hello"))
+
+        assert.deepStrictEqual(
+          [sent.from, sent.to, sent.text],
+          [window, node("storm-pm"), "your earlier question: yes"]
+        )
+        assert.deepStrictEqual(
+          received.map((message) => message.id),
+          [sent.id]
+        )
+        assert.strictEqual(elsewhere._tag, "Unconnected")
+        assert.strictEqual(notWindow._tag, "NotAWindow")
+      }).pipe(Effect.provide(storm(preset, TestRunner.layer, ":memory:", everyKind(seen))))
+    })
+  )
+
   it.live("a queue hands each item the lead fed it to exactly one of many concurrent takers", () =>
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])

@@ -33,6 +33,8 @@ fileGroups:
     - /packages/timeline/src/**/*
     - /packages/inbox/package.json
     - /packages/inbox/src/**/*
+    - /packages/identity/package.json
+    - /packages/identity/src/**/*
     - /packages/sessions/package.json
     - /packages/sessions/src/**/*
   client:

@@ -1,14 +1,23 @@
 import { Graph } from "@storm/graph/Graph.ts"
 import type { Definition } from "@storm/graph/Definition.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
-import type { MachineName, SessionId } from "@storm/kernel/Ids.ts"
+import type { EntryId, MachineName, SessionId } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
-import { AgentNotFound, NoSuchQuestion, NoSuchRequest, SessionNotFound } from "@storm/sessions/Session.ts"
-import type { SessionSummary, Status } from "@storm/sessions/Session.ts"
+import {
+  AgentNotFound,
+  AlreadyAnswered,
+  NoSuchQuestion,
+  NoSuchRequest,
+  NotWiredToWindow,
+  SessionNotFound
+} from "@storm/sessions/Session.ts"
+import type { AnswerRefused, SecretRefused, SessionSummary, Status } from "@storm/sessions/Session.ts"
 import { Sessions } from "@storm/sessions/Sessions.ts"
+import { Asks, LetterUndelivered, Letters } from "@storm/sessions/agent/Asks.ts"
+import type { AlreadySettled, NotAsked } from "@storm/sessions/agent/Asks.ts"
 import * as ClaudeTranscript from "@storm/sessions/agent/ClaudeTranscript.ts"
 import * as FactLedger from "@storm/sessions/agent/FactLedger.ts"
-import { DateTime, Effect, FileSystem, Layer, Option, Path, Stream } from "effect"
+import { DateTime, Effect, FileSystem, Layer, Option, Path, type Redacted, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AgentStates } from "./AgentStates.ts"
 import type { Board } from "./AgentStates.ts"
@@ -37,6 +46,53 @@ const statusOf =
     ...sessionOf(conversations, agent)
   })
 
+const windowsIn = (graph: Definition): ReadonlyArray<NodeName> =>
+  Object.entries(graph.nodes).flatMap(([name, node]) => (node._tag === "Window" ? [NodeName.make(name)] : []))
+
+const undelivered = (agent: NodeName) =>
+  new LetterUndelivered({ agent, message: `No window has an edge to ${agent}, so the letter could not be sent.` })
+
+const lettersThrough = (graph: Graph["Service"]) =>
+  Letters.of({
+    send: (agent, text) =>
+      graph.definition.pipe(
+        Effect.flatMap((definition) =>
+          Effect.firstSuccessOf([
+            ...windowsIn(definition).map((window) => graph.sendFromWindowTo(window, agent, text)),
+            Effect.fail(undelivered(agent))
+          ])
+        ),
+        Effect.asVoid,
+        Effect.mapError(() => undelivered(agent))
+      )
+  })
+
+const notWired = (session: SessionId, agent: NodeName) =>
+  new NotWiredToWindow({
+    session,
+    agent,
+    message: `${agent} isn't wired to your window, so a late answer can't reach it; answer through its lead.`
+  })
+
+const answerRefusal =
+  (session: SessionId, question: EntryId) =>
+  (error: NotAsked | AlreadySettled | LetterUndelivered): AnswerRefused => {
+    if (error._tag === "NotAsked") return new NoSuchQuestion({ session, question, message: error.message })
+    if (error._tag === "AlreadySettled")
+      return new AlreadyAnswered({ session, entry: question, message: error.message })
+
+    return notWired(session, error.agent)
+  }
+
+const secretRefusal =
+  (session: SessionId, request: EntryId) =>
+  (error: NotAsked | AlreadySettled | LetterUndelivered): SecretRefused => {
+    if (error._tag === "NotAsked") return new NoSuchRequest({ session, request, message: error.message })
+    if (error._tag === "AlreadySettled") return new AlreadyAnswered({ session, entry: request, message: error.message })
+
+    return notWired(session, error.agent)
+  }
+
 const owning = (conversations: Conversations, session: SessionId) =>
   Option.fromNullishOr(Object.values(conversations).find((conversation) => conversation.id === session))
 
@@ -47,6 +103,8 @@ export const layer = (options: Options) =>
       const graph = yield* Graph
       const log = yield* FactLog
       const states = yield* AgentStates
+      const asks = yield* Asks
+      const letters = lettersThrough(graph)
       const services = yield* Effect.context<FileSystem.FileSystem | Path.Path | SecureRandom.SecureRandom>()
       const conversations = log.state(FactLedger.conversations).pipe(Effect.orDie)
       const claudeSessions = (agent: NodeName) =>
@@ -103,12 +161,44 @@ export const layer = (options: Options) =>
             Option.match(owning(opened, session), {
               onNone: () => Stream.fail(new SessionNotFound({ session, message: "No agent session has this id." })),
               onSome: (conversation) =>
-                ClaudeTranscript.follow(options.home, claudeSessions(conversation.agent)).pipe(
-                  Stream.provideContext(services)
-                )
+                Stream.merge(
+                  ClaudeTranscript.follow(options.home, claudeSessions(conversation.agent)),
+                  asks.entries(conversation.agent)
+                ).pipe(Stream.provideContext(services))
             })
           )
         )
+
+      const ownerOf = (session: SessionId) =>
+        Effect.flatMap(conversations, (opened) =>
+          Effect.fromOption(owning(opened, session)).pipe(
+            Effect.mapError(() => new SessionNotFound({ session, message: "No agent session has this id." }))
+          )
+        )
+
+      const answer = Effect.fn("AgentSessions.answer")(function* (session: SessionId, question: EntryId, text: string) {
+        const conversation = yield* ownerOf(session)
+
+        yield* asks
+          .answer(conversation.agent, question, text)
+          .pipe(Effect.provideService(Letters, letters), Effect.mapError(answerRefusal(session, question)))
+      })
+
+      const storeSecret = Effect.fn("AgentSessions.storeSecret")(function* (
+        session: SessionId,
+        request: EntryId,
+        value: Redacted.Redacted
+      ) {
+        const conversation = yield* ownerOf(session)
+
+        yield* asks
+          .store(conversation.agent, request, value)
+          .pipe(
+            Effect.provideService(Letters, letters),
+            Effect.catchTag("SecretNotStored", Effect.die),
+            Effect.mapError(secretRefusal(session, request))
+          )
+      })
 
       return Sessions.of({
         agents,
@@ -118,14 +208,8 @@ export const layer = (options: Options) =>
         ),
         sessions,
         transcript,
-        answer: (session, question) =>
-          Effect.fail(
-            new NoSuchQuestion({ session, question, message: "Real agents do not ask questions through Storm yet." })
-          ),
-        storeSecret: (session, request) =>
-          Effect.fail(
-            new NoSuchRequest({ session, request, message: "Real agents do not ask for secrets through Storm yet." })
-          )
+        answer,
+        storeSecret
       })
     })
   )

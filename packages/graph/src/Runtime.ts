@@ -44,6 +44,22 @@ const live = (options: Options) =>
         return yield* Effect.forEach(outlets, (outlet) => outlet.send(text))
       })
 
+      const sendFromWindowTo = Effect.fn("Graph.sendFromWindowTo")(function* (
+        window: NodeName,
+        to: NodeName,
+        text: string
+      ) {
+        const context = network.contextFor(window)
+        const node = yield* context.node
+        if (!Option.exists(node, isWindow)) return yield* new NotAWindow({ node: window })
+        const outlets = yield* context.outlets
+        const outlet = yield* Effect.fromOption(Arr.findFirst(outlets, (one) => one.to === to)).pipe(
+          Effect.mapError(() => new Unconnected({ window }))
+        )
+
+        return yield* outlet.send(text)
+      })
+
       return Graph.of({
         definition: SubscriptionRef.get(network.definition),
         definitionChanges: SubscriptionRef.changes(network.definition),
@@ -58,7 +74,8 @@ const live = (options: Options) =>
           Stream.filter(isFlow),
           Stream.mapEffect((fact) => decodeFlow(fact.data).pipe(Effect.orDie))
         ),
-        sendFromWindow
+        sendFromWindow,
+        sendFromWindowTo
       })
     })
   )

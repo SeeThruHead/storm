@@ -162,6 +162,25 @@ describe("thread", () => {
     ])
   })
 
+  it("marks a question the agent stopped waiting for as expired, and hides the ask tool calls behind it", () => {
+    const entries: ReadonlyArray<TranscriptEntry> = [
+      { _tag: "ToolCall", id: entryId(1), at: at(1), tool: "ask", summary: '{"question":"Ship it today?"}' },
+      { _tag: "Question", id: entryId(2), at: at(1), question: "Ship it today?", options: ["Yes", "No"] },
+      { _tag: "ToolCall", id: entryId(3), at: at(2), tool: "ask_secret", summary: '{"name":"gitea_token"}' },
+      { _tag: "Question", id: entryId(4), at: at(3), question: "Still open?", options: [] },
+      { _tag: "AskExpired", id: entryId(5), at: at(4), ask: entryId(2) }
+    ]
+    const items = thread(window, [], { agent: pm, session: null, entries }, [])
+
+    assert.deepStrictEqual(
+      items.flatMap((item) => (item._tag === "Ask" ? [[item.question, item.expired]] : [[item._tag]])),
+      [
+        ["Ship it today?", true],
+        ["Still open?", false]
+      ]
+    )
+  })
+
   it("folds the leader's talk with other agents into one item, apart from what it tells Shane", () => {
     const entries: ReadonlyArray<TranscriptEntry> = [
       { _tag: "ToolCall", id: entryId(1), at: at(1), tool: "tell_storm_lead", summary: '{"text":"Take sto-toui"}' },

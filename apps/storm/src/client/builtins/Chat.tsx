@@ -214,6 +214,18 @@ const SendingRow = compose(withProps({ sending: Props.Reactive(Schema.Any), onRe
   </div>
 ))
 
+const refusedState = UiState.make("refusal", Schema.String, "")
+
+const showRefusal = (refusal: UiState.UiState<string>) =>
+  Effect.fnUntraced(function* (refused: { readonly message: string }) {
+    yield* UiState.set(refusal, refused.message)
+  })
+
+const Refusal = compose(withProps({ text: Props.Reactive(Schema.String) }))((props) => (
+  <p class="muted" role="alert" hidden={Reactive.map(props.text, (now) => now === "")}>
+    {props.text}
+  </p>
+))
 const AskRow = compose(
   withProps({
     ask: Props.Reactive(Schema.Any),
@@ -230,13 +242,17 @@ const AskRow = compose(
       const first = yield* props.ask.get
       const slice = yield* props.slice.get
       const answer = Reactive.map(props.ask, (now) => now.answer)
+      const refusal = yield* refusedState
       const onAnswer = (picked: string) =>
         Effect.flatMap(props.session.get, (session) =>
           session === null
             ? Effect.void
             : sdk.actions
                 .call(AnswerQuestion, { session: SessionId.make(session), question: first.entry, answer: picked })
-                .pipe(Effect.catchCause((cause) => Effect.logWarning("Could not answer the question", cause)))
+                .pipe(
+                  Effect.catchTag("NotWiredToWindow", showRefusal(refusal)),
+                  Effect.catchCause((cause) => Effect.logWarning("Could not answer the question", cause))
+                )
         )
       return {
         body: yield* View.child(QuestionBlock, {
@@ -245,13 +261,19 @@ const AskRow = compose(
           question: first.question,
           options: first.options,
           answer,
-          armed: Reactive.map(answer, (now) => now === null),
+          armed: Reactive.map(props.ask, (now) => now.answer === null && !now.expired),
           onAnswer
-        })
+        }),
+        refusal
       }
     })
   )
-)((props) => <>{props.body}</>)
+)((props) => (
+  <>
+    {props.body}
+    <Refusal text={props.refusal} />
+  </>
+))
 
 const SecretRow = compose(
   withProps({
@@ -268,6 +290,7 @@ const SecretRow = compose(
       const sdk = yield* Sdk
       const first = yield* props.secret.get
       const slice = yield* props.slice.get
+      const refusal = yield* refusedState
       const onStore = (value: string) =>
         Effect.flatMap(props.session.get, (session) =>
           session === null || value === ""
@@ -278,7 +301,10 @@ const SecretRow = compose(
                   request: first.entry,
                   value: Redacted.make(value)
                 })
-                .pipe(Effect.catchCause((cause) => Effect.logWarning("Could not store the secret", cause)))
+                .pipe(
+                  Effect.catchTag("NotWiredToWindow", showRefusal(refusal)),
+                  Effect.catchCause((cause) => Effect.logWarning("Could not store the secret", cause))
+                )
         )
       return {
         body: yield* View.child(SecretBlock, {
@@ -289,11 +315,17 @@ const SecretRow = compose(
           path: first.path,
           stored: Reactive.map(props.secret, (now) => now.stored),
           onStore
-        })
+        }),
+        refusal
       }
     })
   )
-)((props) => <>{props.body}</>)
+)((props) => (
+  <>
+    {props.body}
+    <Refusal text={props.refusal} />
+  </>
+))
 
 const ChatRow = compose(
   withProps({

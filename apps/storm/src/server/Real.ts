@@ -11,11 +11,14 @@ import { MachineName, NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import * as AgentSdk from "@storm/sessions/agent/AgentSdk.ts"
+import * as Asks from "@storm/sessions/agent/Asks.ts"
+import type { ClaudeCode } from "@storm/sessions/agent/ClaudeCode.ts"
 import * as FactLedger from "@storm/sessions/agent/FactLedger.ts"
 import * as Work from "@storm/work/Fake.ts"
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as AgentKind from "./AgentKind.ts"
+import * as Secrets from "./Secrets.ts"
 import * as AgentStates from "./AgentStates.ts"
 import * as AgentSessions from "./AgentSessions.ts"
 import * as Keeper from "./Keeper.ts"
@@ -37,16 +40,16 @@ const graphFrom = Effect.fn("Real.graphFrom")(function* (file: string) {
   return yield* Schema.decodeEffect(Schema.fromJsonString(Definition))(text)
 })
 
-export const agentKinds = (agents: Option.Option<AgentSdk.Settings>) =>
-  Option.match(agents, {
+export const agentKinds = (claude: Option.Option<Layer.Layer<ClaudeCode>>) =>
+  Option.match(claude, {
     onNone: () => NodeKinds.layer({ Agent: AgentKind.held }),
-    onSome: (sdk) =>
+    onSome: (harness) =>
       Layer.unwrap(Effect.map(AgentKind.make, (agent) => NodeKinds.layer({ Agent: agent }))).pipe(
-        Layer.provide(Layer.mergeAll(AgentSdk.layer(sdk), FactLedger.layer))
+        Layer.provide(Layer.mergeAll(harness, FactLedger.layer))
       )
   })
 
-const live = Effect.fn("Real.live")(function* (settings: Settings) {
+const live = Effect.fn("Real.live")(function* (settings: Settings, claude: Option.Option<Layer.Layer<ClaudeCode>>) {
   const path = yield* Path.Path
   const graph = yield* graphFrom(settings.graph)
   yield* Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeDirectory(settings.data, { recursive: true }))
@@ -54,12 +57,14 @@ const live = Effect.fn("Real.live")(function* (settings: Settings) {
   const facts = FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(path.join(settings.data, "facts.db"))))
   const cluster = MailboxRepo.sqlite(path.join(settings.data, "cluster.db"))
   const keeper = TerminalFacts.over(Keeper.layer(settings)).pipe(Layer.provide(facts))
+  const asks = Asks.layer.pipe(Layer.provide([Secrets.layer(path.join(settings.data, "secrets")), facts]))
   const nodes = Runtime.layer({ graph, owner, mapping, processes }).pipe(
-    Layer.provide(agentKinds(settings.agents)),
+    Layer.provide(agentKinds(claude)),
     Layer.provide(cluster),
     Layer.provideMerge(facts),
     Layer.provideMerge(keeper),
-    Layer.provideMerge(AgentStates.layer)
+    Layer.provideMerge(AgentStates.layer),
+    Layer.provideMerge(asks)
   )
 
   const machine = yield* Schema.decodeEffect(MachineName)(settings.machine)
@@ -72,5 +77,12 @@ const live = Effect.fn("Real.live")(function* (settings: Settings) {
   return Layer.mergeAll(timeline, sessions, Comms.layer, Work.layer, Artifacts.layer, Inbox.layer)
 })
 
-export const layer = (settings: Settings) =>
-  Layer.unwrap(live(settings)).pipe(Layer.provide(BunServices.layer), Layer.provide(SecureRandom.layerWebCrypto))
+const composed = (settings: Settings, claude: Option.Option<Layer.Layer<ClaudeCode>>) =>
+  Layer.unwrap(live(settings, claude)).pipe(
+    Layer.provide(BunServices.layer),
+    Layer.provide(SecureRandom.layerWebCrypto)
+  )
+
+export const layer = (settings: Settings) => composed(settings, Option.map(settings.agents, AgentSdk.layer))
+
+export const recorded = (settings: Settings, claude: Layer.Layer<ClaudeCode>) => composed(settings, Option.some(claude))

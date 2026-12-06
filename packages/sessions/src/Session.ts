@@ -52,6 +52,7 @@ export const SecretAsked = Schema.TaggedStruct("SecretAsked", {
   path: Schema.NonEmptyString
 })
 export const SecretStored = Schema.TaggedStruct("SecretStored", { ...entry, request: EntryId })
+export const AskExpired = Schema.TaggedStruct("AskExpired", { ...entry, ask: EntryId })
 
 export const Image = Schema.TaggedStruct("Image", {
   ...entry,
@@ -67,7 +68,8 @@ export const TranscriptEntry = Schema.Union([
   Answered,
   SecretAsked,
   SecretStored,
-  Image
+  Image,
+  AskExpired
 ])
 export type TranscriptEntry = typeof TranscriptEntry.Type
 
@@ -98,8 +100,13 @@ export class AlreadyAnswered extends Schema.TaggedError<AlreadyAnswered, { reado
   { session: SessionId, entry: EntryId, message: Schema.String }
 ) {}
 
-export const AnswerRefused = Schema.Union([SessionNotFound, NoSuchQuestion, AlreadyAnswered])
+export class NotWiredToWindow extends Schema.TaggedError<NotWiredToWindow, { readonly brand: unique symbol }>()(
+  "NotWiredToWindow",
+  { session: SessionId, agent: NodeName, message: Schema.String }
+) {}
+
+export const AnswerRefused = Schema.Union([SessionNotFound, NoSuchQuestion, AlreadyAnswered, NotWiredToWindow])
 export type AnswerRefused = typeof AnswerRefused.Type
 
-export const SecretRefused = Schema.Union([SessionNotFound, NoSuchRequest, AlreadyAnswered])
+export const SecretRefused = Schema.Union([SessionNotFound, NoSuchRequest, AlreadyAnswered, NotWiredToWindow])
 export type SecretRefused = typeof SecretRefused.Type

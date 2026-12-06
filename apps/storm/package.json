@@ -26,6 +26,7 @@
     "@storm/design-system": "workspace:*",
     "@storm/framework": "workspace:*",
     "@storm/graph": "workspace:*",
+    "@storm/identity": "workspace:*",
     "@storm/inbox": "workspace:*",
     "@storm/kernel": "workspace:*",
     "@storm/primitives": "workspace:*",

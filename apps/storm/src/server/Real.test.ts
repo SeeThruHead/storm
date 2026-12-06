@@ -10,6 +10,7 @@ import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { Sessions } from "@storm/sessions/Sessions.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
+import * as Asks from "@storm/sessions/agent/Asks.ts"
 import { SessionLedger } from "@storm/sessions/agent/AgentSession.ts"
 import { ClaudeSessionId } from "@storm/sessions/agent/ClaudeCode.ts"
 import * as FactLedger from "@storm/sessions/agent/FactLedger.ts"
@@ -103,6 +104,7 @@ const letter: Message = {
 const agentNeeds = Layer.mergeAll(
   FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(":memory:"))),
   TerminalsFake.layer,
+  Asks.unanswered,
   AgentStates.layer
 ).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto))
 

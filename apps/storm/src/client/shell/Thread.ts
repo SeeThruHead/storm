@@ -45,6 +45,7 @@ export type Ask = {
   readonly question: string
   readonly options: ReadonlyArray<string>
   readonly answer: string | null
+  readonly expired: boolean
 }
 
 export type Secret = {
@@ -105,6 +106,8 @@ const touches =
 
 const tellPrefix = "tell_"
 
+const askTools: ReadonlyArray<string> = ["ask", "ask_secret"]
+
 const againMark = " (again)"
 
 const tellTool = (window: NodeName): string => `${tellPrefix}${window.replaceAll("-", "_")}`
@@ -151,6 +154,9 @@ const answerTo = (entries: ReadonlyArray<TranscriptEntry>, question: EntryId): s
   entries.flatMap((entry) => (entry._tag === "Answered" && entry.question === question ? [entry.answer] : [])).at(0) ??
   null
 
+const isExpired = (entries: ReadonlyArray<TranscriptEntry>, ask: EntryId): boolean =>
+  entries.some((entry) => entry._tag === "AskExpired" && entry.ask === ask)
+
 const isStored = (entries: ReadonlyArray<TranscriptEntry>, request: EntryId): boolean =>
   entries.some((entry) => entry._tag === "SecretStored" && entry.request === request)
 
@@ -174,6 +180,7 @@ const userTurn = ({ window, agent }: Context, entry: Extract<TranscriptEntry, { 
 }
 
 const toolCall = ({ window, agent }: Context, entry: Extract<TranscriptEntry, { readonly _tag: "ToolCall" }>) => {
+  if (askTools.includes(entry.tool)) return []
   if (!entry.tool.startsWith(tellPrefix)) return [tools(entry)]
   return Option.match(decodeTold(entry.summary), {
     onNone: () => [tools(entry)],
@@ -211,7 +218,8 @@ const fromEntry =
     if (entry._tag === "Question") {
       const { id, at, question, options } = entry
       const answer = answerTo(entries, id)
-      return [{ at, item: { _tag: "Ask", key: id, entry: id, who: agent, at, question, options, answer } }]
+      const expired = isExpired(entries, id)
+      return [{ at, item: { _tag: "Ask", key: id, entry: id, who: agent, at, question, options, answer, expired } }]
     }
     if (entry._tag === "Image") {
       const { id, at, caption, src } = entry

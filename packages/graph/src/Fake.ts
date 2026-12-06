@@ -258,6 +258,22 @@ export const layer = Layer.effect(
       return sent
     })
 
+    const sendFromWindowTo = Effect.fn("Graph.sendFromWindowTo")(function* (
+      window: NodeName,
+      to: NodeName,
+      text: string
+    ) {
+      const definition = yield* SubscriptionRef.get(current)
+      if (definition.nodes[window]?._tag !== "Window") return yield* new NotAWindow({ node: window })
+      const hop = yield* Effect.fromOption(Arr.findFirst(hops(definition, window), (one) => one.to === to)).pipe(
+        Effect.mapError(() => new Unconnected({ window }))
+      )
+      const sent = yield* letter(window, hop, text)
+      yield* Effect.forkIn(passOn(definition, sent), scope)
+
+      return sent
+    })
+
     const rewire = Effect.fn("Graph.apply")(function* (edit: Edit) {
       const applied = yield* SubscriptionRef.modify(
         current,
@@ -281,7 +297,8 @@ export const layer = Layer.effect(
       processes: Effect.succeed(known),
       apply: rewire,
       flow: Stream.fromPubSub(moving),
-      sendFromWindow
+      sendFromWindow,
+      sendFromWindowTo
     })
   })
 ).pipe(Layer.provide(SecureRandom.layerWebCrypto))

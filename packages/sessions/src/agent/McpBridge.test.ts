@@ -7,13 +7,14 @@ import { Deferred, Effect, Layer, Option, Queue, Ref, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Terminals } from "../Terminals.ts"
 import * as TerminalsFake from "../TerminalsFake.ts"
+import * as Asks from "./Asks.ts"
 import { type Outlet, OutletName, OutletRefused, handledTools } from "./AgentTools.ts"
 import * as McpBridge from "./McpBridge.ts"
 
 const worker = NodeName.make("storm-worker-3")
 const lead = NodeName.make("storm-lead")
 
-const terminals = TerminalsFake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))
+const terminals = Layer.merge(TerminalsFake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)), Asks.unanswered)
 
 const connected = Effect.fn(function* () {
   const told = yield* Ref.make<ReadonlyArray<string>>([])
@@ -23,11 +24,11 @@ const connected = Effect.fn(function* () {
     send: (text: string) => Ref.update(told, (all) => [...all, text])
   }
   const rewired = yield* Queue.unbounded<ReadonlyArray<Outlet>>()
-  const terminalsNow = yield* Terminals
+  const toolNeeds = yield* Effect.context<Terminals | Asks.Asks>()
   const first = yield* handledTools(worker, [tellLead])
   const changes = Stream.fromQueue(rewired).pipe(
     Stream.mapEffect((outlets) => handledTools(worker, outlets)),
-    Stream.provideService(Terminals, terminalsNow)
+    Stream.provideContext(toolNeeds)
   )
   const config = yield* McpBridge.serve("storm", first, changes)
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
@@ -59,17 +60,19 @@ const refusing = (name: string) => ({
 const firstText = (result: object) => JSON.stringify(result)
 
 describe("an agent's tools over MCP", () => {
-  it.live("lists one tool per outlet and the four terminal tools, and nothing for nodes it has no edge to", () =>
-    Effect.gen(function* () {
-      const { client } = yield* connected()
-      const listed = yield* Effect.promise(() => client.listTools())
+  it.live(
+    "lists one tool per outlet, the four terminal tools and the two asks, and nothing for nodes it has no edge to",
+    () =>
+      Effect.gen(function* () {
+        const { client } = yield* connected()
+        const listed = yield* Effect.promise(() => client.listTools())
 
-      assert.deepStrictEqual(
-        listed.tools.map((tool) => tool.name),
-        ["tell_lead", "start_terminal", "write_terminal", "read_terminal", "stop_terminal"]
-      )
-      assert.deepStrictEqual(listed.tools[0]?.inputSchema.required, ["text"])
-    }).pipe(Effect.scoped, Effect.provide(terminals))
+        assert.deepStrictEqual(
+          listed.tools.map((tool) => tool.name),
+          ["tell_lead", "start_terminal", "write_terminal", "read_terminal", "stop_terminal", "ask", "ask_secret"]
+        )
+        assert.deepStrictEqual(listed.tools[0]?.inputSchema.required, ["text"])
+      }).pipe(Effect.scoped, Effect.provide(terminals))
   )
 
   it.live("a call to an outlet tool sends the text along that edge", () =>
@@ -142,7 +145,7 @@ describe("an agent's tools over MCP", () => {
 
       assert.deepStrictEqual(
         listed.tools.map((tool) => tool.name),
-        ["tell_storm_pm", "start_terminal", "write_terminal", "read_terminal", "stop_terminal"]
+        ["tell_storm_pm", "start_terminal", "write_terminal", "read_terminal", "stop_terminal", "ask", "ask_secret"]
       )
     }).pipe(Effect.scoped, Effect.provide(terminals))
   )

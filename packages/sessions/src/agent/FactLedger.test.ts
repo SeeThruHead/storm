@@ -7,6 +7,7 @@ import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import { Effect, FileSystem, Layer, Option, Ref, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as TerminalsFake from "../TerminalsFake.ts"
+import * as Asks from "./Asks.ts"
 import { LetterId, SessionLedger } from "./AgentSession.ts"
 import * as AgentSession from "./AgentSession.ts"
 import { OutletName } from "./AgentTools.ts"
@@ -36,6 +37,7 @@ const ledgerIn = (facts: string) =>
 
 const services = Layer.mergeAll(
   TerminalsFake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+  Asks.unanswered,
   SecureRandom.layerWebCrypto
 )
 

@@ -16,7 +16,8 @@ import {
 } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { TranscriptEntry } from "../Session.ts"
-import { Terminals } from "../Terminals.ts"
+import type { Terminals } from "../Terminals.ts"
+import type { Asks } from "./Asks.ts"
 import { type Outlet, handledTools } from "./AgentTools.ts"
 import { ClaudeCode, type ClaudeSessionId, type HarnessEvent } from "./ClaudeCode.ts"
 import * as McpBridge from "./McpBridge.ts"
@@ -123,7 +124,7 @@ const workdirOf = (spec: AgentSpec) => (spec.workdir === undefined ? {} : { work
 export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec) {
   const claude = yield* ClaudeCode
   const ledger = yield* SessionLedger
-  const terminals = yield* Terminals
+  const toolNeeds = yield* Effect.context<Terminals | Asks>()
   const random = yield* SecureRandom.SecureRandom
   const transcript = yield* PubSub.unbounded<TranscriptEntry>({ replay: keptEntries })
   const letters = yield* Queue.unbounded<Pending>()
@@ -133,7 +134,7 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
   const firstTools = yield* spec.outlets.pipe(Effect.flatMap((outlets) => handledTools(spec.name, outlets)))
   const laterTools = spec.outletChanges.pipe(
     Stream.mapEffect((outlets) => handledTools(spec.name, outlets)),
-    Stream.provideService(Terminals, terminals)
+    Stream.provideContext(toolNeeds)
   )
   const server = yield* McpBridge.serve(Turns.toolServer, firstTools, laterTools)
 

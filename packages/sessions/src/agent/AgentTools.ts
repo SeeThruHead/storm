@@ -3,6 +3,7 @@ import { type NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Effect, Layer, Option, Schema } from "effect"
 import { Recent, Terminal, TerminalExited, TerminalNotFound, TerminalStartFailed } from "../Terminal.ts"
 import { Terminals } from "../Terminals.ts"
+import { Asks, SecretName } from "./Asks.ts"
 
 export const OutletName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]*$/)).pipe(Schema.brand("OutletName"))
 export type OutletName = typeof OutletName.Type
@@ -57,6 +58,37 @@ export const StopTerminal = Action.command("stop_terminal", {
 
 export const TerminalTools = Action.group(StartTerminal, WriteTerminal, ReadTerminal, StopTerminal)
 
+export const Ask = Action.command("ask", {
+  description:
+    "Ask Shane a question and wait for his answer. Give options when the answer is one of a few choices. Returns his answer.",
+  payload: Schema.Struct({
+    question: Schema.NonEmptyString,
+    options: Schema.optionalKey(Schema.Array(Schema.NonEmptyString))
+  }),
+  success: Schema.String,
+  error: Schema.Never
+})
+
+export const AskSecret = Action.command("ask_secret", {
+  description:
+    "Ask Shane for a secret (a token or password) and wait until he stores it. The value never passes through you or the transcript; returns the path of the file that holds it, which you read when you need it.",
+  payload: Schema.Struct({ name: SecretName, reason: Schema.NonEmptyString }),
+  success: Schema.String,
+  error: Schema.Never
+})
+
+export const AskTools = Action.group(Ask, AskSecret)
+
+const askHandlers = (agent: NodeName) =>
+  AskTools.toLayer(
+    Effect.map(Effect.service(Asks), (asks) =>
+      AskTools.of({
+        ask: ({ question, options }) => asks.ask(agent, question, options ?? []),
+        ask_secret: ({ name, reason }) => asks.askSecret(agent, name, reason)
+      })
+    )
+  )
+
 const defaultReadBytes = 16_384
 
 const notYours = (terminal: TerminalId) =>
@@ -97,14 +129,16 @@ const outletAction = (outlet: Outlet) =>
 
 export const agentTools = (agent: NodeName, outlets: ReadonlyArray<Outlet>) => {
   const outletGroup = Action.group(...outlets.map(outletAction))
-  const group = outletGroup.merge(TerminalTools)
+  const group = outletGroup.merge(TerminalTools).merge(AskTools)
   const outletHandlers = outletGroup.toLayer(
     Object.fromEntries(outlets.map((outlet) => [outlet.name, ({ text }: typeof Letter.Type) => outlet.send(text)]))
   )
 
   return {
     toolkit: Action.tools(group),
-    handlers: Action.toolHandlers(group).pipe(Layer.provide(Layer.merge(outletHandlers, terminalHandlers(agent))))
+    handlers: Action.toolHandlers(group).pipe(
+      Layer.provide(Layer.mergeAll(outletHandlers, terminalHandlers(agent), askHandlers(agent)))
+    )
   }
 }
 
