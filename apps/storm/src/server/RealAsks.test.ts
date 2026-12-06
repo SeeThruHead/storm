@@ -247,3 +247,58 @@ describe("a late answer to an agent Shane is not wired to", () => {
     { timeout: 30_000 }
   )
 })
+
+const heardLate = (prompt: string) =>
+  prompt.startsWith("Message from storm-window:") && prompt.includes("Shane answered the question you asked earlier")
+
+const redelivered = (prompt: string) => prompt.includes("is being delivered again after an interruption")
+
+const askThenHear: Recorded.TurnFor = (prompt) => {
+  if (heardLate(prompt)) return [init, calling("tell_storm_window", { text: "Got your answer." }), done]
+  if (redelivered(prompt)) return [init, saying("I already asked Shane; waiting on his answer."), done]
+
+  return [init, calling("ask", { question: "Ship it today?", options: ["Yes", "No"] }), done]
+}
+
+describe("a late answer to an agent wired to Shane's window", () => {
+  it.live(
+    "arrives in the agent's mailbox as a letter after a restart, and its next turn acts on it",
+    () =>
+      Effect.gen(function* () {
+        const directory = yield* prepared
+        const claude = yield* Recorded.reflecting(askThenHear)
+        const composed = Real.recorded(settings(directory), claude.layer)
+
+        const asked = yield* Effect.gen(function* () {
+          const sessions = yield* Sessions
+          const storm = yield* Graph
+          const [conversation] = yield* sessions.sessions(stormPm)
+          const opened = yield* Effect.fromNullishOr(conversation)
+
+          yield* storm.sendFromWindow(window, "Can we ship the picker?")
+          const question = yield* firstOf(sessions.transcript(opened.id), "Question")
+
+          return { session: opened.id, question: question.id }
+        }).pipe(Effect.provide(composed), Effect.scoped)
+
+        const heard = yield* Effect.gen(function* () {
+          const sessions = yield* Sessions
+          yield* firstOf(sessions.transcript(asked.session), "AskExpired")
+          yield* sessions.answer(asked.session, asked.question, "Yes, today")
+          const answered = yield* firstOf(sessions.transcript(asked.session), "Answered")
+          const results = yield* eventually(Ref.get(claude.results), (all) =>
+            all.some((result) => result.tool === "tell_storm_window")
+          )
+
+          return { answered, results }
+        }).pipe(Effect.provide(composed))
+
+        assert.strictEqual(heard.answered.answer, "Yes, today")
+        assert.deepStrictEqual(
+          heard.results.map((result) => result.tool),
+          ["tell_storm_window"]
+        )
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    { timeout: 30_000 }
+  )
+})
