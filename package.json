@@ -12,7 +12,7 @@
     "prepare": "bun run setup",
     "setup": "lefthook install",
     "moon": "moon",
-    "check": "moon run :check",
+    "check": "bun tools/flaky-report.ts clear && moon run :check; code=$?; bun tools/flaky-report.ts; exit $code",
     "check:affected": "moon run :check --affected",
     "deploy": "bun tools/deploy.ts",
     "format:staged": "oxfmt --no-error-on-unmatched-pattern",

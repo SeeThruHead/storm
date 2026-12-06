@@ -1,6 +1,7 @@
 import { env } from "node:process"
 import type { ViteUserConfig } from "vitest/config"
 import { coverageWarnings, fullBar } from "./CoverageBar.ts"
+import { unsteadyTests } from "./Flaky.ts"
 
 export type Config = ViteUserConfig
 export type Environment = Readonly<Record<string, string | undefined>>
@@ -40,6 +41,10 @@ export const packageSuite = (suite: PackageSuite, environment: Environment = env
     retry: inCi(environment) ? 2 : 0,
     ...(suite.sequential ? { sequence: { concurrent: false } } : {}),
     coverage: fullCoverage(suite.covered ?? ["src/**"], suite.uncovered ?? [], environment),
-    reporters: ["default", coverageWarnings({ bar: fullBar, suite: suite.name, inCi: inCi(environment) })]
+    reporters: [
+      "default",
+      coverageWarnings({ bar: fullBar, suite: suite.name, inCi: inCi(environment) }),
+      unsteadyTests({ suite: suite.name, inCi: inCi(environment) })
+    ]
   }
 })

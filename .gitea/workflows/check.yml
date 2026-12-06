@@ -31,7 +31,16 @@ jobs:
       - name: The client builds within 2 minutes
         run: heavy timeout 120 bun run moon run storm:build --force
       - name: Check every project
+        id: check
         run: heavy bun run check
+      - name: Keep the list of unit tests that failed on an attempt, even ones a retry passed
+        if: always() && steps.check.outcome != 'skipped' && hashFiles('.flaky/*.json') != ''
+        env:
+          EVIDENCE: /var/lib/ci-runner/evidence/storm/${{ github.run_number }}-${{ github.run_attempt || 1 }}
+        run: |
+          mkdir -p "$EVIDENCE/unit-flaky"
+          cp .flaky/*.json "$EVIDENCE/unit-flaky"
+          chmod -R a+rX "$EVIDENCE"
       - name: End-to-end journeys against the built server
         id: e2e
         run: heavy bun run e2e
