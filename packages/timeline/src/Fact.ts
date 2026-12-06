@@ -1,5 +1,5 @@
 import { Actor } from "@storm/kernel/Actor.ts"
-import { EventId, FactId, NodeName } from "@storm/kernel/Ids.ts"
+import { EventId, FactId, MarkId, NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { Ref } from "@storm/kernel/Ref.ts"
 import { factKinds } from "@storm/kernel/ShownKinds.ts"
@@ -27,7 +27,8 @@ export const MarkDetail = Schema.Struct({
   event: EventId,
   kind: EventKindName,
   mark: Mark,
-  note: Schema.optionalKey(Schema.NonEmptyString)
+  note: Schema.optionalKey(Schema.NonEmptyString),
+  id: Schema.optionalKey(MarkId)
 })
 export type MarkDetail = typeof MarkDetail.Type
 

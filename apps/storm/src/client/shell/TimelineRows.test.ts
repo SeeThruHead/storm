@@ -2,19 +2,21 @@ import { assert, describe, it } from "@effect/vitest"
 import { Definition } from "@storm/graph/Definition.ts"
 import type { KindEntry } from "@storm/graph/Events.ts"
 import { EventKind } from "@storm/graph/Events.ts"
-import { EventId, FactId, NodeName } from "@storm/kernel/Ids.ts"
+import { EventId, FactId, MarkId, NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { EventKindName } from "@storm/timeline/Fact.ts"
 import type { Fact, FactKind } from "@storm/timeline/Fact.ts"
 import { DateTime, Schema } from "effect"
-import { actors, counts, decisions, everything, kept, lines, markChoices, waiting } from "./TimelineRows.ts"
-import type { Reading } from "./TimelineRows.ts"
+import { actors, confirmed, counts, decisions, everything, kept, lines, markChoices, waiting } from "./TimelineRows.ts"
+import type { Line, PendingMarks, Reading } from "./TimelineRows.ts"
 
 const ids = [
   "018f0000-0000-7000-8000-000000000001",
   "018f0000-0000-7000-8000-000000000002",
   "018f0000-0000-7000-8000-000000000003",
-  "018f0000-0000-7000-8000-000000000004"
+  "018f0000-0000-7000-8000-000000000004",
+  "018f0000-0000-7000-8000-000000000005",
+  "018f0000-0000-7000-8000-000000000006"
 ]
 
 const fact = (index: number, kind: FactKind, actor: string, at: string): Fact => ({
@@ -35,6 +37,8 @@ const facts: ReadonlyArray<Fact> = [
 ]
 
 const texts = (shown: ReadonlyArray<{ readonly fact: Fact }>) => shown.map((line) => line.fact.text)
+
+const riskOf = (shown: ReadonlyArray<Line>) => shown.find((line) => line.fact.text === "risk 1")
 
 describe("timeline rows", () => {
   it("shows every fact newest first, with a day heading where the day changes", () => {
@@ -142,6 +146,34 @@ describe("timeline rows", () => {
     assert.deepStrictEqual(decision?.marks, ["fine", "question", "terrible"])
     assert.strictEqual(risk?.mark, "unmarked")
     assert.deepStrictEqual(risk?.marks, ["watching", "handled"])
+  })
+
+  it("shows a mark Shane made as pending until its echo with the same id arrives, then as saved", () => {
+    const id = MarkId.make("018f0000-0000-7000-8000-0000000000f1")
+    const pending: PendingMarks = {
+      [eventIds[1] ?? ""]: {
+        id,
+        event: EventId.make(eventIds[1] ?? ""),
+        kind: EventKindName.make("risk"),
+        mark: Mark.make("handled")
+      }
+    }
+    const echoed: Fact = {
+      ...mark(4, 1, "risk", "handled", "2026-12-06T09:05:00Z"),
+      marked: {
+        event: EventId.make(eventIds[1] ?? ""),
+        kind: EventKindName.make("risk"),
+        mark: Mark.make("handled"),
+        id
+      }
+    }
+    const otherEcho = mark(5, 1, "risk", "watching", "2026-12-06T09:06:00Z")
+    const beforeEcho = riskOf(lines(everything, decided, taxonomy, pending))
+    const saved = riskOf(lines(everything, [...decided, echoed], taxonomy, confirmed(pending, echoed)))
+
+    assert.deepStrictEqual([beforeEcho?.mark, beforeEcho?.pending], ["handled", true])
+    assert.deepStrictEqual([saved?.mark, saved?.pending], ["handled", false])
+    assert.deepStrictEqual(confirmed(pending, otherEcho), pending)
   })
 
   it("lists in the Decisions preset only decisions that are unmarked, questioned or terrible, by their latest mark", () => {

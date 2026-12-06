@@ -1,11 +1,13 @@
 import * as Performance from "@storm/framework/Performance.ts"
 import * as Fake from "@storm/framework/Fake.ts"
 import { MessageId, NodeName, generateId } from "@storm/kernel/Ids.ts"
+import type { MarkId } from "@storm/kernel/Ids.ts"
 import {
   Array as Arr,
   DateTime,
   Duration,
   Effect,
+  HashMap,
   HashSet,
   Layer,
   Option,
@@ -13,6 +15,7 @@ import {
   Ref,
   Result,
   Schema,
+  Semaphore,
   Stream,
   SubscriptionRef
 } from "effect"
@@ -21,11 +24,12 @@ import { Definition, merge, slicesOf } from "./Definition.ts"
 import type { Mapping } from "./Definition.ts"
 import { applyAll } from "./Edit.ts"
 import type { Edit, EditRefused } from "./Edit.ts"
-import type { Flow } from "./Flow.ts"
+import type { EventMarked, Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { NotAWindow, Unconnected, hopName, signedBy } from "./NodeKind.ts"
 import { markedEvent, recordedEvent, taxonomyOf } from "./Taxonomy.ts"
+import type { MarkRequest } from "./Taxonomy.ts"
 import { EventKind, decisionKind } from "./Events.ts"
 import * as Preset from "./Preset.ts"
 import type { NewEvent } from "./Events.ts"
@@ -223,6 +227,21 @@ export const layer = Layer.effect(
     const placement = mapping
     const current = yield* SubscriptionRef.make(first)
     const moving = yield* PubSub.unbounded<Flow>()
+    const marks = yield* Ref.make(HashMap.empty<MarkId, EventMarked>())
+    const marking = yield* Semaphore.make(1)
+
+    const markedOnce = Effect.fnUntraced(function* (request: MarkRequest, by: Actor) {
+      const all = yield* Ref.get(marks)
+      const before = request.id === undefined ? Option.none<EventMarked>() : HashMap.get(all, request.id)
+      if (Option.isSome(before)) return before.value
+      const definition = yield* SubscriptionRef.get(current)
+      const marked = yield* markedEvent(definition, request, by)
+      yield* Ref.update(marks, (now) => (marked.id === undefined ? now : HashMap.set(now, marked.id, marked)))
+      yield* PubSub.publish(moving, marked)
+
+      return marked
+    })
+
     const waiting = yield* Ref.make(Waiting.none)
     const awake = yield* Ref.make(HashSet.fromIterable(agentsOf(first)))
     yield* Stream.fromPubSub(moving).pipe(
@@ -399,11 +418,7 @@ export const layer = Layer.effect(
           Effect.provideService(SecureRandom.SecureRandom, random),
           Effect.tap((recorded) => PubSub.publish(moving, recorded))
         ),
-      mark: (request, by) =>
-        SubscriptionRef.get(current).pipe(
-          Effect.flatMap((definition) => markedEvent(definition, request, by)),
-          Effect.tap((marked) => PubSub.publish(moving, marked))
-        )
+      mark: (request, by) => marking.withPermits(1)(markedOnce(request, by))
     })
   })
 ).pipe(Layer.provide(SecureRandom.layerWebCrypto))

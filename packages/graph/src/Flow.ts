@@ -1,5 +1,5 @@
 import { Actor } from "@storm/kernel/Actor.ts"
-import { EventId, MessageId, NodeName } from "@storm/kernel/Ids.ts"
+import { EventId, MarkId, MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { FactKind } from "@storm/primitives/Fact.ts"
 import type { StoredFact } from "@storm/primitives/Fact.ts"
@@ -94,7 +94,8 @@ export const EventMarked = Schema.TaggedStruct("EventMarked", {
   kind: EventKind,
   mark: Mark,
   note: Schema.optionalKey(Schema.NonEmptyString),
-  by: Actor
+  by: Actor,
+  id: Schema.optionalKey(MarkId)
 })
 export type EventMarked = typeof EventMarked.Type
 

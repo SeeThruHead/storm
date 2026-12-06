@@ -1,5 +1,6 @@
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { EventId, generateId } from "@storm/kernel/Ids.ts"
+import type { MarkId } from "@storm/kernel/Ids.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import type { Mark } from "@storm/kernel/Mark.ts"
 import { DateTime, Effect } from "effect"
@@ -86,11 +87,12 @@ export type MarkRequest = {
   readonly kind: EventKind
   readonly mark: Mark
   readonly note?: string | undefined
+  readonly id?: MarkId | undefined
 }
 
 export const markedEvent = Effect.fn("Taxonomy.markedEvent")(function* (
   definition: Definition,
-  { event, kind, mark, note }: MarkRequest,
+  { event, kind, mark, note, id }: MarkRequest,
   by: Actor
 ) {
   if (!marksOf(definition, kind).includes(mark)) return yield* undeclaredMark(event, kind, mark)
@@ -102,7 +104,8 @@ export const markedEvent = Effect.fn("Taxonomy.markedEvent")(function* (
     kind,
     mark,
     by,
-    ...(note === undefined ? {} : { note })
+    ...(note === undefined ? {} : { note }),
+    ...(id === undefined ? {} : { id })
   }
 
   return marked

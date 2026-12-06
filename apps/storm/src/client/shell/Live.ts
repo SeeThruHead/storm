@@ -15,7 +15,19 @@ import { Editor, idle } from "./GraphEditing.ts"
 import { InboxReading, openTab } from "./InboxRows.ts"
 import { Outgoing, Transcript, messageKey, noTranscript } from "./Thread.ts"
 import type { MessageSent as Sent } from "./Thread.ts"
-import { Category, Level, Reading, Since, decisions, everything, kept, toggled } from "./TimelineRows.ts"
+import {
+  Category,
+  Level,
+  PendingMark,
+  PendingMarks,
+  Reading,
+  Since,
+  confirmed,
+  decisions,
+  everything,
+  kept,
+  toggled
+} from "./TimelineRows.ts"
 import { Arrival, Press } from "./Presses.ts"
 
 export const Page = Schema.Literals(["inbox", "timeline", "graph", "settings", "search"])
@@ -53,6 +65,7 @@ export const LiveState = Schema.Struct({
   outbox: Schema.Array(Outgoing),
   sent: Schema.Int,
   facts: Schema.Array(Fact),
+  pendingMarks: PendingMarks,
   inbox: Schema.Array(Item),
   now: Schema.DateTimeUtc,
   transcript: Transcript,
@@ -79,6 +92,7 @@ export const initialState: LiveState = {
   outbox: [],
   sent: 0,
   facts: [],
+  pendingMarks: {},
   inbox: [],
   now: DateTime.makeUnsafe(0),
   transcript: noTranscript,
@@ -223,7 +237,8 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     })),
     factArrived: Store.action(Fact, (state: LiveState, fact: Fact): LiveState => ({
       ...state,
-      facts: kept(state.facts, fact)
+      facts: kept(state.facts, fact),
+      pendingMarks: confirmed(state.pendingMarks, fact)
     })),
     inboxLoaded: Store.action(Schema.Array(Item), (state: LiveState, inbox: ReadonlyArray<Item>): LiveState => ({
       ...state,
@@ -268,6 +283,14 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     timelineNoticed: Store.action(Schema.String, (state: LiveState, notice: string): LiveState =>
       reading(state, { notice })
     ),
+    markPending: Store.action(PendingMark, (state: LiveState, mark: PendingMark): LiveState => ({
+      ...state,
+      pendingMarks: { ...state.pendingMarks, [mark.event]: mark }
+    })),
+    markGivenUp: Store.action(PendingMark, (state: LiveState, mark: PendingMark): LiveState => ({
+      ...state,
+      pendingMarks: Object.fromEntries(Object.entries(state.pendingMarks).filter(([, one]) => one.id !== mark.id))
+    })),
     timelineMarkToggled: Store.action(Schema.String, (state: LiveState, mark: string): LiveState =>
       reading(state, { marks: toggled(state.viewer.timeline.marks ?? [], mark) })
     ),

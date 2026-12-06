@@ -53,10 +53,9 @@ When("I mark the {word} about {string} {string}", async ({ page }, kind: string,
 })
 
 Then("the {word} about {string} is marked {string}", async ({ page }, kind: string, phrase: string, mark: string) => {
-  await expect(marksOf(page, kind, phrase).getByRole("button", { name: mark, exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  )
+  const chosen = marksOf(page, kind, phrase).getByRole("button", { name: mark, exact: true })
+  await expect(chosen).toHaveAttribute("aria-pressed", "true")
+  await expect(chosen).toHaveAttribute("aria-busy", "false")
 })
 
 Then("no {word} about {string} is listed", async ({ page }, kind: string, phrase: string) => {

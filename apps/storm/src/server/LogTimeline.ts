@@ -130,7 +130,8 @@ const saidOfFlow = (flow: Flow): Said => {
           event: flow.event,
           kind: EventKindName.make(flow.kind),
           mark: flow.mark,
-          ...(flow.note === undefined ? {} : { note: flow.note })
+          ...(flow.note === undefined ? {} : { note: flow.note }),
+          ...(flow.id === undefined ? {} : { id: flow.id })
         }
       }
     case "MessageResent":

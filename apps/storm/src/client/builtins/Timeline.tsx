@@ -149,7 +149,9 @@ export const Timeline = define({
       const sdk = yield* Sdk
       yield* Effect.forkScoped(watching)
       return {
-        lines: sdk.live.select((state) => lines(state.viewer.timeline, state.facts, taxonomyOf(state.graph))),
+        lines: sdk.live.select((state) =>
+          lines(state.viewer.timeline, state.facts, taxonomyOf(state.graph), state.pendingMarks)
+        ),
         counts: sdk.live.select((state) => counts(state.viewer.timeline, state.facts, taxonomyOf(state.graph))),
         kinds: sdk.live.select((state) => state.viewer.timeline.kinds),
         deciding: sdk.live.select((state) => state.viewer.timeline.marks !== null),
@@ -277,6 +279,7 @@ export const Timeline = define({
                           type="button"
                           class="tl-chip"
                           aria-pressed={String(line.mark === mark)}
+                          aria-busy={String(line.pending && line.mark === mark)}
                           onClick={props.onMark(line.fact.event?.id ?? "", categoryOf(line.fact), mark)}
                         >
                           {mark}

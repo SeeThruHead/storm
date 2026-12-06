@@ -15,6 +15,9 @@ export type CommentId = typeof CommentId.Type
 export const EventId = Uuid7.pipe(Schema.brand("EventId"))
 export type EventId = typeof EventId.Type
 
+export const MarkId = Uuid7.pipe(Schema.brand("MarkId"))
+export type MarkId = typeof MarkId.Type
+
 export const BoardId = Uuid7.pipe(Schema.brand("BoardId"))
 export type BoardId = typeof BoardId.Type
 

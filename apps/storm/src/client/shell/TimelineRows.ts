@@ -2,7 +2,8 @@ import type { Definition } from "@storm/graph/Definition.ts"
 import type { KindEntry } from "@storm/graph/Events.ts"
 import { EventKindName } from "@storm/timeline/Fact.ts"
 import type { Fact, FactKind, MarkDetail } from "@storm/timeline/Fact.ts"
-import { NodeName } from "@storm/kernel/Ids.ts"
+import { EventId, MarkId, NodeName } from "@storm/kernel/Ids.ts"
+import { Mark } from "@storm/kernel/Mark.ts"
 import { timelineCategories } from "@storm/kernel/ShownKinds.ts"
 import { Array as Arr, DateTime, Duration, Option, Schema } from "effect"
 
@@ -167,11 +168,24 @@ const inScope = (reading: Reading, facts: ReadonlyArray<Fact>): ReadonlyArray<Fa
   return seenOf(reading, facts).filter(atLevel(reading)).filter(byAgent(reading)).filter(after(from))
 }
 
+export const PendingMark = Schema.Struct({ id: MarkId, event: EventId, kind: EventKindName, mark: Mark })
+export type PendingMark = typeof PendingMark.Type
+
+export const PendingMarks = Schema.Record(Schema.String, PendingMark)
+export type PendingMarks = typeof PendingMarks.Type
+
+const pendingOf = (pending: PendingMarks, fact: Fact): PendingMark | undefined =>
+  fact.event === undefined ? undefined : pending[fact.event.id]
+
+export const confirmed = (pending: PendingMarks, fact: Fact): PendingMarks =>
+  Object.fromEntries(Object.entries(pending).filter(([, mark]) => mark.id !== fact.marked?.id))
+
 export type Line = {
   readonly fact: Fact
   readonly day: string | null
   readonly time: string
   readonly mark: string | null
+  readonly pending: boolean
   readonly marks: ReadonlyArray<string>
   readonly label: string
 }
@@ -192,7 +206,8 @@ const markable = (taxonomy: ReadonlyArray<KindEntry>, fact: Fact): ReadonlyArray
 export const lines = (
   reading: Reading,
   facts: ReadonlyArray<Fact>,
-  taxonomy: ReadonlyArray<KindEntry>
+  taxonomy: ReadonlyArray<KindEntry>,
+  pending: PendingMarks = {}
 ): ReadonlyArray<Line> => {
   const marks = latestMarks(facts)
   const shown = oldestFirst(inScope(reading, facts).filter(ofKind(reading)).filter(ofMark(reading, marks))).toReversed()
@@ -200,7 +215,8 @@ export const lines = (
     fact,
     day: firstOfDay(shown, index) ? dayOf(fact) : null,
     time: timeOf(fact),
-    mark: markOf(marks, fact),
+    mark: pendingOf(pending, fact)?.mark ?? markOf(marks, fact),
+    pending: pendingOf(pending, fact) !== undefined,
     marks: markable(taxonomy, fact),
     label: labelOf(taxonomy, categoryOf(fact))
   }))

@@ -1,5 +1,5 @@
 import { FactUnrecorded } from "@storm/primitives/FactLog.ts"
-import { EventId } from "@storm/kernel/Ids.ts"
+import { EventId, MarkId } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { EventKind, KindEntry, MarkRefused } from "./Events.ts"
 import { EventMarked } from "./Flow.ts"
@@ -112,12 +112,13 @@ export const GetTaxonomy = Action.query("GetTaxonomy", {
 
 export const MarkEvent = Action.command("MarkEvent", {
   description:
-    "Mark a recorded event with one of the marks its kind declares in the graph's taxonomy (a decision: fine, question or terrible), with an optional note. Marking again replaces the mark.",
+    "Mark a recorded event with one of the marks its kind declares in the graph's taxonomy (a decision: fine, question or terrible), with an optional note. Marking again replaces the mark. A mark sent with an id is kept at most once: the same id again answers with the mark already made.",
   payload: Schema.Struct({
     event: EventId,
     kind: EventKind,
     mark: Mark,
-    note: Schema.optionalKey(Schema.NonEmptyString)
+    note: Schema.optionalKey(Schema.NonEmptyString),
+    id: Schema.optionalKey(MarkId)
   }),
   success: EventMarked,
   error: Schema.Union([MarkRefused, FactUnrecorded])
