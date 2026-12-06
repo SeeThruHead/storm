@@ -1,6 +1,6 @@
 ---
 id: sto-z2ik
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-06T11:43:05Z

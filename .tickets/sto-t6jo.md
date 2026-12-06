@@ -1,6 +1,6 @@
 ---
 id: sto-t6jo
-status: open
+status: closed
 deps: [sto-fl5r, sto-pw7m]
 links: []
 created: 2026-12-06T05:06:09Z
