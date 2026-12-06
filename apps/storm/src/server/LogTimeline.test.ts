@@ -211,3 +211,94 @@ describe("the timeline over the fact log", () => {
     }).pipe(Effect.provide(services))
   )
 })
+
+const storedAt = "2026-11-30T09:00:00.000Z"
+
+const storedShapes: ReadonlyArray<readonly [string, Json]> = [
+  [
+    "a message from the Human node, from before messages named their sender",
+    {
+      _tag: "MessageSent",
+      at: storedAt,
+      from: "shane",
+      to: "storm-window",
+      along: "talks",
+      text: "Ship it",
+      id: "019ad3a0-0000-7000-8000-000000000001"
+    }
+  ],
+  [
+    "an event the Human node recorded",
+    {
+      _tag: "EventRecorded",
+      at: storedAt,
+      id: "019ad3a0-0000-7000-8000-000000000002",
+      node: "shane",
+      kind: "decision",
+      text: "Hold the deploy until the PM says go"
+    }
+  ],
+  [
+    "a message through a window, signed by the person",
+    {
+      _tag: "MessageSent",
+      at: storedAt,
+      from: "storm-window",
+      to: "storm-pm",
+      along: "talks",
+      text: "Ship the timeline",
+      id: "019ad3a0-0000-7000-8000-000000000003",
+      sender: { _tag: "Person", handle: "shane", name: "Shane", role: "owner" }
+    }
+  ],
+  [
+    "a mark signed under the handle as its name, before display names were used",
+    {
+      _tag: "EventMarked",
+      at: storedAt,
+      event: "019ad3a0-0000-7000-8000-000000000002",
+      kind: "decision",
+      mark: "fine",
+      by: { _tag: "Person", handle: "shane", name: "shane", role: "owner" }
+    }
+  ]
+]
+
+describe("one person, one actor", () => {
+  it.effect.each(storedShapes)("%s is credited to Shane, the person", ([, data]) =>
+    Effect.gen(function* () {
+      const fact = yield* Effect.flatMap(entry(flowKind, data), read)
+
+      assert.deepStrictEqual(fact.actor, owner)
+    }).pipe(Effect.provide(services))
+  )
+
+  it.effect("an agent and a queue keep their own actors", () =>
+    Effect.gen(function* () {
+      const agent = yield* Effect.flatMap(
+        entry(flowKind, {
+          _tag: "MessageSent",
+          at: storedAt,
+          from: "storm-pm",
+          to: "storm-lead",
+          along: "talks",
+          text: "Over to you",
+          id: "019ad3a0-0000-7000-8000-000000000004"
+        }),
+        read
+      )
+      const queue = yield* Effect.flatMap(
+        entry(flowKind, { _tag: "ItemEnqueued", at: storedAt, queue: "storm-queue", item: "Ship it" }),
+        read
+      )
+
+      assert.deepStrictEqual(
+        [agent.actor, queue.actor],
+        [
+          { _tag: "Node", node: node("storm-pm") },
+          { _tag: "Node", node: node("storm-queue") }
+        ]
+      )
+    }).pipe(Effect.provide(services))
+  )
+})

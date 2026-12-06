@@ -1,8 +1,8 @@
 import { Graph } from "@storm/graph/Graph.ts"
 import type { Definition } from "@storm/graph/Definition.ts"
 import * as Logins from "@storm/identity/Logins.ts"
-import { PersonActor } from "@storm/kernel/Actor.ts"
-import { NodeName, PersonHandle } from "@storm/kernel/Ids.ts"
+import { peopleIn } from "./People.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
 import { Array as Arr, Effect, Layer, Option } from "effect"
 
 export const tokenName = Logins.tokenName
@@ -16,15 +16,9 @@ const windowOwner = (definition: Definition): Option.Option<NodeName> =>
   )
 
 export const ownerIn = (definition: Definition): Option.Option<Logins.Owner> =>
-  Option.flatMap(windowOwner(definition), (name) => {
-    const node = definition.nodes[name]
-    if (node?._tag !== "Human") return Option.none()
-
-    return Option.some({
-      name,
-      actor: PersonActor.make({ handle: PersonHandle.make(name), name: node.display, role: "owner" })
-    })
-  })
+  Option.flatMap(windowOwner(definition), (name) =>
+    Option.map(Option.fromNullishOr(peopleIn(definition).get(name)), (actor) => ({ name, actor }))
+  )
 
 export const rosterOf = (definition: Definition): Logins.Roster => ({
   owner: ownerIn(definition),

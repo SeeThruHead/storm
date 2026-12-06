@@ -18,6 +18,7 @@ import type { EventDetail, Fact, FactFilter, MarkDetail, ShownKind } from "@stor
 import { Timeline } from "@storm/timeline/Timeline.ts"
 import { Chunk, Context, Effect, HashSet, Layer, Option, PubSub, Ref as Cell, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
+import { asPerson, peopleIn } from "./People.ts"
 import { TerminalFact, terminalStarted, terminalStopped } from "./TerminalFacts.ts"
 
 export class LogSource extends Context.Service<
@@ -220,7 +221,9 @@ const saidOf = (entry: NewFact): Said =>
   )
 
 export const factOf = (definition: Definition, home: NodeName, entry: NewFact): Fact => {
-  const { actor, about, kind, text, ref, event, marked } = saidOf(entry)
+  const said = saidOf(entry)
+  const { about, kind, text, ref, event, marked } = said
+  const actor = asPerson(peopleIn(definition))(said.actor)
   const slice = sliceOf(
     definition,
     Option.getOrElse(about, () => home)

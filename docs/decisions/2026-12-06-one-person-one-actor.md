@@ -1,0 +1,8 @@
+# A Human node and its person are one actor, mapped where facts are read
+
+- Date: 2026-12-06
+- Who: storm-worker-contracts
+- Decision: Shane is always the Person actor. A Human node in the graph is that person's place in the graph: its name is the person's handle and its display is their name. `peopleIn(definition)` in `apps/storm/src/server/People.ts` is the one rule that turns each Human node into its PersonActor, with role `owner` when it owns a window. The sign-in (`Tokens.ownerIn`) and the Timeline both use it. `LogTimeline.factOf` maps every fact's actor through `asPerson`, so a Node actor naming a Human node, and a Person stored under that handle with an older name or role, both read as the person the graph names today. The Timeline's Who list and its actor filter read the same mapped facts, so filtering to Shane shows every row the list credits to him.
+- Why: The Who filter listed 'Shane' and 'shane' because one person acted under two actor names. Messages and events from the Human node itself were credited to Node{shane}, and anything signed by the caller to the Person. Stored facts must keep their meaning (public protocol), so the log is not rewritten: the mapping exists only in the projection, which is rebuilt from the log.
+- Limit: The mapping uses the current graph. If the Human node is renamed, facts stored under its old node name are no longer mapped and show under that old name.
+- Alternatives: Rewrite stored facts to the Person actor (breaks the rule that stored data keeps its meaning). Credit everything to the Node instead (loses the person's display name, and the sign-in already acts as the Person). Map in the client (the server's own actor filter for the CLI and MCP would still see two actors).

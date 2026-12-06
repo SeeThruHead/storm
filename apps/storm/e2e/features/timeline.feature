@@ -74,3 +74,12 @@ Feature: Timeline
     When I scroll the other window's Timeline down to an older row
     And I send "Arrive above"
     Then once "through storm-window to storm-pm: Arrive above" arrives, the row I was reading in the other window's Timeline has not moved
+
+  Scenario: Shane is one person on the Timeline, whichever name a row was stored under
+    When I send "Count me once"
+    And I open the Timeline
+    Then "Shane" is listed once under Who, and "shane" is not
+    When I show only what "Shane" did
+    Then the Timeline shows a row "to storm-pm: Can the sidebar ship today?"
+    And the Timeline shows a row "through storm-window to storm-pm: Count me once"
+    And every row on the Timeline is by "Shane"

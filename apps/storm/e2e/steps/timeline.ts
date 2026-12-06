@@ -137,3 +137,21 @@ Then(
     expect(moved).toBeLessThan(1)
   }
 )
+
+const whoNames = (page: Page) =>
+  timeline(page).getByRole("group", { name: "Who" }).getByRole("button").allTextContents()
+
+Then("{string} is listed once under Who, and {string} is not", async ({ page }, listed: string, absent: string) => {
+  await expect(rows(page, "Count me once").first()).toBeVisible()
+  await expect.poll(async () => (await whoNames(page)).filter((name) => name === listed)).toEqual([listed])
+  expect(await whoNames(page)).not.toContain(absent)
+})
+
+Then("the Timeline shows a row {string}", async ({ page }, text: string) => {
+  await expect(rows(page, text).first()).toBeVisible()
+})
+
+Then("every row on the Timeline is by {string}", async ({ page }, actor: string) => {
+  const actors = timeline(page).getByRole("list", { name: "Facts" }).locator(".tl-row .tl-actor")
+  await expect.poll(async () => [...new Set(await actors.allTextContents())]).toEqual([actor])
+})
