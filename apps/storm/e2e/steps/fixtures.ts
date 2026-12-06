@@ -1,14 +1,50 @@
 import { once } from "node:events"
 import { readFileSync } from "node:fs"
+import { writeFile } from "node:fs/promises"
 import { createServer } from "node:net"
 import { join } from "node:path"
-import type { APIRequestContext, BrowserContext, TestInfo, WebSocketRoute } from "@playwright/test"
+import type {
+  APIRequestContext,
+  BrowserContext,
+  ConsoleMessage,
+  TestInfo,
+  WebError,
+  WebSocketRoute
+} from "@playwright/test"
 import { Option, Schema } from "effect"
 import { test as base } from "playwright-bdd"
 import { notJudgedTag, timingsIn, timingsSaved } from "../budgets.ts"
 import { type FreshStorm, type OwnStorm, freshStorm, ownStorm, sharedDataFor } from "../ownStorm.ts"
 
 type Line = { readonly cut: () => Promise<void> }
+
+type Said = { readonly at: number; readonly kind: string; readonly text: string; readonly where: string }
+
+const lineOf = (said: Said): string =>
+  `${said.at.toFixed(0).padStart(7)} ms ${said.kind.padEnd(7)} ${said.text}${said.where}`
+
+const placeOf = (message: ConsoleMessage): string => {
+  const { url, lineNumber } = message.location()
+  return url === "" ? "" : ` (${url}:${lineNumber})`
+}
+
+const saidIn = (message: ConsoleMessage, at: number): Said => ({
+  at,
+  kind: message.type(),
+  text: message.text(),
+  where: placeOf(message)
+})
+
+const thrownIn = (error: WebError, at: number): Said => ({ at, kind: "thrown", text: String(error.error()), where: "" })
+
+const attemptFailed = (testInfo: TestInfo): boolean => testInfo.status !== "passed" && testInfo.status !== "skipped"
+
+const consoleKept = async (testInfo: TestInfo, said: ReadonlyArray<Said>): Promise<void> => {
+  if (!attemptFailed(testInfo)) return
+  const body = said.map(lineOf).join("\n")
+  await writeFile(testInfo.outputPath("console.log"), `${body}\n`)
+  await testInfo.attach("console", { body, contentType: "text/plain" })
+}
 
 const tokenCookie = "storm_token"
 
@@ -30,7 +66,17 @@ const freePort = async (): Promise<number> => {
   return address.port
 }
 
-type Stoppable = { readonly url: string; readonly data: string; readonly stop: () => Promise<void> }
+type Stoppable = {
+  readonly url: string
+  readonly data: string
+  readonly output: () => string
+  readonly stop: () => Promise<void>
+}
+
+const serverOutputKept = async (testInfo: TestInfo, storm: Stoppable): Promise<void> => {
+  if (!attemptFailed(testInfo)) return
+  await writeFile(testInfo.outputPath("server.log"), storm.output())
+}
 
 const stoppedWithSamples = async (
   storm: Stoppable,
@@ -42,6 +88,7 @@ const stoppedWithSamples = async (
   const out = join(timingsIn(testInfo.project.outputDir), `${testInfo.testId}.json`)
   const saved = !judged || timingsSaved(name, storm.url, storm.data, out)
   await storm.stop()
+  await serverOutputKept(testInfo, storm)
   await request.dispose()
   if (!saved) throw new Error(`the timings of ${name} could not be read`)
 }
@@ -81,9 +128,14 @@ export const test = base.extend<{
   judged: async ({ $tags }, use) => {
     await use(!$tags.includes(notJudgedTag))
   },
-  context: async ({ context, baseURL }, use) => {
+  context: async ({ context, baseURL }, use, testInfo) => {
+    const said = new Set<Said>()
+    const started = performance.now()
+    context.on("console", (message) => said.add(saidIn(message, performance.now() - started)))
+    context.on("weberror", (error) => said.add(thrownIn(error, performance.now() - started)))
     await loggedIn(context, sharedData(baseURL), baseURL ?? "")
     await use(context)
+    await consoleKept(testInfo, [...said])
   },
   fresh: async ({ request, context, judged }, use, testInfo) => {
     const storm = await freshStorm(request, await freePort())

@@ -10,6 +10,7 @@ export const sharedDataFor = (port: number): string => join(tmpdir(), `storm-e2e
 export type OwnStorm = {
   readonly url: string
   readonly data: string
+  readonly output: () => string
   readonly restartServer: () => Promise<void>
   readonly startNewerHolder: () => Promise<void>
   readonly firstHolderExits: () => Promise<void>
@@ -24,11 +25,24 @@ const readyWithin = 20_000
 const socketsIn = (data: string): number =>
   readdirSync(join(data, "holder"), "utf8").filter((name) => name.endsWith(".sock")).length
 
-const started = (role: Role, env: Readonly<Record<string, string>>): ChildProcess =>
-  spawn("bun", ["src/main.ts"], {
+type Output = Set<{ readonly text: string }>
+
+const textOf = (output: Output): string => [...output].map((chunk) => chunk.text).join("")
+
+const relayed = (role: Role, output: Output, onward: NodeJS.WriteStream) => (chunk: Buffer) => {
+  onward.write(chunk)
+  output.add({ text: `[${role}] ${chunk.toString("utf8")}` })
+}
+
+const started = (role: Role, env: Readonly<Record<string, string>>, output: Output): ChildProcess => {
+  const child = spawn("bun", ["src/main.ts"], {
     env: { ...process.env, ...env, STORM_ROLE: role, SHELL: "/bin/bash" },
-    stdio: ["ignore", "inherit", "inherit"]
+    stdio: ["ignore", "pipe", "pipe"]
   })
+  child.stdout?.on("data", relayed(role, output, process.stdout))
+  child.stderr?.on("data", relayed(role, output, process.stderr))
+  return child
+}
 
 const stopped = async (child: ChildProcess): Promise<void> => {
   if (child.exitCode !== null || child.signalCode !== null) return
@@ -65,23 +79,25 @@ export const ownStorm = async (
   const data = mkdtempSync(join(tmpdir(), "storm-own-"))
   const env = { STORM_PORT: String(port), STORM_DATA_DIR: data, STORM_TERMINALS: terminals }
   const url = `http://127.0.0.1:${port}/`
-  const first = started("holder", env)
+  const output: Output = new Set()
+  const first = started("holder", env, output)
   const holders = new Set<ChildProcess>([first])
-  const servers = new Set<ChildProcess>([started("server", env)])
+  const servers = new Set<ChildProcess>([started("server", env, output)])
   await answering(request, url)
 
   return {
     url,
+    output: () => textOf(output),
     data,
     restartServer: async () => {
       await Promise.all([...servers].map(stopped))
       servers.clear()
-      servers.add(started("server", env))
+      servers.add(started("server", env, output))
       await answering(request, url)
     },
     startNewerHolder: async () => {
       const before = socketsIn(data)
-      holders.add(started("holder", env))
+      holders.add(started("holder", env, output))
       await expect.poll(() => socketsIn(data), { timeout: readyWithin }).toBeGreaterThan(before)
     },
     firstHolderExits: async () => {
@@ -92,8 +108,8 @@ export const ownStorm = async (
       await Promise.all(everything.map(killed))
       servers.clear()
       holders.clear()
-      holders.add(started("holder", env))
-      servers.add(started("server", env))
+      holders.add(started("holder", env, output))
+      servers.add(started("server", env, output))
       await answering(request, url)
     },
     stop: async () => {
@@ -103,13 +119,23 @@ export const ownStorm = async (
   }
 }
 
-export type FreshStorm = { readonly url: string; readonly data: string; readonly stop: () => Promise<void> }
+export type FreshStorm = {
+  readonly url: string
+  readonly data: string
+  readonly output: () => string
+  readonly stop: () => Promise<void>
+}
 
 export const freshStorm = async (request: APIRequestContext, port: number): Promise<FreshStorm> => {
   const data = mkdtempSync(join(tmpdir(), "storm-fresh-"))
   const url = `http://127.0.0.1:${port}/`
-  const server = started("server", { STORM_PORT: String(port), STORM_DATA_DIR: data, STORM_TERMINALS: "in-process" })
+  const output: Output = new Set()
+  const server = started(
+    "server",
+    { STORM_PORT: String(port), STORM_DATA_DIR: data, STORM_TERMINALS: "in-process" },
+    output
+  )
   await answering(request, url)
 
-  return { url, data, stop: () => stopped(server) }
+  return { url, data, output: () => textOf(output), stop: () => stopped(server) }
 }

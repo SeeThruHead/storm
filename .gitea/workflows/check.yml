@@ -33,6 +33,20 @@ jobs:
       - name: Check every project
         run: heavy bun run check
       - name: End-to-end journeys against the built server
+        id: e2e
         run: heavy bun run e2e
+      - name: Look for evidence of a failed journey attempt, even in a run that passed
+        id: evidence
+        if: always() && steps.e2e.outcome != 'skipped'
+        run: |
+          found=$(find apps/storm/test-results \( -name console.log -o -name trace.zip -o -name server.log \) -print -quit 2>/dev/null)
+          echo "found=$([ -n "$found" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - name: Keep the e2e evidence (traces, console and server logs, timings)
+        if: always() && steps.evidence.outputs.found == 'yes'
+        uses: actions/upload-artifact@v3
+        with:
+          name: e2e-evidence-${{ github.run_number }}
+          path: apps/storm/test-results
+          retention-days: 14
       - name: Every design-system story in a real browser with an accessibility audit
         run: heavy bun run stories
