@@ -1,0 +1,152 @@
+import { assert, describe, it } from "@effect/vitest"
+import * as GraphFake from "@storm/graph/Fake.ts"
+import { Flow, flowKind } from "@storm/graph/Flow.ts"
+import { Graph } from "@storm/graph/Graph.ts"
+import { editKind } from "@storm/graph/Network.ts"
+import { FactId, MessageId, NodeName, generateId } from "@storm/kernel/Ids.ts"
+import { FactKind } from "@storm/primitives/Fact.ts"
+import type { NewFact } from "@storm/primitives/Fact.ts"
+import { FactLog } from "@storm/primitives/FactLog.ts"
+import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
+import { sessionStarted } from "@storm/sessions/agent/FactLedger.ts"
+import { Timeline } from "@storm/timeline/Timeline.ts"
+import { DateTime, Effect, Fiber, Layer, Schema, Stream } from "effect"
+import type { Json } from "effect/Schema"
+import { SecureRandom } from "effect/crypto"
+import * as LogTimeline from "./LogTimeline.ts"
+
+const node = (name: string) => NodeName.make(name)
+
+const home = node("shane")
+
+const encodeFlow = Schema.encodeEffect(Schema.toCodecJson(Flow))
+
+const entry = Effect.fnUntraced(function* (kind: FactKind, data: Json) {
+  const at = yield* DateTime.now
+  const id = yield* generateId(FactId)
+  const made: NewFact = { id, at, kind, data }
+
+  return made
+})
+
+const sent = Effect.fnUntraced(function* (text: string) {
+  const at = yield* DateTime.now
+  const id = yield* generateId(MessageId)
+  const flow: Flow = {
+    _tag: "MessageSent",
+    at,
+    from: node("storm-window"),
+    to: node("storm-pm"),
+    along: "talks",
+    text,
+    id
+  }
+  const data = yield* encodeFlow(flow).pipe(Effect.orDie)
+
+  return { entry: yield* entry(flowKind, data), id }
+})
+
+const appended = Effect.fnUntraced(function* (text: string) {
+  const log = yield* FactLog
+  const made = yield* sent(text)
+  yield* log.append([made.entry]).pipe(Effect.orDie)
+})
+
+const read = Effect.fnUntraced(function* (made: NewFact) {
+  const definition = yield* Graph.use((graph) => graph.definition)
+  return LogTimeline.factOf(definition, home, made)
+})
+
+const services = Layer.mergeAll(
+  FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(":memory:"))),
+  GraphFake.layer,
+  SecureRandom.layerWebCrypto
+)
+
+const timeline = LogTimeline.over(LogTimeline.nothingElse, home).pipe(Layer.provide(LogTimeline.fromLog))
+
+const texts = (facts: ReadonlyArray<{ readonly text: string }>) => facts.map((fact) => fact.text)
+
+describe("the timeline over the fact log", () => {
+  it.live("a sent message is a message row by its sender, in the sender's slice, pointing at the message", () =>
+    Effect.gen(function* () {
+      const { entry: made, id } = yield* sent("Can the sidebar ship today?")
+      const fact = yield* read(made)
+
+      assert.strictEqual(fact.kind, "message")
+      assert.deepStrictEqual(fact.actor, { _tag: "Node", node: node("storm-window") })
+      assert.strictEqual(fact.slice, node("storm"))
+      assert.strictEqual(fact.text, "to storm-pm: Can the sidebar ship today?")
+      assert.deepStrictEqual(fact.ref, { _tag: "MessageRef", id, from: node("storm-window"), to: node("storm-pm") })
+    }).pipe(Effect.provide(services), Effect.scoped)
+  )
+
+  it.live("an agent's session start is a session row by that agent, in its slice", () =>
+    Effect.gen(function* () {
+      const fact = yield* Effect.flatMap(entry(sessionStarted, { agent: "storm-lead", session: "s-1" }), read)
+
+      assert.strictEqual(fact.kind, "session")
+      assert.deepStrictEqual(fact.actor, { _tag: "Node", node: node("storm-lead") })
+      assert.strictEqual(fact.slice, node("storm"))
+      assert.strictEqual(fact.text, "started a Claude session")
+    }).pipe(Effect.provide(services), Effect.scoped)
+  )
+
+  it.live("a graph edit is a node row by the graph, in the edited node's slice", () =>
+    Effect.gen(function* () {
+      const fact = yield* Effect.flatMap(entry(editKind, { _tag: "RemoveNode", name: "storm-lead" }), read)
+
+      assert.strictEqual(fact.kind, "node")
+      assert.deepStrictEqual(fact.actor, { _tag: "System", name: "graph" })
+      assert.strictEqual(fact.slice, node("storm"))
+      assert.strictEqual(fact.text, "removed storm-lead")
+    }).pipe(Effect.provide(services), Effect.scoped)
+  )
+
+  it.live("a kind the timeline does not know is still a plain row, named by its kind", () =>
+    Effect.gen(function* () {
+      const fact = yield* Effect.flatMap(entry(FactKind.make("billing.charged"), { amount: 3 }), read)
+
+      assert.strictEqual(fact.kind, "other")
+      assert.deepStrictEqual(fact.actor, { _tag: "System", name: "billing" })
+      assert.strictEqual(fact.slice, home)
+      assert.strictEqual(fact.text, "billing.charged")
+    }).pipe(Effect.provide(services), Effect.scoped)
+  )
+
+  it.live("a known kind whose data does not decode falls back to a plain row", () =>
+    Effect.gen(function* () {
+      const fact = yield* Effect.flatMap(entry(sessionStarted, { nobody: true }), read)
+
+      assert.strictEqual(fact.kind, "other")
+      assert.strictEqual(fact.text, "agent.session-started")
+    }).pipe(Effect.provide(services), Effect.scoped)
+  )
+
+  it.live("what the log held before the timeline started is listed newest first", () =>
+    Effect.gen(function* () {
+      yield* appended("first")
+      yield* appended("second")
+
+      const facts = yield* Timeline.use((found) => found.facts({})).pipe(Effect.provide(timeline))
+
+      assert.deepStrictEqual(texts(facts), ["to storm-pm: second", "to storm-pm: first"])
+    }).pipe(Effect.provide(services), Effect.scoped)
+  )
+
+  it.live("watching gives the past oldest first, then each new fact once, in the order it happened", () =>
+    Effect.gen(function* () {
+      yield* appended("first")
+      yield* appended("second")
+
+      const watched = yield* Effect.gen(function* () {
+        const found = yield* Timeline
+        const rows = yield* found.factsLive({}).pipe(Stream.take(3), Stream.runCollect, Effect.forkScoped)
+        yield* appended("third")
+        return yield* Fiber.join(rows)
+      }).pipe(Effect.scoped, Effect.provide(timeline))
+
+      assert.deepStrictEqual(texts(watched), ["to storm-pm: first", "to storm-pm: second", "to storm-pm: third"])
+    }).pipe(Effect.provide(services), Effect.scoped)
+  )
+})

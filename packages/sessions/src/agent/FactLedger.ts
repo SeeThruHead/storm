@@ -9,11 +9,11 @@ import { SecureRandom } from "effect/crypto"
 import { LetterId, SessionLedger } from "./AgentSession.ts"
 import { ClaudeSessionId } from "./ClaudeCode.ts"
 
-const sessionStarted = FactKind.make("agent.session-started")
-const letterBegun = FactKind.make("agent.letter-begun")
+export const sessionStarted = FactKind.make("agent.session-started")
+export const letterBegun = FactKind.make("agent.letter-begun")
 
-const SessionStarted = Schema.Struct({ agent: NodeName, session: ClaudeSessionId })
-const LetterBegun = Schema.Struct({ agent: NodeName, letter: LetterId })
+export const SessionStarted = Schema.Struct({ agent: NodeName, session: ClaudeSessionId })
+export const LetterBegun = Schema.Struct({ agent: NodeName, letter: LetterId })
 
 const Ledger = Schema.Struct({
   sessions: Schema.Record(NodeName, ClaudeSessionId),

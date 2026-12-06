@@ -3,7 +3,20 @@ import { FactId, NodeName } from "@storm/kernel/Ids.ts"
 import { Ref } from "@storm/kernel/Ref.ts"
 import { DateTime, Schema } from "effect"
 
-export const FactKind = Schema.Literals(["ticket", "room", "pr", "deploy", "doc"])
+export const FactKind = Schema.Literals([
+  "ticket",
+  "room",
+  "pr",
+  "deploy",
+  "doc",
+  "message",
+  "queue",
+  "node",
+  "error",
+  "session",
+  "terminal",
+  "other"
+])
 export type FactKind = typeof FactKind.Type
 
 export const Fact = Schema.Struct({

@@ -12,13 +12,14 @@ import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
 import * as AgentSdk from "@storm/sessions/agent/AgentSdk.ts"
 import * as FactLedger from "@storm/sessions/agent/FactLedger.ts"
-import * as Timeline from "@storm/timeline/Fake.ts"
 import * as Work from "@storm/work/Fake.ts"
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as AgentKind from "./AgentKind.ts"
 import * as AgentSessions from "./AgentSessions.ts"
 import * as Keeper from "./Keeper.ts"
+import * as LogTimeline from "./LogTimeline.ts"
+import * as TerminalFacts from "./TerminalFacts.ts"
 
 export type Settings = {
   readonly data: string
@@ -51,10 +52,11 @@ export const agentKinds = (agents: Option.Option<AgentSdk.Settings>) =>
 const live = Effect.fn("Real.live")(function* (settings: Settings) {
   const path = yield* Path.Path
   const graph = yield* graphFrom(settings.graph)
+  yield* Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeDirectory(settings.data, { recursive: true }))
 
   const facts = FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(path.join(settings.data, "facts.db"))))
   const cluster = MailboxRepo.sqlite(path.join(settings.data, "cluster.db"))
-  const keeper = Keeper.layer(settings)
+  const keeper = TerminalFacts.over(Keeper.layer(settings)).pipe(Layer.provide(facts))
   const nodes = Runtime.layer({ graph, owner, mapping, processes }).pipe(
     Layer.provide(agentKinds(settings.agents)),
     Layer.provide(cluster),
@@ -64,8 +66,12 @@ const live = Effect.fn("Real.live")(function* (settings: Settings) {
 
   const machine = yield* Schema.decodeEffect(MachineName)(settings.machine)
   const sessions = AgentSessions.layer({ home: settings.home, machine }).pipe(Layer.provide(nodes))
+  const timeline = LogTimeline.over(LogTimeline.nothingElse, owner).pipe(
+    Layer.provide(LogTimeline.fromLog),
+    Layer.provideMerge(nodes)
+  )
 
-  return Layer.mergeAll(nodes, sessions, Comms.layer, Work.layer, Artifacts.layer, Timeline.layer, Inbox.layer)
+  return Layer.mergeAll(timeline, sessions, Comms.layer, Work.layer, Artifacts.layer, Inbox.layer)
 })
 
 export const layer = (settings: Settings) =>
