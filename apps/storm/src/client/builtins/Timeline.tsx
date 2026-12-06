@@ -172,6 +172,7 @@ export const Timeline = define({
         since: sdk.live.select((state) => state.viewer.timeline.since),
         following: sdk.live.select((state) => state.viewer.timeline.seen === null),
         held: sdk.live.select((state) => waiting(state.viewer.timeline, state.facts) > 0),
+        notice: sdk.live.select((state) => state.viewer.timeline.notice ?? ""),
         waitingLabel: sdk.live.select(waitingLabel),
         onKind: (kind: Category) => sdk.commands.run(toggleTimelineKind, { kind }),
         onAgent: (agent: string) => sdk.commands.run(setTimelineAgent, { agent: agent === everyone ? null : agent }),
@@ -244,6 +245,9 @@ export const Timeline = define({
               {props.waitingLabel}
             </button>
           ) : null}
+          <p class="tl-notice" role="status">
+            {props.notice}
+          </p>
           {props.lines.length === 0 ? <p class="muted">Nothing has happened that matches these filters.</p> : null}
           <ol class="tl-rows" aria-label="Facts">
             {props.lines.map((line) => (

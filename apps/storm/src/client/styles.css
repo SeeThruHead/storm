@@ -406,6 +406,11 @@ body,
   align-items: center;
 }
 
+.tl-notice {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 .tl-chip,
 .tl-follow,
 .tl-pill {

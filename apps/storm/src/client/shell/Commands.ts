@@ -19,6 +19,7 @@ import {
 import { Live, Page } from "./Live.ts"
 import type { LiveState } from "./Live.ts"
 import { Category, Level, Since } from "./TimelineRows.ts"
+import { markSaved } from "./Marking.ts"
 import { StormApi } from "./StormApi.ts"
 
 export type Command<A, I> = {
@@ -367,10 +368,9 @@ export const markEvent = define(
   Schema.Struct({ event: EventId, kind: EventKind, mark: Mark }),
   Effect.fn("Commands.markEvent")(function* (request) {
     const { call } = yield* StormApi
-    yield* call("MarkEvent", request).pipe(
-      Effect.tapCause((cause) => Effect.logWarning("The mark was not saved", cause)),
-      Effect.ignore
-    )
+    const live = yield* Live
+    const notice = yield* markSaved(call("MarkEvent", request))
+    yield* live.commands.timelineNoticed(notice)
   })
 )
 

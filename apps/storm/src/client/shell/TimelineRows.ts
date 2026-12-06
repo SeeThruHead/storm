@@ -83,7 +83,8 @@ export const Reading = Schema.Struct({
   agent: Schema.NullOr(Schema.String),
   since: Since,
   seen: Schema.NullOr(Schema.Int),
-  marks: Schema.NullOr(Schema.Array(Schema.String))
+  marks: Schema.NullOr(Schema.Array(Schema.String)),
+  notice: Schema.optionalKey(Schema.String)
 })
 export type Reading = typeof Reading.Type
 

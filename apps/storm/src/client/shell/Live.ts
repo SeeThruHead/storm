@@ -265,6 +265,9 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     timelineDecisionsShown: Store.action(Schema.Boolean, (state: LiveState, shown: boolean): LiveState =>
       reading(state, shown ? { kinds: decisions.kinds, marks: decisions.marks } : { kinds: [], marks: null })
     ),
+    timelineNoticed: Store.action(Schema.String, (state: LiveState, notice: string): LiveState =>
+      reading(state, { notice })
+    ),
     timelineMarkToggled: Store.action(Schema.String, (state: LiveState, mark: string): LiveState =>
       reading(state, { marks: toggled(state.viewer.timeline.marks ?? [], mark) })
     ),
