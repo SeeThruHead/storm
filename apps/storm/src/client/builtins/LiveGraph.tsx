@@ -7,11 +7,26 @@ import { define, noEvents } from "../shell/Component.ts"
 import { selectGraphNode } from "../shell/GraphCommands.ts"
 import { Sdk } from "../shell/Sdk.ts"
 import { draw, nodeHeight, nodeWidth, travels } from "./graphLayout.ts"
-import type { Drawn } from "./graphLayout.ts"
+import type { Drawn, Placed } from "./graphLayout.ts"
+import { looks, outlineOf, verbs } from "./graphKinds.ts"
+import type { EdgeKind } from "@storm/graph/Definition.ts"
 
 const NoOptions = Schema.Struct({})
 
-const middle = (edge: Drawn) => ({ x: (edge.from.x + edge.to.x) / 2, y: (edge.from.y + edge.to.y) / 2 })
+const edgeKinds: ReadonlyArray<EdgeKind> = ["talks", "spawns", "takes", "opens", "wakes", "reports"]
+
+const countWidth = (edge: Drawn): number => (edge.sent > 0 ? 20 : 0)
+
+const labelWidth = (edge: Drawn): number => verbs[edge.kind].length * 7 + 20 + countWidth(edge)
+
+const outlineAt = (node: Placed, behind: number): string =>
+  outlineOf(
+    looks[node.kind].shape,
+    node.at.x - nodeWidth / 2 + behind,
+    node.at.y - nodeHeight / 2 - behind,
+    nodeWidth,
+    nodeHeight
+  )
 
 export const LiveGraph = define({
   name: "storm/live-graph",
@@ -50,6 +65,23 @@ export const LiveGraph = define({
             height={props.drawing.height}
             aria-hidden="true"
           >
+            <defs>
+              {edgeKinds.map((kind) => (
+                <marker
+                  key={kind}
+                  id={`graph-arrow-${kind}`}
+                  class={`graph-arrow along-${kind}`}
+                  viewBox="0 0 10 10"
+                  refX={9}
+                  refY={5}
+                  markerWidth={7}
+                  markerHeight={7}
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 0 L 10 5 L 0 10 z" />
+                </marker>
+              ))}
+            </defs>
             {props.drawing.columns.map((column) => (
               <text key={column.name} class="graph-column" x={column.x} y={24} text-anchor="middle">
                 {column.display}
@@ -57,10 +89,41 @@ export const LiveGraph = define({
             ))}
             {props.drawing.edges.map((edge) => (
               <g key={edge.key} class={`graph-edge along-${edge.kind}`}>
-                <line x1={edge.from.x} y1={edge.from.y} x2={edge.to.x} y2={edge.to.y} />
-                <text class="edge-count" x={middle(edge).x} y={middle(edge).y} text-anchor="middle">
-                  {String(edge.sent)}
+                <path
+                  d={edge.forward}
+                  marker-end={`url(#graph-arrow-${edge.kind})`}
+                  marker-start={edge.kind === "talks" ? `url(#graph-arrow-${edge.kind})` : undefined}
+                />
+              </g>
+            ))}
+            {props.drawing.edges.map((edge) => (
+              <g key={edge.key} class={`graph-edge-label along-${edge.kind}`}>
+                <rect
+                  x={edge.label.x - labelWidth(edge) / 2}
+                  y={edge.label.y - 10}
+                  width={labelWidth(edge)}
+                  height={20}
+                  rx={10}
+                />
+                <text
+                  x={edge.label.x - countWidth(edge) / 2}
+                  y={edge.label.y}
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                >
+                  {verbs[edge.kind]}
                 </text>
+                {edge.sent > 0 ? (
+                  <text
+                    class="edge-count"
+                    x={edge.label.x + labelWidth(edge) / 2 - 14}
+                    y={edge.label.y}
+                    text-anchor="middle"
+                    dominant-baseline="central"
+                  >
+                    {String(edge.sent)}
+                  </text>
+                ) : null}
               </g>
             ))}
             {props.drawing.nodes.map((node) => (
@@ -71,18 +134,26 @@ export const LiveGraph = define({
                 data-selected={String(props.selected === node.name)}
                 onClick={props.onPick(node.name)}
               >
-                <rect
-                  x={node.at.x - nodeWidth / 2}
-                  y={node.at.y - nodeHeight / 2}
-                  width={nodeWidth}
-                  height={nodeHeight}
-                  rx={6}
+                {looks[node.kind].shape === "stack" ? <path class="graph-shape-behind" d={outlineAt(node, 8)} /> : null}
+                {looks[node.kind].shape === "stack" ? <path class="graph-shape-behind" d={outlineAt(node, 4)} /> : null}
+                <path class="graph-shape" d={outlineAt(node, 0)} />
+                <g class="graph-icon" transform={`translate(${node.at.x - nodeWidth / 2 + 14} ${node.at.y - 12})`}>
+                  {looks[node.kind].icon.map((stroke) => (
+                    <path key={stroke} d={stroke} />
+                  ))}
+                </g>
+                <circle
+                  class="graph-live"
+                  cx={node.at.x + nodeWidth / 2 - 12}
+                  cy={node.at.y - nodeHeight / 2 + 12}
+                  r={4}
                 />
-                <text x={node.at.x} y={node.at.y} text-anchor="middle" dominant-baseline="middle">
+                <text class="graph-name" x={node.at.x - nodeWidth / 2 + 48} y={node.at.y - 5}>
                   {node.name}
                 </text>
-                <text class="machine-state" x={node.at.x} y={node.at.y + nodeHeight / 2 - 4} text-anchor="middle">
-                  {node.state}
+                <text class="graph-caption" x={node.at.x - nodeWidth / 2 + 48} y={node.at.y + 13}>
+                  {looks[node.kind].caption}
+                  <tspan class="machine-state">{node.state === "" ? "" : ` · ${node.state}`}</tspan>
                 </text>
                 {node.lines.map((line) => (
                   <text
@@ -97,9 +168,14 @@ export const LiveGraph = define({
               </g>
             ))}
             {props.moving.map((travel) => (
-              <circle key={String(travel.key)} class="graph-pass" r={5} style={`offset-path: path('${travel.path}')`} />
+              <circle key={String(travel.key)} class="graph-pass" r={7} style={`offset-path: path('${travel.path}')`} />
             ))}
           </svg>
+          <ul class="visually-hidden" aria-label="Nodes">
+            {props.drawing.nodes.map((node) => (
+              <li key={node.name}>{`${node.name}, ${looks[node.kind].caption}`}</li>
+            ))}
+          </ul>
           <ol class="visually-hidden" aria-label="Messages moving">
             {props.moving.map((travel) => (
               <li key={String(travel.key)}>{`${travel.from} to ${travel.to}`}</li>

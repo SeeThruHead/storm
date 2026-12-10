@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test"
 import type { Browser, Locator, Page } from "@playwright/test"
 import { createBdd } from "playwright-bdd"
+import type { DataTable } from "playwright-bdd"
 import { test } from "./fixtures.ts"
 
 const { Given, When, Then } = createBdd(test)
@@ -62,6 +63,13 @@ Then(
     await expect(onTheWay.getByText(`${from} to ${to}`, { exact: true }).first()).toBeAttached({ timeout: 10_000 })
   }
 )
+
+Then("the live graph shows each node as its kind:", async ({ page }, table: DataTable) => {
+  const nodes = liveGraph(page).getByRole("list", { name: "Nodes" })
+  await Promise.all(
+    table.hashes().map(({ node, kind }) => expect(nodes.getByText(`${node}, ${kind}`, { exact: true })).toBeAttached())
+  )
+})
 
 Then("the {string} node lists {string}", async ({ browser }, node: string, entry: string) => {
   const queues = graphWindow(browser).getByRole("list", { name: "Queues" })

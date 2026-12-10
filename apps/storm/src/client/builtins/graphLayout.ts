@@ -6,13 +6,13 @@ import { edgeKey } from "@storm/graph/Pulse.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Option } from "effect"
 
-export const columnWidth = 220
+export const columnWidth = 300
 export const lineHeight = 16
-export const gap = 24
+export const gap = 40
 export const shownEntries = 3
-export const headerHeight = 48
-export const nodeWidth = 176
-export const nodeHeight = 40
+export const headerHeight = 56
+export const nodeWidth = 200
+export const nodeHeight = 52
 
 export type Point = { readonly x: number; readonly y: number }
 
@@ -37,6 +37,9 @@ export type Drawn = {
   readonly kind: Edge["kind"]
   readonly shown: Shown
   readonly sent: number
+  readonly forward: string
+  readonly back: string
+  readonly label: Point
 }
 
 export type Column = { readonly name: NodeName; readonly display: string; readonly x: number }
@@ -75,8 +78,7 @@ const isDrawn = (node: Node): boolean => node._tag !== "Group"
 
 const rankOf = (graph: Definition, name: NodeName): number => rank[graph.nodes[name]?._tag ?? "Group"]
 
-const byRank = (graph: Definition) => (left: NodeName, right: NodeName) =>
-  rankOf(graph, left) - rankOf(graph, right) || left.localeCompare(right)
+const byRank = (graph: Definition) => (left: NodeName, right: NodeName) => rankOf(graph, left) - rankOf(graph, right)
 
 const sliceColumn = (graph: Definition, name: NodeName) =>
   Option.flatMap(Option.fromNullishOr(graph.nodes[name]), (node) =>
@@ -87,7 +89,7 @@ const columnsOf = (graph: Definition): ReadonlyArray<Column> =>
   [
     { name: outside, display: "People" },
     ...names(graph).flatMap((name) => Option.toArray(sliceColumn(graph, name)))
-  ].map((column, index) => ({ ...column, x: index * columnWidth + columnWidth / 2 }))
+  ].map((column, index) => ({ ...column, x: gap + index * columnWidth + columnWidth / 2 }))
 
 const membersOf = (graph: Definition, column: NodeName): ReadonlyArray<NodeName> =>
   names(graph)
@@ -151,6 +153,47 @@ const sentAlong = (pulse: Pulse, edge: Edge): number => {
   return forward + (pulse.sent[edgeKey(edge.to, edge.from, edge.kind)] ?? 0)
 }
 
+type Curve = readonly [Point, Point, Point, Point]
+
+const sameColumn = (from: Point, to: Point): boolean => Math.abs(to.x - from.x) < 1
+
+const besideCurve = (from: Point, to: Point): Curve => {
+  const outwards = to.y > from.y ? 1 : -1
+  const side = (outwards * nodeWidth) / 2
+  const bulge = outwards * Math.min(90, 30 + Math.abs(to.y - from.y) / 3)
+
+  return [
+    { x: from.x + side, y: from.y },
+    { x: from.x + side + bulge, y: from.y },
+    { x: to.x + side + bulge, y: to.y },
+    { x: to.x + side, y: to.y }
+  ]
+}
+
+const acrossCurve = (from: Point, to: Point): Curve => {
+  const towards = Math.sign(to.x - from.x)
+  const start = { x: from.x + (towards * nodeWidth) / 2, y: from.y }
+  const end = { x: to.x - (towards * nodeWidth) / 2, y: to.y }
+  const pull = Math.max(40, Math.abs(end.x - start.x) / 2)
+
+  return [start, { x: start.x + towards * pull, y: start.y }, { x: end.x - towards * pull, y: end.y }, end]
+}
+
+const pathOf = ([start, first, second, end]: Curve): string =>
+  `M ${start.x} ${start.y} C ${first.x} ${first.y}, ${second.x} ${second.y}, ${end.x} ${end.y}`
+
+const halfway = ([start, first, second, end]: Curve): Point => ({
+  x: (start.x + 3 * first.x + 3 * second.x + end.x) / 8,
+  y: (start.y + 3 * first.y + 3 * second.y + end.y) / 8
+})
+
+const curveBetween = (from: Point, to: Point) => {
+  const curve = sameColumn(from, to) ? besideCurve(from, to) : acrossCurve(from, to)
+  const [start, first, second, end] = curve
+
+  return { forward: pathOf(curve), back: pathOf([end, second, first, start]), label: halfway(curve) }
+}
+
 export const draw = (graph: Definition, pulse: Pulse): Drawing => {
   const columns = columnsOf(graph)
   const stacks = columns.map((column) => stack(graph, pulse, column))
@@ -165,21 +208,20 @@ export const draw = (graph: Definition, pulse: Pulse): Drawing => {
         to,
         kind: edge.kind,
         shown: edge.shown ?? "always",
-        sent: sentAlong(pulse, edge)
+        sent: sentAlong(pulse, edge),
+        ...curveBetween(from, to)
       }))
     )
   )
 
   return {
-    width: Math.max(1, columns.length) * columnWidth,
+    width: Math.max(1, columns.length) * columnWidth + 2 * gap,
     height: Math.max(headerHeight, ...stacks.map((stacked) => stacked.bottom)),
     columns,
     nodes,
     edges
   }
 }
-
-const line = (from: Point, to: Point): string => `M ${from.x} ${from.y} L ${to.x} ${to.y}`
 
 const joins = (edge: Drawn, pass: Pass): boolean => {
   if (edge.kind !== pass.along) return false
@@ -194,7 +236,7 @@ const travelOf =
     const edge = drawing.edges.find((drawn) => joins(drawn, pass))
     if (edge?.shown !== "always") return []
 
-    const path = edge.source === pass.from ? line(edge.from, edge.to) : line(edge.to, edge.from)
+    const path = edge.source === pass.from ? edge.forward : edge.back
 
     return [{ key: pass.key, from: pass.from, to: pass.to, path }]
   }

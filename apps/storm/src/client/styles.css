@@ -537,41 +537,151 @@ button.tl-row:hover {
   font-weight: 600;
 }
 
-.graph-edge line {
-  stroke: var(--border);
-  stroke-width: 1.5;
+.graph-edge path {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1.75;
 }
 
-.graph-edge.along-talks line {
-  stroke: var(--accent);
+.graph-edge.along-spawns path,
+.graph-edge.along-wakes path {
+  stroke-dasharray: 6 4;
 }
 
-.edge-count {
-  display: none;
+.graph-edge.along-opens path {
+  stroke-dasharray: 2 4;
+}
+
+.graph-arrow path {
+  fill: var(--edge);
+}
+
+.graph-edge,
+.graph-arrow,
+.graph-edge-label {
+  --edge: var(--muted);
+}
+
+.along-talks {
+  --edge: var(--kind-message);
+}
+
+.along-takes {
+  --edge: var(--kind-ci);
+}
+
+.along-wakes {
+  --edge: var(--kind-plan);
+}
+
+.graph-edge-label rect {
+  fill: var(--surface);
+  stroke: var(--edge);
+}
+
+.graph-edge-label text {
   fill: var(--text);
   font-size: 12px;
 }
 
-.graph-node rect {
+.edge-count {
+  font-weight: 700;
+}
+
+.graph-node {
+  --tint: var(--muted);
+}
+
+.graph-node.kind-Agent {
+  --tint: var(--kind-message);
+}
+
+.graph-node.kind-Human,
+.graph-node.kind-Window {
+  --tint: var(--kind-ask);
+}
+
+.graph-node.kind-Terminal {
+  --tint: var(--kind-tool);
+}
+
+.graph-node.kind-Queue,
+.graph-node.kind-Pool {
+  --tint: var(--kind-ci);
+}
+
+.graph-node.kind-Schedule {
+  --tint: var(--kind-plan);
+}
+
+.graph-node.kind-Channel {
+  --tint: var(--kind-code);
+}
+
+.graph-node.kind-Machine {
+  --tint: var(--kind-deploy);
+}
+
+.graph-shape,
+.graph-shape-behind {
+  fill: color-mix(in srgb, var(--tint) 14%, var(--raised));
+  stroke: var(--tint);
+  stroke-width: 1.5;
+}
+
+.graph-shape-behind {
   fill: var(--raised);
-  stroke: var(--border);
+  opacity: 1;
+}
+
+.graph-node.kind-Terminal .graph-shape {
+  fill: color-mix(in srgb, var(--tint) 30%, var(--surface));
+}
+
+.graph-icon path {
+  fill: none;
+  stroke: var(--tint);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .graph-node text {
   fill: var(--text);
 }
 
-.graph-node.is-up rect {
-  stroke: var(--done);
+.graph-name {
+  font-weight: 600;
 }
 
-.graph-node.is-asleep rect {
-  stroke: var(--idle);
-  stroke-dasharray: 4 3;
+.graph-node .graph-caption {
+  fill: var(--muted);
+  font-size: 12px;
 }
 
-.graph-node.is-down rect {
-  stroke: var(--blocked);
+.graph-node .machine-state {
+  fill: var(--text);
+  font-weight: 600;
+}
+
+.graph-live {
+  fill: transparent;
+}
+
+.graph-node.is-up .graph-live {
+  fill: var(--done);
+}
+
+.graph-node.is-asleep .graph-live {
+  fill: var(--idle);
+}
+
+.graph-node.is-asleep .graph-shape {
+  stroke-dasharray: 5 3;
+}
+
+.graph-node.is-down .graph-live {
+  fill: var(--blocked);
 }
 
 .queue-entry {
@@ -584,9 +694,12 @@ button.tl-row:hover {
 
 .graph-pass {
   fill: var(--start);
+  stroke: var(--surface);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 6px var(--start));
   offset-distance: 0%;
   opacity: 0;
-  animation: graph-pass-travel 900ms ease-in-out 1 both;
+  animation: graph-pass-travel 1600ms ease-in-out 1 both;
 }
 
 @keyframes graph-pass-travel {
@@ -608,18 +721,10 @@ button.tl-row:hover {
   .storm:not([data-motion="full"]) .graph-pass {
     display: none;
   }
-
-  .storm:not([data-motion="full"]) .edge-count {
-    display: inline;
-  }
 }
 
 .storm[data-motion="reduce"] .graph-pass {
   display: none;
-}
-
-.storm[data-motion="reduce"] .edge-count {
-  display: inline;
 }
 
 .performance {
@@ -782,7 +887,7 @@ button.tl-row:hover {
   cursor: pointer;
 }
 
-.graph-node[data-selected="true"] rect {
+.graph-node[data-selected="true"] .graph-shape {
   stroke: var(--strong);
   stroke-width: 2.5;
 }

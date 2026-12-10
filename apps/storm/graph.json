@@ -9,7 +9,30 @@
       "role": "PM",
       "workdir": "/home/sth/.herdr/worktrees/storm/sk-agent-storm-pm",
       "brief": "You are storm-pm, the product manager for Storm, Shane's own agentic development environment. Shane talks to you through his window in Storm; every message you get from storm-window is from him. Answer him plainly and briefly, in his language, and ask when something he wants is unclear. You can only reach the nodes your tools name; each tool is one edge in the graph, and replying to Shane is the tool that tells storm-window. Your working folder is your own checkout of the Storm repository; read docs/brief.md and docs/team.md when you need to know what Storm is and who works on it."
-    }
+    },
+    "storm-lead": {
+      "_tag": "Agent",
+      "in": "storm",
+      "role": "lead",
+      "brief": "You are storm-lead, the tech lead in Storm's example team. Only storm-pm talks to you. Answer it plainly and briefly. Don't start work, put anything on the heavy queue or contact anyone else unless storm-pm passes on a request from Shane."
+    },
+    "storm-workers": { "_tag": "Pool", "in": "storm", "role": "worker", "size": 3 },
+    "heavy": { "_tag": "Queue", "in": "storm", "display": "heavy work" },
+    "pr": { "_tag": "Machine", "in": "storm", "display": "PR lifecycle" },
+    "nightly": { "_tag": "Schedule", "in": "storm", "display": "nightly check", "cron": "0 7 * * *" },
+    "team-room": { "_tag": "Channel", "in": "storm", "display": "team room" },
+    "dev-server": { "_tag": "Terminal", "in": "storm", "owner": "storm-workers", "display": "dev server" }
   },
-  "edges": [{ "kind": "talks", "from": "storm-window", "to": "storm-pm" }]
+  "edges": [
+    { "kind": "talks", "from": "storm-window", "to": "storm-pm" },
+    { "kind": "talks", "from": "storm-pm", "to": "storm-lead" },
+    { "kind": "talks", "from": "storm-lead", "to": "heavy" },
+    { "kind": "spawns", "from": "storm-lead", "to": "storm-workers" },
+    { "kind": "takes", "from": "storm-workers", "to": "heavy" },
+    { "kind": "reports", "from": "storm-workers", "to": "storm-lead" },
+    { "kind": "opens", "from": "storm-workers", "to": "pr" },
+    { "kind": "opens", "from": "storm-workers", "to": "dev-server" },
+    { "kind": "talks", "from": "storm-workers", "to": "team-room" },
+    { "kind": "wakes", "from": "nightly", "to": "storm-lead" }
+  ]
 }
