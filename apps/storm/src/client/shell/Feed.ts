@@ -18,7 +18,7 @@ const kept = <A, E>(name: string, work: Effect.Effect<A, E>) =>
 
 const arrivedTogether = 2000
 
-const gathering = Duration.millis(40)
+const gathering = Duration.millis(300)
 
 const quietFor = Duration.millis(400)
 
