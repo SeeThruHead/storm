@@ -136,3 +136,35 @@ describe("the codes Storm holds", () => {
     }
   )
 })
+
+const alwaysOwner = layer({ ...roster, ownerAlways: true }).pipe(
+  Layer.provideMerge(VaultMemory.memory),
+  Layer.provide(SecureRandom.layerWebCrypto)
+)
+
+const callers = Effect.gen(function* () {
+  const principals = yield* Principals
+  const tokenless = yield* principals.tokenless
+  const stranger = yield* principals.identify(Redacted.make("no one holds this"))
+
+  return { tokenless, stranger }
+})
+
+describe("a Storm that assumes its owner", () => {
+  it.effect("acts as the owner for a request with no token, and still refuses a token no one holds", () =>
+    Effect.gen(function* () {
+      const seen = yield* callers
+
+      assert.deepStrictEqual(seen.tokenless, Option.some(owner))
+      assert.isTrue(Option.isNone(seen.stranger))
+    }).pipe(Effect.provide(alwaysOwner))
+  )
+
+  it.effect("does not assume anyone unless told to", () =>
+    Effect.gen(function* () {
+      const seen = yield* callers
+
+      assert.isTrue(Option.isNone(seen.tokenless))
+    }).pipe(Effect.provide(logins))
+  )
+})

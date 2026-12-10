@@ -251,6 +251,7 @@ export const test = base.extend<{
   own: OwnStorm
   real: OwnStorm
   seeded: OwnStorm
+  assumed: OwnStorm
 }>({
   judged: async ({ $tags }, use) => {
     await use(!$tags.includes(notJudgedTag))
@@ -283,6 +284,14 @@ export const test = base.extend<{
   seeded: async ({ request, context, judged, baseURL, $bddContext }, use, testInfo) => {
     await ofItsOwn(
       { which: "seeded", start: () => ownStorm(request, "in-process", { STORM_SEED_FACTS: String(seededEvents) }) },
+      { request, context, judged, baseURL, $bddContext },
+      use,
+      testInfo
+    )
+  },
+  assumed: async ({ request, context, judged, baseURL, $bddContext }, use, testInfo) => {
+    await ofItsOwn(
+      { which: "assumed", start: () => ownStorm(request, "in-process", { STORM_OWNER_ALWAYS: "true" }) },
       { request, context, judged, baseURL, $bddContext },
       use,
       testInfo

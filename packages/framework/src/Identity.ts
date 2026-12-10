@@ -13,6 +13,7 @@ export class Principals extends Context.Service<
   Principals,
   {
     readonly identify: (token: Redacted.Redacted) => Effect.Effect<Option.Option<Actor>>
+    readonly tokenless: Effect.Effect<Option.Option<Actor>>
   }
 >()("@storm/framework/Principals") {}
 
@@ -51,8 +52,8 @@ const noToken = new Unidentified({ message: "Storm doesn't know who is calling. 
 export const callerOf = Effect.fnUntraced(function* (headers: Headers.Headers) {
   const principals = yield* Principals
   const token = tokenOf(headers)
-  if (Option.isNone(token)) return yield* noToken
-  const known = yield* principals.identify(token.value)
+  const known = yield* Option.match(token, { onNone: () => principals.tokenless, onSome: principals.identify })
+  if (Option.isNone(token)) return yield* Effect.fromOption(known).pipe(Effect.mapError(() => noToken))
 
   return yield* Effect.fromOption(known).pipe(Effect.mapError(() => unknownToken))
 })
@@ -84,7 +85,8 @@ export const principalsOf = (holders: ReadonlyArray<Holder>): Principals["Servic
         Arr.last(holders.filter((holder) => sameSecret(Redacted.value(holder.token), Redacted.value(token)))),
         (holder) => holder.actor
       )
-    )
+    ),
+  tokenless: Effect.succeedNone
 })
 
 export const knownBy = (holders: ReadonlyArray<Holder>) => Layer.succeed(Principals, principalsOf(holders))

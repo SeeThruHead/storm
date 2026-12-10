@@ -12,7 +12,11 @@ export const tokenName = SecretName.make("storm-token")
 
 export type Owner = { readonly name: NodeName; readonly actor: PersonActor }
 
-export type Roster = { readonly owner: Option.Option<Owner>; readonly agents: ReadonlyArray<NodeName> }
+export type Roster = {
+  readonly owner: Option.Option<Owner>
+  readonly agents: ReadonlyArray<NodeName>
+  readonly ownerAlways?: boolean
+}
 
 export type Pending = { readonly code: Redacted.Redacted; readonly expires: DateTime.Utc }
 
@@ -90,7 +94,10 @@ export const make = Effect.fn("Logins.make")(function* (roster: Roster) {
 
   const principals = Principals.of({
     identify: (token) =>
-      Effect.flatMap(ownerHolder, (owner) => principalsOf([...agents, ...Option.toArray(owner)]).identify(token))
+      Effect.flatMap(ownerHolder, (owner) => principalsOf([...agents, ...Option.toArray(owner)]).identify(token)),
+    tokenless: Effect.succeed(
+      roster.ownerAlways === true ? Option.map(roster.owner, (owner) => owner.actor) : Option.none()
+    )
   })
 
   const mintCode = Effect.fn("Logins.mintCode")(function* (caller: Actor) {

@@ -24,6 +24,19 @@ const links = new Map<string, string>()
 
 const seconds = new Map<string, { readonly status: number; readonly text: string; readonly cookies: number }>()
 
+Given("a Storm that assumes its owner is running", async ({ assumed }) => {
+  expect(assumed.url).toMatch(/^http:/)
+})
+
+When("I open the Storm that assumes its owner", async ({ page, assumed }) => {
+  await openedAt(page, assumed.url)
+})
+
+Then("no call it makes is refused as unidentified", async ({ page }) => {
+  await expect(page.getByText(unknownBrowser)).toHaveCount(0)
+  expect(await page.context().cookies()).toEqual([])
+})
+
 Given("the browser carries no credential", async ({ context }) => {
   await context.clearCookies()
 })

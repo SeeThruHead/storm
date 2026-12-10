@@ -12,6 +12,7 @@ Environment=STORM_HOST=127.0.0.1
 Environment=STORM_CLAUDE_AUTH=claude-login
 Environment=STORM_CLAUDE_PATH=%h/.local/bin/claude
 Environment=STORM_AGENT_CWD=%h/.local/share/storm
+Environment=STORM_OWNER_ALWAYS=true
 Environment=PATH=%h/.proto/shims:%h/.proto/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/.proto/shims/bun run start
 Restart=on-failure

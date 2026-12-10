@@ -3,7 +3,7 @@ import type { Definition } from "@storm/graph/Definition.ts"
 import * as Logins from "@storm/identity/Logins.ts"
 import { peopleIn } from "./People.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
-import { Array as Arr, Effect, Layer, Option } from "effect"
+import { Array as Arr, Config, Effect, Layer, Option } from "effect"
 
 export const tokenName = Logins.tokenName
 
@@ -20,14 +20,20 @@ export const ownerIn = (definition: Definition): Option.Option<Logins.Owner> =>
     Option.map(Option.fromNullishOr(peopleIn(definition).get(name)), (actor) => ({ name, actor }))
   )
 
-export const rosterOf = (definition: Definition): Logins.Roster => ({
+export const rosterOf = (definition: Definition, ownerAlways = false): Logins.Roster => ({
   owner: ownerIn(definition),
-  agents: agentsIn(definition)
+  agents: agentsIn(definition),
+  ownerAlways
 })
 
+const ownerAlways = Config.Boolean("STORM_OWNER_ALWAYS").pipe(Config.withDefault(false))
+
 export const layer = Layer.unwrap(
-  Effect.map(
-    Effect.flatMap(Effect.service(Graph), (graph) => graph.definition),
-    (definition) => Logins.layer(rosterOf(definition))
-  )
+  Effect.gen(function* () {
+    const graph = yield* Graph
+    const definition = yield* graph.definition
+    const always = yield* ownerAlways
+
+    return Logins.layer(rosterOf(definition, always))
+  })
 )
