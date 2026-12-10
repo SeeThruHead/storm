@@ -87,7 +87,11 @@ const heldKinds = (seen: Ref.Ref<ReadonlyArray<Message>>) =>
 
 const storm = <E, R = never>(
   behaviours: Layer.Layer<NodeKinds, never, R>,
-  cluster: Layer.Layer<Sharding.Sharding | Runners.Runners | MessageStorage.MessageStorage | DeliveryTries, E>,
+  cluster: Layer.Layer<
+    Sharding.Sharding | Runners.Runners | MessageStorage.MessageStorage | DeliveryTries,
+    E,
+    FactLog | SecureRandom.SecureRandom
+  >,
   facts: string
 ) =>
   Runtime.layer({ graph: team, owner: node("shane"), mapping, processes }).pipe(

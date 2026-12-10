@@ -1,6 +1,6 @@
 ---
 id: sto-wlug
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-10T10:59:12Z

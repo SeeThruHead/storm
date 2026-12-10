@@ -1,0 +1,13 @@
+# Every Cluster message is written to the fact log before Cluster stores it
+
+- **Date:** 2026-12-10
+- **Who:** storm-lead (sto-wlug), step 2 of the plain-Effect architecture (sto-8mbc)
+- **Decision:** `LoggedMessageStorage` (in `@storm/graph`) is the `MessageStorage` the cluster runs on. It wraps Effect's `SqlMessageStorage`: each saved request and envelope is appended to the fact log as an `envelope` fact (`EnvelopeSaved`, holding Cluster's own encoded envelope and, when the send came from inside an entity, the sender's address), then stored by `SqlMessageStorage`; each reply is appended as `EnvelopeAnswered` (Success, Failure or Chunk) before it is stored. A fact that can't be written fails the save as Cluster's `PersistenceError`, so Cluster retries or the send fails; a message is never delivered without its fact. `MailboxRepo.sqlite` builds Sharding on it, so the real backend's runtime runs on it.
+- **Why:** the plain-Effect design reads the graph and its pulses out of what actually runs. Cluster already records every persisted message to make delivery durable; writing the same envelope to the fact log is how the UI sees it, with no second path to keep in step.
+- **What it guarantees, and what it doesn't:**
+  - Every message Cluster delivers has its fact (property-tested, and seen red with the fact removed).
+  - A message is handled once however often it is sent with the same primary key, and one still being handled when Storm stops is handled once after the restart (property-tested over generated sends and a restart).
+  - The fact log and Cluster's tables are separate SQLite files, so the two writes aren't one transaction. A save that fails after its fact, or a crash between them, leaves an `EnvelopeSaved` with no stored message, and a retried save writes a second `EnvelopeSaved` for the same request. Readers therefore key envelopes by `requestId`, and treat a saved envelope that never gets answered as unfinished, not delivered.
+  - A handler interrupted by a restart runs again from the start (Cluster's at-least-once handling), so handlers stay idempotent by message id, as the graph's `DeliveryTries` already makes them.
+  - Only messages Cluster persists reach storage; Storm's mailboxes are all persisted (`Action.keyedMailbox`).
+- **Alternatives:** one SQLite file for facts and Cluster with both writes in one transaction (rejected for now: `FactLog.append` publishes to subscribers inside its own transaction, so it would need splitting first); store first, then append (rejected: a crash between them delivers a message the log never sees); a separate Storm mailbox store (rejected by the architecture: use Cluster's own).

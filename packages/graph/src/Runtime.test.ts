@@ -104,7 +104,11 @@ const factsIn = (filename: string) => FactLog.layer([]).pipe(Layer.provide(FactL
 
 const storm = <E>(
   graph: Definition,
-  cluster: Layer.Layer<Sharding.Sharding | Runners.Runners | MessageStorage.MessageStorage | DeliveryTries, E>,
+  cluster: Layer.Layer<
+    Sharding.Sharding | Runners.Runners | MessageStorage.MessageStorage | DeliveryTries,
+    E,
+    FactLog | SecureRandom.SecureRandom
+  >,
   facts: string,
   behaviours: Layer.Layer<NodeKinds>
 ) =>
