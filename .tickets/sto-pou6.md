@@ -21,3 +21,6 @@ Gherkin journeys: add an agent to a slice in the graph editor and see its card a
 
 ## The graph editor is the live view (Shane, via PM)
 The graph is where data flows, not a gate (design page, section 6). So the editor is also the live view of the running system: it subscribes to the Graph `flow` stream and draws what moves as it happens: a message travelling along an edge, an item landing in or taken from a queue node, a state machine changing state, a node coming up, sleeping or going down. Filtered by each edge's `shown`. No blinking: movement is a single pass along the edge, counts change in place. Editing a wire goes through `apply(edit)` and the next traffic visibly takes the new path. Reduced-motion setting replaces movement with a count per edge. Gherkin journeys: watch a message travel from the lead to a worker; connect a new edge and see the next message use it.
+
+## Same look as the live view (Shane, 10 Dec, via PM)
+Node-RED boxes with ports; the editor is the live view (sto-tvju) plus wiring. Drag from a port to a port to add an edge; keyboard equivalents as already planned.
