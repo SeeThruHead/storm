@@ -91,14 +91,42 @@ const tabUntilGraph = async (page: Page, left: number): Promise<void> => {
   await tabUntilGraph(page, left - 1)
 }
 
-When("I tab to the live graph and press the right arrow", async ({ page }) => {
+When("I tab to the live graph", async ({ page }) => {
   await page.locator("body").focus()
   await tabUntilGraph(page, 60)
-  await expect(liveGraph(page)).toBeFocused()
-  await page.keyboard.press("ArrowRight")
-  await page.keyboard.press("ArrowRight")
 })
 
-Then("the live graph has scrolled sideways", async ({ page }) => {
-  await expect.poll(() => liveGraph(page).evaluate((region) => region.scrollLeft)).toBeGreaterThan(0)
+Then("the live graph has the focus", async ({ page }) => {
+  await expect(liveGraph(page)).toBeFocused()
+})
+
+Given("the window is {int} by {int}", async ({ page }, width: number, height: number) => {
+  await page.setViewportSize({ width, height })
+})
+
+Then("the page does not scroll", async ({ page }) => {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const root = document.scrollingElement
+        return root === null ? 0 : root.scrollHeight - root.clientHeight + (root.scrollWidth - root.clientWidth)
+      })
+    )
+    .toBe(0)
+})
+
+Then("the live graph does not scroll and every node and edge label is inside it", async ({ page }) => {
+  const graph = liveGraph(page)
+  await expect(graph.locator(".graph-node").first()).toBeVisible()
+  const outside = await graph.evaluate((region) => {
+    const panel = region.getBoundingClientRect()
+    const scrolls = region.scrollHeight > region.clientHeight || region.scrollWidth > region.clientWidth
+    const parts = [...region.querySelectorAll(".graph-node, .graph-edge-label")]
+    const out = parts.filter((part) => {
+      const box = part.getBoundingClientRect()
+      return box.left < panel.left || box.right > panel.right || box.top < panel.top || box.bottom > panel.bottom
+    })
+    return { scrolls, out: out.length }
+  })
+  expect(outside).toEqual({ scrolls: false, out: 0 })
 })

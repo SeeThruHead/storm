@@ -7,7 +7,7 @@ import { define, noEvents } from "../shell/Component.ts"
 import { selectGraphNode } from "../shell/GraphCommands.ts"
 import { Sdk } from "../shell/Sdk.ts"
 import { draw, nodeHeight, nodeWidth, travels } from "./graphLayout.ts"
-import type { Drawn, Placed } from "./graphLayout.ts"
+import type { Drawing, Drawn, Placed } from "./graphLayout.ts"
 import { looks, outlineOf, verbs } from "./graphKinds.ts"
 import type { EdgeKind } from "@storm/graph/Definition.ts"
 
@@ -18,6 +18,16 @@ const edgeKinds: ReadonlyArray<EdgeKind> = ["talks", "spawns", "takes", "opens",
 const countWidth = (edge: Drawn): number => (edge.sent > 0 ? 20 : 0)
 
 const labelWidth = (edge: Drawn): number => verbs[edge.kind].length * 7 + 20 + countWidth(edge)
+
+const margin = 24
+
+export const viewBoxOf = (drawing: Drawing): string => {
+  const lefts = drawing.edges.map((edge) => edge.label.x - labelWidth(edge) / 2)
+  const rights = drawing.edges.map((edge) => edge.label.x + labelWidth(edge) / 2)
+  const left = Math.min(0, ...lefts) - margin
+  const right = Math.max(drawing.width, ...rights) + margin
+  return `${left} ${-margin} ${right - left} ${drawing.height + 2 * margin}`
+}
 
 const outlineAt = (node: Placed, behind: number): string =>
   outlineOf(
@@ -60,9 +70,8 @@ export const LiveGraph = define({
         <section class="live-graph" aria-label="Live graph" tabIndex={0}>
           <svg
             class="live-graph-canvas"
-            viewBox={`0 0 ${props.drawing.width} ${props.drawing.height}`}
-            width={props.drawing.width}
-            height={props.drawing.height}
+            viewBox={viewBoxOf(props.drawing)}
+            preserveAspectRatio="xMidYMid meet"
             aria-hidden="true"
           >
             <defs>

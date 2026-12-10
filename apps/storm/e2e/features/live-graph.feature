@@ -30,8 +30,20 @@ Feature: Watching the team graph live
       | nightly            | Cron         |
       | storm-worker-3-dev | Terminal     |
 
-  Scenario: A keyboard user can reach the live graph and scroll it, and axe finds nothing wrong on the Graph page
+  Scenario: A keyboard user can reach the live graph, and axe finds nothing wrong on the Graph page
     When I open the Graph page
     Then axe finds no accessibility problems on the page
-    When I tab to the live graph and press the right arrow
-    Then the live graph has scrolled sideways
+    When I tab to the live graph
+    Then the live graph has the focus
+
+  Scenario Outline: The whole graph fits its panel, with no scrollbars and no label cut off
+    Given the window is <width> by <height>
+    When I open the Graph page
+    Then the page does not scroll
+    And the live graph does not scroll and every node and edge label is inside it
+
+    Examples:
+      | width | height |
+      | 1280  | 720    |
+      | 1512  | 860    |
+      | 1920  | 1080   |
