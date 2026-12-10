@@ -1,6 +1,6 @@
 ---
 id: sto-pfws
-status: open
+status: closed
 deps: [sto-wlug]
 links: []
 created: 2026-12-10T10:59:12Z

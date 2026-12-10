@@ -1,4 +1,4 @@
-import * as Asks from "@storm/sessions/agent/Asks.ts"
+import { Human } from "@storm/sessions/agent/Human.ts"
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
@@ -26,7 +26,7 @@ const handOverWithin = "3 seconds"
 
 const holderUp = "3 seconds"
 
-const services = Layer.mergeAll(BunServices.layer, SecureRandom.layerWebCrypto, Asks.unanswered)
+const services = Layer.mergeAll(BunServices.layer, SecureRandom.layerWebCrypto, Human.unanswered)
 
 const shows = (text: string) =>
   Effect.gen(function* () {

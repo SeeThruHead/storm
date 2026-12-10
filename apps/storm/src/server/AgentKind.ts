@@ -9,12 +9,12 @@ import type { NodeName } from "@storm/kernel/Ids.ts"
 import * as AgentSession from "@storm/sessions/agent/AgentSession.ts"
 import { OutletName, OutletRefused } from "@storm/sessions/agent/AgentTools.ts"
 import type { Outlet as AgentOutlet } from "@storm/sessions/agent/AgentTools.ts"
-import { DateTime, Effect, Option, Ref, Schema, type Scope, Stream } from "effect"
+import { Agent } from "@storm/sessions/agent/Agent.ts"
+import type { Session } from "@storm/sessions/agent/Agent.ts"
+import { DateTime, Effect, Option, Ref, Schema, Stream } from "effect"
 import { AgentStates, reading, waiting } from "./AgentStates.ts"
 
-type Agent = Effect.Success<ReturnType<typeof AgentSession.start>>
-
-export type Needs = Exclude<Effect.Services<ReturnType<typeof AgentSession.start>>, Scope.Scope>
+export type Needs = Agent
 
 const verbs: Record<EdgeKind, string> = {
   talks: "tell",
@@ -114,14 +114,15 @@ const letterOf = (message: Message): AgentSession.Letter => ({
 })
 
 export const make = Effect.gen(function* () {
-  const open = yield* Ref.make<ReadonlyMap<NodeName, Agent>>(new Map())
+  const open = yield* Ref.make<ReadonlyMap<NodeName, Session>>(new Map())
   const states = yield* AgentStates
+  const agents = yield* Agent
 
   const forget = (name: NodeName) => Ref.update(open, (all) => new Map([...all].filter(([held]) => held !== name)))
 
   const up = Effect.fnUntraced(function* (context: NodeContext) {
     const node = yield* context.node
-    const agent = yield* AgentSession.start({
+    const agent = yield* agents.start({
       name: context.name,
       brief: briefOf(context.name, node),
       ...workdirOf(node),

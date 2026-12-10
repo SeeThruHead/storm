@@ -28,6 +28,20 @@ When("the real Storm's server restarts", async ({ page, real }) => {
   await followed(page, real.url)
 })
 
+Then("{string} asks me {string}", async ({ page }, node: string, question: string) => {
+  await expect(page.getByRole("region", { name: `Question from ${node}` }).first()).toContainText(question, {
+    timeout: budgets.turn
+  })
+})
+
+When("I answer {string} to {string}", async ({ page }, answer: string, node: string) => {
+  await page
+    .getByRole("region", { name: `Question from ${node}` })
+    .first()
+    .getByRole("button", { name: answer })
+    .click()
+})
+
 Then("{string} has finished its turn", async ({ request, real }, node: string) => {
   await expect
     .poll(async () => turnEnded(await spansOf(request, real.url, ownerTokenIn(real.data)), node), {

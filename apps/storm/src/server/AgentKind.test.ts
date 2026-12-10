@@ -17,7 +17,8 @@ import * as AgentSession from "@storm/sessions/agent/AgentSession.ts"
 import type { ClaudeCode } from "@storm/sessions/agent/ClaudeCode.ts"
 import * as Recorded from "@storm/sessions/agent/Recorded.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
-import * as Asks from "@storm/sessions/agent/Asks.ts"
+import { Agent } from "@storm/sessions/agent/Agent.ts"
+import { Human } from "@storm/sessions/agent/Human.ts"
 import { DateTime, Duration, Effect, FileSystem, Layer, Option, Ref, Schedule, Schema, Stream } from "effect"
 import type { DeliveryTries } from "@storm/graph/TriesRepo.ts"
 import type { MessageStorage, Runners, Sharding } from "effect/cluster"
@@ -62,12 +63,16 @@ const recording = (seen: Ref.Ref<ReadonlyArray<Message>>): Behaviour => ({
 })
 
 const bareNeeds = (claude: Layer.Layer<ClaudeCode>) =>
-  Layer.mergeAll(
-    claude,
-    AgentSession.memoryLedger,
-    Asks.unanswered,
-    TerminalsFake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
-    SecureRandom.layerWebCrypto
+  Agent.claudeCode.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        claude,
+        AgentSession.memoryLedger,
+        Human.unanswered,
+        TerminalsFake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+        SecureRandom.layerWebCrypto
+      )
+    )
   )
 
 const needs = (claude: Layer.Layer<ClaudeCode>) => Layer.mergeAll(bareNeeds(claude), AgentStates.layer)

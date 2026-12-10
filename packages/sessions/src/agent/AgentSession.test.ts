@@ -4,7 +4,7 @@ import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { Effect, FileSystem, Layer, Option, Ref, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as TerminalsFake from "../TerminalsFake.ts"
-import * as Asks from "./Asks.ts"
+import { Human } from "./Human.ts"
 import * as AgentSession from "./AgentSession.ts"
 import { OutletName } from "./AgentTools.ts"
 import { ClaudeCode, HarnessFailed } from "./ClaudeCode.ts"
@@ -27,7 +27,7 @@ const recording = FileSystem.FileSystem.use((fs) => fs.readFileString(fixture)).
 const services = Layer.mergeAll(
   AgentSession.memoryLedger,
   TerminalsFake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
-  Asks.unanswered,
+  Human.unanswered,
   SecureRandom.layerWebCrypto,
   BunServices.layer
 )

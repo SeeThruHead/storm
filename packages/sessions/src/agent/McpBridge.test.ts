@@ -7,7 +7,7 @@ import { Deferred, Effect, Layer, Option, Queue, Ref, Schema, Stream } from "eff
 import { SecureRandom } from "effect/crypto"
 import { Terminals } from "../Terminals.ts"
 import * as TerminalsFake from "../TerminalsFake.ts"
-import * as Asks from "./Asks.ts"
+import { Human } from "./Human.ts"
 import { NotRecorded, decision } from "./Records.ts"
 import type { Record } from "./Records.ts"
 import { type Outlet, OutletName, OutletRefused, handledTools } from "./AgentTools.ts"
@@ -18,7 +18,7 @@ const sentAs = Schema.decodeSync(MessageId)("0190a000-0000-7000-8000-00000000000
 const worker = NodeName.make("storm-worker-3")
 const lead = NodeName.make("storm-lead")
 
-const terminals = Layer.merge(TerminalsFake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)), Asks.unanswered)
+const terminals = Layer.merge(TerminalsFake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)), Human.unanswered)
 
 const connected = Effect.fn(function* () {
   const told = yield* Ref.make<ReadonlyArray<string>>([])
@@ -37,7 +37,7 @@ const connected = Effect.fn(function* () {
       ? Ref.update(recorded, (all) => [...all, made])
       : Effect.fail(new NotRecorded({ message: `No "${made.kind}" event for storm-worker-3.` }))
   const rewired = yield* Queue.unbounded<ReadonlyArray<Outlet>>()
-  const toolNeeds = yield* Effect.context<Terminals | Asks.Asks>()
+  const toolNeeds = yield* Effect.context<Terminals | Human>()
   const first = yield* handledTools(worker, [tellLead], record)
   const changes = Stream.fromQueue(rewired).pipe(
     Stream.mapEffect((outlets) => handledTools(worker, outlets, record)),

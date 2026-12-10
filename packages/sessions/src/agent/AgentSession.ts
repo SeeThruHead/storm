@@ -17,7 +17,7 @@ import {
 import { SecureRandom } from "effect/crypto"
 import type { TranscriptEntry } from "../Session.ts"
 import type { Terminals } from "../Terminals.ts"
-import type { Asks } from "./Asks.ts"
+import type { Human } from "./Human.ts"
 import { withGuidance } from "./Records.ts"
 import type { Recorder } from "./Records.ts"
 import { type Outlet, handledTools } from "./AgentTools.ts"
@@ -136,7 +136,7 @@ const workdirOf = (spec: AgentSpec) => (spec.workdir === undefined ? {} : { work
 export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec) {
   const claude = yield* ClaudeCode
   const ledger = yield* SessionLedger
-  const toolNeeds = yield* Effect.context<Terminals | Asks>()
+  const toolNeeds = yield* Effect.context<Terminals | Human>()
   const random = yield* SecureRandom.SecureRandom
   const transcript = yield* PubSub.unbounded<TranscriptEntry>({ replay: keptEntries })
   const letters = yield* Queue.unbounded<Pending>()

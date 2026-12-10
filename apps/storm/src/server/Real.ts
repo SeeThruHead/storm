@@ -16,6 +16,8 @@ import * as AgentSdk from "@storm/sessions/agent/AgentSdk.ts"
 import * as Asks from "@storm/sessions/agent/Asks.ts"
 import type { ClaudeCode } from "@storm/sessions/agent/ClaudeCode.ts"
 import * as FactLedger from "@storm/sessions/agent/FactLedger.ts"
+import { Agent } from "@storm/sessions/agent/Agent.ts"
+import { Human } from "@storm/sessions/agent/Human.ts"
 import * as Work from "@storm/work/Fake.ts"
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -53,7 +55,8 @@ export const agentKinds = (claude: Option.Option<Layer.Layer<ClaudeCode>>) =>
     onNone: () => NodeKinds.layer({ Agent: AgentKind.held }),
     onSome: (harness) =>
       Layer.unwrap(Effect.map(AgentKind.make, (agent) => NodeKinds.layer({ Agent: agent }))).pipe(
-        Layer.provide(Layer.mergeAll(harness, FactLedger.layer))
+        Layer.provide(Agent.claudeCode),
+        Layer.provide(Layer.mergeAll(harness, FactLedger.layer, Human.asks))
       )
   })
 

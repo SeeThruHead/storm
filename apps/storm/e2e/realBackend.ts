@@ -9,16 +9,24 @@ const standInPath = resolve(import.meta.dirname, "../../../tools/claude-stand-in
 
 const asked = {
   reply: "Ask storm-pm to answer through the real backend",
-  risk: "Ask storm-pm to raise a real risk"
+  risk: "Ask storm-pm to raise a real risk",
+  question: "Ask storm-pm to check the release with me"
 }
 
 const answered = {
   reply: "Heard you through the real backend",
-  risk: "The real backend could drop this risk"
+  risk: "The real backend could drop this risk",
+  question: "Shipping it, as you said"
 }
+
+const release = { question: "Ship the release?", options: ["Ship it", "Wait"] }
 
 const script = {
   turns: [
+    {
+      when: "is being delivered again after an interruption",
+      steps: [{ say: "I already asked Shane; waiting on his answer." }]
+    },
     {
       when: asked.reply,
       steps: [{ call: "tell_storm_window", input: { text: answered.reply } }, { say: "Told storm-window." }]
@@ -26,6 +34,14 @@ const script = {
     {
       when: asked.risk,
       steps: [{ call: "record_event", input: { kind: "risk", text: answered.risk } }, { say: "Recorded the risk." }]
+    },
+    {
+      when: asked.question,
+      steps: [{ call: "ask", input: release }, { say: "Asked Shane about the release." }]
+    },
+    {
+      when: `"${release.question}": Ship it`,
+      steps: [{ call: "tell_storm_window", input: { text: answered.question } }, { say: "Told storm-window." }]
     }
   ]
 }

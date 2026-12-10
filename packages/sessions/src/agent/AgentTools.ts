@@ -4,7 +4,8 @@ import { type MessageId, type NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Effect, Layer, Option, Schema } from "effect"
 import { Recent, Terminal, TerminalExited, TerminalNotFound, TerminalStartFailed } from "../Terminal.ts"
 import { Terminals } from "../Terminals.ts"
-import { Asks, SecretName } from "./Asks.ts"
+import { SecretName } from "./Asks.ts"
+import { Human } from "./Human.ts"
 import { NotRecorded, RecordedKind, decision } from "./Records.ts"
 import type { Recorder } from "./Records.ts"
 
@@ -84,10 +85,10 @@ export const AskTools = Action.group(Ask, AskSecret)
 
 const askHandlers = (agent: NodeName) =>
   AskTools.toLayer(
-    Effect.map(Effect.service(Asks), (asks) =>
+    Effect.map(Effect.service(Human), (human) =>
       AskTools.of({
-        ask: ({ question, options }) => asks.ask(agent, question, options ?? []),
-        ask_secret: ({ name, reason }) => asks.askSecret(agent, name, reason)
+        ask: ({ question, options }) => human.ask(agent, question, options ?? []),
+        ask_secret: ({ name, reason }) => human.askSecret(agent, name, reason)
       })
     )
   )
