@@ -10,6 +10,7 @@ import * as AgentSession from "@storm/sessions/agent/AgentSession.ts"
 import { OutletName, OutletRefused } from "@storm/sessions/agent/AgentTools.ts"
 import type { Outlet as AgentOutlet } from "@storm/sessions/agent/AgentTools.ts"
 import { Agent } from "@storm/sessions/agent/Agent.ts"
+import { Asks } from "@storm/sessions/agent/Asks.ts"
 import type { Session } from "@storm/sessions/agent/Agent.ts"
 import { DateTime, Effect, Option, Ref, Schema, Stream } from "effect"
 import { AgentStates, reading, waiting } from "./AgentStates.ts"
@@ -117,6 +118,7 @@ export const make = Effect.gen(function* () {
   const open = yield* Ref.make<ReadonlyMap<NodeName, Session>>(new Map())
   const states = yield* AgentStates
   const agents = yield* Agent
+  const asks = yield* Asks
 
   const forget = (name: NodeName) => Ref.update(open, (all) => new Map([...all].filter(([held]) => held !== name)))
 
@@ -133,7 +135,7 @@ export const make = Effect.gen(function* () {
 
     const upAt = yield* DateTime.now
     yield* agent.transcript.pipe(
-      Stream.filter((entry) => DateTime.isGreaterThan(entry.at, upAt)),
+      Stream.filter((entry) => DateTime.isGreaterThanOrEqualTo(entry.at, upAt)),
       Stream.runForEach(() => context.progressed),
       Effect.forkScoped
     )
@@ -143,6 +145,7 @@ export const make = Effect.gen(function* () {
   })
 
   const receive = Effect.fnUntraced(function* (context: NodeContext, message: Message) {
+    if (yield* asks.answeredBy(context.name, message.id)) return
     const all = yield* Ref.get(open)
     const agent = yield* Effect.fromNullishOr(all.get(context.name)).pipe(Effect.orDie)
 

@@ -135,8 +135,7 @@ const AskLine = Props.view({ face: Face, who: Schema.String, children: Content }
   </div>
 ))
 
-const choicesOf = (options: ReadonlyArray<string>) =>
-  options.map((option, at) => ({ option, first: at === 0, number: String(at + 1) }))
+const choicesOf = (options: ReadonlyArray<string>) => options.map((option, at) => ({ option, number: String(at + 1) }))
 
 export const QuestionBlock = Props.view({
   face: Face,
@@ -154,9 +153,12 @@ export const QuestionBlock = Props.view({
     <p class="muted answered" hidden={answer === null}>
       You answered <b class="strong">{answer ?? ""}</b>.
     </p>
-    <div class="opts" hidden={answer !== null}>
+    <p class="muted ask-hint" hidden={answer !== null}>
+      Reply in the chat to answer{options.length > 0 ? ", or pick one:" : "."}
+    </p>
+    <div class="opts" hidden={answer !== null || options.length === 0}>
       {choicesOf(options).map((row) => (
-        <button key={row.option} type="button" class={row.first ? "btn primary" : "btn"} onClick={onAnswer(row.option)}>
+        <button key={row.option} type="button" class="btn" onClick={onAnswer(row.option)}>
           <kbd hidden={!armed}>{row.number}</kbd>
           {row.option}
         </button>

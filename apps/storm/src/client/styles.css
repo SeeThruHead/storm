@@ -251,14 +251,20 @@ body,
 }
 
 .chat-thread {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 16px;
+  display: flex;
+  flex-direction: column-reverse;
   padding: 16px 8px 16px 16px;
   overflow-x: hidden;
   overflow-y: auto;
   min-height: 0;
+}
+
+.chat-items {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  margin-bottom: auto;
 }
 
 .chat-rail {

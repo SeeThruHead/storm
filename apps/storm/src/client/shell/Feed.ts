@@ -1,6 +1,6 @@
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
-import { Effect, Layer, Option, Stream } from "effect"
+import { Duration, Effect, Layer, Option, Stream } from "effect"
 import type { RpcClientError } from "effect/rpc"
 import { chatAgent } from "./Derive.ts"
 import { Live } from "./Live.ts"
@@ -15,6 +15,25 @@ const kept = <A, E>(name: string, work: Effect.Effect<A, E>) =>
     Effect.retry(reconnecting),
     Effect.forkScoped
   )
+
+const arrivedTogether = 2000
+
+const gathering = Duration.millis(40)
+
+const quietFor = Duration.millis(400)
+
+type Heard = { readonly real: boolean; readonly transcript: Transcript }
+
+const keptReal = (seenReal: boolean, next: Heard): readonly [boolean, ReadonlyArray<Transcript>] => {
+  if (next.real) return [true, [next.transcript]]
+  return [seenReal, seenReal ? [] : [next.transcript]]
+}
+
+const loadedOnce = <E>(nothing: Transcript, transcripts: Stream.Stream<Transcript, E>): Stream.Stream<Transcript, E> =>
+  Stream.merge(
+    Stream.map(transcripts, (transcript): Heard => ({ real: true, transcript })),
+    Stream.fromEffect(Effect.as(Effect.sleep(quietFor), { real: false, transcript: nothing }))
+  ).pipe(Stream.mapAccum(() => false, keptReal))
 
 const appended = (seen: Transcript, entry: TranscriptEntry): Transcript => ({
   ...seen,
@@ -32,8 +51,16 @@ const transcriptOf = (
       Option.match(Option.fromNullishOr(sessions[0]), {
         onNone: () => Stream.make(empty),
         onSome: (session) =>
-          call("WatchTranscript", { session: session.id }).pipe(
-            Stream.scan((): Transcript => ({ ...empty, session: session.id }), appended)
+          loadedOnce(
+            { ...empty, session: session.id },
+            call("WatchTranscript", { session: session.id }).pipe(
+              Stream.groupedWithin(arrivedTogether, gathering),
+              Stream.scan(
+                (): Transcript => ({ ...empty, session: session.id }),
+                (transcript, entries) => entries.reduce(appended, transcript)
+              ),
+              Stream.drop(1)
+            )
           )
       })
     )
@@ -55,7 +82,7 @@ export const layer = Layer.effectDiscard(
       "WatchFlow",
       Stream.runForEach(Stream.filter(call("WatchFlow", undefined), isMessageSent), live.commands.messageSeen)
     )
-    yield* kept("ListUnopened", Effect.flatMap(call("ListUnopened", undefined), live.commands.messagesSent))
+    yield* kept("ListRecentMessages", Effect.flatMap(call("ListRecentMessages", undefined), live.commands.messagesSent))
     yield* kept("WatchStatuses", Stream.runForEach(call("WatchStatuses", undefined), live.commands.statusChanged))
     yield* kept(
       "WatchTranscript",

@@ -152,7 +152,11 @@ type Context = {
   readonly window: NodeName
   readonly agent: NodeName
   readonly entries: ReadonlyArray<TranscriptEntry>
+  readonly loggedSince: DateTime.Utc | null
 }
+
+const isLogged = ({ loggedSince }: Context, at: DateTime.Utc): boolean =>
+  loggedSince !== null && DateTime.isGreaterThanOrEqualTo(at, loggedSince)
 
 const answerTo = (entries: ReadonlyArray<TranscriptEntry>, question: EntryId): string | null =>
   entries.flatMap((entry) => (entry._tag === "Answered" && entry.question === question ? [entry.answer] : [])).at(0) ??
@@ -191,11 +195,13 @@ const fromWindow = (window: NodeName, entry: UserEntry, heard: Heard): Timed =>
     onSome: (typist) => said(entry.id, typist, heard.rest, entry.at, false)
   })
 
-const userTurn = ({ window, agent }: Context, entry: UserEntry) => {
+const userTurn = (context: Context, entry: UserEntry) => {
+  const { window, agent } = context
   const heard = sender(entry.text)
   if (heard === null || heard.from.endsWith(againMark)) return []
-  if (heard.from === window) return [fromWindow(window, entry, heard)]
-  return [chatter(agent, entry.id, entry.at, heard.from, agent, heard.rest)]
+  if (heard.from !== window) return [chatter(agent, entry.id, entry.at, heard.from, agent, heard.rest)]
+  if (isLogged(context, entry.at)) return []
+  return [fromWindow(window, entry, heard)]
 }
 
 const toolCall = ({ window, agent }: Context, entry: Extract<TranscriptEntry, { readonly _tag: "ToolCall" }>) => {
@@ -252,10 +258,22 @@ const fromEntry =
     return []
   }
 
-const fromTranscript = (window: NodeName, transcript: Transcript): ReadonlyArray<Timed> =>
+const fromTranscript = (
+  window: NodeName,
+  transcript: Transcript,
+  loggedSince: DateTime.Utc | null
+): ReadonlyArray<Timed> =>
   transcript.agent === null
     ? []
-    : transcript.entries.flatMap(fromEntry({ window, agent: transcript.agent, entries: transcript.entries }))
+    : transcript.entries.flatMap(
+        fromEntry({ window, agent: transcript.agent, entries: transcript.entries, loggedSince })
+      )
+
+const oldest = (messages: ReadonlyArray<MessageSent>): DateTime.Utc | null =>
+  messages.reduce<DateTime.Utc | null>(
+    (first, message) => (first === null || DateTime.isLessThan(message.at, first) ? message.at : first),
+    null
+  )
 
 const sentTells = (transcript: Transcript): ReadonlyArray<ToolEntry & { readonly message: string }> =>
   transcript.entries.flatMap((entry) =>
@@ -323,17 +341,20 @@ export const thread = (
   transcript: Transcript,
   outbox: ReadonlyArray<Outgoing>
 ): ReadonlyArray<ChatItem> => {
-  const recorded = fromTranscript(window, transcript)
   const sent = sentIds(transcript)
-  const live = messages
+  const touching = messages
     .filter(touches(window, transcript.agent))
     .filter((message) => message.id === undefined || !sent.includes(message.id))
+  const mine = touching.filter((message) => message.from === window)
+  const recorded = fromTranscript(window, transcript, oldest(mine))
+  const theirs = touching
+    .filter((message) => message.from !== window)
     .map(fromMessage(window))
     .toSorted(byTime)
     .reduce(uncovered(voices(recorded.filter(unpaired(transcript)))), { seen: [], kept: [] }).kept
 
   return [
-    ...[...recorded, ...live]
+    ...[...mine.map(fromMessage(window)), ...recorded, ...theirs]
       .toSorted(byTime)
       .map((timed) => timed.item)
       .reduce(folded, []),

@@ -45,7 +45,12 @@ export const Question = Schema.TaggedStruct("Question", {
   question: Schema.NonEmptyString,
   options: Schema.Array(Schema.NonEmptyString)
 })
-export const Answered = Schema.TaggedStruct("Answered", { ...entry, question: EntryId, answer: Schema.NonEmptyString })
+export const Answered = Schema.TaggedStruct("Answered", {
+  ...entry,
+  question: EntryId,
+  answer: Schema.NonEmptyString,
+  letter: Schema.optionalKey(MessageId)
+})
 export const SecretAsked = Schema.TaggedStruct("SecretAsked", {
   ...entry,
   name: Schema.NonEmptyString,

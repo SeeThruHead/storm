@@ -56,6 +56,7 @@ export const LiveState = Schema.Struct({
   screens: Schema.Array(Screen),
   terminals: Schema.Array(Terminal),
   messages: Schema.Record(Schema.String, MessageSent),
+  messagesLoaded: Schema.Boolean,
   outbox: Schema.Array(Pending),
   me: Schema.NullOr(Actor),
   feed: Feed,
@@ -83,6 +84,7 @@ export const initialState: LiveState = {
   screens,
   terminals: [],
   messages: {},
+  messagesLoaded: false,
   outbox: [],
   me: null,
   feed: opened({}),
@@ -174,6 +176,7 @@ export class Live extends Store.Tag<Live>()("storm/client/Live", {
     })),
     messagesSent: Store.action(Schema.Array(MessageSent), (state: LiveState, sent: ReadonlyArray<Sent>): LiveState => ({
       ...state,
+      messagesLoaded: true,
       messages: sent.reduce((seen, message) => ({ ...seen, [messageKey(message)]: message }), state.messages)
     })),
     screensLoaded: Store.action(Schema.Array(Screen), (state: LiveState, loaded: ReadonlyArray<Screen>): LiveState => ({

@@ -228,16 +228,23 @@ const outgoingOf = (item: Pending): ReadonlyArray<Outgoing> =>
 const outgoingIn = (state: LiveState, window: NodeName): ReadonlyArray<Outgoing> =>
   state.me === null ? [] : mine(state.outbox, state.me).filter(isSendFrom(window)).flatMap(outgoingOf)
 
+const transcriptLoaded = (state: LiveState): boolean =>
+  Option.match(chatAgent(state), { onNone: () => true, onSome: (agent) => state.transcript.agent === agent })
+
+const chatLoaded = (state: LiveState): boolean => state.messagesLoaded && transcriptLoaded(state)
+
+const recordedIn = (state: LiveState) =>
+  chatLoaded(state)
+    ? { messages: Object.values(state.messages), transcript: currentTranscript(state) }
+    : { messages: [], transcript: noTranscript }
+
 export const chatItems = (state: LiveState): ReadonlyArray<ChatItem> =>
   Option.match(windowOf(state), {
     onNone: () => [],
-    onSome: (window) =>
-      thread(
-        window,
-        Object.values(state.messages),
-        currentTranscript(state),
-        isWired(state) ? outgoingIn(state, window) : []
-      )
+    onSome: (window) => {
+      const { messages, transcript } = recordedIn(state)
+      return thread(window, messages, transcript, isWired(state) ? outgoingIn(state, window) : [])
+    }
   })
 
 export type Prompt = { readonly id: string; readonly label: string; readonly reply: string }

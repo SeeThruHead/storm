@@ -31,15 +31,25 @@ Feature: Journeys on the real backend, with a Claude stand-in at the edge
     When I answer "Ship it" to "storm-pm"
     Then "storm-pm" replies "Shipping it, as you said"
 
-  Scenario: A message sent while the PM is busy stays in the chat, once, across a reload and a restart
+  Scenario: A plain reply in the chat answers the PM's open question at once
     When I send "Ask storm-pm to check the release with me"
     Then "storm-pm" asks me "Ship the release?"
-    When I send "Sent while storm-pm is busy"
-    And I reload the browser
-    Then my message "Sent while storm-pm is busy" is in the chat exactly once
+    When I send "Yes, ship it today"
+    Then the question shows I answered "Yes, ship it today"
+    And "storm-pm" says a message starting "Asked Shane about the release."
+    And my message "Yes, ship it today" is in the chat exactly once
+
+  Scenario: A message that has nothing to do with the open question still reaches the PM at once, and stays once across a reload and a restart
+    When I send "Ask storm-pm to check the release with me"
+    Then "storm-pm" asks me "Ship the release?"
+    When I send "Unrelated: the coffee machine is fixed"
+    Then the question shows I answered "Unrelated: the coffee machine is fixed"
+    And "storm-pm" says a message starting "Asked Shane about the release."
+    When I reload the browser
+    Then my message "Unrelated: the coffee machine is fixed" is in the chat exactly once
     When the real Storm's server restarts
     And I reload the browser
-    Then my message "Sent while storm-pm is busy" is in the chat exactly once
+    Then my message "Unrelated: the coffee machine is fixed" is in the chat exactly once
 
   Scenario: The chat and a shell both come back after the server restarts
     When I send "Ask storm-pm to answer through the real backend"

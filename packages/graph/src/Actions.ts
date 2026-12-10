@@ -95,6 +95,14 @@ export const ListUnopened = Action.query("ListUnopened", {
   error: Schema.Never
 })
 
+export const ListRecentMessages = Action.query("ListRecentMessages", {
+  description:
+    "The most recent messages sent anywhere in the graph, in the order the log recorded them, with every unopened letter however old, so a page draws its chats in one pass and then follows WatchFlow.",
+  payload: Schema.Void,
+  success: Schema.Array(MessageSent),
+  error: Schema.Never
+})
+
 export const WatchFlow = Action.stream("WatchFlow", {
   description:
     "What moves through the graph as it happens: messages along edges, items enqueued and taken, machine states, nodes up, asleep and down.",
@@ -147,6 +155,7 @@ export const GraphActions = Action.group(
   WatchMapping,
   GetWaiting,
   ListUnopened,
+  ListRecentMessages,
   WatchFlow,
   SendFromWindow,
   GetTaxonomy,

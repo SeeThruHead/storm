@@ -22,6 +22,7 @@ export const handlers = GraphActions.toLayer(
       WatchMapping: () => graph.mappingChanges,
       GetWaiting: ({ node }) => graph.waitingAt(node),
       ListUnopened: () => graph.unopened,
+      ListRecentMessages: () => graph.recentMessages,
       WatchFlow: () => graph.flow,
       SendFromWindow: (request) =>
         sentOnce(

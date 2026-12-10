@@ -1,4 +1,5 @@
 import { EntryId, FactId, NodeName, generateId } from "@storm/kernel/Ids.ts"
+import type { MessageId } from "@storm/kernel/Ids.ts"
 import { FactKind } from "@storm/primitives/Fact.ts"
 import type { StoredFact } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
@@ -165,9 +166,19 @@ export class Asks extends Context.Service<
       ask: EntryId,
       value: Redacted.Redacted
     ) => Effect.Effect<void, NotAsked | AlreadySettled | SecretNotStored | LetterUndelivered, Letters>
+    readonly answerWithLetter: (agent: NodeName, letter: MessageId, text: string) => Effect.Effect<boolean>
+    readonly answeredBy: (agent: NodeName, letter: MessageId) => Effect.Effect<boolean>
     readonly entries: (agent: NodeName) => Stream.Stream<AskEntry>
   }
 >()("@storm/sessions/agent/Asks") {}
+
+const openQuestions = (entries: ReadonlyArray<AskEntry>): ReadonlyArray<EntryId> => {
+  const open = stillOpen(entries)
+  return entries.flatMap((entry) => (entry._tag === "Question" && open.includes(entry.id) ? [entry.id] : []))
+}
+
+const isAnsweredBy = (entries: ReadonlyArray<AskEntry>, letter: MessageId): boolean =>
+  entries.some((entry) => entry._tag === "Answered" && entry.letter === letter)
 
 export const layer = Layer.effect(
   Asks,
@@ -272,10 +283,39 @@ export const layer = Layer.effect(
       })
     }, lock.withPermits(1))
 
+    const heldQuestion = Effect.fnUntraced(function* (agent: NodeName) {
+      const entries = yield* entriesOf(agent)
+      const open = openQuestions(entries)
+      const held = yield* Effect.forEach(open, (question) =>
+        Effect.map(
+          waiterFor(question),
+          Option.map((waiter) => ({ question, waiter }))
+        )
+      )
+      return Arr.getSomes(held).at(-1)
+    })
+
+    const answerWithLetter = Effect.fn("Asks.answerWithLetter")(function* (
+      agent: NodeName,
+      letter: MessageId,
+      text: string
+    ) {
+      const held = yield* heldQuestion(agent)
+      if (held === undefined) return false
+      const made = yield* stamp
+
+      yield* record(agent, { _tag: "Answered", ...made, question: held.question, answer: text, letter })
+      yield* Deferred.succeed(held.waiter, text)
+      return true
+    }, lock.withPermits(1))
+
+    const answeredBy = (agent: NodeName, letter: MessageId) =>
+      Effect.map(entriesOf(agent), (all) => isAnsweredBy(all, letter))
+
     const entries = (agent: NodeName) =>
       SubscriptionRef.changes(asked).pipe(Stream.mapAccum(() => 0, newEntries(agent)))
 
-    return Asks.of({ ask, askSecret, answer, store, entries })
+    return Asks.of({ ask, askSecret, answer, store, answerWithLetter, answeredBy, entries })
   })
 )
 
@@ -286,6 +326,8 @@ export const unanswered = Layer.succeed(
     askSecret: () => Effect.never,
     answer: (_, pending) => Effect.fail(notAsked(pending)),
     store: (_, pending) => Effect.fail(notAsked(pending)),
+    answerWithLetter: () => Effect.succeed(false),
+    answeredBy: () => Effect.succeed(false),
     entries: () => Stream.empty
   })
 )

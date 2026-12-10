@@ -32,6 +32,7 @@ import * as Preset from "./Preset.ts"
 import type { NewEvent } from "./Events.ts"
 import type { Message } from "./NodeKind.ts"
 import { hops } from "./Route.ts"
+import * as Recent from "./Recent.ts"
 import * as Waiting from "./Waiting.ts"
 import type { Hop } from "./Route.ts"
 import { mapping, processes } from "./Defaults.ts"
@@ -233,13 +234,15 @@ export const layer = Layer.effect(
     })
 
     const waiting = yield* Ref.make(Waiting.none)
+    const recent = yield* Ref.make(Recent.none)
     const awake = yield* Ref.make(HashSet.fromIterable(agentsOf(first)))
     yield* Stream.fromPubSub(moving).pipe(
       Stream.runForEach((flow) =>
-        Effect.andThen(
+        Effect.all([
           Ref.update(waiting, (now) => Waiting.step(now, flow)),
+          Ref.update(recent, (now) => Recent.step(now, flow)),
           Ref.update(awake, (now) => stillAwake(now, flow))
-        )
+        ])
       ),
       Effect.forkScoped({ startImmediately: true })
     )
@@ -400,6 +403,9 @@ export const layer = Layer.effect(
       flow: Stream.fromPubSub(moving),
       waitingAt: (name: NodeName) => Effect.map(Ref.get(waiting), (now) => Waiting.at(now, name)),
       unopened: Effect.map(Ref.get(waiting), Waiting.unopened),
+      recentMessages: Effect.map(Effect.all([Ref.get(recent), Ref.get(waiting)]), ([last, now]) =>
+        Recent.withUnopened(last, Waiting.unopened(now))
+      ),
       sendFromWindow,
       sendFromWindowTo,
       taxonomy: Effect.map(SubscriptionRef.get(current), taxonomyOf),

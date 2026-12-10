@@ -17,6 +17,7 @@ import { Leases } from "./Leases.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { NotAWindow, Unconnected } from "./NodeKind.ts"
 import { expand } from "./Preset.ts"
+import * as Recent from "./Recent.ts"
 import * as Waiting from "./Waiting.ts"
 
 const decodeFlowOption = Schema.decodeUnknownOption(Schema.toCodecJson(Flow))
@@ -73,16 +74,25 @@ const live = (options: Options) =>
         return marked
       })
 
-      const waitingNow = log.facts(start).pipe(
+      const loggedNow = log.facts(start).pipe(
         Stream.filter(isFlow),
         Stream.map((fact) => decodeFlowOption(fact.data)),
         Stream.filter(Option.isSome),
         Stream.runFold(
-          () => Waiting.none,
-          (before, flow) => Waiting.step(before, flow.value)
+          () => ({ waiting: Waiting.none, recent: Recent.none }),
+          (before, flow) => ({
+            waiting: Waiting.step(before.waiting, flow.value),
+            recent: Recent.step(before.recent, flow.value)
+          })
         ),
         Effect.orDie
       )
+
+      const waitingNow = Effect.map(loggedNow, (logged) => logged.waiting)
+
+      const recentMessages = Effect.map(loggedNow, (logged) =>
+        Recent.withUnopened(logged.recent, Waiting.unopened(logged.waiting))
+      ).pipe(Effect.withSpan("Graph.recentMessages"))
 
       const waitingAt = Effect.fn("Graph.waitingAt")(function* (node: NodeName) {
         const waiting = yield* waitingNow
@@ -150,6 +160,7 @@ const live = (options: Options) =>
         ),
         waitingAt,
         unopened,
+        recentMessages,
         sendFromWindow,
         sendFromWindowTo,
         taxonomy: Effect.map(SubscriptionRef.get(network.definition), taxonomyOf),

@@ -122,14 +122,32 @@ describe("thread", () => {
   it("shows a message an agent typed into the window as that agent, live and after a reload, never as Shane", () => {
     const typed = { ...sent(window, pm, "Testing the chat", 1), sender: NodeActor.make({ node: lead }) }
     const byShane = { ...sent(window, pm, "Thanks", 2), sender: owner }
+    const later = { ...sent(window, pm, "After the reload", 3), sender: NodeActor.make({ node: lead }) }
     const entries: ReadonlyArray<TranscriptEntry> = [
-      { _tag: "UserTurn", id: entryId(1), at: at(3), text: "storm-window (typed by storm-lead): After the reload" }
+      { _tag: "UserTurn", id: entryId(1), at: at(4), text: "storm-window (typed by storm-lead): After the reload" }
     ]
 
-    assert.deepStrictEqual(shape(thread(window, [typed, byShane], { agent: pm, session: null, entries }, [])), [
+    assert.deepStrictEqual(shape(thread(window, [typed, byShane, later], { agent: pm, session: null, entries }, [])), [
       "storm-lead: Testing the chat",
       "me: Thanks",
       "storm-lead: After the reload"
+    ])
+  })
+
+  it("places my messages where I sent them, not where the agent took them in", () => {
+    const messages = [sent(window, pm, "first", 1), sent(window, pm, "second", 2), sent(window, pm, "third", 3)]
+    const entries: ReadonlyArray<TranscriptEntry> = [
+      { _tag: "UserTurn", id: entryId(1), at: at(1), text: "storm-window: first" },
+      { _tag: "AgentTurn", id: entryId(2), at: at(4), text: "Busy with the first" },
+      { _tag: "UserTurn", id: entryId(3), at: at(5), text: "storm-window: second" },
+      { _tag: "UserTurn", id: entryId(4), at: at(5), text: "storm-window: third" }
+    ]
+
+    assert.deepStrictEqual(shape(thread(window, messages, { agent: pm, session: null, entries }, [])), [
+      "me: first",
+      "me: second",
+      "me: third",
+      "storm-pm: Busy with the first"
     ])
   })
 

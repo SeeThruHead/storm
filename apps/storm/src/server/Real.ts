@@ -18,6 +18,7 @@ import type { ClaudeCode } from "@storm/sessions/agent/ClaudeCode.ts"
 import * as FactLedger from "@storm/sessions/agent/FactLedger.ts"
 import { Agent } from "@storm/sessions/agent/Agent.ts"
 import { Human } from "@storm/sessions/agent/Human.ts"
+import * as LetterAnswers from "./LetterAnswers.ts"
 import * as Work from "@storm/work/Fake.ts"
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -90,9 +91,22 @@ const live = Effect.fn("Real.live")(function* (settings: Settings, claude: Optio
 
   const preferences = PreferencesStore.facts.pipe(Layer.provide(nodes))
 
+  const answers = LetterAnswers.layer.pipe(Layer.provide(nodes))
+
   const keys = ActionKeys.sqlite(path.join(settings.data, "keys.db"))
 
-  return Layer.mergeAll(timeline, sessions, inbox, tokens, preferences, keys, Comms.layer, Work.layer, Artifacts.layer)
+  return Layer.mergeAll(
+    timeline,
+    sessions,
+    inbox,
+    tokens,
+    preferences,
+    answers,
+    keys,
+    Comms.layer,
+    Work.layer,
+    Artifacts.layer
+  )
 })
 
 const composed = (settings: Settings, claude: Option.Option<Layer.Layer<ClaudeCode>>) =>

@@ -446,15 +446,17 @@ export const Chat = define({
           <h2 class="visually-hidden">{props.heading}</h2>
           <div class="chat-body">
             <div class="chat-thread" role="log" aria-label="Messages" tabIndex={0}>
-              {props.items.map((item) => (
-                <ChatRow
-                  key={item.key}
-                  item={View.live(item)}
-                  slice={View.live(props.slice)}
-                  onRetry={props.onRetry}
-                  session={View.live(props.session)}
-                />
-              ))}
+              <div class="chat-items">
+                {props.items.map((item) => (
+                  <ChatRow
+                    key={item.key}
+                    item={View.live(item)}
+                    slice={View.live(props.slice)}
+                    onRetry={props.onRetry}
+                    session={View.live(props.session)}
+                  />
+                ))}
+              </div>
             </div>
             <div class="chat-rail">
               <MessageRail items={props.prompts} active={props.active} onJump={props.onJump} />
