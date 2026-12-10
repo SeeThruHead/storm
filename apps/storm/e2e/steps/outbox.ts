@@ -43,6 +43,13 @@ When("I type {string} and press Enter", async ({ page }, text: string) => {
   await expect(box).toHaveValue("")
 })
 
+Then("my message {string} shows once, as sending", async ({ page }, text: string) => {
+  const row = thread(page).locator(".chat-sending").filter({ hasText: text })
+  await expect(row).toHaveCount(1)
+  await expect(row.getByRole("status")).toHaveText("Sending")
+  await expect(messageFrom(page, "Shane", text)).toHaveCount(0)
+})
+
 Then("my message {string} is in the chat exactly once", async ({ page }, text: string) => {
   await expect(messageFrom(page, "Shane", text).last()).toBeVisible()
   await expect(messageFrom(page, "Shane", text)).toHaveCount(1)

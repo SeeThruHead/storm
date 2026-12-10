@@ -3,7 +3,7 @@ import { ActionKey, EventId, MarkId } from "@storm/kernel/Ids.ts"
 import * as Keyed from "@storm/framework/Keyed.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { EventKind, KindEntry, MarkRefused } from "./Events.ts"
-import { EventMarked } from "./Flow.ts"
+import { EventMarked, MessageSent } from "./Flow.ts"
 import { Identified } from "@storm/framework/Identity.ts"
 import * as Action from "@storm/framework/Action.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
@@ -87,6 +87,14 @@ export const GetWaiting = Action.query("GetWaiting", {
   error: Schema.Never
 })
 
+export const ListUnopened = Action.query("ListUnopened", {
+  description:
+    "Every message sent that its recipient has not opened yet, oldest first, so a page that loads while an agent is busy still shows what was sent to it.",
+  payload: Schema.Void,
+  success: Schema.Array(MessageSent),
+  error: Schema.Never
+})
+
 export const WatchFlow = Action.stream("WatchFlow", {
   description:
     "What moves through the graph as it happens: messages along edges, items enqueued and taken, machine states, nodes up, asleep and down.",
@@ -138,6 +146,7 @@ export const GraphActions = Action.group(
   SetMapping,
   WatchMapping,
   GetWaiting,
+  ListUnopened,
   WatchFlow,
   SendFromWindow,
   GetTaxonomy,

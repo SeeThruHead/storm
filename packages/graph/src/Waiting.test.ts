@@ -44,6 +44,10 @@ describe("Waiting", () => {
         fates.filter((fate) => fate === "waiting" || fate === "resent").length
       )
       assert.strictEqual(Waiting.at(now, lead).letters, 0)
+      assert.deepStrictEqual(
+        Waiting.unopened(now).map((message) => message.id),
+        fates.flatMap((fate, index) => (fate === "waiting" || fate === "resent" ? [idOf(index)] : []))
+      )
     }
   )
 })

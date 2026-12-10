@@ -13,6 +13,23 @@ Feature: Nothing I send is lost
     And "storm-pm" replies "Got it: Sent while its answer was lost" exactly once
     And nothing has failed to send
 
+  Scenario: A message sent just before a reload is in the chat once and arrives once
+    When I type "Sent then reloaded" and press Enter
+    And I reload the browser
+    Then my message "Sent then reloaded" is in the chat exactly once
+    And "storm-pm" replies "Got it: Sent then reloaded" exactly once
+
+  Scenario: A message sent while the line is down shows at once and arrives once the line is back, and stays once after a reload
+    When the line to the server goes down
+    And I type "Sent while the line was down" and press Enter
+    Then my message "Sent while the line was down" shows once, as sending
+    When the line to the server comes back
+    Then my message "Sent while the line was down" is in the chat exactly once
+    Then "storm-pm" replies "Got it: Sent while the line was down" exactly once
+    When I reload the browser
+    Then my message "Sent while the line was down" is in the chat exactly once
+    And "storm-pm" replies "Got it: Sent while the line was down" exactly once
+
   Scenario: A pane opened while its answer was lost starts one terminal
     When the answer to my next "StartTerminal" is lost
     And I press Ctrl+A

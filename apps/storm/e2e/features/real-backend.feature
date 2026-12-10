@@ -31,6 +31,16 @@ Feature: Journeys on the real backend, with a Claude stand-in at the edge
     When I answer "Ship it" to "storm-pm"
     Then "storm-pm" replies "Shipping it, as you said"
 
+  Scenario: A message sent while the PM is busy stays in the chat, once, across a reload and a restart
+    When I send "Ask storm-pm to check the release with me"
+    Then "storm-pm" asks me "Ship the release?"
+    When I send "Sent while storm-pm is busy"
+    And I reload the browser
+    Then my message "Sent while storm-pm is busy" is in the chat exactly once
+    When the real Storm's server restarts
+    And I reload the browser
+    Then my message "Sent while storm-pm is busy" is in the chat exactly once
+
   Scenario: The chat and a shell both come back after the server restarts
     When I send "Ask storm-pm to answer through the real backend"
     Then "storm-pm" replies "Heard you through the real backend"

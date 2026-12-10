@@ -399,6 +399,7 @@ export const layer = Layer.effect(
       applyAll: rewireAll,
       flow: Stream.fromPubSub(moving),
       waitingAt: (name: NodeName) => Effect.map(Ref.get(waiting), (now) => Waiting.at(now, name)),
+      unopened: Effect.map(Ref.get(waiting), Waiting.unopened),
       sendFromWindow,
       sendFromWindowTo,
       taxonomy: Effect.map(SubscriptionRef.get(current), taxonomyOf),

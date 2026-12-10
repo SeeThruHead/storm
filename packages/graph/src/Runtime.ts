@@ -73,20 +73,24 @@ const live = (options: Options) =>
         return marked
       })
 
+      const waitingNow = log.facts(start).pipe(
+        Stream.filter(isFlow),
+        Stream.map((fact) => decodeFlowOption(fact.data)),
+        Stream.filter(Option.isSome),
+        Stream.runFold(
+          () => Waiting.none,
+          (before, flow) => Waiting.step(before, flow.value)
+        ),
+        Effect.orDie
+      )
+
       const waitingAt = Effect.fn("Graph.waitingAt")(function* (node: NodeName) {
-        const waiting = yield* log.facts(start).pipe(
-          Stream.filter(isFlow),
-          Stream.map((fact) => decodeFlowOption(fact.data)),
-          Stream.filter(Option.isSome),
-          Stream.runFold(
-            () => Waiting.none,
-            (before, flow) => Waiting.step(before, flow.value)
-          ),
-          Effect.orDie
-        )
+        const waiting = yield* waitingNow
 
         return Waiting.at(waiting, node)
       })
+
+      const unopened = Effect.map(waitingNow, Waiting.unopened).pipe(Effect.withSpan("Graph.unopened"))
 
       const applyAll = (edits: Arr.NonEmptyReadonlyArray<Edit>, editor: Actor) =>
         network
@@ -145,6 +149,7 @@ const live = (options: Options) =>
           Stream.mapEffect((fact) => decodeFlow(fact.data).pipe(Effect.orDie))
         ),
         waitingAt,
+        unopened,
         sendFromWindow,
         sendFromWindowTo,
         taxonomy: Effect.map(SubscriptionRef.get(network.definition), taxonomyOf),

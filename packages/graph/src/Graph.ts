@@ -5,7 +5,7 @@ import { Context } from "effect"
 import type { Array, Effect, Stream } from "effect"
 import type { Definition, Mapping, MappingUnsaved, Processes, Slice } from "./Definition.ts"
 import type { Edit, EditRefused } from "./Edit.ts"
-import type { EventMarked, EventRecorded, Flow } from "./Flow.ts"
+import type { EventMarked, EventRecorded, Flow, MessageSent } from "./Flow.ts"
 import type { EventRefused, KindEntry, MarkRefused, NewEvent } from "./Events.ts"
 import type { MarkRequest } from "./Taxonomy.ts"
 import type { Message, WindowRefused } from "./NodeKind.ts"
@@ -26,6 +26,7 @@ export class Graph extends Context.Service<
     readonly applyAll: (edits: Array.NonEmptyReadonlyArray<Edit>, by: Actor) => Effect.Effect<Definition, EditRefused>
     readonly flow: Stream.Stream<Flow>
     readonly waitingAt: (node: NodeName) => Effect.Effect<WaitingAt>
+    readonly unopened: Effect.Effect<ReadonlyArray<typeof MessageSent.Type>>
     readonly sendFromWindow: (
       window: NodeName,
       text: string,

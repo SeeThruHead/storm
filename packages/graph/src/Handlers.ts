@@ -21,6 +21,7 @@ export const handlers = GraphActions.toLayer(
       SetMapping: ({ mapping }) => Effect.flatMap(Effect.service(CurrentActor), (by) => graph.setMapping(mapping, by)),
       WatchMapping: () => graph.mappingChanges,
       GetWaiting: ({ node }) => graph.waitingAt(node),
+      ListUnopened: () => graph.unopened,
       WatchFlow: () => graph.flow,
       SendFromWindow: (request) =>
         sentOnce(

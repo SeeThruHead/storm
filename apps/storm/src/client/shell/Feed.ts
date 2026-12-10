@@ -55,6 +55,7 @@ export const layer = Layer.effectDiscard(
       "WatchFlow",
       Stream.runForEach(Stream.filter(call("WatchFlow", undefined), isMessageSent), live.commands.messageSeen)
     )
+    yield* kept("ListUnopened", Effect.flatMap(call("ListUnopened", undefined), live.commands.messagesSent))
     yield* kept("WatchStatuses", Stream.runForEach(call("WatchStatuses", undefined), live.commands.statusChanged))
     yield* kept(
       "WatchTranscript",
