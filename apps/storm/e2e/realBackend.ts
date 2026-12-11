@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { Schema } from "effect"
 
@@ -70,11 +69,12 @@ const graphFor = (workdir: string) => ({
   }
 })
 
-export const realBackend = (): Readonly<Record<string, string>> => {
-  const home = mkdtempSync(join(tmpdir(), "storm-real-home-"))
-  const workdir = mkdtempSync(join(tmpdir(), "storm-real-work-"))
+export const realBackend = (data: string): Readonly<Record<string, string>> => {
+  const home = join(data, "home")
+  const workdir = join(data, "work")
   const graph = join(home, "graph.json")
-  mkdirSync(join(home, "stand-in"))
+  mkdirSync(join(home, "stand-in"), { recursive: true })
+  mkdirSync(workdir)
   writeFileSync(join(home, "stand-in", "script.json"), asJson(script))
   writeFileSync(graph, asJson(graphFor(workdir)))
 

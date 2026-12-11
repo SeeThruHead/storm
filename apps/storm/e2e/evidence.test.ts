@@ -1,10 +1,16 @@
 import { assert, describe, it } from "@effect/vitest"
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { onTestFinished } from "vitest"
 import { beyondKept, hasEvidence, keptEvidence, runFolderName } from "./evidence.ts"
 
-const scratch = () => mkdtempSync(join(tmpdir(), "storm-evidence-"))
+const scratch = () => {
+  const root = mkdtempSync(join(tmpdir(), "storm-evidence-"))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+
+  return root
+}
 
 const resultsWith = (root: string, files: ReadonlyArray<string>): string => {
   const results = join(root, "test-results")

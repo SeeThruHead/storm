@@ -7,6 +7,8 @@ import { type APIRequestContext, expect } from "@playwright/test"
 
 export const sharedDataFor = (port: number): string => join(tmpdir(), `storm-e2e-shared-${port}`)
 
+export const sharedRemoved = (port: number): void => rmSync(sharedDataFor(port), { recursive: true, force: true })
+
 export type OwnStorm = {
   readonly url: string
   readonly data: string
@@ -62,6 +64,8 @@ const stopped = async (child: ChildProcess): Promise<void> => {
   child.kill("SIGTERM")
   await exit
 }
+
+const removed = (data: string): void => rmSync(data, { recursive: true, force: true })
 
 const killed = async (child: ChildProcess): Promise<void> => {
   if (child.exitCode !== null || child.signalCode !== null) return
@@ -160,10 +164,10 @@ const samePortFirst = (data: string): ReadonlyArray<number> => [portIn(data) ?? 
 export const ownStorm = async (
   request: APIRequestContext,
   terminals: "held" | "in-process",
-  backend: Readonly<Record<string, string>> = {}
+  backend: (data: string) => Readonly<Record<string, string>> = () => ({})
 ): Promise<OwnStorm> => {
   const data = mkdtempSync(join(tmpdir(), "storm-own-"))
-  const env = { ...backend, STORM_DATA_DIR: data, STORM_TERMINALS: terminals }
+  const env = { ...backend(data), STORM_DATA_DIR: data, STORM_TERMINALS: terminals }
   const output: Output = new Set()
   const first = started("holder", env, output)
   const holders = new Set<ChildProcess>([first])
@@ -201,6 +205,7 @@ export const ownStorm = async (
     stop: async () => {
       await Promise.all([...servers].map(stopped))
       await Promise.all([...holders].map(stopped))
+      removed(data)
     }
   }
 }
@@ -218,5 +223,10 @@ export const freshStorm = async (request: APIRequestContext): Promise<FreshStorm
   const env = { STORM_DATA_DIR: data, STORM_TERMINALS: "in-process" }
   const server = await servingOn(request, env, data, anyPort, output)
 
-  return { url: currentUrl(data), data, output: () => textOf(output), stop: () => stopped(server) }
+  return {
+    url: currentUrl(data),
+    data,
+    output: () => textOf(output),
+    stop: () => stopped(server).then(() => removed(data))
+  }
 }

@@ -285,7 +285,7 @@ export const test = base.extend<{
   },
   real: async ({ request, context, judged, baseURL, $bddContext }, use, testInfo) => {
     await ofItsOwn(
-      { which: "real", start: () => ownStorm(request, "held", realBackend()) },
+      { which: "real", start: () => ownStorm(request, "held", realBackend) },
       { request, context, judged, baseURL, $bddContext },
       use,
       testInfo
@@ -293,7 +293,10 @@ export const test = base.extend<{
   },
   seeded: async ({ request, context, judged, baseURL, $bddContext }, use, testInfo) => {
     await ofItsOwn(
-      { which: "seeded", start: () => ownStorm(request, "in-process", { STORM_SEED_FACTS: String(seededEvents) }) },
+      {
+        which: "seeded",
+        start: () => ownStorm(request, "in-process", () => ({ STORM_SEED_FACTS: String(seededEvents) }))
+      },
       { request, context, judged, baseURL, $bddContext },
       use,
       testInfo
@@ -301,7 +304,7 @@ export const test = base.extend<{
   },
   assumed: async ({ request, context, judged, baseURL, $bddContext }, use, testInfo) => {
     await ofItsOwn(
-      { which: "assumed", start: () => ownStorm(request, "in-process", { STORM_OWNER_ALWAYS: "true" }) },
+      { which: "assumed", start: () => ownStorm(request, "in-process", () => ({ STORM_OWNER_ALWAYS: "true" })) },
       { request, context, judged, baseURL, $bddContext },
       use,
       testInfo
