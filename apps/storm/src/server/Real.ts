@@ -6,6 +6,7 @@ import { mapping, processes } from "@storm/graph/Defaults.ts"
 import { Definition } from "@storm/graph/Definition.ts"
 import * as MailboxRepo from "@storm/graph/MailboxRepo.ts"
 import { NodeKinds } from "@storm/graph/NodeKind.ts"
+import * as Structure from "@storm/graph/Structure.ts"
 import * as Taxonomy from "@storm/graph/Taxonomy.ts"
 import * as Runtime from "@storm/graph/Runtime.ts"
 
@@ -47,8 +48,9 @@ const graphFrom = Effect.fn("Real.graphFrom")(function* (file: string) {
   const text = yield* fs.readFileString(file)
 
   const graph = yield* Schema.decodeEffect(Schema.fromJsonString(Definition))(text)
+  const sound = yield* Structure.checked(graph)
 
-  return yield* Taxonomy.checked(graph)
+  return yield* Taxonomy.checked(sound)
 })
 
 export const agentKinds = (claude: Option.Option<Layer.Layer<ClaudeCode>>) =>

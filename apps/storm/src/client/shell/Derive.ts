@@ -1,4 +1,5 @@
 import { canReach } from "@storm/graph/Route.ts"
+import * as Structure from "@storm/graph/Structure.ts"
 import { noTranscript, thread } from "./Thread.ts"
 import type { ChatItem, Outgoing, Said, Transcript } from "./Thread.ts"
 import { mine, stoppedReason } from "./Outbox.ts"
@@ -34,18 +35,8 @@ export type Entry = {
   readonly leader: NodeName | null
 }
 
-const parentOf = (graph: Definition, name: NodeName): Option.Option<NodeName> => {
-  const node = graph.nodes[name]
-  if (node === undefined) return Option.none()
-  if (node._tag === "Human") return Option.none()
-  return Option.fromNullishOr(node.in)
-}
-
-const ancestors = (graph: Definition, name: NodeName, seen: ReadonlyArray<NodeName> = []): ReadonlyArray<NodeName> =>
-  Option.match(parentOf(graph, name), {
-    onNone: () => seen,
-    onSome: (parent) => (seen.includes(parent) ? seen : ancestors(graph, parent, [...seen, parent]))
-  })
+const ancestors = (graph: Definition, name: NodeName): ReadonlyArray<NodeName> =>
+  Structure.containers(Structure.of(graph), name)
 
 const levelOf = (node: Node | undefined): Option.Option<string> =>
   node !== undefined && node._tag === "Group" ? Option.some(node.level) : Option.none()

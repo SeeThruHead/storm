@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
 import { Definition, Processes, merge } from "./Definition.ts"
+import { tidy } from "./Definition.testing.ts"
 import { isWired } from "./Edit.ts"
 import { expand, processName, team } from "./Preset.ts"
 
@@ -31,7 +32,10 @@ const withSlices = (definition: Definition, slices: ReadonlyArray<typeof Slice.T
     })
   )
 
-const Wired = Definition.check(Schema.makeFilter(isWired))
+const withOwner = (definition: Definition): Definition => ({
+  ...definition,
+  nodes: { [owner]: { _tag: "Human", display: "Shane" }, ...definition.nodes }
+})
 
 const node = (name: string) => NodeName.make(name)
 
@@ -47,10 +51,13 @@ describe("Preset.expand", () => {
   )
 
   it.prop(
-    "keeps every edge between nodes that exist",
-    { definition: Wired, slices: Schema.Array(Slice) },
+    "grows a sound graph into a sound graph: every edge, container and owner it adds names a node that is there",
+    { definition: Definition, slices: Schema.Array(Slice) },
     ({ definition, slices }) => {
-      assert.isTrue(isWired(expand(withSlices(definition, slices), processes, owner)))
+      const start = withSlices(withOwner(tidy(definition)), slices)
+
+      assert.isTrue(isWired(start))
+      assert.isTrue(isWired(expand(start, processes, owner)))
     }
   )
 

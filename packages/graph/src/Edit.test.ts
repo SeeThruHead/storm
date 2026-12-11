@@ -3,9 +3,8 @@ import { NodeName } from "@storm/kernel/Ids.ts"
 import { Result, Schema } from "effect"
 import { Definition, EdgeKind, Node } from "./Definition.ts"
 import type { Edge } from "./Definition.ts"
+import { tidy } from "./Definition.testing.ts"
 import { Edit, apply, applyAll, inverse, inverseAll, isWired } from "./Edit.ts"
-
-const Wired = Definition.check(Schema.makeFilter(isWired))
 
 const freshEdge = (definition: Definition, kind: EdgeKind): Edge | undefined => {
   const names = Object.keys(definition.nodes).map((name) => NodeName.make(name))
@@ -16,19 +15,31 @@ const freshEdge = (definition: Definition, kind: EdgeKind): Edge | undefined => 
   )
 }
 
+const holds = (node: Node, name: NodeName): boolean => {
+  if (node._tag === "Window" || node._tag === "Terminal") return node.owner === name || node.in === name
+  return node._tag !== "Human" && node.in === name
+}
+
+const isHeld = (definition: Definition, name: NodeName): boolean =>
+  Object.entries(definition.nodes).some(([other, node]) => other !== name && holds(node, name))
+
 describe("Edit.apply", () => {
   it.prop(
-    "leaves no edge pointing at a node that is not there, whatever is applied",
-    { start: Wired, edit: Edit },
-    ({ start, edit }) => {
+    "never leaves an edge, container or owner pointing at a node that is not there, nor a circle of containers",
+    { raw: Definition, edit: Edit },
+    ({ raw, edit }) => {
+      const start = tidy(raw)
+
+      assert.isTrue(isWired(start))
       assert.isTrue(isWired(Result.getOrElse(apply(start, edit), () => start)))
     }
   )
 
   it.prop(
     "cutting an edge just connected gives back the graph it started from",
-    { start: Wired, kind: EdgeKind },
-    ({ start, kind }) => {
+    { raw: Definition, kind: EdgeKind },
+    ({ raw, kind }) => {
+      const start = tidy(raw)
       const edge = freshEdge(start, kind)
       if (edge === undefined) return
 
@@ -40,17 +51,37 @@ describe("Edit.apply", () => {
     }
   )
 
-  it.prop("removing a node cuts every edge that touched it", { start: Wired }, ({ start }) => {
-    const name = Object.keys(start.nodes).map((key) => NodeName.make(key))[0]
-    if (name === undefined) return
+  it.prop(
+    "removing a node cuts every edge that touched it, and is refused while another node sits in it or is owned by it",
+    { raw: Definition },
+    ({ raw }) => {
+      const start = tidy(raw)
+      const name = Object.keys(start.nodes).map((key) => NodeName.make(key))[0]
+      if (name === undefined) return
 
-    const after = Result.getOrThrow(apply(start, { _tag: "RemoveNode", name }))
+      const removed = apply(start, { _tag: "RemoveNode", name })
 
-    assert.isFalse(name in after.nodes)
-    assert.isFalse(after.edges.some((edge) => edge.from === name || edge.to === name))
+      if (isHeld(start, name)) return assert.isTrue(Result.isFailure(removed))
+      const after = Result.getOrThrow(removed)
+      assert.isFalse(name in after.nodes)
+      assert.isFalse(after.edges.some((edge) => edge.from === name || edge.to === name))
+    }
+  )
+
+  it("refuses wiring to a node that is not there, naming it", () => {
+    const start = Schema.decodeSync(Definition)({ nodes: { solo: { _tag: "Channel", display: "Solo" } }, edges: [] })
+    const edge = { kind: "talks" as const, from: NodeName.make("solo"), to: NodeName.make("ghost") }
+
+    const refused = Result.flip(apply(start, { _tag: "Connect", edge }))
+
+    assert.deepStrictEqual(
+      Result.map(refused, (error) => error.message),
+      Result.succeed("solo is set to talk to ghost, but there is no node ghost.")
+    )
   })
 
-  it.prop("refuses connecting the same edge twice", { start: Wired, kind: EdgeKind }, ({ start, kind }) => {
+  it.prop("refuses connecting the same edge twice", { raw: Definition, kind: EdgeKind }, ({ raw, kind }) => {
+    const start = tidy(raw)
     const edge = freshEdge(start, kind)
     if (edge === undefined) return
 
@@ -63,8 +94,9 @@ describe("Edit.apply", () => {
 
   it.prop(
     "changing a node keeps its kind: another kind is refused, the same kind replaces it and keeps its edges",
-    { start: Wired, at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), node: Node },
-    ({ start, at, node }) => {
+    { raw: Definition, at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), node: Node },
+    ({ raw, at, node }) => {
+      const start = tidy(raw)
       const names = Object.keys(start.nodes).map((key) => NodeName.make(key))
       const name = names[at % Math.max(names.length, 1)]
       if (name === undefined) return
@@ -72,9 +104,10 @@ describe("Edit.apply", () => {
       const changed = apply(start, { _tag: "ChangeNode", name, node })
 
       if (start.nodes[name]?._tag !== node._tag) return assert.isTrue(Result.isFailure(changed))
-      const after = Result.getOrThrow(changed)
-      assert.deepStrictEqual(after.nodes[name], node)
-      assert.deepStrictEqual(after.edges, start.edges)
+      if (Result.isFailure(changed))
+        return assert.isFalse(isWired({ ...start, nodes: { ...start.nodes, [name]: node } }))
+      assert.deepStrictEqual(changed.success.nodes[name], node)
+      assert.deepStrictEqual(changed.success.edges, start.edges)
     }
   )
 })
@@ -101,12 +134,13 @@ describe("Edit.inverse", () => {
   it.prop(
     "applying an edit and then its inverse gives back the same nodes and edges",
     {
-      start: Wired,
+      raw: Definition,
       edit: Edit,
       at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
       aim: Schema.Literals(["remove", "cut", "change", "any"])
     },
-    ({ start, edit, at, aim }) => {
+    ({ raw, edit, at, aim }) => {
+      const start = tidy(raw)
       const made = aimed(start, at, aim, edit)
       const after = apply(start, made)
       if (Result.isFailure(after)) return
@@ -119,14 +153,17 @@ describe("Edit.inverse", () => {
 
   it.prop(
     "undoing a removed node brings back every edge that touched it",
-    { start: Wired, kind: EdgeKind },
-    ({ start, kind }) => {
+    { raw: Definition, kind: EdgeKind },
+    ({ raw, kind }) => {
+      const start = tidy(raw)
       const edge = freshEdge(start, kind)
       if (edge === undefined) return
       const wired = Result.getOrThrow(apply(start, { _tag: "Connect", edge }))
       const removal: Edit = { _tag: "RemoveNode", name: edge.from }
+      const removed = apply(wired, removal)
+      if (Result.isFailure(removed)) return assert.isTrue(isHeld(wired, edge.from))
 
-      const undone = Result.flatMap(apply(wired, removal), (removed) => applyAll(removed, inverse(wired, removal)))
+      const undone = applyAll(removed.success, inverse(wired, removal))
 
       assert.deepStrictEqual(sorted(Result.getOrThrow(undone)), sorted(wired))
     }
@@ -134,16 +171,19 @@ describe("Edit.inverse", () => {
 
   it.prop(
     "undoing a batch that wires a node in and then removes it brings both back to the start",
-    { start: Wired, kind: EdgeKind },
-    ({ start, kind }) => {
+    { raw: Definition, kind: EdgeKind },
+    ({ raw, kind }) => {
+      const start = tidy(raw)
       const edge = freshEdge(start, kind)
       if (edge === undefined) return
       const batch: ReadonlyArray<Edit> = [
         { _tag: "Connect", edge },
         { _tag: "RemoveNode", name: edge.to }
       ]
+      const after = applyAll(start, batch)
+      if (Result.isFailure(after)) return assert.isTrue(isHeld(start, edge.to))
 
-      const undone = Result.flatMap(applyAll(start, batch), (after) => applyAll(after, inverseAll(start, batch)))
+      const undone = applyAll(after.success, inverseAll(start, batch))
 
       assert.deepStrictEqual(sorted(Result.getOrThrow(undone)), sorted(start))
     }

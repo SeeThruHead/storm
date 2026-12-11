@@ -70,7 +70,7 @@ const start = {
     "storm-queue": queue("storm", "tickets"),
     pr: { _tag: "Machine", in: "storm", display: "PR lifecycle" },
     nightly: { _tag: "Schedule", in: "storm", display: "nightly check", cron: "0 7 * * *" },
-    "storm-worker-3-dev": { _tag: "Terminal", in: "storm", owner: "storm-worker-3", display: "dev server" },
+    "storm-worker-3-dev": { _tag: "Terminal", in: "storm", owner: "storm-workers", display: "dev server" },
     homelab: slice("Homelab", { process: "lead-workers" }),
     "homelab-keeper": agent("homelab", "lead"),
     "homelab-worker": agent("homelab", "worker"),

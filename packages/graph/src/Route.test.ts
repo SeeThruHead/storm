@@ -37,8 +37,20 @@ describe("Route.hops", () => {
     }
   )
 
-  it.prop("gives every edge an outlet at its from end", { definition: Definition }, ({ definition }) => {
-    definition.edges.forEach((edge) => assert.isTrue(canReach(definition, edge.from, edge.to)))
+  it.prop(
+    "gives every edge between two nodes an outlet at its from end",
+    { definition: Definition },
+    ({ definition }) => {
+      definition.edges
+        .filter((edge) => Object.hasOwn(definition.nodes, edge.from) && Object.hasOwn(definition.nodes, edge.to))
+        .forEach((edge) => assert.isTrue(canReach(definition, edge.from, edge.to)))
+    }
+  )
+
+  it.prop("gives an edge to a node that is not there no outlet", { definition: Definition }, ({ definition }) => {
+    definition.edges
+      .filter((edge) => !Object.hasOwn(definition.nodes, edge.to))
+      .forEach((edge) => assert.isFalse(canReach(definition, edge.from, edge.to)))
   })
 
   it("in the preset, the window and the PM talk, the room reaches every member, and workers report to the lead", () => {

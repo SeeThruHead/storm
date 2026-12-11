@@ -3,6 +3,7 @@ import { Edit } from "@storm/graph/Edit.ts"
 import { Flow, flowKind } from "@storm/graph/Flow.ts"
 import { Graph } from "@storm/graph/Graph.ts"
 import { EditMade, MappingSet, editKind, editMadeKind, mappingSetKind } from "@storm/graph/GraphFacts.ts"
+import * as Structure from "@storm/graph/Structure.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import type { MessageId, TerminalId } from "@storm/kernel/Ids.ts"
@@ -30,23 +31,15 @@ import {
   terminalStopped
 } from "./TerminalFacts.ts"
 
-const parentOf = (definition: Definition, name: NodeName): Option.Option<NodeName> => {
-  const node = definition.nodes[name]
-  if (node === undefined || node._tag === "Human") return Option.none()
-  return Option.fromNullishOr(node.in)
-}
-
 const isSliceNode = (definition: Definition, name: NodeName): boolean => {
   const node = definition.nodes[name]
   return node !== undefined && node._tag === "Group" && node.level === "slice"
 }
 
-export const sliceOf = (definition: Definition, name: NodeName, seen: ReadonlyArray<NodeName> = []): NodeName => {
-  if (isSliceNode(definition, name)) return name
-  return Option.match(parentOf(definition, name), {
-    onNone: () => name,
-    onSome: (parent) => (seen.includes(parent) ? name : sliceOf(definition, parent, [...seen, name]))
-  })
+export const sliceOf = (definition: Definition, name: NodeName): NodeName => {
+  const outward = [name, ...Structure.containers(Structure.of(definition), name)]
+
+  return outward.find((each) => isSliceNode(definition, each)) ?? outward.at(-1) ?? name
 }
 
 type Said = {

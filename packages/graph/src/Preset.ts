@@ -4,6 +4,7 @@ import { ProcessName, Role, merge } from "./Definition.ts"
 import type { Definition, Edge, EdgeKind, Node, Processes } from "./Definition.ts"
 import { decisionKind } from "./Events.ts"
 import type { Events } from "./Events.ts"
+import * as Structure from "./Structure.ts"
 
 export const processName = ProcessName.make("pm-preset")
 
@@ -56,13 +57,8 @@ export const team = (slice: NodeName, owner: NodeName): Definition => {
 const runsPreset = (processes: Processes, node: Node): boolean =>
   node._tag === "Group" && node.level === "slice" && (node.process ?? processes.fallback) === processName
 
-const isInside =
-  (slice: NodeName) =>
-  (node: Node): boolean =>
-    "in" in node && node.in === slice
-
 const isBare = (definition: Definition, slice: NodeName): boolean => {
-  if (Object.values(definition.nodes).some(isInside(slice))) return false
+  if (Structure.members(Structure.of(definition), slice).length > 0) return false
 
   return parts.every((part) => !Object.hasOwn(definition.nodes, partOf(slice, part)))
 }

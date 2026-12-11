@@ -1,6 +1,7 @@
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Option, Result, Schema } from "effect"
 import { Definition, Edge, Node } from "./Definition.ts"
+import * as Structure from "./Structure.ts"
 
 export const AddNode = Schema.TaggedStruct("AddNode", { name: NodeName, node: Node })
 export const RemoveNode = Schema.TaggedStruct("RemoveNode", { name: NodeName })
@@ -37,13 +38,10 @@ const withoutNode = (definition: Definition, name: NodeName): Definition => ({
   edges: definition.edges.filter((edge) => !touches(name)(edge))
 })
 
-const addEdge = (definition: Definition, edge: Edge): Result.Result<Definition, string> => {
-  if (!has(definition, edge.from)) return Result.fail(`There is no node ${edge.from} to wire from.`)
-  if (!has(definition, edge.to)) return Result.fail(`There is no node ${edge.to} to wire to.`)
-  if (definition.edges.some(sameEdge(edge))) return Result.fail(`${edge.from} already ${edge.kind} ${edge.to}.`)
-
-  return Result.succeed({ ...definition, edges: [...definition.edges, edge] })
-}
+const addEdge = (definition: Definition, edge: Edge): Result.Result<Definition, string> =>
+  definition.edges.some(sameEdge(edge))
+    ? Result.fail(`${edge.from} already ${edge.kind} ${edge.to}.`)
+    : Result.succeed({ ...definition, edges: [...definition.edges, edge] })
 
 const removeEdge = (definition: Definition, edge: Edge): Result.Result<Definition, string> =>
   definition.edges.some(sameEdge(edge))
@@ -77,8 +75,24 @@ const step = (definition: Definition, edit: Edit): Result.Result<Definition, str
   }
 }
 
+const added = (before: Definition, after: Definition): ReadonlyArray<string> => {
+  const had = Structure.refusals(before).map(Structure.said)
+
+  return Structure.refusals(after)
+    .map(Structure.said)
+    .filter((problem) => !had.includes(problem))
+}
+
+const sound = (before: Definition, after: Definition): Result.Result<Definition, string> => {
+  const [first] = added(before, after)
+  return first === undefined ? Result.succeed(after) : Result.fail(first)
+}
+
 export const apply = (definition: Definition, edit: Edit): Result.Result<Definition, EditRefused> =>
-  Result.mapError(step(definition, edit), (message) => new EditRefused({ edit, message }))
+  Result.mapError(
+    Result.flatMap(step(definition, edit), (after) => sound(definition, after)),
+    (message) => new EditRefused({ edit, message })
+  )
 
 export const applyAll = (definition: Definition, edits: ReadonlyArray<Edit>): Result.Result<Definition, EditRefused> =>
   edits.reduce<Result.Result<Definition, EditRefused>>(
@@ -113,8 +127,7 @@ export const inverse = (before: Definition, edit: Edit): ReadonlyArray<Edit> => 
   }
 }
 
-export const isWired = (definition: Definition): boolean =>
-  definition.edges.every((edge) => has(definition, edge.from) && has(definition, edge.to))
+export const isWired = (definition: Definition): boolean => Structure.refusals(definition).length === 0
 
 type Undoing = { readonly definition: Definition; readonly undo: ReadonlyArray<ReadonlyArray<Edit>> }
 

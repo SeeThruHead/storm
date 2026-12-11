@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import * as Once from "@storm/framework/Once.ts"
 import { GraphActions, MarkEvent, SendFromWindow } from "./Actions.ts"
 import { Graph } from "./Graph.ts"
+import * as Structure from "./Structure.ts"
 
 export const handlers = GraphActions.toLayer(
   Effect.gen(function* () {
@@ -12,6 +13,8 @@ export const handlers = GraphActions.toLayer(
 
     return GraphActions.of({
       GetGraph: () => graph.definition,
+      GetGraphMermaid: () => Effect.map(graph.definition, Structure.mermaid),
+      ListGraphProblems: () => Effect.map(graph.definition, Structure.problems),
       WatchGraph: () => graph.definitionChanges,
       ListSlices: () => graph.slices,
       GetMapping: () => graph.mapping,

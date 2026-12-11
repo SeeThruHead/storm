@@ -10,6 +10,7 @@ import * as Fake from "./Fake.ts"
 import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
 import { handlers } from "./Handlers.ts"
+import * as Structure from "./Structure.ts"
 
 const served = serve(GraphActions, handlers.pipe(Layer.provide([Fake.layer, ActionKeys.memory]))).pipe(
   Layer.provideMerge(Fake.layer)
@@ -40,6 +41,8 @@ layer(served, { excludeTestServices: true })("Graph over HTTP", (it) => {
       const slices = yield* graphApi.ListSlices()
       const mapping = yield* graphApi.GetMapping()
       const processes = yield* graphApi.ListProcesses()
+      const drawn = yield* graphApi.GetGraphMermaid()
+      const problems = yield* graphApi.ListGraphProblems()
       const rewired = yield* graphApi.ApplyEdit({
         edit: {
           _tag: "Connect",
@@ -51,6 +54,9 @@ layer(served, { excludeTestServices: true })("Graph over HTTP", (it) => {
       )
 
       assert.strictEqual(processes.fallback, "pm-preset")
+      assert.match(drawn, /^flowchart LR/)
+      assert.include(drawn, '"storm-pm"')
+      assert.deepStrictEqual(problems.filter(Structure.isRefusing), [])
       assert.strictEqual(rewired.edges.length, graph.edges.length + 1)
       assert.strictEqual(refused._tag, "EditRefused")
 

@@ -12,12 +12,29 @@ import { Definition, Mapping, MappingUnsaved, Processes, Slice } from "./Definit
 import { Edit, EditRefused } from "./Edit.ts"
 import { Flow } from "./Flow.ts"
 import { Message, WindowRefused } from "./NodeKind.ts"
+import { Problem } from "./Structure.ts"
 import { WaitingAt } from "./Waiting.ts"
 
 export const GetGraph = Action.query("GetGraph", {
   description: "The graph as it is instantiated now: its nodes, their groups and the edges messages travel along.",
   payload: Schema.Void,
   success: Definition,
+  error: Schema.Never
+})
+
+export const GetGraphMermaid = Action.query("GetGraphMermaid", {
+  description:
+    "The graph's wiring now as a Mermaid flowchart, left to right: each node by name, shaped by its kind, and each edge labelled with its kind. Paste it anywhere Mermaid renders.",
+  payload: Schema.Void,
+  success: Schema.String,
+  error: Schema.Never
+})
+
+export const ListGraphProblems = Action.query("ListGraphProblems", {
+  description:
+    "What is wrong with the graph's structure now: an edge, container or owner that names a node that is not there, nodes that sit inside each other in a circle, and nodes nothing a person or a schedule starts can reach. Empty when the graph is sound.",
+  payload: Schema.Void,
+  success: Schema.Array(Problem),
   error: Schema.Never
 })
 
@@ -145,6 +162,8 @@ export const MarkEvent = Keyed.command("MarkEvent", {
 
 export const GraphActions = Action.group(
   GetGraph,
+  GetGraphMermaid,
+  ListGraphProblems,
   WatchGraph,
   ListSlices,
   GetMapping,

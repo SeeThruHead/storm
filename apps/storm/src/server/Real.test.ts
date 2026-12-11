@@ -6,6 +6,7 @@ import { client, serve } from "@storm/framework/Server.testing.ts"
 import { Definition } from "@storm/graph/Definition.ts"
 import { flowKind } from "@storm/graph/Flow.ts"
 import { NodeKinds } from "@storm/graph/NodeKind.ts"
+import * as Structure from "@storm/graph/Structure.ts"
 import type { Message, NodeContext } from "@storm/graph/NodeKind.ts"
 import { FactId, MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
@@ -306,14 +307,29 @@ describe("an agent's chat in the real composition", () => {
       const fs = yield* FileSystem.FileSystem
       const text = yield* fs.readFileString(new URL("../../graph.json", import.meta.url).pathname)
       const shipped = yield* Schema.decodeEffect(Schema.fromJsonString(Definition))(text)
-      const homes = new Set(Object.values(shipped.nodes).flatMap((node) => ("in" in node && node.in ? [node.in] : [])))
+      const placed = Structure.of(shipped)
       const empty = Object.entries(shipped.nodes)
         .filter(([, node]) => node._tag === "Group" && node.level === "slice")
-        .map(([name]) => name)
-        .filter((name) => !homes.has(NodeName.make(name)))
+        .map(([name]) => NodeName.make(name))
+        .filter((name) => Structure.members(placed, name).length === 0)
 
       assert.deepStrictEqual(empty, [])
+      assert.deepStrictEqual(Structure.problems(shipped), [])
     }).pipe(Effect.provide(BunFileSystem.layer))
+  )
+
+  it.live("refuses to start on a graph whose edge names a node that is not there, saying which", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const directory = yield* fs.makeTempDirectoryScoped()
+      const broken = { ...graph, edges: [...graph.edges, { kind: "talks", from: "shane", to: "ghost" }] }
+      yield* fs.writeFileString(`${directory}/graph.json`, JSON.stringify(broken))
+
+      const refused = yield* Effect.flip(Effect.provide(Effect.void, realStorm(directory)))
+
+      assert.strictEqual(refused._tag, "GraphUnsound")
+      assert.include(refused.message, "shane is set to talk to ghost, but there is no node ghost.")
+    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer))
   )
 })
 
