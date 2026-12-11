@@ -6,7 +6,21 @@ import { start } from "@storm/primitives/Fact.ts"
 import type { FactKind } from "@storm/primitives/Fact.ts"
 import { FactLog, appendSurely } from "@storm/primitives/FactLog.ts"
 import type { FactLogUnavailable, FactUnrecorded } from "@storm/primitives/FactLog.ts"
-import { Context, DateTime, Effect, Layer, Option, Predicate, Result, Schema, Stream, SubscriptionRef } from "effect"
+import {
+  Context,
+  DateTime,
+  Effect,
+  HashMap,
+  Layer,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+  Semaphore,
+  Stream,
+  SubscriptionRef,
+  SynchronizedRef
+} from "effect"
 import { SecureRandom } from "effect/crypto"
 import { type Definition, type Lease, Node } from "./Definition.ts"
 import { Edit, applyAll } from "./Edit.ts"
@@ -118,6 +132,16 @@ export class Network extends Context.Service<
         const deliveryTries = yield* DeliveryTries
         const leases = yield* Leases
 
+        const inboundLanes = yield* SynchronizedRef.make(HashMap.empty<NodeName, Semaphore.Semaphore>())
+
+        const inboundTo = (to: NodeName) =>
+          SynchronizedRef.modifyEffect(inboundLanes, (all) =>
+            Option.match(HashMap.get(all, to), {
+              onSome: (lane) => Effect.succeed([lane, all] as const),
+              onNone: () => Effect.map(Semaphore.make(1), (lane) => [lane, HashMap.set(all, to, lane)] as const)
+            })
+          )
+
         const newId = <A>(id: Schema.Codec<A, string>) =>
           generateId(id).pipe(Effect.provideService(SecureRandom.SecureRandom, random))
 
@@ -214,6 +238,23 @@ export class Network extends Context.Service<
             .Deliver(message, { discard: true })
             .pipe(Effect.catch((error) => undelivered(message, error._tag)))
 
+        const recordedAndDelivered = Effect.fnUntraced(function* (
+          from: NodeName,
+          hop: Hop,
+          letter: { readonly text: string; readonly sender?: Actor }
+        ) {
+          const id = yield* newId(MessageId)
+          const at = yield* DateTime.now
+          const signed = signedBy(letter.sender)
+          const { text } = letter
+          const message: Message = { id, from, to: hop.to, along: hop.along, at, text, ...signed }
+          yield* record(Flow.cases.MessageSent.make({ at, from, to: hop.to, along: hop.along, text, id, ...signed }))
+          yield* Performance.departed("hop", hopName(message), message.id, at)
+          yield* delivered(message)
+
+          return message
+        })
+
         const sendAlong = Effect.fn("Network.send")(function* (from: NodeName, hop: Hop, text: string, sender?: Actor) {
           const current = yield* SubscriptionRef.get(definition)
 
@@ -221,15 +262,9 @@ export class Network extends Context.Service<
             return yield* new NoOutlet({ from, to: hop.to, along: hop.along })
           }
 
-          const id = yield* newId(MessageId)
-          const at = yield* DateTime.now
-          const signed = signedBy(sender)
-          const message: Message = { id, from, to: hop.to, along: hop.along, at, text, ...signed }
-          yield* record(Flow.cases.MessageSent.make({ at, from, to: hop.to, along: hop.along, text, id, ...signed }))
-          yield* Performance.departed("hop", hopName(message), message.id, at)
-          yield* delivered(message)
+          const lane = yield* inboundTo(hop.to)
 
-          return message
+          return yield* lane.withPermit(recordedAndDelivered(from, hop, { text, ...signedBy(sender) }))
         })
 
         const takeAlong = Effect.fn("Network.take")(function* (from: NodeName, hop: Hop) {
