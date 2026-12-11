@@ -1,6 +1,6 @@
 ---
 id: sto-8wye
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-11T18:13:35Z

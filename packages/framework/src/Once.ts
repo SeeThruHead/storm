@@ -16,7 +16,8 @@ import {
   Schema,
   SynchronizedRef
 } from "effect"
-import { ActionKeysRepo, OnceKey } from "./ActionKeysRepo.ts"
+import type { ActionKey } from "@storm/kernel/Ids.ts"
+import { ActionKeysRepo, OnceKey, stepOf } from "./ActionKeysRepo.ts"
 import type { Kept } from "./ActionKeysRepo.ts"
 import { CurrentActor } from "./Identity.ts"
 import { KeyedBy } from "./Keyed.ts"
@@ -171,6 +172,23 @@ export const keyed = <S extends Schema.Top & { readonly Type: Brand.Brand<"KeptO
     const done = Effect.flatMap(run, (value) => Effect.orDie(encoded(value)))
     const keys = yield* ActionKeys
     const result = Option.isNone(key) ? yield* done : yield* keys.once(key.value, action._tag, done)
+
+    return yield* Effect.orDie(decoded(result))
+  })
+}
+
+export const keyedStep = <S extends Schema.Top>(action: string, schema: S) => {
+  const codec = Schema.fromJsonString(Schema.toCodecJson(schema))
+  const encoded = Schema.encodeUnknownEffect(codec)
+  const decoded = Schema.decodeEffect(codec)
+
+  return Effect.fnUntraced(function* <E, R>(
+    step: { readonly key: ActionKey; readonly name: string },
+    run: Effect.Effect<S["Type"], E, R>
+  ) {
+    const keys = yield* ActionKeys
+    const done = Effect.flatMap(run, (value) => Effect.orDie(encoded(value)))
+    const result = yield* keys.once(stepOf(step.key, step.name), action, done)
 
     return yield* Effect.orDie(decoded(result))
   })

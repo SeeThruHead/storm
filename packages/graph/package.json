@@ -13,6 +13,7 @@
     "test": "bun --bun vitest run",
     "test:related": "bun --bun vitest related --run",
     "test:tear": "tear test src/tear --runs 50 --schedule pct",
+    "tear": "tear",
     "check": "bun run format && bun run lint && bun run typecheck && bun run test"
   },
   "dependencies": {

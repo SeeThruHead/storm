@@ -22,7 +22,8 @@ import type { Mapping } from "./Definition.ts"
 import { Edit, applyAll } from "./Edit.ts"
 import type { EditRefused } from "./Edit.ts"
 import { Flow } from "./Flow.ts"
-import { Graph } from "./Graph.ts"
+import { everyTime, Graph } from "./Graph.ts"
+import type { EachEdge } from "./Graph.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { NotAWindow, Unconnected, hopName, signedBy } from "./NodeKind.ts"
 import { markedEvent, recordedEvent, taxonomyOf } from "./Taxonomy.ts"
@@ -366,7 +367,12 @@ export const layer = Layer.effect(
       )
     })
 
-    const sendFromWindow = Effect.fn("Graph.sendFromWindow")(function* (window: NodeName, text: string, sender: Actor) {
+    const sendFromWindow = Effect.fn("Graph.sendFromWindow")(function* <E = never, R = never>(
+      window: NodeName,
+      text: string,
+      sender: Actor,
+      eachEdge: EachEdge<E, R> = everyTime
+    ) {
       const definition = yield* SubscriptionRef.get(current)
 
       if (!isWindowAt(definition, window)) return yield* new NotAWindow({ node: window })
@@ -374,7 +380,7 @@ export const layer = Layer.effect(
 
       if (!Arr.isReadonlyArrayNonEmpty(outward)) return yield* new Unconnected({ window })
       yield* dawdle(text)
-      const sent = yield* Effect.forEach(outward, (hop) => letter(window, hop, text, sender))
+      const sent = yield* Effect.forEach(outward, (hop) => eachEdge(hop, letter(window, hop, text, sender)))
       yield* Effect.forEach(sent, (message) => Effect.forkIn(passOn(definition, message), scope))
 
       return sent

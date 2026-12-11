@@ -4,6 +4,7 @@ import * as Once from "@storm/framework/Once.ts"
 import { GraphActions, MarkEvent, SendFromWindow } from "./Actions.ts"
 import { Graph } from "./Graph.ts"
 import * as Structure from "./Structure.ts"
+import { edgesOnce } from "./WindowEdges.ts"
 
 export const handlers = GraphActions.toLayer(
   Effect.gen(function* () {
@@ -31,7 +32,7 @@ export const handlers = GraphActions.toLayer(
         sentOnce(
           request,
           Effect.flatMap(Effect.service(CurrentActor), (sender) =>
-            graph.sendFromWindow(request.window, request.text, sender)
+            graph.sendFromWindow(request.window, request.text, sender, edgesOnce(request.key))
           )
         ),
       GetTaxonomy: () => graph.taxonomy,

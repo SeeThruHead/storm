@@ -4,7 +4,13 @@ import { ActionKey, MarkId } from "@storm/kernel/Ids.ts"
 import { Context, DateTime, Effect, HashMap, Layer, type Option, Ref, Schema } from "effect"
 import { Migrator, SqlClient, SqlSchema } from "effect/sql"
 
-export const OnceKey = Schema.Union([ActionKey, MarkId])
+export const StepKey = Schema.String.check(Schema.isPattern(/^[0-9a-f-]{36}\/.+$/)).pipe(Schema.brand("StepKey"))
+
+export type StepKey = typeof StepKey.Type
+
+export const stepOf = (key: ActionKey, step: string): StepKey => StepKey.make(`${key}/${step}`)
+
+export const OnceKey = Schema.Union([ActionKey, MarkId, StepKey])
 
 export type OnceKey = typeof OnceKey.Type
 

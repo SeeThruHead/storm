@@ -21,6 +21,7 @@ import * as MailboxRepo from "../MailboxRepo.ts"
 import { NodeKinds, room } from "../NodeKind.ts"
 import type { Behaviour, Message } from "../NodeKind.ts"
 import * as Runtime from "../Runtime.ts"
+import { edgesOnce } from "../WindowEdges.ts"
 
 export type Received = ReadonlyArray<{ readonly to: string; readonly text: string }>
 
@@ -106,10 +107,14 @@ const sentOnce = Once.keyed(SendFromWindow)
 
 export const keyNumbered = (n: number) => `0190a000-0000-7000-8000-${String(n).padStart(12, "0")}`
 
+const actionKey = Schema.decodeSync(ActionKey)
+
 export const sendFromWindow = (request: { readonly text: string; readonly key: string }) =>
   sentOnce(
-    { window, text: request.text, key: Schema.decodeSync(ActionKey)(request.key) },
-    Effect.flatMap(Effect.service(Graph), (graph) => graph.sendFromWindow(window, request.text, owner))
+    { window, text: request.text, key: actionKey(request.key) },
+    Effect.flatMap(Effect.service(Graph), (graph) =>
+      graph.sendFromWindow(window, request.text, owner, edgesOnce(actionKey(request.key)))
+    )
   ).pipe(
     Effect.provideService(CurrentActor, owner),
     Effect.match({ onSuccess: () => "sent", onFailure: (error) => error._tag })

@@ -10,7 +10,8 @@ import { EditRefused } from "./Edit.ts"
 import type { Edit } from "./Edit.ts"
 import { Flow, isFlow } from "./Flow.ts"
 import { encodeMappingSet, mappingOf, mappingSetKind } from "./GraphFacts.ts"
-import { Graph } from "./Graph.ts"
+import { everyTime, Graph } from "./Graph.ts"
+import type { EachEdge } from "./Graph.ts"
 import * as NodeEntity from "./NodeEntity.ts"
 import { Network, nodeName } from "./Network.ts"
 import { Leases } from "./Leases.ts"
@@ -113,10 +114,11 @@ const live = (options: Options) =>
       const names = yield* Effect.forEach(Object.keys(current.nodes), nodeName)
       yield* Effect.forEach(names, network.wake)
 
-      const sendFromWindow = Effect.fn("Graph.sendFromWindow")(function* (
+      const sendFromWindow = Effect.fn("Graph.sendFromWindow")(function* <E = never, R = never>(
         window: NodeName,
         text: string,
-        sender: Actor
+        sender: Actor,
+        eachEdge: EachEdge<E, R> = everyTime
       ) {
         const context = network.contextFor(window)
         const node = yield* context.node
@@ -126,7 +128,7 @@ const live = (options: Options) =>
 
         if (!Arr.isReadonlyArrayNonEmpty(outlets)) return yield* new Unconnected({ window })
 
-        return yield* Effect.forEach(outlets, (outlet) => outlet.send(text, sender))
+        return yield* Effect.forEach(outlets, (outlet) => eachEdge(outlet, outlet.send(text, sender)))
       })
 
       const sendFromWindowTo = Effect.fn("Graph.sendFromWindowTo")(function* (
