@@ -3,8 +3,17 @@ import { NodeName, TerminalId, generateId } from "@storm/kernel/Ids.ts"
 import type { NodeName as NodeNameType, TerminalId as TerminalIdType } from "@storm/kernel/Ids.ts"
 import { Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef, SynchronizedRef } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { Terminal, TerminalExited, TerminalNotFound, TerminalStartFailed, lastBytes, stripAnsi } from "./Terminal.ts"
-import type { InputOrder as TerminalInputOrder, TerminalChunk, TerminalSize } from "./Terminal.ts"
+import {
+  Terminal,
+  TerminalChunk,
+  TerminalExited,
+  TerminalNotFound,
+  TerminalStartFailed,
+  TerminalState,
+  lastBytes,
+  stripAnsi
+} from "./Terminal.ts"
+import type { InputOrder as TerminalInputOrder, TerminalSize } from "./Terminal.ts"
 import * as InputOrder from "./InputOrder.ts"
 import { Terminals } from "./Terminals.ts"
 import type { StartRequest } from "./Terminals.ts"
@@ -61,9 +70,11 @@ const terminalOf = Effect.fnUntraced(function* (node: string, request: StartRequ
     cwd: request.cwd ?? home,
     command,
     size: request.size,
-    state: { _tag: "Running" }
+    state: TerminalState.cases.Running.make({})
   }).pipe(Effect.orDie)
 })
+
+const isExited = TerminalState.isAnyOf(["Exited"])
 
 const whole = (output: ReadonlyArray<Uint8Array>): Uint8Array => lastBytes(output, Number.MAX_SAFE_INTEGER)
 
@@ -71,11 +82,12 @@ const sizeOf = (output: ReadonlyArray<Uint8Array>): number => output.reduce((tot
 
 const chunksSince = (seen: Seen, kept: Kept): readonly [Seen, ReadonlyArray<TerminalChunk>] => {
   const fresh = lastBytes(kept.output, sizeOf(kept.output) - seen.bytes)
-  const output: ReadonlyArray<TerminalChunk> = fresh.length > 0 ? [{ _tag: "Output", bytes: fresh }] : []
+  const output: ReadonlyArray<TerminalChunk> =
+    fresh.length > 0 ? [TerminalChunk.cases.Output.make({ bytes: fresh })] : []
   const state = kept.terminal.state
-  const exit: ReadonlyArray<TerminalChunk> = state._tag === "Exited" && !seen.exited ? [state] : []
+  const exit: ReadonlyArray<TerminalChunk> = [state].filter(isExited).filter(() => !seen.exited)
 
-  return [{ bytes: sizeOf(kept.output), exited: state._tag === "Exited" }, [...output, ...exit]]
+  return [{ bytes: sizeOf(kept.output), exited: isExited(state) }, [...output, ...exit]]
 }
 
 export const layer = Layer.effect(
@@ -149,7 +161,7 @@ export const layer = Layer.effect(
 
     const running = Effect.fnUntraced(function* (id: TerminalIdType) {
       const entry = yield* find(id)
-      if (entry.terminal.state._tag !== "Exited") return
+      if (!isExited(entry.terminal.state)) return
       return yield* new TerminalExited({
         terminal: id,
         code: entry.terminal.state.code,
@@ -177,9 +189,9 @@ export const layer = Layer.effect(
 
     const stop = Effect.fn("Terminals.stop")(function* (id: TerminalIdType) {
       yield* change(id, (entry) =>
-        entry.terminal.state._tag === "Exited"
+        isExited(entry.terminal.state)
           ? entry
-          : { ...entry, terminal: { ...entry.terminal, state: { _tag: "Exited", code: stoppedCode } } }
+          : { ...entry, terminal: { ...entry.terminal, state: TerminalState.cases.Exited.make({ code: stoppedCode }) } }
       )
     })
 
@@ -192,14 +204,14 @@ export const layer = Layer.effect(
     const attach = (id: TerminalIdType) =>
       Stream.unwrap(
         Effect.map(find(id), (entry) => {
-          const scrollback: TerminalChunk = { _tag: "Scrollback", bytes: whole(entry.output) }
+          const scrollback = TerminalChunk.cases.Scrollback.make({ bytes: whole(entry.output) })
           const since: Seen = { bytes: sizeOf(entry.output), exited: false }
           const live = SubscriptionRef.changes(kept).pipe(
             Stream.map((all) => all[id] ?? entry),
             Stream.mapAccum(() => since, chunksSince)
           )
 
-          return Stream.concat(Stream.make(scrollback), live).pipe(Stream.takeUntil((chunk) => chunk._tag === "Exited"))
+          return Stream.concat(Stream.make(scrollback), live).pipe(Stream.takeUntil(TerminalChunk.isAnyOf(["Exited"])))
         })
       )
 

@@ -15,13 +15,13 @@ import {
   Stream
 } from "effect"
 import { SecureRandom } from "effect/crypto"
-import type { TranscriptEntry } from "../Session.ts"
+import { TranscriptEntry } from "../Session.ts"
 import type { Terminals } from "../Terminals.ts"
 import type { Human } from "./Human.ts"
 import { withGuidance } from "./Records.ts"
 import type { Recorder } from "./Records.ts"
 import { type Outlet, handledTools } from "./AgentTools.ts"
-import { ClaudeCode, type ClaudeSessionId, type HarnessEvent } from "./ClaudeCode.ts"
+import { ClaudeCode, type ClaudeSessionId, HarnessEvent, type ToolInput } from "./ClaudeCode.ts"
 import * as McpBridge from "./McpBridge.ts"
 import * as Turns from "./Turns.ts"
 
@@ -107,29 +107,25 @@ const saidOf = (letter: Letter, again: boolean): Turns.Said => ({
 
 const userTurn = (letter: Letter, again: boolean) =>
   stamp.pipe(
-    Effect.map((entry): TranscriptEntry => ({
-      _tag: "UserTurn",
-      ...entry,
-      text: Turns.userText(saidOf(letter, again))
-    }))
+    Effect.map((entry) =>
+      TranscriptEntry.cases.UserTurn.make({ ...entry, text: Turns.userText(saidOf(letter, again)) })
+    )
   )
 
-const toolCall = (tool: string, input: unknown, sent: Option.Option<MessageId> = Option.none()) =>
+const toolCall = (tool: string, input: ToolInput, sent: Option.Option<MessageId> = Option.none()) =>
   Effect.all([stamp, encodeJson(input).pipe(Effect.orDie)]).pipe(
-    Effect.map(([entry, summary]): TranscriptEntry => ({
-      _tag: "ToolCall",
-      ...entry,
-      tool: Turns.toolName(tool),
-      summary,
-      ...Option.match(sent, { onNone: () => ({}), onSome: (message) => ({ message }) })
-    }))
+    Effect.map(([entry, summary]) =>
+      TranscriptEntry.cases.ToolCall.make({
+        ...entry,
+        tool: Turns.toolName(tool),
+        summary,
+        ...Option.match(sent, { onNone: () => ({}), onSome: (message) => ({ message }) })
+      })
+    )
   )
 
 const agentTurn = (text: string) =>
-  stamp.pipe(Effect.map((entry): TranscriptEntry => ({ _tag: "AgentTurn", ...entry, text })))
-
-const endedBecause = (exit: Exit.Exit<void, unknown>) =>
-  Exit.isSuccess(exit) ? "The Claude session ended." : Cause.pretty(exit.cause)
+  stamp.pipe(Effect.map((entry) => TranscriptEntry.cases.AgentTurn.make({ ...entry, text })))
 
 const workdirOf = (spec: AgentSpec) => (spec.workdir === undefined ? {} : { workdir: spec.workdir })
 
@@ -172,7 +168,7 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
 
   const isOutlet = (tool: string) => Effect.map(Ref.get(outletNames), (names) => names.includes(Turns.toolName(tool)))
 
-  const called = (tool: string, input: unknown) =>
+  const called = (tool: string, input: ToolInput) =>
     Effect.flatMap(isOutlet(tool), (outlet) => (outlet ? Effect.void : publish(toolCall(tool, input))))
 
   const settleTurn = (failed: boolean) => (done: Deferred.Deferred<void, TurnFailed>) =>
@@ -185,13 +181,13 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
       Effect.flatMap(Option.match({ onNone: () => Effect.succeed(false), onSome: settleTurn(failed) }))
     )
 
-  const record = Effect.fnUntraced(function* (event: HarnessEvent) {
-    if (event._tag === "Started") return yield* ledger.recordSession(spec.name, event.session)
-    if (event._tag === "Said") return yield* publish(agentTurn(event.text))
-    if (event._tag === "Called") return yield* called(event.tool, event.input)
-
-    return yield* turnEnded(event.failed)
-  })
+  const record = (event: HarnessEvent) =>
+    HarnessEvent.$match(event, {
+      Started: (started) => ledger.recordSession(spec.name, started.session),
+      Said: (said) => publish(agentTurn(said.text)),
+      Called: (call) => called(call.tool, call.input),
+      Finished: (finished) => turnEnded(finished.failed)
+    })
 
   const begin = Effect.fnUntraced(function* (pending: Pending) {
     const last = yield* ledger.lastLetter(spec.name)
@@ -212,7 +208,10 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
   yield* claude.open({ resume, brief: withGuidance(spec.brief), tools: server, prompts, ...workdirOf(spec) }).pipe(
     Stream.runForEach(record),
     Effect.exit,
-    Effect.flatMap((exit) => Deferred.fail(ended, new TurnFailed({ agent: spec.name, message: endedBecause(exit) }))),
+    Effect.flatMap((exit) => {
+      const message = Exit.isSuccess(exit) ? "The Claude session ended." : Cause.pretty(exit.cause)
+      return Deferred.fail(ended, new TurnFailed({ agent: spec.name, message }))
+    }),
     Effect.forkScoped
   )
 

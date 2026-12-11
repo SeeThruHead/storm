@@ -1,14 +1,17 @@
 import { EntryId, generateId } from "@storm/kernel/Ids.ts"
-import { Duration, Effect, FileSystem, Option, Path, Schedule, Schema, Stream } from "effect"
+import { Data, Duration, Effect, FileSystem, Option, Path, Schedule, Schema, Stream } from "effect"
 import type { DateTime } from "effect"
 import type { TranscriptEntry } from "../Session.ts"
 import type { ClaudeSessionId } from "./ClaudeCode.ts"
 import * as Turns from "./Turns.ts"
 
-export type Draft =
-  | { readonly _tag: "UserTurn"; readonly at: DateTime.Utc; readonly text: string }
-  | { readonly _tag: "AgentTurn"; readonly at: DateTime.Utc; readonly text: string }
-  | { readonly _tag: "ToolCall"; readonly at: DateTime.Utc; readonly tool: string; readonly summary: string }
+export type Draft = Data.TaggedEnum<{
+  UserTurn: { readonly at: DateTime.Utc; readonly text: string }
+  AgentTurn: { readonly at: DateTime.Utc; readonly text: string }
+  ToolCall: { readonly at: DateTime.Utc; readonly tool: string; readonly summary: string }
+}>
+
+export const Draft = Data.taggedEnum<Draft>()
 
 const TextBlock = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })
 const ToolUseBlock = Schema.Struct({ type: Schema.Literal("tool_use"), name: Schema.String, input: Schema.Unknown })
@@ -50,17 +53,17 @@ const userText = (text: string): string =>
 const fromUserBlock =
   (at: DateTime.Utc) =>
   (block: Block): ReadonlyArray<Draft> =>
-    isText(block) && spoken(block.text) ? [{ _tag: "UserTurn", at, text: userText(block.text) }] : []
+    isText(block) && spoken(block.text) ? [Draft.UserTurn({ at, text: userText(block.text) })] : []
 
 const fromAssistantBlock =
   (at: DateTime.Utc) =>
   (block: Block): ReadonlyArray<Draft> => {
-    if (isText(block)) return spoken(block.text) ? [{ _tag: "AgentTurn", at, text: block.text }] : []
+    if (isText(block)) return spoken(block.text) ? [Draft.AgentTurn({ at, text: block.text })] : []
     if (!isToolUse(block)) return []
 
     const summary = Option.getOrElse(writeJson(block.input), () => "{}")
 
-    return [{ _tag: "ToolCall", at, tool: Turns.toolName(block.name), summary }]
+    return [Draft.ToolCall({ at, tool: Turns.toolName(block.name), summary })]
   }
 
 const fromLine = (line: Line): ReadonlyArray<Draft> => {
@@ -69,7 +72,7 @@ const fromLine = (line: Line): ReadonlyArray<Draft> => {
   if (typeof line.message.content !== "string") return line.message.content.flatMap(fromUserBlock(line.timestamp))
 
   return spoken(line.message.content)
-    ? [{ _tag: "UserTurn", at: line.timestamp, text: userText(line.message.content) }]
+    ? [Draft.UserTurn({ at: line.timestamp, text: userText(line.message.content) })]
     : []
 }
 

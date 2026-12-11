@@ -10,6 +10,7 @@ import {
   Option,
   Path,
   PlatformError,
+  Predicate,
   Ref,
   Schedule,
   Schema,
@@ -17,8 +18,8 @@ import {
 } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, HttpClient } from "effect/http"
-import { InputSeq } from "../Terminal.ts"
-import type { InputOrder, InputOutOfOrder, TerminalChunk, TerminalExited, TerminalNotFound } from "../Terminal.ts"
+import { InputSeq, TerminalChunk } from "../Terminal.ts"
+import type { InputOrder, InputOutOfOrder, TerminalExited, TerminalNotFound } from "../Terminal.ts"
 import { Terminals } from "../Terminals.ts"
 import * as Typing from "../Typing.ts"
 import * as Restore from "./Restore.ts"
@@ -94,7 +95,7 @@ const withRestarts = <A, E>(
   )
 const contains = (haystack: Uint8Array, needle: Uint8Array) => Buffer.from(haystack).includes(Buffer.from(needle))
 
-const bytesOf = (chunk: TerminalChunk) => (chunk._tag === "Exited" ? new Uint8Array(0) : chunk.bytes)
+const bytesOf = (chunk: TerminalChunk) => (TerminalChunk.isAnyOf(["Exited"])(chunk) ? new Uint8Array(0) : chunk.bytes)
 
 const allBytes = (chunks: ReadonlyArray<TerminalChunk>) => Bytes.concat(chunks.map(bytesOf))
 
@@ -684,7 +685,7 @@ describe("typing into a terminal in order", () => {
         const seen = yield* attachUntil(terminal.id, ">")
 
         assert.deepStrictEqual(
-          gap._tag === "InputOutOfOrder" ? Option.some(gap.expected) : Option.none(),
+          Predicate.isTagged(gap, "InputOutOfOrder") ? Option.some(gap.expected) : Option.none(),
           Option.some(1)
         )
         assert.strictEqual(lineEchoed(seen), "abc")

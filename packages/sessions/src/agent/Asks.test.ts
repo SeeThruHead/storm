@@ -1,3 +1,4 @@
+import { TranscriptEntry } from "../Session.ts"
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { EntryId, NodeName } from "@storm/kernel/Ids.ts"
@@ -49,7 +50,7 @@ const scratch = FileSystem.FileSystem.use((fs) => fs.makeTempDirectoryScoped())
 const firstAsk = (agent: NodeName) =>
   Effect.flatMap(Effect.service(Asks), (asks) =>
     asks.entries(agent).pipe(
-      Stream.filter((entry) => entry._tag === "Question" || entry._tag === "SecretAsked"),
+      Stream.filter((entry) => TranscriptEntry.isAnyOf(["Question", "SecretAsked"])(entry)),
       Stream.runHead,
       Effect.flatMap(Effect.fromOption),
       Effect.orDie

@@ -5,7 +5,7 @@ import { Duration, Effect, Fiber, Layer, Redacted, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { TestClock } from "effect/testing"
 import * as Fake from "./Fake.ts"
-import { isRunning } from "./Session.ts"
+import { TranscriptEntry, isRunning } from "./Session.ts"
 import type { Status } from "./Session.ts"
 import { Sessions } from "./Sessions.ts"
 
@@ -109,24 +109,25 @@ describe("the Sessions fake", () => {
       const sessions = yield* Sessions
       const session = yield* currentSession("storm-pm")
       const seeded = yield* sessions.transcript(session).pipe(
-        Stream.takeUntil((entry) => entry._tag === "SecretAsked"),
+        Stream.takeUntil((entry) => TranscriptEntry.isAnyOf(["SecretAsked"])(entry)),
         Stream.runCollect
       )
       const question =
-        Array.from(seeded).find((entry) => entry._tag === "Question")?.id ?? (yield* Effect.die("no question"))
+        Array.from(seeded).find((entry) => TranscriptEntry.isAnyOf(["Question"])(entry))?.id ??
+        (yield* Effect.die("no question"))
 
       yield* sessions.answer(session, question, "The composer", owner)
       const again = yield* Effect.flip(sessions.answer(session, question, "The message rail", owner))
       const unknown = yield* Effect.flip(sessions.answer(session, EntryId.make(session), "Either", owner))
       const answered = yield* sessions.transcript(session).pipe(
-        Stream.takeUntil((entry) => entry._tag === "Answered"),
+        Stream.takeUntil((entry) => TranscriptEntry.isAnyOf(["Answered"])(entry)),
         Stream.runCollect
       )
 
       assert.strictEqual(again._tag, "AlreadyAnswered")
       assert.strictEqual(unknown._tag, "NoSuchQuestion")
       assert.deepStrictEqual(
-        Array.from(answered).flatMap((entry) => (entry._tag === "Answered" ? [entry.answer] : [])),
+        Array.from(answered).flatMap((entry) => (TranscriptEntry.isAnyOf(["Answered"])(entry) ? [entry.answer] : [])),
         ["The composer"]
       )
     }).pipe(Effect.provide(fake))
@@ -137,21 +138,26 @@ describe("the Sessions fake", () => {
       const sessions = yield* Sessions
       const session = yield* currentSession("storm-pm")
       const seeded = yield* sessions.transcript(session).pipe(
-        Stream.takeUntil((entry) => entry._tag === "SecretAsked"),
+        Stream.takeUntil((entry) => TranscriptEntry.isAnyOf(["SecretAsked"])(entry)),
         Stream.runCollect
       )
       const request =
-        Array.from(seeded).find((entry) => entry._tag === "SecretAsked")?.id ?? (yield* Effect.die("no ask"))
+        Array.from(seeded).find((entry) => TranscriptEntry.isAnyOf(["SecretAsked"])(entry))?.id ??
+        (yield* Effect.die("no ask"))
 
       yield* sessions.storeSecret(session, request, Redacted.make("token-value-77"), owner)
       const again = yield* Effect.flip(sessions.storeSecret(session, request, Redacted.make("token-value-77"), owner))
       const stored = yield* sessions.transcript(session).pipe(
-        Stream.takeUntil((entry) => entry._tag === "SecretStored"),
+        Stream.takeUntil((entry) => TranscriptEntry.isAnyOf(["SecretStored"])(entry)),
         Stream.runCollect
       )
 
       assert.strictEqual(again._tag, "AlreadyAnswered")
-      assert.isTrue(Array.from(stored).some((entry) => entry._tag === "SecretStored" && entry.request === request))
+      assert.isTrue(
+        Array.from(stored).some(
+          (entry) => TranscriptEntry.isAnyOf(["SecretStored"])(entry) && entry.request === request
+        )
+      )
       assert.notInclude(JSON.stringify(Array.from(stored)), "token-value-77")
     }).pipe(Effect.provide(fake))
   )

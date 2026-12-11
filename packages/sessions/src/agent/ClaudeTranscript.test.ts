@@ -20,7 +20,7 @@ const shown = (entry: {
   readonly text?: string
   readonly tool?: string
   readonly summary?: string
-}) => (entry._tag === "ToolCall" ? `${entry.tool} ${entry.summary}` : `${entry._tag} ${entry.text}`)
+}) => (entry.tool === undefined ? `${entry._tag} ${entry.text}` : `${entry.tool} ${entry.summary}`)
 
 const expected = [
   "UserTurn storm-window: Hi storm-pm, this is a test from the deploy. Reply with one short sentence saying you can hear me.",

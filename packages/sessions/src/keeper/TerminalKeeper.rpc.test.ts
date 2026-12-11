@@ -1,3 +1,4 @@
+import { TerminalChunk } from "../Terminal.ts"
 import { ActionKeys } from "@storm/framework/Once.ts"
 import { BunServices } from "@effect/platform-bun"
 import { assert, layer } from "@effect/vitest"
@@ -5,7 +6,6 @@ import { client, serve } from "@storm/framework/Server.testing.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Bytes, Config, Effect, FileSystem, Layer, Option, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
-import type { TerminalChunk } from "../Terminal.ts"
 import { TerminalActions } from "../TerminalActions.ts"
 import { handlers } from "../TerminalHandlers.ts"
 import * as TerminalKeeper from "./TerminalKeeper.ts"
@@ -32,7 +32,7 @@ const served = serve(TerminalActions, handlers.pipe(Layer.provide([keeper, Actio
 
 const contains = (haystack: Uint8Array, needle: Uint8Array) => Buffer.from(haystack).includes(Buffer.from(needle))
 
-const bytesOf = (chunk: TerminalChunk) => (chunk._tag === "Exited" ? new Uint8Array(0) : chunk.bytes)
+const bytesOf = (chunk: TerminalChunk) => (TerminalChunk.isAnyOf(["Exited"])(chunk) ? new Uint8Array(0) : chunk.bytes)
 
 const untilSeen = <E>(chunks: Stream.Stream<TerminalChunk, E>, needle: Uint8Array) =>
   chunks.pipe(

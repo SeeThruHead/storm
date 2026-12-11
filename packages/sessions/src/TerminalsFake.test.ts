@@ -1,9 +1,9 @@
+import { TerminalChunk } from "./Terminal.ts"
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Effect, Fiber, Layer, Option, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { TestClock } from "effect/testing"
-import type { TerminalChunk } from "./Terminal.ts"
 import { Terminals } from "./Terminals.ts"
 import * as Fake from "./TerminalsFake.ts"
 
@@ -12,7 +12,7 @@ const fake = Fake.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))
 const decoder = new TextDecoder()
 
 const shown = (chunk: TerminalChunk): string =>
-  chunk._tag === "Exited" ? `[exit ${chunk.code}]` : `${chunk._tag}: ${decoder.decode(chunk.bytes)}`
+  TerminalChunk.isAnyOf(["Exited"])(chunk) ? `[exit ${chunk.code}]` : `${chunk._tag}: ${decoder.decode(chunk.bytes)}`
 
 const terminalOf = Effect.fnUntraced(function* (owner: string) {
   const terminals = yield* Terminals

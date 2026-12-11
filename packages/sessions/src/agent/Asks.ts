@@ -61,7 +61,9 @@ export class AlreadySettled extends Schema.TaggedError<AlreadySettled, { readonl
   { ask: EntryId, message: Schema.String }
 ) {}
 
-export const AskEntry = Schema.Union([Question, Answered, SecretAsked, SecretStored, AskExpired])
+export const AskEntry = Schema.Union([Question, Answered, SecretAsked, SecretStored, AskExpired]).pipe(
+  Schema.toTaggedUnion("_tag")
+)
 export type AskEntry = typeof AskEntry.Type
 
 type QuestionEntry = typeof Question.Type
@@ -105,20 +107,20 @@ export const projection = Projection.make({
 })
 
 const settledAsk = (entry: AskEntry): Option.Option<EntryId> => {
-  if (entry._tag === "Answered") return Option.some(entry.question)
-  if (entry._tag === "SecretStored") return Option.some(entry.request)
+  if (AskEntry.isAnyOf(["Answered"])(entry)) return Option.some(entry.question)
+  if (AskEntry.isAnyOf(["SecretStored"])(entry)) return Option.some(entry.request)
 
   return Option.none()
 }
 
 const closedAsk = (entry: AskEntry): Option.Option<EntryId> =>
-  entry._tag === "AskExpired" ? Option.some(entry.ask) : settledAsk(entry)
+  AskEntry.isAnyOf(["AskExpired"])(entry) ? Option.some(entry.ask) : settledAsk(entry)
 
 const isSettled = (entries: ReadonlyArray<AskEntry>, ask: EntryId): boolean =>
   entries.some((entry) => Option.contains(settledAsk(entry), ask))
 
 const isAsking = (entry: AskEntry): entry is QuestionEntry | SecretEntry =>
-  entry._tag === "Question" || entry._tag === "SecretAsked"
+  AskEntry.isAnyOf(["Question", "SecretAsked"])(entry)
 
 export const stillOpen = (entries: ReadonlyArray<AskEntry>): ReadonlyArray<EntryId> =>
   entries
@@ -127,10 +129,10 @@ export const stillOpen = (entries: ReadonlyArray<AskEntry>): ReadonlyArray<Entry
     .filter((ask) => !entries.some((entry) => Option.contains(closedAsk(entry), ask)))
 
 const questionIn = (entries: ReadonlyArray<AskEntry>, ask: EntryId) =>
-  Arr.findFirst(entries, (entry): entry is QuestionEntry => entry._tag === "Question" && entry.id === ask)
+  Arr.findFirst(entries, (entry): entry is QuestionEntry => AskEntry.isAnyOf(["Question"])(entry) && entry.id === ask)
 
 const requestIn = (entries: ReadonlyArray<AskEntry>, ask: EntryId) =>
-  Arr.findFirst(entries, (entry): entry is SecretEntry => entry._tag === "SecretAsked" && entry.id === ask)
+  Arr.findFirst(entries, (entry): entry is SecretEntry => AskEntry.isAnyOf(["SecretAsked"])(entry) && entry.id === ask)
 
 export const lateAnswer = (question: string, answer: string): string =>
   `Shane answered the question you asked earlier, "${question}": ${answer}`
@@ -175,11 +177,13 @@ export class Asks extends Context.Service<
 
 const openQuestions = (entries: ReadonlyArray<AskEntry>): ReadonlyArray<EntryId> => {
   const open = stillOpen(entries)
-  return entries.flatMap((entry) => (entry._tag === "Question" && open.includes(entry.id) ? [entry.id] : []))
+  return entries.flatMap((entry) =>
+    AskEntry.isAnyOf(["Question"])(entry) && open.includes(entry.id) ? [entry.id] : []
+  )
 }
 
 const isAnsweredBy = (entries: ReadonlyArray<AskEntry>, letter: MessageId): boolean =>
-  entries.some((entry) => entry._tag === "Answered" && entry.letter === letter)
+  entries.some((entry) => AskEntry.isAnyOf(["Answered"])(entry) && entry.letter === letter)
 
 export const layer = Layer.effect(
   Asks,
@@ -211,7 +215,7 @@ export const layer = Layer.effect(
     )
     const expired = yield* Effect.forEach(expiring, ({ agent, ask }) =>
       stamp.pipe(
-        Effect.map((made): AskEntry => ({ _tag: "AskExpired", ...made, ask })),
+        Effect.map((made) => AskEntry.cases.AskExpired.make({ ...made, ask })),
         Effect.tap((entry) => append(agent, entry)),
         Effect.map((entry) => ({ agent, entry }))
       )
@@ -239,7 +243,11 @@ export const layer = Layer.effect(
       const made = yield* stamp
       const answered = yield* Deferred.make<string>()
 
-      return yield* awaiting(made.id, answered, record(agent, { _tag: "Question", ...made, question, options }))
+      return yield* awaiting(
+        made.id,
+        answered,
+        record(agent, AskEntry.cases.Question.make({ ...made, question, options }))
+      )
     })
 
     const askSecret = Effect.fn("Asks.askSecret")(function* (agent: NodeName, name: SecretName, reason: string) {
@@ -247,7 +255,11 @@ export const layer = Layer.effect(
       const stored = yield* Deferred.make<string>()
       const path = secrets.path(agent, name)
 
-      return yield* awaiting(made.id, stored, record(agent, { _tag: "SecretAsked", ...made, name, reason, path }))
+      return yield* awaiting(
+        made.id,
+        stored,
+        record(agent, AskEntry.cases.SecretAsked.make({ ...made, name, reason, path }))
+      )
     })
 
     const answer = Effect.fn("Asks.answer")(function* (agent: NodeName, pending: EntryId, text: string) {
@@ -260,7 +272,7 @@ export const layer = Layer.effect(
       if (Option.isNone(waiter)) yield* sendLate(agent, lateAnswer(question.question, text))
       const made = yield* stamp
 
-      yield* record(agent, { _tag: "Answered", ...made, question: pending, answer: text })
+      yield* record(agent, AskEntry.cases.Answered.make({ ...made, question: pending, answer: text }))
       yield* Option.match(waiter, { onNone: () => Effect.void, onSome: (held) => Deferred.succeed(held, text) })
     }, lock.withPermits(1))
 
@@ -277,7 +289,7 @@ export const layer = Layer.effect(
       if (Option.isNone(waiter)) yield* sendLate(agent, lateSecret(name, request.path))
       const made = yield* stamp
 
-      yield* record(agent, { _tag: "SecretStored", ...made, request: pending })
+      yield* record(agent, AskEntry.cases.SecretStored.make({ ...made, request: pending }))
       yield* Option.match(waiter, {
         onNone: () => Effect.void,
         onSome: (held) => Deferred.succeed(held, request.path)
@@ -305,7 +317,7 @@ export const layer = Layer.effect(
       if (held === undefined) return false
       const made = yield* stamp
 
-      yield* record(agent, { _tag: "Answered", ...made, question: held.question, answer: text, letter })
+      yield* record(agent, AskEntry.cases.Answered.make({ ...made, question: held.question, answer: text, letter }))
       yield* Deferred.succeed(held.waiter, text)
       return true
     }, lock.withPermits(1))

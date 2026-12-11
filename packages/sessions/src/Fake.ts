@@ -352,18 +352,16 @@ type Built = {
 const settles =
   (ask: EntryIdType) =>
   (entry: TranscriptEntry): boolean => {
-    if (entry._tag === "Answered") return entry.question === ask
-    if (entry._tag === "SecretStored") return entry.request === ask
+    if (TranscriptEntry.isAnyOf(["Answered"])(entry)) return entry.question === ask
+    if (TranscriptEntry.isAnyOf(["SecretStored"])(entry)) return entry.request === ask
     return false
   }
 
 const settled = (entries: ReadonlyArray<TranscriptEntry>, ask: EntryIdType): boolean => entries.some(settles(ask))
 
-const entryOf = Effect.fnUntraced(function* (fields: object) {
-  const id = yield* generateId(EntryId)
+type Building = (id: EntryIdType) => TranscriptEntry
 
-  return yield* Schema.decodeUnknownEffect(TranscriptEntry)({ id, ...fields }).pipe(Effect.orDie)
-})
+const entryOf = (build: Building) => Effect.map(generateId(EntryId), build)
 
 const sessionOf = Effect.fnUntraced(function* (
   agent: string,
@@ -383,8 +381,12 @@ const sessionOf = Effect.fnUntraced(function* (
     outcome,
     turns
   }).pipe(Effect.orDie)
-  const asked = yield* entryOf({ _tag: "UserTurn", at: startedAt, text: prompt })
-  const answered = yield* entryOf({ _tag: "AgentTurn", at: startedAt, text: outcome })
+  const asked = yield* entryOf((entry) =>
+    TranscriptEntry.cases.UserTurn.make({ id: entry, at: startedAt, text: prompt })
+  )
+  const answered = yield* entryOf((entry) =>
+    TranscriptEntry.cases.AgentTurn.make({ id: entry, at: startedAt, text: outcome })
+  )
 
   const session: Built = { summary, transcript: [asked, answered] }
 
@@ -446,8 +448,8 @@ export const layer = Layer.effectContext(
     const transcripts = yield* SubscriptionRef.make<Readonly<Record<string, ReadonlyArray<TranscriptEntry>>>>(
       Object.fromEntries(built.map(({ summary, transcript }) => [summary.id, transcript]))
     )
-    const note = (session: SessionIdType, fields: object) =>
-      Effect.flatMap(Effect.provideService(entryOf(fields), SecureRandom.SecureRandom, random), (entry) =>
+    const note = (session: SessionIdType, build: Building) =>
+      Effect.flatMap(Effect.provideService(entryOf(build), SecureRandom.SecureRandom, random), (entry) =>
         SubscriptionRef.update(transcripts, (all) => ({ ...all, [session]: [...(all[session] ?? []), entry] }))
       )
 
@@ -466,7 +468,9 @@ export const layer = Layer.effectContext(
       Fake.step(
         Duration.seconds(12),
         Effect.flatMap(DateTime.now, (now) =>
-          note(workerThree, { _tag: "ToolCall", at: now, tool: "bash", summary: "bun run --cwd apps/storm dev" })
+          note(workerThree, (id) =>
+            TranscriptEntry.cases.ToolCall.make({ id, at: now, tool: "bash", summary: "bun run --cwd apps/storm dev" })
+          )
         )
       )
     ])
@@ -490,36 +494,47 @@ export const layer = Layer.effectContext(
     yield* Effect.forEach(newest === undefined ? [] : [newest], (session) =>
       Effect.forEach(
         [
-          {
-            _tag: "ToolCall",
-            at: asked,
-            tool: "tell_storm_lead",
-            summary: '{"text":"Take the chat screen after the rail"}'
-          },
-          { _tag: "UserTurn", at: asked, text: "storm-lead: On it, after the rail lands" },
-          {
-            _tag: "Question",
-            at: asked,
-            question: "Which should I build first, the message rail or the composer?",
-            options: ["The message rail", "The composer"]
-          },
-          {
-            _tag: "SecretAsked",
-            at: asked,
-            name: "Gitea token",
-            reason: "to open pull requests on Gitea as storm-pm",
-            path: "shared/gitea/storm-pm-token"
-          },
-          { _tag: "Image", at: asked, caption: "Chat screen sketch", src: chatSketch },
-          {
-            _tag: "ToolCall",
-            at: asked,
-            tool: "tell_storm_window",
-            summary: `{"text":"The rail goes first. Its plan's digest is ${planDigest}"}`
-          },
-          { _tag: "AgentTurn", at: asked, text: "I replied to storm-window with the plan's path." }
+          (id: EntryIdType) =>
+            TranscriptEntry.cases.ToolCall.make({
+              id,
+              at: asked,
+              tool: "tell_storm_lead",
+              summary: '{"text":"Take the chat screen after the rail"}'
+            }),
+          (id: EntryIdType) =>
+            TranscriptEntry.cases.UserTurn.make({ id, at: asked, text: "storm-lead: On it, after the rail lands" }),
+          (id: EntryIdType) =>
+            TranscriptEntry.cases.Question.make({
+              id,
+              at: asked,
+              question: "Which should I build first, the message rail or the composer?",
+              options: ["The message rail", "The composer"]
+            }),
+          (id: EntryIdType) =>
+            TranscriptEntry.cases.SecretAsked.make({
+              id,
+              at: asked,
+              name: "Gitea token",
+              reason: "to open pull requests on Gitea as storm-pm",
+              path: "shared/gitea/storm-pm-token"
+            }),
+          (id: EntryIdType) =>
+            TranscriptEntry.cases.Image.make({ id, at: asked, caption: "Chat screen sketch", src: chatSketch }),
+          (id: EntryIdType) =>
+            TranscriptEntry.cases.ToolCall.make({
+              id,
+              at: asked,
+              tool: "tell_storm_window",
+              summary: `{"text":"The rail goes first. Its plan's digest is ${planDigest}"}`
+            }),
+          (id: EntryIdType) =>
+            TranscriptEntry.cases.AgentTurn.make({
+              id,
+              at: asked,
+              text: "I replied to storm-window with the plan's path."
+            })
         ],
-        (fields) => note(session, fields),
+        (build) => note(session, build),
         { discard: true }
       )
     )
@@ -530,7 +545,7 @@ export const layer = Layer.effectContext(
       text: string
     ) {
       const entries = yield* known(session)
-      if (!entries.some((entry) => entry._tag === "Question" && entry.id === question)) {
+      if (!entries.some((entry) => TranscriptEntry.isAnyOf(["Question"])(entry) && entry.id === question)) {
         return yield* new NoSuchQuestion({
           session,
           question,
@@ -541,12 +556,12 @@ export const layer = Layer.effectContext(
         return yield* new AlreadyAnswered({ session, entry: question, message: `${question} is already answered.` })
       }
       const at = yield* DateTime.now
-      yield* note(session, { _tag: "Answered", at, question, answer: text })
+      yield* note(session, (id) => TranscriptEntry.cases.Answered.make({ id, at, question, answer: text }))
     })
 
     const storeSecret = Effect.fn("Sessions.storeSecret")(function* (session: SessionIdType, request: EntryIdType) {
       const entries = yield* known(session)
-      if (!entries.some((entry) => entry._tag === "SecretAsked" && entry.id === request)) {
+      if (!entries.some((entry) => TranscriptEntry.isAnyOf(["SecretAsked"])(entry) && entry.id === request)) {
         return yield* new NoSuchRequest({
           session,
           request,
@@ -557,19 +572,30 @@ export const layer = Layer.effectContext(
         return yield* new AlreadyAnswered({ session, entry: request, message: `${request} is already stored.` })
       }
       const at = yield* DateTime.now
-      yield* note(session, { _tag: "SecretStored", at, request })
+      yield* note(session, (id) => TranscriptEntry.cases.SecretStored.make({ id, at, request }))
     })
     const heard = (agent: NodeNameType, text: string) =>
       Option.match(Option.fromNullishOr(newestOf(agent)), {
         onNone: () => Effect.void,
-        onSome: (session) => Effect.flatMap(DateTime.now, (at) => note(session, { _tag: "UserTurn", at, text }))
+        onSome: (session) =>
+          Effect.flatMap(DateTime.now, (at) =>
+            note(session, (id) => TranscriptEntry.cases.UserTurn.make({ id, at, text }))
+          )
       })
     const told = (agent: NodeNameType, to: NodeNameType, text: string, message: MessageIdType) =>
       Option.match(Option.fromNullishOr(newestOf(agent)), {
         onNone: () => Effect.void,
         onSome: (session) =>
           Effect.flatMap(DateTime.now, (at) =>
-            note(session, { _tag: "ToolCall", at, tool: tellTool(to), summary: toldSummary({ text }), message })
+            note(session, (id) =>
+              TranscriptEntry.cases.ToolCall.make({
+                id,
+                at,
+                tool: tellTool(to),
+                summary: toldSummary({ text }),
+                message
+              })
+            )
           )
       })
     const sessions = Sessions.of({

@@ -26,12 +26,12 @@ import {
   type InputOrder as TerminalInputOrder,
   type Recent,
   Terminal,
-  type TerminalChunk,
+  TerminalChunk,
   TerminalExited,
   TerminalNotFound,
   type TerminalSize,
   TerminalStartFailed,
-  type TerminalState,
+  TerminalState,
   stripAnsi
 } from "../Terminal.ts"
 import { type Restoring, type StartRequest, Terminals } from "../Terminals.ts"
@@ -95,11 +95,13 @@ const noteLine = (note: string) => encoder.encode(`\r\n${note}\r\n`)
 
 const decoder = new TextDecoder()
 
-const isExited = (chunk: TerminalChunk) => chunk._tag === "Exited"
+const isExited = TerminalChunk.isAnyOf(["Exited"])
 
 const replayThenLive = (snapshot: Snapshot, live: Stream.Stream<TerminalChunk>): Stream.Stream<TerminalChunk> => {
-  const replay = Stream.succeed<TerminalChunk>({ _tag: "Scrollback", bytes: snapshot.scrollback.bytes })
-  if (snapshot.state._tag === "Exited") return Stream.concat(replay, Stream.succeed(snapshot.state))
+  const replay = Stream.succeed<TerminalChunk>(
+    TerminalChunk.cases.Scrollback.make({ bytes: snapshot.scrollback.bytes })
+  )
+  if (TerminalState.isAnyOf(["Exited"])(snapshot.state)) return Stream.concat(replay, Stream.succeed(snapshot.state))
 
   return Stream.concat(replay, live.pipe(Stream.takeUntil(isExited)))
 }
@@ -139,7 +141,7 @@ const planned = Effect.fnUntraced(function* (options: KeeperOptions, request: St
     cwd: request.cwd ?? options.home,
     command: runnable,
     size: request.size,
-    state: { _tag: "Running" }
+    state: TerminalState.cases.Running.make({})
   }).pipe(Effect.mapError(() => refusedStart(request.owner, "The terminal's name, title or folder is not valid.")))
 
   const plan: Plan = { terminal, command: runnable }
@@ -195,7 +197,7 @@ export const layer = (
           scrollback: Scrollback.append(snapshot.scrollback, bytes)
         })).pipe(
           Effect.flatMap((snapshot) => file.append(bytes, snapshot.scrollback)),
-          Effect.andThen(PubSub.publish(kept.live, { _tag: "Output", bytes })),
+          Effect.andThen(PubSub.publish(kept.live, TerminalChunk.cases.Output.make({ bytes }))),
           kept.lock.withPermit,
           Effect.andThen(noteActive(kept))
         )
@@ -225,15 +227,18 @@ export const layer = (
 
       const exitRecorded = Effect.fn("TerminalKeeper.exitRecorded")(function* (kept: Kept, code: number) {
         const { state } = yield* Ref.get(kept.recorded)
-        if (state._tag === "Stopped") return
-        yield* recordAs(kept, { _tag: "Exited", code })
+        if (Restore.RecordState.isAnyOf(["Stopped"])(state)) return
+        yield* recordAs(kept, Restore.RecordState.cases.Exited.make({ code }))
       })
 
       const finish = (kept: Kept, code: number) =>
         exitRecorded(kept, code).pipe(
           Effect.andThen(
-            Ref.update(kept.snapshot, (snapshot) => ({ ...snapshot, state: { _tag: "Exited" as const, code } })).pipe(
-              Effect.andThen(PubSub.publish(kept.live, { _tag: "Exited", code })),
+            Ref.update(kept.snapshot, (snapshot) => ({
+              ...snapshot,
+              state: TerminalState.cases.Exited.make({ code })
+            })).pipe(
+              Effect.andThen(PubSub.publish(kept.live, TerminalChunk.cases.Exited.make({ code }))),
               kept.lock.withPermit
             )
           ),
@@ -288,7 +293,7 @@ export const layer = (
           finished: yield* Deferred.make<number>(),
           inputs: yield* SynchronizedRef.make(InputOrder.nobodyYet),
           recorded: yield* Ref.make<Recorded>({
-            state: { _tag: "Running" },
+            state: Restore.RecordState.cases.Running.make({}),
             lastActive: now,
             writtenAt: now,
             folder: undefined
@@ -300,7 +305,7 @@ export const layer = (
           })
         }
 
-        yield* recordAs(kept, { _tag: "Running" })
+        yield* recordAs(kept, Restore.RecordState.cases.Running.make({}))
         yield* watch(kept, file).pipe(Effect.forkScoped)
 
         return kept
@@ -351,7 +356,7 @@ export const layer = (
       const running = Effect.fnUntraced(function* (id: TerminalId) {
         const kept = yield* find(id)
         const { state } = yield* Ref.get(kept.snapshot)
-        if (state._tag === "Exited") return yield* exited(id, state.code)
+        if (TerminalState.isAnyOf(["Exited"])(state)) return yield* exited(id, state.code)
 
         return kept
       })
@@ -391,7 +396,7 @@ export const layer = (
       const stop = Effect.fn("TerminalKeeper.stop")(function* (id: TerminalId) {
         const kept = yield* find(id)
 
-        yield* recordAs(kept, { _tag: "Stopped" })
+        yield* recordAs(kept, Restore.RecordState.cases.Stopped.make({}))
         yield* kept.pty.hangUp
         yield* Deferred.await(kept.finished)
         yield* Scope.close(kept.scope, Exit.void)

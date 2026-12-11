@@ -36,7 +36,11 @@
           "packages/lint/house-rules.ts",
           "apps/storm/src/client/shell/Sdk.ts",
           "apps/storm/src/client/shell/Component.ts",
-          "apps/storm/src/client/shell/Screens.ts"
+          "apps/storm/src/client/shell/Screens.ts",
+          "packages/sessions/src/agent/AgentSdk.ts",
+          "packages/sessions/src/agent/ClaudeCode.ts",
+          "packages/sessions/src/agent/McpBridge.ts",
+          "packages/sessions/src/agent/Recorded.ts"
         ]
       }
     ],
@@ -219,7 +223,6 @@
         "**/packages/framework/**",
         "**/packages/identity/**",
         "**/packages/inbox/**",
-        "**/packages/sessions/**",
         "**/packages/testing/**",
         "**/packages/timeline/**",
         "**/packages/work/**",

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
-import { type KeptRecord, RecordFile, freshNote, plan, restoredNote } from "./Restore.ts"
+import { RecordFile, RecordState, freshNote, plan, restoredNote, type KeptRecord } from "./Restore.ts"
 
 const Spec = Schema.Struct({
   program: Schema.Literals(["claude", "/usr/local/bin/claude", "codex", "bash"]),
@@ -44,7 +44,9 @@ describe("Restore.plan", () => {
     ({ specs }) => {
       const records = recordsOf(specs)
       const restored = plan(records).map((restore) => restore.record.terminal.id)
-      const running = records.filter((record) => record.state._tag === "Running").map((record) => record.terminal.id)
+      const running = records
+        .filter((record) => RecordState.isAnyOf(["Running"])(record.state))
+        .map((record) => record.terminal.id)
 
       assert.deepStrictEqual(restored, running)
     }

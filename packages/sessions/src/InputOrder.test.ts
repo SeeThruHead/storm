@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { InputWriter } from "@storm/kernel/Ids.ts"
 import { Option, Schema } from "effect"
-import { judged, nobodyYet, verdict } from "./InputOrder.ts"
-import type { Expected, Verdict } from "./InputOrder.ts"
+import { Verdict, judged, nobodyYet, verdict } from "./InputOrder.ts"
+import type { Expected } from "./InputOrder.ts"
 import { InputSeq } from "./Terminal.ts"
 
 const writer = InputWriter.make("019ad3a0-0000-7000-8000-0000000000aa")
@@ -20,8 +20,8 @@ const received = (holder: Holder, seq: number, text: string): Holder => {
 
   return {
     expected,
-    shell: found._tag === "Apply" ? holder.shell + text : holder.shell,
-    gaps: holder.gaps + (found._tag === "Gap" ? 1 : 0)
+    shell: Verdict.$is("Apply")(found) ? holder.shell + text : holder.shell,
+    gaps: holder.gaps + (Verdict.$is("Gap")(found) ? 1 : 0)
   }
 }
 

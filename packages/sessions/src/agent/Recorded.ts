@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
 import { Array as Arr, Effect, Layer, Option, Ref, Stream } from "effect"
-import { ClaudeCode, type HarnessEvent, HarnessFailed, type Opening, decode } from "./ClaudeCode.ts"
+import { ClaudeCode, HarnessEvent, HarnessFailed, type Opening, decode } from "./ClaudeCode.ts"
 
 export type Recording = ReadonlyArray<ReadonlyArray<unknown>>
 
@@ -27,7 +27,7 @@ const toolPrefix = (opening: Opening) => `mcp__${opening.tools.name}__`
 
 const runTool =
   (client: Client, prefix: string, results: Ref.Ref<ReadonlyArray<ToolResult>>) => (event: HarnessEvent) => {
-    if (event._tag !== "Called") return Effect.void
+    if (!HarnessEvent.$is("Called")(event)) return Effect.void
     if (!event.tool.startsWith(prefix)) return Effect.void
     const tool = event.tool.slice(prefix.length)
 

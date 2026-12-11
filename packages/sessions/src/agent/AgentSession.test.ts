@@ -1,3 +1,4 @@
+import { TranscriptEntry } from "../Session.ts"
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
@@ -98,7 +99,9 @@ describe("an agent node's Claude session", () => {
       yield* agent.take(letter("m-1", "Is step 2 done?"))
 
       const entries = yield* agent.transcript.pipe(Stream.take(4), Stream.runCollect)
-      const tells = entries.flatMap((entry) => (entry._tag === "ToolCall" ? [[entry.tool, entry.message]] : []))
+      const tells = entries.flatMap((entry) =>
+        TranscriptEntry.isAnyOf(["ToolCall"])(entry) ? [[entry.tool, entry.message]] : []
+      )
 
       assert.deepStrictEqual(tells, [["tell_lead", sentAs]])
     }).pipe(Effect.scoped, Effect.provide(services))

@@ -1,3 +1,4 @@
+import { TranscriptEntry } from "./Session.ts"
 import { ActionKeys } from "@storm/framework/Once.ts"
 import { assert, layer } from "@effect/vitest"
 import { client, serve } from "@storm/framework/Server.testing.ts"
@@ -35,13 +36,15 @@ layer(served)("Sessions over HTTP", (it) => {
       const past = yield* sessions.ListSessions({ agent: NodeName.make("storm-pm") })
       const session = past[0]?.id ?? (yield* Effect.die("no sessions"))
       const seeded = yield* sessions.WatchTranscript({ session }).pipe(
-        Stream.takeUntil((entry) => entry._tag === "SecretAsked"),
+        Stream.takeUntil((entry) => TranscriptEntry.isAnyOf(["SecretAsked"])(entry)),
         Stream.runCollect
       )
       const question =
-        Array.from(seeded).find((entry) => entry._tag === "Question")?.id ?? (yield* Effect.die("no question"))
+        Array.from(seeded).find((entry) => TranscriptEntry.isAnyOf(["Question"])(entry))?.id ??
+        (yield* Effect.die("no question"))
       const request =
-        Array.from(seeded).find((entry) => entry._tag === "SecretAsked")?.id ?? (yield* Effect.die("no ask"))
+        Array.from(seeded).find((entry) => TranscriptEntry.isAnyOf(["SecretAsked"])(entry))?.id ??
+        (yield* Effect.die("no ask"))
       const answer = {
         session,
         question,
@@ -58,13 +61,13 @@ layer(served)("Sessions over HTTP", (it) => {
       yield* Effect.all([sessions.AnswerQuestion(answer), sessions.AnswerQuestion(answer)])
       yield* Effect.all([sessions.StoreSecret(secret), sessions.StoreSecret(secret)])
       const after = yield* sessions.WatchTranscript({ session }).pipe(
-        Stream.takeUntil((entry) => entry._tag === "SecretStored"),
+        Stream.takeUntil((entry) => TranscriptEntry.isAnyOf(["SecretStored"])(entry)),
         Stream.runCollect
       )
 
       assert.deepStrictEqual(
         Array.from(after).flatMap((entry) =>
-          entry._tag === "Answered" || entry._tag === "SecretStored" ? [entry._tag] : []
+          TranscriptEntry.isAnyOf(["Answered", "SecretStored"])(entry) ? [entry._tag] : []
         ),
         ["Answered", "SecretStored"]
       )

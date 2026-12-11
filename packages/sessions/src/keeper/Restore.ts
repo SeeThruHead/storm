@@ -5,7 +5,7 @@ export const RecordState = Schema.Union([
   Schema.TaggedStruct("Running", {}),
   Schema.TaggedStruct("Exited", { code: Schema.Int }),
   Schema.TaggedStruct("Stopped", {})
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 export type RecordState = typeof RecordState.Type
 
 export const KeptRecord = Schema.Struct({
@@ -72,7 +72,7 @@ const restoreOf =
   }
 
 export const plan = (records: ReadonlyArray<KeptRecord>): ReadonlyArray<Restore> => {
-  const running = records.filter((record) => record.state._tag === "Running")
+  const running = records.filter((record) => RecordState.isAnyOf(["Running"])(record.state))
 
   return running.map(restoreOf(running))
 }

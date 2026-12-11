@@ -7,9 +7,6 @@ export type ScrollbackFile = {
 
 const compactsAt = (limit: number) => limit * 2
 
-const warnAndContinue = (path: string) => (cause: unknown) =>
-  Effect.logWarning("terminal scrollback could not be written to disk", { "scrollback.path": path, cause })
-
 export const open: (path: string) => Effect.Effect<ScrollbackFile, never, Scope.Scope | FileSystem.FileSystem> =
   Effect.fn("ScrollbackFile.open")(function* (path: string) {
     const fs = yield* FileSystem.FileSystem
@@ -27,7 +24,9 @@ export const open: (path: string) => Effect.Effect<ScrollbackFile, never, Scope.
     const append = (chunk: Uint8Array, kept: Scrollback) =>
       Ref.get(onDisk).pipe(
         Effect.flatMap((size) => (size + chunk.length > compactsAt(kept.limit) ? rewrite(kept) : extend(chunk))),
-        Effect.catch(warnAndContinue(path))
+        Effect.catch((cause) =>
+          Effect.logWarning("terminal scrollback could not be written to disk", { "scrollback.path": path, cause })
+        )
       )
 
     return { append }

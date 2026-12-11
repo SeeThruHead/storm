@@ -2,7 +2,8 @@ import { Option, Stream } from "effect"
 
 type Sent = Option.Option<ReadonlyArray<number>>
 
-const sizes = (parts: ReadonlyArray<ReadonlyArray<unknown>>): ReadonlyArray<number> => parts.map((part) => part.length)
+const sizes = (parts: ReadonlyArray<{ readonly length: number }>): ReadonlyArray<number> =>
+  parts.map((part) => part.length)
 
 const fresh = <A>(seen: ReadonlyArray<number>, parts: ReadonlyArray<ReadonlyArray<A>>): ReadonlyArray<A> =>
   parts.flatMap((part, index) => part.slice(seen[index] ?? 0))

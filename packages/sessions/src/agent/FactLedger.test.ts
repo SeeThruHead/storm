@@ -1,3 +1,4 @@
+import { TranscriptEntry } from "../Session.ts"
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
@@ -82,7 +83,7 @@ describe("the session ledger in the fact log", () => {
       )
       assert.deepStrictEqual(
         afterRestart.map((entry) =>
-          entry._tag === "UserTurn" || entry._tag === "AgentTurn" ? entry.text : entry._tag
+          TranscriptEntry.isAnyOf(["UserTurn", "AgentTurn"])(entry) ? entry.text : entry._tag
         ),
         ["storm-lead (again): Is step 2 done?"]
       )
