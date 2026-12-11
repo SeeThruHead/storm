@@ -119,6 +119,10 @@ describe("questions and secrets in the real composition", () => {
           const answered = yield* firstOf(sessions.transcript(opened.id), "Answered")
           const results = yield* eventually(Ref.get(claude.results), (all) => all.length >= 1)
           const twice = yield* Effect.flip(sessions.answer(opened.id, question.id, "Rail", owner))
+          const history = yield* sessions
+            .transcriptBatches(opened.id)
+            .pipe(Stream.runHead, Effect.timeout("10 seconds"))
+          const firstBatch = Option.getOrElse(history, () => [])
 
           assert.deepStrictEqual([question.question, question.options], ["Rail or composer?", ["Rail", "Composer"]])
           assert.deepStrictEqual(
@@ -127,6 +131,10 @@ describe("questions and secrets in the real composition", () => {
           )
           assert.deepStrictEqual(unanswered, [])
           assert.deepStrictEqual([answered.question, answered.answer], [question.id, "Composer"])
+          assert.deepStrictEqual(
+            firstBatch.flatMap((entry) => (entry._tag === "Question" || entry._tag === "Answered" ? [entry._tag] : [])),
+            ["Question", "Answered"]
+          )
           assert.strictEqual(results[0]?.tool, "ask")
           assert.include(resultText(results[0]), "Composer")
           assert.strictEqual(twice._tag, "AlreadyAnswered")

@@ -15,6 +15,7 @@ export const handlers = SessionsActions.toLayer(
       WatchStatuses: () => sessions.statuses,
       ListSessions: ({ agent }) => sessions.sessions(agent),
       WatchTranscript: ({ session }) => sessions.transcript(session),
+      WatchTranscriptBatches: ({ session }) => sessions.transcriptBatches(session),
       AnswerQuestion: (request) =>
         answeredOnce(
           request,

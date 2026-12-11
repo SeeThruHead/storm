@@ -20,6 +20,7 @@ import {
 } from "./Session.ts"
 import type { AgentState } from "./Session.ts"
 import { Sessions } from "./Sessions.ts"
+import { batches } from "./Batches.ts"
 
 type Step = readonly [at: number, state: AgentState, note: string]
 
@@ -593,6 +594,13 @@ export const layer = Layer.effectContext(
               Stream.map((all) => all[session] ?? []),
               Fake.appended
             )
+          )
+        ),
+      transcriptBatches: (session) =>
+        Stream.unwrap(
+          Effect.as(
+            known(session),
+            batches(SubscriptionRef.changes(transcripts).pipe(Stream.map((all) => [all[session] ?? []])))
           )
         ),
       answer,

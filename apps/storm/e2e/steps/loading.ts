@@ -37,7 +37,7 @@ const watching = (selector: string) => {
       busy: document.querySelectorAll('[aria-busy="true"], [role="progressbar"]').length
     }
     Reflect.set(window, "__samples", [...(Reflect.get(window, "__samples") ?? []), sample])
-    if (performance.now() - started < 4000) requestAnimationFrame(tick)
+    if (performance.now() - started < 10000) requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
 }
@@ -107,6 +107,34 @@ When("I hard-refresh the chat", async ({ page }) => {
   await page.addInitScript(watching, chatMessages)
   await page.reload()
   await page.waitForTimeout(3500)
+})
+
+When("I hard-refresh the chat over a slow link", async ({ page }) => {
+  const link = await page.context().newCDPSession(page)
+  await link.send("Network.enable")
+  await link.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 150,
+    downloadThroughput: 400_000,
+    uploadThroughput: 200_000
+  })
+  await page.addInitScript(watching, chatMessages)
+  await page.reload()
+  await page.waitForTimeout(9500)
+})
+
+Then("every message appears in one step, in the order it had before, and nothing moves after", async ({ page }) => {
+  const samples = await samplesOn(page)
+  const before = watched.get(page)?.before ?? []
+  const shown = samples.filter((sample) => sample.texts.length > 0)
+  const changed = shown.filter((sample) => sample.texts.join("\n") !== before.join("\n"))
+
+  expect(before.length).toBeGreaterThanOrEqual(200)
+  expect(shown.length, "the chat never showed").toBeGreaterThan(0)
+  expect(
+    changed.map((sample) => `${sample.at}ms: ${sample.texts.length} of ${before.length}`),
+    "frames that showed some of the chat, or showed it in another order"
+  ).toEqual([])
 })
 
 const samplesOn = (page: Page): Promise<ReadonlyArray<Sample>> =>

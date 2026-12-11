@@ -12,8 +12,9 @@ import {
   NotWiredToWindow,
   SessionNotFound
 } from "@storm/sessions/Session.ts"
-import type { AnswerRefused, SecretRefused, SessionSummary, Status } from "@storm/sessions/Session.ts"
+import type { AnswerRefused, SecretRefused, SessionSummary, Status, TranscriptEntry } from "@storm/sessions/Session.ts"
 import { Sessions } from "@storm/sessions/Sessions.ts"
+import { batches } from "@storm/sessions/Batches.ts"
 import { Asks, LetterUndelivered, Letters } from "@storm/sessions/agent/Asks.ts"
 import type { AlreadySettled, NotAsked } from "@storm/sessions/agent/Asks.ts"
 import * as ClaudeTranscript from "@storm/sessions/agent/ClaudeTranscript.ts"
@@ -155,18 +156,32 @@ export const layer = (options: Options) =>
         return [summary]
       })
 
-      const transcript = (session: SessionId) =>
+      const inSession = <A>(session: SessionId, read: (agent: NodeName) => Stream.Stream<A>) =>
         Stream.unwrap(
           Effect.map(conversations, (opened) =>
             Option.match(owning(opened, session), {
               onNone: () => Stream.fail(new SessionNotFound({ session, message: "No agent session has this id." })),
-              onSome: (conversation) =>
-                Stream.merge(
-                  ClaudeTranscript.follow(options.home, claudeSessions(conversation.agent)),
-                  asks.entries(conversation.agent)
-                ).pipe(Stream.provideContext(services))
+              onSome: (conversation) => read(conversation.agent)
             })
           )
+        )
+
+      const transcript = (session: SessionId) =>
+        inSession(session, (agent) =>
+          Stream.merge(ClaudeTranscript.follow(options.home, claudeSessions(agent)), asks.entries(agent)).pipe(
+            Stream.provideContext(services)
+          )
+        )
+
+      const transcriptBatches = (session: SessionId) =>
+        inSession(session, (agent) =>
+          batches(
+            Stream.zipLatestWith(
+              ClaudeTranscript.soFar(options.home, claudeSessions(agent)),
+              asks.soFar(agent),
+              (told, asked): ReadonlyArray<ReadonlyArray<TranscriptEntry>> => [told, asked]
+            )
+          ).pipe(Stream.provideContext(services))
         )
 
       const ownerOf = (session: SessionId) =>
@@ -217,6 +232,7 @@ export const layer = (options: Options) =>
         ),
         sessions,
         transcript,
+        transcriptBatches,
         answer,
         storeSecret
       })

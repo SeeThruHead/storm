@@ -169,6 +169,7 @@ export class Asks extends Context.Service<
     readonly answerWithLetter: (agent: NodeName, letter: MessageId, text: string) => Effect.Effect<boolean>
     readonly answeredBy: (agent: NodeName, letter: MessageId) => Effect.Effect<boolean>
     readonly entries: (agent: NodeName) => Stream.Stream<AskEntry>
+    readonly soFar: (agent: NodeName) => Stream.Stream<ReadonlyArray<AskEntry>>
   }
 >()("@storm/sessions/agent/Asks") {}
 
@@ -315,7 +316,10 @@ export const layer = Layer.effect(
     const entries = (agent: NodeName) =>
       SubscriptionRef.changes(asked).pipe(Stream.mapAccum(() => 0, newEntries(agent)))
 
-    return Asks.of({ ask, askSecret, answer, store, answerWithLetter, answeredBy, entries })
+    const soFar = (agent: NodeName) =>
+      SubscriptionRef.changes(asked).pipe(Stream.map((all): ReadonlyArray<AskEntry> => all[agent] ?? []))
+
+    return Asks.of({ ask, askSecret, answer, store, answerWithLetter, answeredBy, entries, soFar })
   })
 )
 
@@ -328,6 +332,7 @@ export const unanswered = Layer.succeed(
     store: (_, pending) => Effect.fail(notAsked(pending)),
     answerWithLetter: () => Effect.succeed(false),
     answeredBy: () => Effect.succeed(false),
-    entries: () => Stream.empty
+    entries: () => Stream.empty,
+    soFar: () => Stream.make([])
   })
 )

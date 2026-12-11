@@ -19,6 +19,7 @@ export class Sessions extends Context.Service<
     readonly statuses: Stream.Stream<Status>
     readonly sessions: (agent: NodeName) => Effect.Effect<ReadonlyArray<SessionSummary>, AgentNotFound>
     readonly transcript: (session: SessionId) => Stream.Stream<TranscriptEntry, SessionNotFound>
+    readonly transcriptBatches: (session: SessionId) => Stream.Stream<ReadonlyArray<TranscriptEntry>, SessionNotFound>
     readonly answer: (
       session: SessionId,
       question: EntryId,

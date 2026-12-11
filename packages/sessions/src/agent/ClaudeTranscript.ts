@@ -125,11 +125,28 @@ const newSince = (seen: number, lines: ReadonlyArray<string>): readonly [number,
   lines.slice(seen)
 ]
 
-export const follow = <R>(home: string, sessions: Effect.Effect<ReadonlyArray<ClaudeSessionId>, never, R>) =>
+const polled = <R>(home: string, sessions: Effect.Effect<ReadonlyArray<ClaudeSessionId>, never, R>) =>
   Stream.fromEffectSchedule(
     Effect.flatMap(sessions, (now) => linesOf(home, now)),
     Schedule.spaced(pollEvery)
-  ).pipe(
+  )
+
+const newEachPoll = (seen: number, lines: ReadonlyArray<string>) => [lines.length, [lines.slice(seen)]] as const
+
+const entriesIn = (lines: ReadonlyArray<string>) => Effect.forEach(lines.flatMap(draftsOf), entryOf)
+
+const joined = (so: ReadonlyArray<TranscriptEntry>, next: ReadonlyArray<TranscriptEntry>) => [...so, ...next]
+
+export const soFar = <R>(home: string, sessions: Effect.Effect<ReadonlyArray<ClaudeSessionId>, never, R>) =>
+  polled(home, sessions).pipe(
+    Stream.mapAccum(() => 0, newEachPoll),
+    Stream.mapEffect(entriesIn),
+    Stream.scan((): ReadonlyArray<TranscriptEntry> => [], joined),
+    Stream.drop(1)
+  )
+
+export const follow = <R>(home: string, sessions: Effect.Effect<ReadonlyArray<ClaudeSessionId>, never, R>) =>
+  polled(home, sessions).pipe(
     Stream.mapAccum(() => 0, newSince),
     Stream.flatMap((line) => Stream.fromIterable(draftsOf(line))),
     Stream.mapEffect(entryOf)

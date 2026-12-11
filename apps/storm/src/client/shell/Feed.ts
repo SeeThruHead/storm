@@ -1,6 +1,6 @@
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
-import { Duration, Effect, Layer, Option, Stream } from "effect"
+import { Effect, Layer, Option, Stream } from "effect"
 import type { RpcClientError } from "effect/rpc"
 import { chatAgent } from "./Derive.ts"
 import { Live } from "./Live.ts"
@@ -16,28 +16,9 @@ const kept = <A, E>(name: string, work: Effect.Effect<A, E>) =>
     Effect.forkScoped
   )
 
-const arrivedTogether = 2000
-
-const gathering = Duration.millis(300)
-
-const quietFor = Duration.millis(400)
-
-type Heard = { readonly real: boolean; readonly transcript: Transcript }
-
-const keptReal = (seenReal: boolean, next: Heard): readonly [boolean, ReadonlyArray<Transcript>] => {
-  if (next.real) return [true, [next.transcript]]
-  return [seenReal, seenReal ? [] : [next.transcript]]
-}
-
-const loadedOnce = <E>(nothing: Transcript, transcripts: Stream.Stream<Transcript, E>): Stream.Stream<Transcript, E> =>
-  Stream.merge(
-    Stream.map(transcripts, (transcript): Heard => ({ real: true, transcript })),
-    Stream.fromEffect(Effect.as(Effect.sleep(quietFor), { real: false, transcript: nothing }))
-  ).pipe(Stream.mapAccum(() => false, keptReal))
-
-const appended = (seen: Transcript, entry: TranscriptEntry): Transcript => ({
+const appended = (seen: Transcript, batch: ReadonlyArray<TranscriptEntry>): Transcript => ({
   ...seen,
-  entries: [...seen.entries, entry]
+  entries: [...seen.entries, ...batch]
 })
 
 const transcriptOf = (
@@ -51,16 +32,9 @@ const transcriptOf = (
       Option.match(Option.fromNullishOr(sessions[0]), {
         onNone: () => Stream.make(empty),
         onSome: (session) =>
-          loadedOnce(
-            { ...empty, session: session.id },
-            call("WatchTranscript", { session: session.id }).pipe(
-              Stream.groupedWithin(arrivedTogether, gathering),
-              Stream.scan(
-                (): Transcript => ({ ...empty, session: session.id }),
-                (transcript, entries) => entries.reduce(appended, transcript)
-              ),
-              Stream.drop(1)
-            )
+          call("WatchTranscriptBatches", { session: session.id }).pipe(
+            Stream.scan((): Transcript => ({ ...empty, session: session.id }), appended),
+            Stream.drop(1)
           )
       })
     )

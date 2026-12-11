@@ -43,6 +43,14 @@ export const WatchTranscript = Action.stream("WatchTranscript", {
   error: SessionNotFound
 })
 
+export const WatchTranscriptBatches = Action.stream("WatchTranscriptBatches", {
+  description:
+    "A session's whole transcript so far as one batch, then each batch of new turns and tool calls as it lands. The first batch is everything up to now, even when it is empty, so a reader can draw the history in one step.",
+  payload: Schema.Struct({ session: SessionId }),
+  success: Schema.Array(TranscriptEntry),
+  error: SessionNotFound
+})
+
 export const AnswerQuestion = Keyed.command("AnswerQuestion", {
   description:
     "Answer a question an agent asked in its session. The answer goes back to the agent as its ask's result. Sent with a key, it is done at most once: the same key again answers with the first result.",
@@ -76,6 +84,7 @@ export const SessionsActions = Action.group(
   WatchStatuses,
   ListSessions,
   WatchTranscript,
+  WatchTranscriptBatches,
   AnswerQuestion,
   StoreSecret
 ).middleware(Identified)
