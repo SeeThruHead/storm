@@ -40,7 +40,9 @@
           "packages/sessions/src/agent/AgentSdk.ts",
           "packages/sessions/src/agent/ClaudeCode.ts",
           "packages/sessions/src/agent/McpBridge.ts",
-          "packages/sessions/src/agent/Recorded.ts"
+          "packages/sessions/src/agent/Recorded.ts",
+          "apps/storm/src/server/LogTimeline.ts",
+          "apps/stories/play/audit.ts"
         ]
       }
     ],
@@ -226,9 +228,6 @@
         "**/packages/testing/**",
         "**/packages/timeline/**",
         "**/packages/work/**",
-        "**/apps/stories/**",
-        "**/apps/storm/src/server/**",
-        "**/apps/storm/e2e/**",
         "**/tools/**"
       ],
       "rules": {

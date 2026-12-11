@@ -1,9 +1,10 @@
-import type { Actor } from "@storm/kernel/Actor.ts"
+import { TranscriptEntry } from "@storm/sessions/Session.ts"
+import { Actor } from "@storm/kernel/Actor.ts"
 import { EventRefused } from "@storm/graph/Events.ts"
 import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { client, serve } from "@storm/framework/Server.testing.ts"
-import { Definition } from "@storm/graph/Definition.ts"
+import { Definition, Node } from "@storm/graph/Definition.ts"
 import { flowKind } from "@storm/graph/Flow.ts"
 import { NodeKinds } from "@storm/graph/NodeKind.ts"
 import * as Structure from "@storm/graph/Structure.ts"
@@ -11,7 +12,6 @@ import type { Message, NodeContext } from "@storm/graph/NodeKind.ts"
 import { FactId, MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
-import type { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { Sessions } from "@storm/sessions/Sessions.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
 import * as Asks from "@storm/sessions/agent/Asks.ts"
@@ -36,7 +36,7 @@ const graph = {
 const guest = NodeName.make("guest")
 const shane = NodeName.make("shane")
 
-const actorName = (actor: Actor): string => (actor._tag === "Node" ? actor.node : actor.name)
+const actorName = (actor: Actor): string => (Actor.isAnyOf(["Node"])(actor) ? actor.node : actor.name)
 
 const realStorm = (directory: string) =>
   serve(
@@ -188,9 +188,9 @@ const chatSoFar = Effect.gen(function* () {
     session: latest.id,
     turns: latest.turns,
     entries: Array.from(entries).map((entry) =>
-      entry._tag === "UserTurn" || entry._tag === "AgentTurn"
+      TranscriptEntry.isAnyOf(["UserTurn", "AgentTurn"])(entry)
         ? `${entry._tag}: ${entry.text}`
-        : entry._tag === "ToolCall"
+        : TranscriptEntry.isAnyOf(["ToolCall"])(entry)
           ? entry.tool
           : entry._tag
     )
@@ -246,8 +246,8 @@ const realLayer = (directory: string) =>
   })
 
 const shownEntry = (entry: TranscriptEntry): string => {
-  if (entry._tag === "UserTurn" || entry._tag === "AgentTurn") return `${entry._tag}: ${entry.text}`
-  if (entry._tag === "ToolCall") return entry.tool
+  if (TranscriptEntry.isAnyOf(["UserTurn", "AgentTurn"])(entry)) return `${entry._tag}: ${entry.text}`
+  if (TranscriptEntry.isAnyOf(["ToolCall"])(entry)) return entry.tool
   return entry._tag
 }
 
@@ -309,7 +309,7 @@ describe("an agent's chat in the real composition", () => {
       const shipped = yield* Schema.decodeEffect(Schema.fromJsonString(Definition))(text)
       const placed = Structure.of(shipped)
       const empty = Object.entries(shipped.nodes)
-        .filter(([, node]) => node._tag === "Group" && node.level === "slice")
+        .filter(([, node]) => Node.isAnyOf(["Group"])(node) && node.level === "slice")
         .map(([name]) => NodeName.make(name))
         .filter((name) => Structure.members(placed, name).length === 0)
 

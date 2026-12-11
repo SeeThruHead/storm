@@ -11,7 +11,7 @@ import type {
   WebError,
   WebSocketRoute
 } from "@playwright/test"
-import { Option, Schema } from "effect"
+import { Option, Predicate, Schema } from "effect"
 import { test as base } from "playwright-bdd"
 import { notJudgedTag, timingsIn, timingsSaved } from "../budgets.ts"
 import { type StormOfItsOwn, secondStormRefused, sharedStormRefused } from "../oneStorm.ts"
@@ -61,7 +61,7 @@ const faultedRequest =
 
 const faultAnswered = (message: string | Buffer, awaited: ReadonlyMap<string, Fault>): Fault | undefined =>
   wireLinesIn(message)
-    .filter((line) => line._tag === "Exit")
+    .filter((line): boolean => Predicate.isTagged(line, "Exit"))
     .map((line) => awaited.get(String(line.requestId)))
     .find((fault) => fault !== undefined)
 

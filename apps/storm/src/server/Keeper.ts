@@ -2,7 +2,7 @@ import { ActionKeys } from "@storm/framework/Once.ts"
 import * as Local from "@storm/framework/Local.ts"
 import { HolderGeneration, generateId } from "@storm/kernel/Ids.ts"
 import * as HeldTerminals from "@storm/sessions/HeldTerminals.ts"
-import { TerminalStartFailed } from "@storm/sessions/Terminal.ts"
+import { TerminalStartFailed, TerminalState } from "@storm/sessions/Terminal.ts"
 import { TerminalActions } from "@storm/sessions/TerminalActions.ts"
 import * as TerminalHandlers from "@storm/sessions/TerminalHandlers.ts"
 import { type StartRequest, Terminals } from "@storm/sessions/Terminals.ts"
@@ -97,7 +97,9 @@ const newerAnswers = Effect.fn("Keeper.newerAnswers")(function* (folder: string,
 })
 
 const noneRunning = (terminals: Terminals["Service"]) =>
-  Effect.map(terminals.list(Option.none()), (all) => all.every((terminal) => terminal.state._tag === "Exited"))
+  Effect.map(terminals.list(Option.none()), (all) =>
+    all.every((terminal) => TerminalState.isAnyOf(["Exited"])(terminal.state))
+  )
 
 const anotherAnswers = Effect.fn("Keeper.anotherAnswers")(function* (folder: string, own: string) {
   const sockets = yield* HeldTerminals.socketsIn(folder)

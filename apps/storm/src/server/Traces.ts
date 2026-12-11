@@ -1,5 +1,5 @@
 import { Principals, forCallers } from "@storm/framework/Identity.ts"
-import { Context, Effect, Layer, MutableRef, Tracer } from "effect"
+import { Context, Effect, Layer, MutableRef, Struct, Tracer } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
 import { SpanBuffer, recordedOf } from "spar/devtools/spans"
 import type { Recorded } from "spar/devtools/spans"
@@ -65,7 +65,7 @@ const recording = (inner: Tracer.Tracer, kept: Kept): Tracer.Tracer =>
       opened(kept, span)
 
       return {
-        _tag: "Span",
+        ...Struct.pick(span, ["_tag"]),
         name: span.name,
         spanId: span.spanId,
         traceId: span.traceId,

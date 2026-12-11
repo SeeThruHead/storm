@@ -1,3 +1,6 @@
+import { TerminalState } from "@storm/sessions/Terminal.ts"
+import { Ref } from "@storm/kernel/Ref.ts"
+import { Actor } from "@storm/kernel/Actor.ts"
 import { assert, describe, it } from "@effect/vitest"
 import * as GraphFake from "@storm/graph/Fake.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
@@ -43,17 +46,17 @@ describe("terminal starts and stops on the timeline", () => {
         [
           [
             "terminal",
-            { _tag: "Node", node: NodeName.make("storm-lead") },
+            Actor.cases.Node.make({ node: NodeName.make("storm-lead") }),
             NodeName.make("storm"),
             "closed a terminal: dev server",
-            { _tag: "TerminalRef", terminal: opened.id }
+            Ref.cases.TerminalRef.make({ terminal: opened.id })
           ],
           [
             "terminal",
-            { _tag: "Node", node: NodeName.make("storm-lead") },
+            Actor.cases.Node.make({ node: NodeName.make("storm-lead") }),
             NodeName.make("storm"),
             "opened a terminal: dev server",
-            { _tag: "TerminalRef", terminal: opened.id }
+            Ref.cases.TerminalRef.make({ terminal: opened.id })
           ]
         ]
       )
@@ -93,7 +96,7 @@ const recordedAs = (kind: string) =>
 
 const runningIds = Effect.map(
   Terminals.use((terminals) => terminals.list(Option.none())),
-  (all) => all.filter((terminal) => terminal.state._tag === "Running").map((terminal) => terminal.id)
+  (all) => all.filter((terminal) => TerminalState.isAnyOf(["Running"])(terminal.state)).map((terminal) => terminal.id)
 )
 
 const failedTag = <A, E extends { readonly _tag: string }>(exit: Exit.Exit<A, E>) =>
@@ -166,7 +169,7 @@ const Step = Schema.Union([
   Schema.TaggedStruct("Start", {}),
   Schema.TaggedStruct("Stop", { pick: Pick }),
   Schema.TaggedStruct("Down", { writes: Pick })
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 
 type Step = typeof Step.Type
 
@@ -192,13 +195,16 @@ const stopStep = Effect.fnUntraced(function* (played: Played, pick: number) {
   return Exit.isSuccess(exit) ? { ...played, stopped: [...played.stopped, target] } : played
 })
 
-const play = Effect.fnUntraced(function* (played: Played, step: Step) {
-  if (step._tag === "Start") return yield* startStep(played)
-  if (step._tag === "Stop") return yield* stopStep(played, step.pick)
-  yield* Outage.use((down) => down.failNext(step.writes))
-
-  return played
-})
+const play = (played: Played, step: Step) =>
+  Step.match(step, {
+    Start: () => startStep(played),
+    Stop: (stop) => stopStep(played, stop.pick),
+    Down: (down) =>
+      Effect.as(
+        Outage.use((failing) => failing.failNext(down.writes)),
+        played
+      )
+  })
 
 const sorted = (ids: ReadonlyArray<TerminalId>) => [...ids].toSorted()
 

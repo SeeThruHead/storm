@@ -10,7 +10,7 @@ export const Open = Schema.TaggedStruct("Open", {})
 export const Snoozed = Schema.TaggedStruct("Snoozed", { until: Schema.DateTimeUtc })
 export const Done = Schema.TaggedStruct("Done", { at: Schema.DateTimeUtc })
 
-export const ItemState = Schema.Union([Open, Snoozed, Done])
+export const ItemState = Schema.Union([Open, Snoozed, Done]).pipe(Schema.toTaggedUnion("_tag"))
 export type ItemState = typeof ItemState.Type
 
 export const Item = Schema.Struct({

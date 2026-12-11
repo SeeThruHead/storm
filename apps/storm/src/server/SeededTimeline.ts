@@ -1,3 +1,5 @@
+import { Ref } from "@storm/kernel/Ref.ts"
+import { Actor } from "@storm/kernel/Actor.ts"
 import { Flow, flowKind } from "@storm/graph/Flow.ts"
 import { Graph } from "@storm/graph/Graph.ts"
 import { FactId, NodeName, generateId } from "@storm/kernel/Ids.ts"
@@ -35,10 +37,10 @@ const seededFact = Effect.fnUntraced(function* (k: number, count: SeedCount, now
     id,
     at: DateTime.subtractDuration(now, Duration.millis(before)),
     slice: "storm",
-    actor: { _tag: "Node", node: "storm-pm" },
+    actor: Actor.cases.Node.make({ node: NodeName.make("storm-pm") }),
     kind: seededKinds[k % seededKinds.length],
     text: seededText(k),
-    ref: { _tag: "RoomRef", slice: "storm" }
+    ref: Ref.cases.RoomRef.make({ slice: NodeName.make("storm") })
   }).pipe(Effect.orDie)
 })
 

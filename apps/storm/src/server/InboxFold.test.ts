@@ -44,7 +44,7 @@ const timeAt = (at: number) => DateTime.makeUnsafe(1_800_000_000_000 + at * 1000
 const kinds = { read: inboxRead, done: inboxDone, snooze: inboxSnoozed, reopen: inboxReopened } as const
 
 const factOf = (event: Event, at: number): NewFact => {
-  if (event._tag === "Send") {
+  if (Schema.is(Send)(event)) {
     const text = event.mention ? `@Shane look at ${at}` : `note ${at}`
     return {
       id: idAt(at),
@@ -67,12 +67,12 @@ const factOf = (event: Event, at: number): NewFact => {
 }
 
 const raises = (event: Event): boolean =>
-  event._tag === "Send" && event.from !== window && (event.to === window || event.mention)
+  Schema.is(Send)(event) && event.from !== window && (event.to === window || event.mention)
 
 const folded = (events: ReadonlyArray<Event>) => listed(events.map(factOf).reduce(step(seen), noItems))
 
 const marksOn = (events: ReadonlyArray<Event>, target: number) =>
-  events.flatMap((event, at) => (event._tag === "Mark" && Math.max(0, at - event.back) === target ? [event.how] : []))
+  events.flatMap((event, at) => (Schema.is(Mark)(event) && Math.max(0, at - event.back) === target ? [event.how] : []))
 
 const expectedState = (marks: ReadonlyArray<string>): string => {
   const last = marks.filter((how) => how !== "read").at(-1)

@@ -1,3 +1,4 @@
+import { Flow } from "@storm/graph/Flow.ts"
 import { ActionKeys } from "@storm/framework/Once.ts"
 import { BunServices } from "@effect/platform-bun"
 import * as Artifacts from "@storm/artifacts/Fake.ts"
@@ -47,7 +48,7 @@ const lettersHeard = Layer.effectDiscard(
         message.id === undefined ? Effect.void : letters.told(message.from, message.to, message.text, message.id)
       )
     yield* Effect.forkScoped(
-      Stream.runForEach(graph.flow, (moment) => (moment._tag === "MessageSent" ? passed(moment) : Effect.void))
+      Stream.runForEach(graph.flow, (moment) => (Flow.isAnyOf(["MessageSent"])(moment) ? passed(moment) : Effect.void))
     )
   })
 )

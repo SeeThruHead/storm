@@ -1,3 +1,4 @@
+import { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { BunFileSystem } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { client, serve } from "@storm/framework/Server.testing.ts"
@@ -7,7 +8,6 @@ import { NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
 import { FactLogRepo } from "@storm/primitives/FactLogRepo.ts"
-import type { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { Sessions } from "@storm/sessions/Sessions.ts"
 import * as Recorded from "@storm/sessions/agent/Recorded.ts"
 import { Effect, FileSystem, Layer, Logger, Option, Queue, Redacted, Ref, References, Schedule, Stream } from "effect"
@@ -81,7 +81,7 @@ const eventually = <A>(read: Effect.Effect<A>, ready: (value: A) => boolean) =>
 
 const firstOf = <T extends TranscriptEntry["_tag"]>(entries: Stream.Stream<TranscriptEntry, unknown>, tag: T) =>
   entries.pipe(
-    Stream.filter((entry): entry is Extract<TranscriptEntry, { readonly _tag: T }> => entry._tag === tag),
+    Stream.filter(TranscriptEntry.isAnyOf([tag])),
     Stream.runHead,
     Effect.flatMap(Effect.fromOption),
     Effect.timeout("10 seconds"),
@@ -132,7 +132,9 @@ describe("questions and secrets in the real composition", () => {
           assert.deepStrictEqual(unanswered, [])
           assert.deepStrictEqual([answered.question, answered.answer], [question.id, "Composer"])
           assert.deepStrictEqual(
-            firstBatch.flatMap((entry) => (entry._tag === "Question" || entry._tag === "Answered" ? [entry._tag] : [])),
+            firstBatch.flatMap((entry) =>
+              TranscriptEntry.isAnyOf(["Question", "Answered"])(entry) ? [entry._tag] : []
+            ),
             ["Question", "Answered"]
           )
           assert.strictEqual(results[0]?.tool, "ask")

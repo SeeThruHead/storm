@@ -9,12 +9,13 @@ import {
   TermLines,
   ToolCard
 } from "@storm/design-system/components/Blocks.tsx"
+import { Face } from "@storm/design-system/components/Avatar.tsx"
 import { Message } from "@storm/design-system/components/Message.tsx"
 import { StoryCase, StoryFrame } from "../StoryFrame.tsx"
 
-const lead = { _tag: "Sprite", sprite: "cut", who: "storm-lead" } as const
+const lead = Face.cases.Sprite.make({ sprite: "cut", who: "storm-lead" })
 
-const me = { _tag: "Me" } as const
+const me = Face.cases.Me.make({})
 
 const bars = [1.6, 1.5, 1.7, 1.4, 1.5, 1.6, 1.4, 1.5, 2.6, 1.5, 1.4, 1.41].map((seconds, at) => ({ at, seconds }))
 

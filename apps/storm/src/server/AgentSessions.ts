@@ -1,3 +1,4 @@
+import { Node } from "@storm/graph/Definition.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { Graph } from "@storm/graph/Graph.ts"
 import type { Definition } from "@storm/graph/Definition.ts"
@@ -10,16 +11,17 @@ import {
   NoSuchQuestion,
   NoSuchRequest,
   NotWiredToWindow,
-  SessionNotFound
+  SessionNotFound,
+  TranscriptEntry
 } from "@storm/sessions/Session.ts"
-import type { AnswerRefused, SecretRefused, SessionSummary, Status, TranscriptEntry } from "@storm/sessions/Session.ts"
+import type { AnswerRefused, SecretRefused, SessionSummary, Status } from "@storm/sessions/Session.ts"
 import { Sessions } from "@storm/sessions/Sessions.ts"
 import { batches } from "@storm/sessions/Batches.ts"
 import { Asks, LetterUndelivered, Letters } from "@storm/sessions/agent/Asks.ts"
 import type { AlreadySettled, NotAsked } from "@storm/sessions/agent/Asks.ts"
 import * as ClaudeTranscript from "@storm/sessions/agent/ClaudeTranscript.ts"
 import * as FactLedger from "@storm/sessions/agent/FactLedger.ts"
-import { DateTime, Effect, FileSystem, Layer, Option, Path, type Redacted, Stream } from "effect"
+import { DateTime, Effect, FileSystem, Layer, Option, Path, Predicate, type Redacted, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AgentStates } from "./AgentStates.ts"
 import type { Board } from "./AgentStates.ts"
@@ -32,7 +34,7 @@ export type Options = {
 type Conversations = Readonly<Record<NodeName, FactLedger.Conversation>>
 
 const agentsIn = (graph: Definition): ReadonlyArray<NodeName> =>
-  Object.entries(graph.nodes).flatMap(([name, node]) => (node._tag === "Agent" ? [NodeName.make(name)] : []))
+  Object.entries(graph.nodes).flatMap(([name, node]) => (Node.isAnyOf(["Agent"])(node) ? [NodeName.make(name)] : []))
 
 const sessionOf = (conversations: Conversations, agent: NodeName) =>
   Option.match(Option.fromNullishOr(conversations[agent]), {
@@ -49,7 +51,7 @@ const statusOf =
   })
 
 const windowsIn = (graph: Definition): ReadonlyArray<NodeName> =>
-  Object.entries(graph.nodes).flatMap(([name, node]) => (node._tag === "Window" ? [NodeName.make(name)] : []))
+  Object.entries(graph.nodes).flatMap(([name, node]) => (Node.isAnyOf(["Window"])(node) ? [NodeName.make(name)] : []))
 
 const undelivered = (agent: NodeName) =>
   new LetterUndelivered({ agent, message: `No window has an edge to ${agent}, so the letter could not be sent.` })
@@ -79,8 +81,8 @@ const notWired = (session: SessionId, agent: NodeName) =>
 const answerRefusal =
   (session: SessionId, question: EntryId) =>
   (error: NotAsked | AlreadySettled | LetterUndelivered): AnswerRefused => {
-    if (error._tag === "NotAsked") return new NoSuchQuestion({ session, question, message: error.message })
-    if (error._tag === "AlreadySettled")
+    if (Predicate.isTagged(error, "NotAsked")) return new NoSuchQuestion({ session, question, message: error.message })
+    if (Predicate.isTagged(error, "AlreadySettled"))
       return new AlreadyAnswered({ session, entry: question, message: error.message })
 
     return notWired(session, error.agent)
@@ -89,8 +91,9 @@ const answerRefusal =
 const secretRefusal =
   (session: SessionId, request: EntryId) =>
   (error: NotAsked | AlreadySettled | LetterUndelivered): SecretRefused => {
-    if (error._tag === "NotAsked") return new NoSuchRequest({ session, request, message: error.message })
-    if (error._tag === "AlreadySettled") return new AlreadyAnswered({ session, entry: request, message: error.message })
+    if (Predicate.isTagged(error, "NotAsked")) return new NoSuchRequest({ session, request, message: error.message })
+    if (Predicate.isTagged(error, "AlreadySettled"))
+      return new AlreadyAnswered({ session, entry: request, message: error.message })
 
     return notWired(session, error.agent)
   }
@@ -126,7 +129,7 @@ export const layer = (options: Options) =>
       const summaryOf = Effect.fnUntraced(function* (conversation: FactLedger.Conversation) {
         const claude = yield* claudeSessions(conversation.agent)
         const drafts = yield* ClaudeTranscript.history(options.home, claude)
-        const asked = drafts.flatMap((draft) => (draft._tag === "UserTurn" ? [draft.text] : []))
+        const asked = drafts.flatMap((draft) => (ClaudeTranscript.Draft.$is("UserTurn")(draft) ? [draft.text] : []))
         const summary: SessionSummary = {
           id: conversation.id,
           agent: conversation.agent,

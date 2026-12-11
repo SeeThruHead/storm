@@ -1,10 +1,10 @@
-import { Effect, FileSystem, Layer, Path } from "effect"
+import { Effect, FileSystem, Layer, Path, Predicate } from "effect"
 import { HttpServer } from "effect/http"
 
 export const fileName = "port"
 
 const portOf = (address: HttpServer.HttpServer["Service"]["address"]): number | undefined =>
-  address._tag === "UnixPathAddress" ? undefined : address.port
+  Predicate.isTagged(address, "UnixPathAddress") ? undefined : address.port
 
 export const written = Effect.fn("PortFile.written")(function* (data: string) {
   const server = yield* HttpServer.HttpServer

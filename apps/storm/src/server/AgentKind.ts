@@ -1,8 +1,9 @@
+import { Node } from "@storm/graph/Definition.ts"
 import { EventKind } from "@storm/graph/Events.ts"
 import { NotRecorded } from "@storm/sessions/agent/Records.ts"
 import type { Recorder } from "@storm/sessions/agent/Records.ts"
 import * as Performance from "@storm/framework/Performance.ts"
-import type { EdgeKind, Node } from "@storm/graph/Definition.ts"
+import type { EdgeKind } from "@storm/graph/Definition.ts"
 import type { Behaviour, Message, NoOutlet, NodeContext, Outlet, Undelivered } from "@storm/graph/NodeKind.ts"
 import type { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
@@ -12,7 +13,7 @@ import type { Outlet as AgentOutlet } from "@storm/sessions/agent/AgentTools.ts"
 import { Agent } from "@storm/sessions/agent/Agent.ts"
 import { Asks } from "@storm/sessions/agent/Asks.ts"
 import type { Session } from "@storm/sessions/agent/Agent.ts"
-import { DateTime, Effect, Option, Ref, Schema, Stream } from "effect"
+import { DateTime, Effect, Option, Predicate, Ref, Schema, Stream } from "effect"
 import { AgentStates, reading, waiting } from "./AgentStates.ts"
 
 export type Needs = Agent
@@ -64,14 +65,14 @@ export const agentOutlet = (outlet: Outlet): AgentOutlet => {
 }
 
 const refusalOf = (error: NoOutlet | Undelivered | FactUnrecorded): string => {
-  if (error._tag === "NoOutlet") return `there is no longer an edge to ${error.to}`
-  if (error._tag === "FactUnrecorded") return error.message
+  if (Predicate.isTagged(error, "NoOutlet")) return `there is no longer an edge to ${error.to}`
+  if (Predicate.isTagged(error, "FactUnrecorded")) return error.message
   return error.reason
 }
 
 const briefOf = (name: NodeName, node: Option.Option<Node>) =>
   node.pipe(
-    Option.filter((found) => found._tag === "Agent"),
+    Option.filter((found) => Node.isAnyOf(["Agent"])(found)),
     Option.flatMap((agent) => Option.fromNullishOr(agent.brief)),
     Option.getOrElse(() => `You are ${name}, an agent in Storm.`)
   )
@@ -79,7 +80,7 @@ const briefOf = (name: NodeName, node: Option.Option<Node>) =>
 const workdirOf = (node: Option.Option<Node>) =>
   Option.match(
     Option.flatMap(
-      Option.filter(node, (found) => found._tag === "Agent"),
+      Option.filter(node, (found) => Node.isAnyOf(["Agent"])(found)),
       (agent) => Option.fromNullishOr(agent.workdir)
     ),
     { onNone: () => ({}), onSome: (workdir) => ({ workdir }) }

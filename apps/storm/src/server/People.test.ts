@@ -1,14 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Definition } from "@storm/graph/Definition.ts"
+import { Definition, Node } from "@storm/graph/Definition.ts"
 import { NodeActor, PersonActor } from "@storm/kernel/Actor.ts"
 import { NodeName, PersonHandle } from "@storm/kernel/Ids.ts"
 import { asPerson, peopleIn } from "./People.ts"
 
 const humansIn = (definition: Definition): ReadonlyArray<string> =>
-  Object.entries(definition.nodes).flatMap(([name, node]) => (node._tag === "Human" ? [name] : []))
+  Object.entries(definition.nodes).flatMap(([name, node]) => (Node.isAnyOf(["Human"])(node) ? [name] : []))
 
 const othersIn = (definition: Definition): ReadonlyArray<string> =>
-  Object.entries(definition.nodes).flatMap(([name, node]) => (node._tag === "Human" ? [] : [name]))
+  Object.entries(definition.nodes).flatMap(([name, node]) => (Node.isAnyOf(["Human"])(node) ? [] : [name]))
 
 describe("people in the graph", () => {
   it.prop(

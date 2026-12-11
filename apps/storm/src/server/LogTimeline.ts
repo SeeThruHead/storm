@@ -1,14 +1,16 @@
+import { Node } from "@storm/graph/Definition.ts"
+import { Ref } from "@storm/kernel/Ref.ts"
+import { Actor } from "@storm/kernel/Actor.ts"
 import type { Definition } from "@storm/graph/Definition.ts"
 import { Edit } from "@storm/graph/Edit.ts"
 import { Flow, flowKind } from "@storm/graph/Flow.ts"
+import type { ItemReleased, MessageSent } from "@storm/graph/Flow.ts"
 import { Graph } from "@storm/graph/Graph.ts"
 import { EditMade, MappingSet, editKind, editMadeKind, mappingSetKind } from "@storm/graph/GraphFacts.ts"
 import * as Structure from "@storm/graph/Structure.ts"
-import type { Actor } from "@storm/kernel/Actor.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import type { MessageId, TerminalId } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
-import type { Ref } from "@storm/kernel/Ref.ts"
 import { FactKind, Seq, start } from "@storm/primitives/Fact.ts"
 import type { NewFact, StoredFact } from "@storm/primitives/Fact.ts"
 import { FactLog, pageSize } from "@storm/primitives/FactLog.ts"
@@ -33,7 +35,7 @@ import {
 
 const isSliceNode = (definition: Definition, name: NodeName): boolean => {
   const node = definition.nodes[name]
-  return node !== undefined && node._tag === "Group" && node.level === "slice"
+  return node !== undefined && Node.isAnyOf(["Group"])(node) && node.level === "slice"
 }
 
 export const sliceOf = (definition: Definition, name: NodeName): NodeName => {
@@ -53,7 +55,7 @@ type Said = {
 }
 
 const byNode = (node: NodeName, kind: ShownKind, text: string, ref: Option.Option<Ref> = Option.none()): Said => ({
-  actor: { _tag: "Node", node },
+  actor: Actor.cases.Node.make({ node }),
   about: Option.some(node),
   kind,
   text,
@@ -61,9 +63,9 @@ const byNode = (node: NodeName, kind: ShownKind, text: string, ref: Option.Optio
 })
 
 const message = (id: MessageId | undefined, from: NodeName, to: NodeName): Option.Option<Ref> =>
-  Option.map(Option.fromNullishOr(id), (found) => ({ _tag: "MessageRef", id: found, from, to }))
+  Option.map(Option.fromNullishOr(id), (found) => Ref.cases.MessageRef.make({ id: found, from, to }))
 
-const sentMessage = (flow: Extract<Flow, { readonly _tag: "MessageSent" }>): Said => {
+const sentMessage = (flow: MessageSent): Said => {
   const ref = message(flow.id, flow.from, flow.to)
   if (flow.sender === undefined) return byNode(flow.from, "message", `to ${flow.to}: ${flow.text}`, ref)
 
@@ -73,76 +75,60 @@ const sentMessage = (flow: Extract<Flow, { readonly _tag: "MessageSent" }>): Sai
   }
 }
 
-const forced = (flow: Extract<Flow, { _tag: "ItemReleased" }>): string =>
-  flow.by === flow.holder ? "" : `, taking it from ${flow.holder}`
+const forced = (flow: ItemReleased): string => (flow.by === flow.holder ? "" : `, taking it from ${flow.holder}`)
 
-const lapsedWhy = (flow: Extract<Flow, { _tag: "ItemReleased" }>): string =>
+const lapsedWhy = (flow: ItemReleased): string =>
   flow.lapsed === undefined ? "" : ", whose lease ran out with no progress"
 
-const releasedText = (flow: Extract<Flow, { _tag: "ItemReleased" }>): string =>
+const releasedText = (flow: ItemReleased): string =>
   `put ${flow.item} back in ${flow.queue}${forced(flow)}${lapsedWhy(flow)}`
 
-const saidOfFlow = (flow: Flow): Said => {
-  switch (flow._tag) {
-    case "MessageSent":
-      return sentMessage(flow)
-    case "ItemEnqueued":
-      return byNode(flow.queue, "queue", `enqueued ${flow.item}`)
-    case "ItemTaken":
-      return byNode(flow.by, "queue", `took ${flow.item} from ${flow.queue}`)
-    case "ItemReleased":
-      return byNode(flow.by, "queue", releasedText(flow))
-    case "ItemRenewed":
-      return byNode(flow.holder, "lease", `kept ${flow.item} from ${flow.queue}, still working on it`)
-    case "MachineChanged":
-      return byNode(flow.machine, "node", `${flow.subject}: ${flow.from} to ${flow.to}`)
-    case "NodeUp":
-      return byNode(flow.node, "node", "came up")
-    case "NodeAsleep":
-      return byNode(flow.node, "node", "fell asleep")
-    case "NodeDown":
-      return byNode(flow.node, "node", "went down")
-    case "MessageDeadLettered":
-      return byNode(
-        flow.to,
-        "error",
-        `gave up on a message from ${flow.from} after ${flow.attempts} tries: ${flow.text}`,
-        message(flow.id, flow.from, flow.to)
-      )
-    case "EventRecorded":
-      return {
-        ...byNode(flow.node, EventKindName.make(flow.kind), flow.text),
-        event: {
-          id: flow.id,
-          ...(flow.why === undefined ? {} : { why: flow.why }),
-          ...(flow.alternatives === undefined ? {} : { alternatives: flow.alternatives })
-        }
-      }
-    case "EventMarked":
-      return {
-        actor: flow.by,
-        about: Option.none(),
-        kind: "mark",
-        text: flow.note === undefined ? `marked ${flow.mark}` : `marked ${flow.mark}: ${flow.note}`,
-        ref: Option.none(),
-        marked: {
-          event: flow.event,
-          kind: EventKindName.make(flow.kind),
-          mark: flow.mark,
-          ...(flow.note === undefined ? {} : { note: flow.note }),
-          ...(flow.id === undefined ? {} : { id: flow.id })
-        }
-      }
-    case "MessageResent":
-      return byNode(flow.to, "message", "a parked message was sent again")
-    case "LetterOpened":
-      return byNode(flow.node, "message", "opened a letter")
-    case "MessageUndelivered":
-      return byNode(flow.to, "error", `did not take a message: ${flow.reason}`)
-  }
-}
+const saidOfFlow = Flow.match({
+  MessageSent: (flow): Said => sentMessage(flow),
+  ItemEnqueued: (flow): Said => byNode(flow.queue, "queue", `enqueued ${flow.item}`),
+  ItemTaken: (flow): Said => byNode(flow.by, "queue", `took ${flow.item} from ${flow.queue}`),
+  ItemReleased: (flow): Said => byNode(flow.by, "queue", releasedText(flow)),
+  ItemRenewed: (flow): Said =>
+    byNode(flow.holder, "lease", `kept ${flow.item} from ${flow.queue}, still working on it`),
+  MachineChanged: (flow): Said => byNode(flow.machine, "node", `${flow.subject}: ${flow.from} to ${flow.to}`),
+  NodeUp: (flow): Said => byNode(flow.node, "node", "came up"),
+  NodeAsleep: (flow): Said => byNode(flow.node, "node", "fell asleep"),
+  NodeDown: (flow): Said => byNode(flow.node, "node", "went down"),
+  MessageDeadLettered: (flow): Said =>
+    byNode(
+      flow.to,
+      "error",
+      `gave up on a message from ${flow.from} after ${flow.attempts} tries: ${flow.text}`,
+      message(flow.id, flow.from, flow.to)
+    ),
+  EventRecorded: (flow): Said => ({
+    ...byNode(flow.node, EventKindName.make(flow.kind), flow.text),
+    event: {
+      id: flow.id,
+      ...(flow.why === undefined ? {} : { why: flow.why }),
+      ...(flow.alternatives === undefined ? {} : { alternatives: flow.alternatives })
+    }
+  }),
+  EventMarked: (flow): Said => ({
+    actor: flow.by,
+    about: Option.none(),
+    kind: "mark",
+    text: flow.note === undefined ? `marked ${flow.mark}` : `marked ${flow.mark}: ${flow.note}`,
+    ref: Option.none(),
+    marked: {
+      event: flow.event,
+      kind: EventKindName.make(flow.kind),
+      mark: flow.mark,
+      ...(flow.note === undefined ? {} : { note: flow.note }),
+      ...(flow.id === undefined ? {} : { id: flow.id })
+    }
+  }),
+  MessageResent: (flow): Said => byNode(flow.to, "message", "a parked message was sent again"),
+  LetterOpened: (flow): Said => byNode(flow.node, "message", "opened a letter"),
+  MessageUndelivered: (flow): Said => byNode(flow.to, "error", `did not take a message: ${flow.reason}`)
+})
 
-const theGraph: Actor = { _tag: "System", name: "graph" }
+const theGraph: Actor = Actor.cases.System.make({ name: "graph" })
 
 const saidOfEdit = (edit: Edit, actor: Actor = theGraph): Said => {
   const about = (node: NodeName, text: string): Said => ({
@@ -152,18 +138,13 @@ const saidOfEdit = (edit: Edit, actor: Actor = theGraph): Said => {
     text,
     ref: Option.none()
   })
-  switch (edit._tag) {
-    case "AddNode":
-      return about(edit.name, `added ${edit.name}`)
-    case "RemoveNode":
-      return about(edit.name, `removed ${edit.name}`)
-    case "Connect":
-      return about(edit.edge.from, `connected ${edit.edge.from} to ${edit.edge.to} (${edit.edge.kind})`)
-    case "Cut":
-      return about(edit.edge.from, `cut ${edit.edge.from} from ${edit.edge.to} (${edit.edge.kind})`)
-    case "ChangeNode":
-      return about(edit.name, `changed ${edit.name}`)
-  }
+  return Edit.match(edit, {
+    AddNode: (added) => about(added.name, `added ${added.name}`),
+    RemoveNode: (removed) => about(removed.name, `removed ${removed.name}`),
+    Connect: ({ edge }) => about(edge.from, `connected ${edge.from} to ${edge.to} (${edge.kind})`),
+    Cut: ({ edge }) => about(edge.from, `cut ${edge.from} from ${edge.to} (${edge.kind})`),
+    ChangeNode: (changed) => about(changed.name, `changed ${changed.name}`)
+  })
 }
 
 const saidOfMapping = ({ mapping, by }: MappingSet): Said => ({
@@ -183,10 +164,10 @@ const decodeFlowOption = Schema.decodeUnknownOption(Schema.toCodecJson(Flow))
 
 const readingFlow = (data: unknown): Option.Option<Said> =>
   Option.flatMap(decodeFlowOption(data), (flow) =>
-    flow._tag === "LetterOpened" ? Option.none() : Option.some(saidOfFlow(flow))
+    Flow.isAnyOf(["LetterOpened"])(flow) ? Option.none() : Option.some(saidOfFlow(flow))
   )
 
-const terminalRef = (terminal: TerminalId): Ref => ({ _tag: "TerminalRef", terminal })
+const terminalRef = (terminal: TerminalId): Ref => Ref.cases.TerminalRef.make({ terminal })
 
 const readers: ReadonlyMap<string, (data: unknown) => Option.Option<Said>> = new Map([
   [flowKind, readingFlow],
@@ -220,7 +201,7 @@ const ByAgent = Schema.Struct({ agent: NodeName })
 const decodeByAgent = Schema.decodeUnknownOption(Schema.toCodecJson(ByAgent))
 
 const bySystem = (entry: NewFact): Said => ({
-  actor: { _tag: "System", name: entry.kind.split(".")[0] ?? entry.kind },
+  actor: Actor.cases.System.make({ name: entry.kind.split(".")[0] ?? entry.kind }),
   about: Option.none(),
   kind: "other",
   text: entry.kind,
@@ -255,7 +236,7 @@ const readFact = (definition: Definition, home: NodeName, entry: NewFact): Fact 
     actor,
     kind,
     text,
-    ref: Option.getOrElse(ref, (): Ref => ({ _tag: "RoomRef", slice })),
+    ref: Option.getOrElse(ref, (): Ref => Ref.cases.RoomRef.make({ slice })),
     ...(event === undefined ? {} : { event }),
     ...(marked === undefined ? {} : { marked })
   }
@@ -272,8 +253,8 @@ export const factOf = (definition: Definition, home: NodeName, entry: NewFact): 
   Option.getOrElse(seededOf(entry), () => readFact(definition, home, entry))
 
 const actorName = (actor: Actor): string => {
-  if (actor._tag === "Node") return actor.node
-  if (actor._tag === "Person") return actor.handle
+  if (Actor.isAnyOf(["Node"])(actor)) return actor.node
+  if (Actor.isAnyOf(["Person"])(actor)) return actor.handle
 
   return actor.name
 }

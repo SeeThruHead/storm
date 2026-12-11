@@ -1,10 +1,14 @@
-import type { Definition, Node } from "@storm/graph/Definition.ts"
+import { TranscriptEntry } from "@storm/sessions/Session.ts"
+import { Ref } from "@storm/kernel/Ref.ts"
+import { Node } from "@storm/graph/Definition.ts"
+import { Actor } from "@storm/kernel/Actor.ts"
+import type { Definition } from "@storm/graph/Definition.ts"
 import { Flow, flowKind } from "@storm/graph/Flow.ts"
-import type { Item, ItemKind, ItemState } from "@storm/inbox/Item.ts"
-import { newestFirst } from "@storm/inbox/Item.ts"
+import type { MessageDeadLettered, MessageSent } from "@storm/graph/Flow.ts"
+import type { Item, ItemKind } from "@storm/inbox/Item.ts"
+import { ItemState, newestFirst } from "@storm/inbox/Item.ts"
 import { InboxItemId } from "@storm/kernel/Ids.ts"
 import type { MessageId, NodeName } from "@storm/kernel/Ids.ts"
-import type { Ref } from "@storm/kernel/Ref.ts"
 import { FactKind } from "@storm/primitives/Fact.ts"
 import type { NewFact } from "@storm/primitives/Fact.ts"
 import { DateTime, HashMap, Option, Schema } from "effect"
@@ -26,7 +30,7 @@ export const noItems: Items = HashMap.empty()
 
 export type Seen = { readonly definition: Definition; readonly owner: NodeName }
 
-const isWindow = (node: Node): node is Extract<Node, { _tag: "Window" }> => node._tag === "Window"
+const isWindow = Node.isAnyOf(["Window"])
 
 export const seenIn = (definition: Definition): Option.Option<Seen> =>
   Option.map(Option.fromNullishOr(Object.values(definition.nodes).find(isWindow)), (window) => ({
@@ -38,15 +42,17 @@ type Raised = { readonly kind: ItemKind; readonly from: NodeName; readonly text:
 
 const isWindowOf = (seen: Seen, name: NodeName): boolean => {
   const node = seen.definition.nodes[name]
-  return node !== undefined && node._tag === "Window" && node.owner === seen.owner
+  return node !== undefined && Node.isAnyOf(["Window"])(node) && node.owner === seen.owner
 }
 
 const mentions = (seen: Seen, text: string): boolean => text.toLowerCase().includes(`@${seen.owner.toLowerCase()}`)
 
 const messageRef = (seen: Seen, id: MessageId | undefined, from: NodeName, to: NodeName): Ref =>
-  id === undefined ? { _tag: "RoomRef", slice: sliceOf(seen.definition, from) } : { _tag: "MessageRef", id, from, to }
+  id === undefined
+    ? Ref.cases.RoomRef.make({ slice: sliceOf(seen.definition, from) })
+    : Ref.cases.MessageRef.make({ id, from, to })
 
-const fromMessage = (seen: Seen, flow: Extract<Flow, { _tag: "MessageSent" }>): Option.Option<Raised> => {
+const fromMessage = (seen: Seen, flow: MessageSent): Option.Option<Raised> => {
   const ref = messageRef(seen, flow.id, flow.from, flow.to)
   if (isWindowOf(seen, flow.from)) return Option.none()
   if (isWindowOf(seen, flow.to)) return Option.some({ kind: "result", from: flow.from, text: flow.text, ref })
@@ -55,7 +61,7 @@ const fromMessage = (seen: Seen, flow: Extract<Flow, { _tag: "MessageSent" }>): 
   return Option.none()
 }
 
-const fromDeadLetter = (seen: Seen, flow: Extract<Flow, { _tag: "MessageDeadLettered" }>): Option.Option<Raised> => {
+const fromDeadLetter = (seen: Seen, flow: MessageDeadLettered): Option.Option<Raised> => {
   const ref = messageRef(seen, flow.id, flow.from, flow.to)
   if (isWindowOf(seen, flow.from)) {
     return Option.some({
@@ -78,8 +84,8 @@ const fromDeadLetter = (seen: Seen, flow: Extract<Flow, { _tag: "MessageDeadLett
 }
 
 const raisedBy = (seen: Seen, flow: Flow): Option.Option<Raised> => {
-  if (flow._tag === "MessageSent") return fromMessage(seen, flow)
-  if (flow._tag === "MessageDeadLettered") return fromDeadLetter(seen, flow)
+  if (Flow.isAnyOf(["MessageSent"])(flow)) return fromMessage(seen, flow)
+  if (Flow.isAnyOf(["MessageDeadLettered"])(flow)) return fromDeadLetter(seen, flow)
 
   return Option.none()
 }
@@ -93,12 +99,12 @@ const itemOf = (seen: Seen, fact: NewFact, raised: Raised, id: InboxItemId): Ite
   id,
   kind: raised.kind,
   slice: sliceOf(seen.definition, raised.from),
-  from: { _tag: "Node", node: raised.from },
+  from: Actor.cases.Node.make({ node: raised.from }),
   at: fact.at,
   text: raised.text,
   ref: raised.ref,
   read: false,
-  state: { _tag: "Open" }
+  state: ItemState.cases.Open.make({})
 })
 
 const raised = (seen: Seen, items: Items, fact: NewFact): Items => {
@@ -130,7 +136,7 @@ const marked = (items: Items, fact: NewFact, change: (at: DateTime.Utc) => (item
 const snoozed = (items: Items, fact: NewFact): Items =>
   Option.match(decodeSnoozed(fact.data), {
     onNone: () => items,
-    onSome: ({ item, until }) => changed(items, item, withState({ _tag: "Snoozed", until }))
+    onSome: ({ item, until }) => changed(items, item, withState(ItemState.cases.Snoozed.make({ until })))
   })
 
 const decodeAsk = Schema.decodeUnknownOption(Schema.toCodecJson(AskFact))
@@ -138,16 +144,16 @@ const decodeAsk = Schema.decodeUnknownOption(Schema.toCodecJson(AskFact))
 const askKindValues: ReadonlyArray<string> = Object.values(askFactKinds)
 
 const askText = (entry: AskEntry): string => {
-  if (entry._tag === "SecretAsked") return `Asks you for the secret ${entry.name}: ${entry.reason}`
-  if (entry._tag === "Question") return entry.question
+  if (TranscriptEntry.isAnyOf(["SecretAsked"])(entry)) return `Asks you for the secret ${entry.name}: ${entry.reason}`
+  if (TranscriptEntry.isAnyOf(["Question"])(entry)) return entry.question
 
   return ""
 }
 
 const settledAsk = (entry: AskEntry): Option.Option<string> => {
-  if (entry._tag === "Answered") return Option.some(entry.question)
-  if (entry._tag === "SecretStored") return Option.some(entry.request)
-  if (entry._tag === "AskExpired") return Option.some(entry.ask)
+  if (TranscriptEntry.isAnyOf(["Answered"])(entry)) return Option.some(entry.question)
+  if (TranscriptEntry.isAnyOf(["SecretStored"])(entry)) return Option.some(entry.request)
+  if (TranscriptEntry.isAnyOf(["AskExpired"])(entry)) return Option.some(entry.ask)
 
   return Option.none()
 }
@@ -168,7 +174,7 @@ const askRaised = (seen: Seen, items: Items, fact: NewFact, agent: NodeName, ent
                 kind: "ask",
                 from: agent,
                 text: askText(entry),
-                ref: { _tag: "RoomRef", slice: sliceOf(seen.definition, agent) }
+                ref: Ref.cases.RoomRef.make({ slice: sliceOf(seen.definition, agent) })
               },
               id
             )
@@ -184,7 +190,7 @@ const asked = (seen: Seen, items: Items, fact: NewFact): Items =>
         onSome: (ask) =>
           Option.match(itemIdOf(ask), {
             onNone: () => items,
-            onSome: (id) => changed(items, id, withState({ _tag: "Done", at: fact.at }))
+            onSome: (id) => changed(items, id, withState(ItemState.cases.Done.make({ at: fact.at })))
           })
       })
   })
@@ -195,9 +201,9 @@ export const step =
     if (fact.kind === flowKind) return raised(seen, items, fact)
     if (askKindValues.includes(fact.kind)) return asked(seen, items, fact)
     if (fact.kind === inboxRead) return marked(items, fact, () => (item) => ({ ...item, read: true }))
-    if (fact.kind === inboxDone) return marked(items, fact, (at) => withState({ _tag: "Done", at }))
+    if (fact.kind === inboxDone) return marked(items, fact, (at) => withState(ItemState.cases.Done.make({ at })))
     if (fact.kind === inboxSnoozed) return snoozed(items, fact)
-    if (fact.kind === inboxReopened) return marked(items, fact, () => withState({ _tag: "Open" }))
+    if (fact.kind === inboxReopened) return marked(items, fact, () => withState(ItemState.cases.Open.make({})))
 
     return items
   }
