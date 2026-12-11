@@ -76,7 +76,7 @@ export const TranscriptEntry = Schema.Union([
   SecretStored,
   Image,
   AskExpired
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 export type TranscriptEntry = typeof TranscriptEntry.Type
 
 export class AgentNotFound extends Schema.TaggedError<AgentNotFound, { readonly brand: unique symbol }>()(

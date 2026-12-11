@@ -14,7 +14,7 @@ export const ExitCode = Schema.Int
 export const Running = Schema.TaggedStruct("Running", {})
 export const Exited = Schema.TaggedStruct("Exited", { code: ExitCode })
 
-export const TerminalState = Schema.Union([Running, Exited])
+export const TerminalState = Schema.Union([Running, Exited]).pipe(Schema.toTaggedUnion("_tag"))
 export type TerminalState = typeof TerminalState.Type
 
 export const Terminal = Schema.Struct({
@@ -32,7 +32,7 @@ export type Terminal = typeof Terminal.Type
 export const Scrollback = Schema.TaggedStruct("Scrollback", { bytes: Bytes })
 export const Output = Schema.TaggedStruct("Output", { bytes: Bytes })
 
-export const TerminalChunk = Schema.Union([Scrollback, Output, Exited])
+export const TerminalChunk = Schema.Union([Scrollback, Output, Exited]).pipe(Schema.toTaggedUnion("_tag"))
 export type TerminalChunk = typeof TerminalChunk.Type
 
 export const Recent = Schema.Struct({ text: Schema.String })

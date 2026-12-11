@@ -9,7 +9,7 @@ export const Face = Schema.Union([
   Schema.TaggedStruct("Initials", { initials: Schema.String, who: Schema.String }),
   Schema.TaggedStruct("Me", {}),
   Schema.TaggedStruct("Person", { initials: Schema.String, who: Schema.String })
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 
 export type Face = typeof Face.Type
 

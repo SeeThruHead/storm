@@ -11,5 +11,7 @@ export const MessageRef = Schema.TaggedStruct("MessageRef", { id: MessageId, fro
 
 export const TerminalRef = Schema.TaggedStruct("TerminalRef", { terminal: TerminalId })
 
-export const Ref = Schema.Union([TicketRef, DocRef, RoomRef, MessageRef, TerminalRef])
+export const Ref = Schema.Union([TicketRef, DocRef, RoomRef, MessageRef, TerminalRef]).pipe(
+  Schema.toTaggedUnion("_tag")
+)
 export type Ref = typeof Ref.Type
