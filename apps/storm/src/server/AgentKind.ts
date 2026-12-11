@@ -89,7 +89,7 @@ const workdirOf = (node: Option.Option<Node>) =>
   )
 
 const typist = (message: Message): { readonly by?: NodeName } =>
-  message.sender?._tag === "Node" ? { by: message.sender.node } : {}
+  Predicate.isTagged(message.sender, "Node") ? { by: message.sender.node } : {}
 
 const kindOf = Schema.decodeUnknownEffect(EventKind)
 

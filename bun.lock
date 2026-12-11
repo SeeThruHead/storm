@@ -302,7 +302,7 @@
       "devDependencies": {
         "@effect/tsgo": "0.76.0",
         "@effect/vitest": "4.2.0",
-        "@sth/lint": "0.6.0",
+        "@sth/lint": "0.6.1",
         "@storm/testing": "workspace:*",
         "@types/bun": "1.4.5",
         "@vitest/coverage-istanbul": "5.1.2",
@@ -755,7 +755,7 @@
 
     "@stablelib/base64": ["@stablelib/base64@1.0.1", "", {}, "sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ=="],
 
-    "@sth/lint": ["@sth/lint@0.6.0", "https://gitea.sthloc.vip/api/packages/sth/npm/%40sth%2Flint/-/0.6.0/lint-0.6.0.tgz", { "dependencies": { "@oxlint/plugins": "1.91.0" }, "peerDependencies": { "effect": "^4.1.0" } }, "sha512-bnWxhmpw1efTDGQvb/Gk/AROvekn3lzcAcpwAXTL2DPDBsieivKP93NIwYgvpWTEehACuLSKy0aFnwfrj4ehsg=="],
+    "@sth/lint": ["@sth/lint@0.6.1", "https://gitea.sthloc.vip/api/packages/sth/npm/%40sth%2Flint/-/0.6.1/lint-0.6.1.tgz", { "dependencies": { "@oxlint/plugins": "1.91.0" }, "peerDependencies": { "effect": "^4.1.0" } }, "sha512-xqprDleZve34tLqmlYRH7joml1zfjSFvY5HDdJ9qD1JBjXzRiEg6Wmn5ReK5xG7eC3Gj9CFc/BFMhpw64wpQ7g=="],
 
     "@storm/artifacts": ["@storm/artifacts@workspace:packages/artifacts"],
 

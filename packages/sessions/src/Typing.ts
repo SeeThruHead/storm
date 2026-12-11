@@ -6,22 +6,18 @@ import type { InputOrder, InputOutOfOrder, TerminalExited, TerminalNotFound } fr
 
 type Refused = TerminalNotFound | TerminalExited | InputOutOfOrder
 
-type Tagged = Readonly<Record<"_tag", string>>
-
 const refusals: ReadonlyArray<Refused["_tag"]> = ["TerminalNotFound", "TerminalExited", "InputOutOfOrder"]
 
-const isRefused = (error: Tagged): boolean => refusals.some((tag) => Predicate.isTagged(error, tag))
-
-const isGap = (error: Tagged): error is InputOutOfOrder => Predicate.isTagged(error, "InputOutOfOrder")
-
-export type Typing<E extends Tagged, Out> = {
+export type Typing<E extends { readonly _tag: string }, Out> = {
   readonly writer: InputWriter
   readonly typed: Stream.Stream<Uint8Array>
   readonly write: (bytes: Uint8Array, order: InputOrder) => Effect.Effect<void, E | Refused>
   readonly retrying: Schedule.Schedule<Out, E | Refused>
 }
 
-export const sentInOrder = Effect.fn("Typing.sentInOrder")(function* <E extends Tagged, Out>(typing: Typing<E, Out>) {
+export const sentInOrder = Effect.fn("Typing.sentInOrder")(function* <E extends { readonly _tag: string }, Out>(
+  typing: Typing<E, Out>
+) {
   const waiting = yield* Queue.unbounded<Uint8Array>()
   yield* typing.typed.pipe(
     Stream.runForEach((bytes) => Queue.offer(waiting, bytes)),
@@ -33,9 +29,15 @@ export const sentInOrder = Effect.fn("Typing.sentInOrder")(function* <E extends 
     seq: InputSeq
   ): Effect.Effect<InputSeq, E | TerminalNotFound | TerminalExited> =>
     typing.write(bytes, { writer: typing.writer, seq }).pipe(
-      Effect.retry({ schedule: typing.retrying, while: (error) => !isRefused(error) }),
+      Effect.retry({
+        schedule: typing.retrying,
+        while: (error) => !refusals.some((tag) => Predicate.isTagged(error, tag))
+      }),
       Effect.as(InputSeq.make(seq + 1)),
-      Effect.catchIf(isGap, (gap) => delivered(bytes, gap.expected))
+      Effect.catchIf(
+        (error): error is InputOutOfOrder => Predicate.isTagged(error, "InputOutOfOrder"),
+        (gap) => delivered(bytes, gap.expected)
+      )
     )
 
   const sending = (seq: InputSeq): Effect.Effect<never, E | TerminalNotFound | TerminalExited> =>

@@ -14,9 +14,7 @@ import { OutboxSender } from "./OutboxSender.ts"
 import { Screens } from "@storm/terminal/Screen.ts"
 import type { Screen } from "@storm/terminal/Screen.ts"
 
-export type Event = Readonly<Record<"_tag", string>>
-
-export type Publisher<A extends Event, I> = {
+export type Publisher<A extends { readonly _tag: string }, I> = {
   readonly name: string
   readonly publishes: Schema.Codec<A, I>
 }
@@ -42,8 +40,11 @@ export class Sdk extends Context.Service<
     readonly commands: { readonly run: <A, I>(command: Command<A, I>, args: A) => Effect.Effect<void> }
     readonly live: { readonly select: <A>(selector: (state: LiveState) => A) => Reactive.Reactive<A> }
     readonly events: {
-      readonly publish: <A extends Event, I>(publisher: Publisher<A, I>, event: A) => Effect.Effect<void, BadEvent>
-      readonly latest: <A extends Event, I, const Tag extends A["_tag"]>(
+      readonly publish: <A extends { readonly _tag: string }, I>(
+        publisher: Publisher<A, I>,
+        event: A
+      ) => Effect.Effect<void, BadEvent>
+      readonly latest: <A extends { readonly _tag: string }, I, const Tag extends A["_tag"]>(
         publisher: Publisher<A, I>,
         tag: Tag
       ) => Effect.Effect<Reactive.Reactive<Option.Option<Types.ExtractTag<A, Tag>>>, never, Scope.Scope>
@@ -64,7 +65,7 @@ export const Storm: Publisher<typeof StormEvent.Type, typeof StormEvent.Encoded>
 }
 
 const isTagged =
-  <A extends Event, const Tag extends A["_tag"]>(tag: Tag) =>
+  <A extends { readonly _tag: string }, const Tag extends A["_tag"]>(tag: Tag) =>
   (event: A): event is Types.ExtractTag<A, Tag> =>
     Predicate.isTagged(event, tag)
 
@@ -78,14 +79,17 @@ export const layer = (mount: Mount) =>
       const bus = yield* PubSub.unbounded<Published>()
       const screens = yield* Screens
 
-      const publish = <A extends Event, I>(publisher: Publisher<A, I>, event: A) =>
+      const publish = <A extends { readonly _tag: string }, I>(publisher: Publisher<A, I>, event: A) =>
         Schema.decodeUnknownEffect(publisher.publishes)(event).pipe(
           Effect.mapError((problem) => new BadEvent({ publisher: publisher.name, message: problem.message })),
           Effect.flatMap((checked) => PubSub.publish(bus, { publisher: publisher.name, payload: checked })),
           Effect.asVoid
         )
 
-      const latest = <A extends Event, I, const Tag extends A["_tag"]>(publisher: Publisher<A, I>, tag: Tag) =>
+      const latest = <A extends { readonly _tag: string }, I, const Tag extends A["_tag"]>(
+        publisher: Publisher<A, I>,
+        tag: Tag
+      ) =>
         Reactive.fromStream(
           Option.none<Types.ExtractTag<A, Tag>>(),
           Stream.fromPubSub(bus).pipe(

@@ -18,7 +18,7 @@ import * as Asks from "@storm/sessions/agent/Asks.ts"
 import { SessionLedger } from "@storm/sessions/agent/AgentSession.ts"
 import { ClaudeSessionId } from "@storm/sessions/agent/ClaudeCode.ts"
 import * as FactLedger from "@storm/sessions/agent/FactLedger.ts"
-import { DateTime, Duration, Effect, Fiber, FileSystem, Layer, Option, Schema, Stream } from "effect"
+import { DateTime, Duration, Effect, Fiber, FileSystem, Layer, Option, Predicate, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { actions } from "../contract.ts"
 import * as Api from "./Api.ts"
@@ -102,7 +102,7 @@ describe("the real composition", () => {
           const now = yield* storm.GetGraph()
           const node = now.nodes[lead]
 
-          if (node?._tag !== "Agent") return yield* Effect.die("storm-lead is not an agent")
+          if (!Predicate.isTagged(node, "Agent")) return yield* Effect.die("storm-lead is not an agent")
           yield* storm.ApplyEdit({ edit: { _tag: "ChangeNode", name: lead, node: { ...node, brief: "Leads Storm" } } })
           const guestNode = { _tag: "Human", display: "Guest" } as const
           yield* storm.ApplyEdit({ edit: { _tag: "AddNode", name: guest, node: guestNode } })
@@ -122,7 +122,7 @@ describe("the real composition", () => {
         }).pipe(Effect.provide(realStorm(directory)))
 
         const leadAfter = after.graphNow.nodes[lead]
-        assert.strictEqual(leadAfter?._tag === "Agent" ? leadAfter.brief : undefined, "Leads Storm")
+        assert.strictEqual(Predicate.isTagged(leadAfter, "Agent") ? leadAfter.brief : undefined, "Leads Storm")
         assert.isFalse(guest in after.graphNow.nodes)
         assert.deepStrictEqual(after.mapping, mapped)
         assert.includeMembers(after.said, [

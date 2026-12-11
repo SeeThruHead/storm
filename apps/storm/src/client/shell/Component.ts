@@ -5,9 +5,9 @@ import type { Element } from "spar"
 import { ComponentName } from "./Layout.ts"
 import type { Placement } from "./Layout.ts"
 import { Broken } from "./Broken.tsx"
-import type { Event, Sdk } from "./Sdk.ts"
+import type { Sdk } from "./Sdk.ts"
 
-export type Spec<Options, I, A extends Event, PI, R extends Sdk> = {
+export type Spec<Options, I, A extends { readonly _tag: string }, PI, R extends Sdk> = {
   readonly name: string
   readonly options: Schema.Codec<Options, I>
   readonly publishes: Schema.Codec<A, PI>
@@ -21,7 +21,9 @@ export type Registered = {
 
 export const noEvents = Schema.Union([Schema.TaggedStruct("None", {})])
 
-export const define = <Options, I, A extends Event, PI, R extends Sdk = never>(spec: Spec<Options, I, A, PI, R>) => {
+export const define = <Options, I, A extends { readonly _tag: string }, PI, R extends Sdk = never>(
+  spec: Spec<Options, I, A, PI, R>
+) => {
   const name = ComponentName.make(spec.name)
   const decode = Schema.decodeUnknownEffect(spec.options)
 

@@ -21,7 +21,7 @@ import type { Terminals } from "@storm/sessions/Terminals.ts"
 import * as TerminalsFake from "@storm/sessions/TerminalsFake.ts"
 
 import * as Work from "@storm/work/Fake.ts"
-import { Effect, Layer, Stream } from "effect"
+import { Effect, Layer, Predicate, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as Keeper from "./Keeper.ts"
 import * as Tokens from "./Tokens.ts"
@@ -34,7 +34,7 @@ const timelineSeeded = (seeds: SeededTimeline.SeedCount) =>
   SeededTimeline.layer(SeededTimeline.home, seeds).pipe(Layer.provideMerge(Graph.layer))
 
 const typedBy = (message: MessageSent): string =>
-  message.sender?._tag === "Node" ? ` (typed by ${message.sender.node})` : ""
+  Predicate.isTagged(message.sender, "Node") ? ` (typed by ${message.sender.node})` : ""
 
 const letterOf = (message: MessageSent): string => `${message.from}${typedBy(message)}: ${message.text}`
 

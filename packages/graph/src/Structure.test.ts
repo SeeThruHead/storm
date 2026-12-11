@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
-import { Schema } from "effect"
+import { Predicate, Schema } from "effect"
 import { Definition, Level, Node, Role, merge } from "./Definition.ts"
 import { team } from "./Preset.ts"
 import * as Structure from "./Structure.ts"
@@ -80,7 +80,7 @@ describe("Structure", () => {
   it("refuses nodes that sit inside each other in a circle, naming them", () => {
     const found = Structure.refusals(circle)
     const [first] = found
-    const path = first?._tag === "ContainmentCycle" ? first.path : []
+    const path = Predicate.isTagged(first, "ContainmentCycle") ? first.path : []
 
     assert.deepStrictEqual(tagsOf(found), ["ContainmentCycle"])
     assert.sameMembers([...new Set(path)], [node("outer"), node("inner")])
