@@ -43,7 +43,10 @@ const expected = [
   "packages/work/src/contract.ts house(transports-from-contracts) 6",
   "packages/work/src/contract.ts house(transports-from-contracts) 7",
   "packages/work/src/contract.ts house(transports-from-contracts) 8",
-  "run.ts house(run-at-entry-only) 2"
+  "run.ts house(run-at-entry-only) 2",
+  "tag-compare.ts sth(no-tag-compare) 3",
+  "tag-literal.ts sth(no-tag-literal) 1",
+  "unknown-at-edge.ts sth(unknown-at-edge) 1"
 ]
 class NoReport extends Schema.TaggedError<NoReport, { readonly brand: unique symbol }>()("NoReport", {
   hint: Schema.String,

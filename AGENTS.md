@@ -71,6 +71,8 @@ Shane's own agentic development environment. The product is in `docs/brief.md`; 
 | `house/no-loops`, `no-let`, `no-mutation`                   | loops, `let`/`var`, in-place array methods, property assignment, `Object.assign` onto existing values, `++`/`--`                                               |
 | `house/no-comments`, `no-nested-if`, `no-multiline-logical` | comments, nested `if`, multi-line and/or chains                                                                                                                |
 
+From the shared plugin `@sth/lint` (Gitea npm registry, scope set in `bunfig.toml`; each rule's page is in `packages/lint/node_modules/@sth/lint/docs/rules/`): `sth/no-tag-compare` (no `_tag` compared or switched on by hand; match with the union's `match`/`$match`, `isAnyOf`, `Match.tagsExhaustive`), `sth/no-tag-literal` (no `_tag` written in an object literal or type; build with the union's constructors), and `sth/unknown-at-edge` (`unknown` only in its `edges` files, today only `packages/lint/house-rules.ts`, which reads oxlint's untyped tree). Like the preset, tests may still write tagged literals and `unknown`. Folders not yet converted are listed in the override in `packages/lint/oxlintrc.json` that turns the three off; each conversion PR removes its folder.
+
 Also on: `typescript/no-explicit-any`, `typescript/consistent-type-definitions` (type), `typescript/no-non-null-assertion`, `import/no-cycle`, the correctness and suspicious categories (type-aware), and every `effecttsgo` rule listed as `error` in `packages/lint/oxlintrc.json`. The language service in each `tsconfig.json` has `diagnostics: false`, so Effect diagnostics come only from oxlint.
 
 ## What reviewers check instead

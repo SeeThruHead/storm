@@ -4,7 +4,7 @@
     "typeAware": true
   },
   "plugins": ["typescript", "unicorn", "oxc", "import", "effecttsgo"],
-  "jsPlugins": ["./house-rules.ts"],
+  "jsPlugins": ["./house-rules.ts", "@sth/lint"],
   "categories": {
     "correctness": "error",
     "suspicious": "error"
@@ -27,6 +27,9 @@
     "house/transports-from-contracts": "error",
     "house/no-gen-wrapper": "error",
     "house/boundaries": "error",
+    "sth/no-tag-compare": "error",
+    "sth/no-tag-literal": "error",
+    "sth/unknown-at-edge": ["error", { "edges": ["packages/lint/house-rules.ts"] }],
     "no-underscore-dangle": [
       "error",
       {
@@ -192,6 +195,37 @@
     "effecttsgo/match-to-result-or-option": "error"
   },
   "overrides": [
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx", "**/test/**", "**/tests/**", "**/e2e/**"],
+      "rules": {
+        "sth/unknown-at-edge": "off",
+        "sth/no-tag-literal": "off"
+      }
+    },
+    {
+      "files": [
+        "**/packages/artifacts/**",
+        "**/packages/design-system/**",
+        "**/packages/framework/**",
+        "**/packages/graph/**",
+        "**/packages/identity/**",
+        "**/packages/inbox/**",
+        "**/packages/sessions/**",
+        "**/packages/testing/**",
+        "**/packages/timeline/**",
+        "**/packages/work/**",
+        "**/apps/stories/**",
+        "**/apps/storm/src/client/**",
+        "**/apps/storm/src/server/**",
+        "**/apps/storm/e2e/**",
+        "**/tools/**"
+      ],
+      "rules": {
+        "sth/no-tag-compare": "off",
+        "sth/no-tag-literal": "off",
+        "sth/unknown-at-edge": "off"
+      }
+    },
     {
       "files": [
         "**/*.test.ts",

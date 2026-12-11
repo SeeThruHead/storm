@@ -17,6 +17,7 @@
   "devDependencies": {
     "@effect/tsgo": "0.76.0",
     "@effect/vitest": "4.2.0",
+    "@sth/lint": "0.3.0",
     "@storm/testing": "workspace:*",
     "@types/bun": "1.4.5",
     "@vitest/coverage-istanbul": "5.1.2",

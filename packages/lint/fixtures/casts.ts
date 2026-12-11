@@ -1,1 +1,1 @@
-export const widen = (value: unknown) => value as string
+export const narrow = (value: string) => value as "wide"
