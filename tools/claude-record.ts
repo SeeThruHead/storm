@@ -1,7 +1,7 @@
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk"
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { ClaudeCode } from "@storm/sessions/agent/ClaudeCode.ts"
-import type { HarnessEvent } from "@storm/sessions/agent/ClaudeCode.ts"
+import { HarnessEvent } from "@storm/sessions/agent/ClaudeCode.ts"
 import * as AgentSdk from "@storm/sessions/agent/AgentSdk.ts"
 import { type Cause, Config, Console, Effect, FileSystem, Option, Path, Queue, Ref, Schema, Stream } from "effect"
 import { z } from "zod"
@@ -86,12 +86,12 @@ const recorded = Effect.gen(function* () {
   yield* Queue.offer(queue, prompts[0] ?? "")
 
   const next = (event: HarnessEvent) =>
-    event._tag !== "Finished"
-      ? Effect.void
-      : Effect.flatMap(
+    HarnessEvent.$is("Finished")(event)
+      ? Effect.flatMap(
           Ref.updateAndGet(sent, (count) => count + 1),
           (count) => (count < prompts.length ? Queue.offer(queue, prompts[count] ?? "") : Queue.end(queue))
         )
+      : Effect.void
 
   const events = yield* Stream.unwrap(
     Effect.map(ClaudeCode, (claude) =>
@@ -99,7 +99,9 @@ const recorded = Effect.gen(function* () {
     )
   ).pipe(Stream.tap(next), Stream.runCollect, Effect.provide(AgentSdk.layer(settings)))
 
-  const started = Array.from(events).flatMap((event) => (event._tag === "Started" ? [event.session] : []))
+  const started = Array.from(events)
+    .filter(HarnessEvent.$is("Started"))
+    .map((event) => event.session)
   const session = yield* Effect.fromNullishOr(started[0]).pipe(Effect.orDie)
   const sessionPath = path.join(home, ".claude", "projects", projectFolder(workdir), `${session}.jsonl`)
   const read = (file: string) =>

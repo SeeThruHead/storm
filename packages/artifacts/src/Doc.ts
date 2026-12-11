@@ -13,14 +13,14 @@ export type DocSpace = typeof DocSpace.Type
 export const ChecklistItem = Schema.Union([
   Schema.TaggedStruct("TicketItem", { key: TicketKey }),
   Schema.TaggedStruct("TextItem", { text: Schema.NonEmptyString, done: Schema.Boolean })
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 
 export const Block = Schema.Union([
   Schema.TaggedStruct("Heading", { text: Schema.NonEmptyString }),
   Schema.TaggedStruct("Paragraph", { text: Schema.String }),
   Schema.TaggedStruct("Checklist", { items: Schema.Array(ChecklistItem) }),
   Schema.TaggedStruct("Tickets", { keys: Schema.Array(TicketKey) })
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 export type Block = typeof Block.Type
 
 export const DocSummary = Schema.Struct({
@@ -50,14 +50,11 @@ export class DocNotFound extends Schema.TaggedError<DocNotFound, { readonly bran
 }) {}
 
 export const linkedTickets = (blocks: ReadonlyArray<Block>): ReadonlyArray<TicketKey> =>
-  blocks.flatMap((block) => {
-    switch (block._tag) {
-      case "Checklist":
-        return block.items.flatMap((item) => (item._tag === "TicketItem" ? [item.key] : []))
-      case "Tickets":
-        return block.keys
-      case "Heading":
-      case "Paragraph":
-        return []
-    }
-  })
+  blocks.flatMap(
+    Block.match({
+      Checklist: (checklist) => checklist.items.filter(ChecklistItem.isAnyOf(["TicketItem"])).map((item) => item.key),
+      Tickets: (tickets) => tickets.keys,
+      Heading: () => [],
+      Paragraph: () => []
+    })
+  )

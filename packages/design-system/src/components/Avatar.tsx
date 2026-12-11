@@ -21,22 +21,24 @@ const sized = (size: number) => ({
   "font-size": `${Math.round(size * initialsScale)}px`
 })
 
-const describe = (face: Face): string => {
-  if (face._tag === "Me") return "Shane"
-  if (face._tag === "Sprite") return `${face.who}, ${characterName(face.sprite)}`
-  return face.who
-}
+const describe = Face.match({
+  Me: (): string => "Shane",
+  Sprite: (sprite): string => `${sprite.who}, ${characterName(sprite.sprite)}`,
+  Initials: (initials): string => initials.who,
+  Person: (person): string => person.who
+})
 
-const markOf = (face: Face): string => {
-  if (face._tag === "Me") return "S"
-  if (face._tag === "Sprite") return ""
-  return face.initials
-}
+const markOf = Face.match({
+  Me: (): string => "S",
+  Sprite: (): string => "",
+  Initials: (initials): string => initials.initials,
+  Person: (person): string => person.initials
+})
 
 const kindOf: Readonly<Record<Face["_tag"], string>> = { Sprite: "boss", Initials: "tile", Me: "me", Person: "person" }
 
 export const Avatar = Props.view({ face: Face, size: Schema.Finite })(({ face, size }) =>
-  face._tag === "Sprite" ? (
+  Face.isAnyOf(["Sprite"])(face) ? (
     <img class="boss" src={spriteUrl(face.sprite)} width={size} height={size} alt={describe(face)} />
   ) : (
     <span class={kindOf[face._tag]} style={sized(size)} role="img" aria-label={describe(face)}>

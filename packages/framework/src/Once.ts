@@ -2,6 +2,7 @@ import { Actor } from "@storm/kernel/Actor.ts"
 import type { Brand } from "effect"
 import {
   Context,
+  Data,
   DateTime,
   Deferred,
   Duration,
@@ -27,10 +28,13 @@ const reused = new KeyReused({ message: "That key was already used, for another 
 
 type Flight = Deferred.Deferred<Option.Option<Kept>>
 
-type Claim =
-  | { readonly _tag: "Kept"; readonly kept: Kept }
-  | { readonly _tag: "Running"; readonly flight: Flight }
-  | { readonly _tag: "Leading"; readonly flight: Flight }
+type Claim = Data.TaggedEnum<{
+  Kept: { readonly kept: Kept }
+  Running: { readonly flight: Flight }
+  Leading: { readonly flight: Flight }
+}>
+
+const Claim = Data.taggedEnum<Claim>()
 
 type Caller = Actor | null
 
@@ -66,11 +70,11 @@ export class ActionKeys extends Context.Service<
         Effect.flatMap(repo.find(key), (found) =>
           Option.match(found, {
             onSome: (kept): Effect.Effect<readonly [Claim, typeof all]> =>
-              Effect.succeed([{ _tag: "Kept", kept }, all] as const),
+              Effect.succeed([Claim.Kept({ kept }), all] as const),
             onNone: () =>
               Effect.map(
                 Deferred.make<Option.Option<Kept>>(),
-                (flight) => [{ _tag: "Leading", flight }, HashMap.set(all, key, flight)] as const
+                (flight) => [Claim.Leading({ flight }), HashMap.set(all, key, flight)] as const
               )
           })
         )
@@ -78,7 +82,7 @@ export class ActionKeys extends Context.Service<
       const claimed = (key: OnceKey) =>
         SynchronizedRef.modifyEffect(flights, (all) =>
           Option.match(HashMap.get(all, key), {
-            onSome: (flight) => Effect.succeed([{ _tag: "Running", flight }, all] as const),
+            onSome: (flight) => Effect.succeed([Claim.Running({ flight }), all] as const),
             onNone: () => fresh(key, all)
           })
         )
@@ -114,15 +118,17 @@ export class ActionKeys extends Context.Service<
         Effect.flatMap(Effect.serviceOption(CurrentActor), (actor) =>
           Effect.flatMap(claimed(key), (claim) => {
             const caller = Option.getOrNull(actor)
-            if (claim._tag === "Kept") return answered(claim.kept, action, caller)
-            if (claim._tag === "Leading") return led(key, claim.flight, action, caller, run)
-
-            return Effect.flatMap(Deferred.await(claim.flight), (settled) =>
-              Option.match(settled, {
-                onNone: () => once(key, action, run),
-                onSome: (kept) => answered(kept, action, caller)
-              })
-            )
+            return Claim.$match(claim, {
+              Kept: ({ kept }) => answered(kept, action, caller),
+              Leading: ({ flight }) => led(key, flight, action, caller, run),
+              Running: ({ flight }) =>
+                Effect.flatMap(Deferred.await(flight), (settled) =>
+                  Option.match(settled, {
+                    onNone: () => once(key, action, run),
+                    onSome: (kept) => answered(kept, action, caller)
+                  })
+                )
+            })
           })
         )
 
@@ -144,11 +150,12 @@ const keyIn = (payload: object, field: string | undefined): Option.Option<OnceKe
   return decodeKey(payload[field])
 }
 
-export const keyed = <S extends Schema.Top & { readonly Type: Brand.Brand<"KeptOnce"> }>(action: {
-  readonly _tag: string
-  readonly successSchema: S
-  readonly annotations: Context.Context<never>
-}) => {
+export const keyed = <S extends Schema.Top & { readonly Type: Brand.Brand<"KeptOnce"> }>(
+  action: Readonly<Record<"_tag", string>> & {
+    readonly successSchema: S
+    readonly annotations: Context.Context<never>
+  }
+) => {
   const field = Context.get(action.annotations, KeyedBy)
   const codec = Schema.fromJsonString(Schema.toCodecJson(action.successSchema))
   const encoded = Schema.encodeUnknownEffect(codec)

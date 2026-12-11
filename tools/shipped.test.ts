@@ -1,7 +1,7 @@
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { Effect, FileSystem, Layer } from "effect"
+import { Effect, FileSystem, Layer, Predicate } from "effect"
 import { Sha } from "./releases.ts"
 import { changeBetween, git, gitWith } from "./shipped.ts"
 
@@ -50,7 +50,7 @@ type Decoy = {
 }
 
 const hooked = (decoy: Decoy, command: ChildProcess.Command): ChildProcess.Command =>
-  command._tag === "StandardCommand"
+  Predicate.isTagged(command, "StandardCommand")
     ? ChildProcess.make(command.command, command.args, {
         ...command.options,
         env: { ...decoy.hookEnv, ...command.options.env },

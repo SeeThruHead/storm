@@ -14,8 +14,8 @@ import {
 import { DateTime, Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import type { CommentId as CommentIdType, SavedViewId as SavedViewIdType } from "@storm/kernel/Ids.ts"
 import { SecureRandom } from "effect/crypto"
-import { Board, BoardNotFound, Ticket, TicketNotFound, ViewNotFound, applyFilter } from "./Ticket.ts"
-import type { Comment, Filter, SavedView, Status } from "./Ticket.ts"
+import { Board, BoardNotFound, Filter, Ticket, TicketNotFound, ViewNotFound, applyFilter } from "./Ticket.ts"
+import type { Comment, SavedView, Status } from "./Ticket.ts"
 import { Work } from "./Work.ts"
 
 type Row = readonly [
@@ -320,12 +320,12 @@ const people: Readonly<Record<string, { readonly name: string; readonly role: st
 }
 
 const views: ReadonlyArray<readonly [name: string, shared: boolean, filter: Filter]> = [
-  ["Everything", true, { _tag: "Everything" }],
-  ["Ready", true, { _tag: "Ready" }],
-  ["Blocked", true, { _tag: "Blocked" }],
-  ["Unassigned", true, { _tag: "Unassigned" }],
-  ["Bugs", false, { _tag: "OfType", type: "bug" }],
-  ["Urgent and high", false, { _tag: "AtLeast", priority: "high" }]
+  ["Everything", true, Filter.cases.Everything.make({})],
+  ["Ready", true, Filter.cases.Ready.make({})],
+  ["Blocked", true, Filter.cases.Blocked.make({})],
+  ["Unassigned", true, Filter.cases.Unassigned.make({})],
+  ["Bugs", false, Filter.cases.OfType.make({ type: "bug" })],
+  ["Urgent and high", false, Filter.cases.AtLeast.make({ priority: "high" })]
 ]
 
 export const viewer = NodeName.make("shane")
@@ -457,7 +457,7 @@ export const layer = Layer.effect(
     const tickets = Effect.fn("Work.tickets")(function* (board: BoardId, view: Option.Option<SavedViewIdType>) {
       yield* findBoard(board)
       const filter = yield* Option.match(view, {
-        onNone: () => Effect.succeed<Filter>({ _tag: "Everything" }),
+        onNone: () => Effect.succeed<Filter>(Filter.cases.Everything.make({})),
         onSome: (id) => Effect.map(findView(id), (found) => found.filter)
       })
       const current = yield* SubscriptionRef.get(state)

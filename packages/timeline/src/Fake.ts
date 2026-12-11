@@ -1,5 +1,7 @@
 import * as Fake from "@storm/framework/Fake.ts"
-import { FactId, generateId } from "@storm/kernel/Ids.ts"
+import { Actor } from "@storm/kernel/Actor.ts"
+import { DocSlug, FactId, NodeName, TicketKey, generateId } from "@storm/kernel/Ids.ts"
+import { Ref } from "@storm/kernel/Ref.ts"
 import { DateTime, Duration, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Fact, FactSeq, matches, newestFirst } from "./Fact.ts"
@@ -10,11 +12,11 @@ import { Timeline } from "./Timeline.ts"
 
 const pageSize = 500
 
-type Line = readonly [ago: number, slice: string, actor: string, kind: FactKind, text: string, ref: object]
+type Line = readonly [ago: number, slice: string, actor: string, kind: FactKind, text: string, ref: Ref]
 
-const ticket = (key: string) => ({ _tag: "TicketRef", key })
-const doc = (slug: string) => ({ _tag: "DocRef", doc: slug })
-const room = (slice: string) => ({ _tag: "RoomRef", slice })
+const ticket = (key: string) => Ref.cases.TicketRef.make({ key: TicketKey.make(key) })
+const doc = (slug: string) => Ref.cases.DocRef.make({ doc: DocSlug.make(slug) })
+const room = (slice: string) => Ref.cases.RoomRef.make({ slice: NodeName.make(slice) })
 
 const lines: ReadonlyArray<Line> = [
   [2, "storm", "storm-lead", "pr", "Reviewed PR 212: replay must sort by id", ticket("ST-131")],
@@ -51,11 +53,11 @@ const factOf = Effect.fnUntraced(function* ([ago, slice, actor, kind, text, ref]
   const id = yield* generateId(FactId)
   const now = yield* DateTime.now
 
-  return yield* Schema.decodeUnknownEffect(Fact)({
+  return yield* Schema.decodeEffect(Fact)({
     id,
     at: DateTime.subtract(now, { minutes: ago }),
     slice,
-    actor: { _tag: "Node", node: actor },
+    actor: Actor.cases.Node.make({ node: NodeName.make(actor) }),
     kind,
     text,
     ref

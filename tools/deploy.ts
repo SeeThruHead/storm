@@ -11,8 +11,7 @@ class DeployFailed extends Schema.TaggedError<DeployFailed, { readonly brand: un
   why: Schema.String
 }) {}
 
-const failed = (step: string) => (cause: unknown) =>
-  new DeployFailed({ step, why: cause instanceof Error ? cause.message : String(cause) })
+const failed = (step: string) => (cause: { readonly message: string }) => new DeployFailed({ step, why: cause.message })
 
 type Choices = {
   readonly root: Option.Option<string>

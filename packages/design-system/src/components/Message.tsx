@@ -5,7 +5,7 @@ import { Avatar, Face } from "./Avatar.tsx"
 
 export const Message = Props.view({ face: Face, who: Schema.String, time: Schema.String, children: Content })(
   ({ face, who, time, children }) => (
-    <article class="msg" aria-label={`Message from ${face._tag === "Me" ? "Shane" : face.who}`}>
+    <article class="msg" aria-label={`Message from ${Face.isAnyOf(["Me"])(face) ? "Shane" : face.who}`}>
       <div>
         <Avatar face={face} size={32} />
       </div>

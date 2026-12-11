@@ -42,7 +42,14 @@
           "packages/sessions/src/agent/McpBridge.ts",
           "packages/sessions/src/agent/Recorded.ts",
           "apps/storm/src/server/LogTimeline.ts",
-          "apps/stories/play/audit.ts"
+          "apps/stories/play/audit.ts",
+          "packages/framework/src/Action.ts",
+          "packages/testing/src/CoverageBar.ts",
+          "tools/claudeScrub.ts",
+          "tools/claude-stand-in.ts",
+          "tools/claudeStandIn.ts",
+          "tools/claude-record.ts",
+          "tools/sparVendor.ts"
         ]
       }
     ],
@@ -216,24 +223,6 @@
       "rules": {
         "sth/unknown-at-edge": "off",
         "sth/no-tag-literal": "off"
-      }
-    },
-    {
-      "files": [
-        "**/packages/artifacts/**",
-        "**/packages/design-system/**",
-        "**/packages/framework/**",
-        "**/packages/identity/**",
-        "**/packages/inbox/**",
-        "**/packages/testing/**",
-        "**/packages/timeline/**",
-        "**/packages/work/**",
-        "**/tools/**"
-      ],
-      "rules": {
-        "sth/no-tag-compare": "off",
-        "sth/no-tag-literal": "off",
-        "sth/unknown-at-edge": "off"
       }
     },
     {

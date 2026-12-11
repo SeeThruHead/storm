@@ -1,25 +1,23 @@
 import * as Fake from "@storm/framework/Fake.ts"
-import { InboxItemId, generateId } from "@storm/kernel/Ids.ts"
+import { Actor } from "@storm/kernel/Actor.ts"
+import { DocSlug, InboxItemId, NodeName, PersonHandle, TicketKey, generateId } from "@storm/kernel/Ids.ts"
 import type { InboxItemId as InboxItemIdType } from "@storm/kernel/Ids.ts"
+import { Ref } from "@storm/kernel/Ref.ts"
 import { DateTime, Duration, Effect, Layer, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Inbox } from "./Inbox.ts"
-import { InboxItemNotFound, Item, newestFirst } from "./Item.ts"
-import type { ItemKind, ItemState } from "./Item.ts"
+import { InboxItemNotFound, Item, ItemState, newestFirst } from "./Item.ts"
+import type { ItemKind } from "./Item.ts"
 
-type From =
-  | { readonly _tag: "Node"; readonly node: string }
-  | { readonly _tag: "Person"; readonly handle: string; readonly name: string; readonly role: string }
-  | { readonly _tag: "System"; readonly name: string }
+type Line = readonly [kind: ItemKind, slice: string, from: Actor, ago: number, text: string, ref: Ref]
 
-type Line = readonly [kind: ItemKind, slice: string, from: From, ago: number, text: string, ref: object]
-
-const agent = (node: string): From => ({ _tag: "Node", node })
-const person = (handle: string, name: string, role: string): From => ({ _tag: "Person", handle, name, role })
-const system = (name: string): From => ({ _tag: "System", name })
-const ticket = (key: string) => ({ _tag: "TicketRef", key })
-const room = (slice: string) => ({ _tag: "RoomRef", slice })
-const doc = (slug: string) => ({ _tag: "DocRef", doc: slug })
+const agent = (node: string) => Actor.cases.Node.make({ node: NodeName.make(node) })
+const person = (handle: string, name: string, role: string) =>
+  Actor.cases.Person.make({ handle: PersonHandle.make(handle), name, role })
+const system = (name: string) => Actor.cases.System.make({ name })
+const ticket = (key: string) => Ref.cases.TicketRef.make({ key: TicketKey.make(key) })
+const room = (slice: string) => Ref.cases.RoomRef.make({ slice: NodeName.make(slice) })
+const doc = (slug: string) => Ref.cases.DocRef.make({ doc: DocSlug.make(slug) })
 
 const lines: ReadonlyArray<Line> = [
   [
@@ -94,13 +92,13 @@ const arriving: Line = [
   ticket("ST-134")
 ]
 
-const open: ItemState = { _tag: "Open" }
+const open = ItemState.cases.Open.make({})
 
 const itemOf = Effect.fnUntraced(function* ([kind, slice, from, ago, text, ref]: Line) {
   const id = yield* generateId(InboxItemId)
   const now = yield* DateTime.now
 
-  return yield* Schema.decodeUnknownEffect(Item)({
+  return yield* Schema.decodeEffect(Item)({
     id,
     kind,
     slice,
@@ -151,10 +149,14 @@ export const layer = Layer.effect(
         return yield* change(id, (item) => ({ ...item, read: true }))
       }),
       markDone: Effect.fn("Inbox.markDone")(function* (id: InboxItemIdType) {
-        return yield* change(id, (item, now) => ({ ...item, read: true, state: { _tag: "Done", at: now } }))
+        return yield* change(id, (item, now) => ({
+          ...item,
+          read: true,
+          state: ItemState.cases.Done.make({ at: now })
+        }))
       }),
       snooze: Effect.fn("Inbox.snooze")(function* (id: InboxItemIdType, until: DateTime.Utc) {
-        return yield* change(id, (item) => ({ ...item, state: { _tag: "Snoozed", until } }))
+        return yield* change(id, (item) => ({ ...item, state: ItemState.cases.Snoozed.make({ until }) }))
       }),
       reopen: Effect.fn("Inbox.reopen")(function* (id: InboxItemIdType) {
         return yield* change(id, (item) => ({ ...item, state: open }))

@@ -1,7 +1,7 @@
 import { Principals, principalsOf, sameSecret } from "@storm/framework/Identity.ts"
 import type { Holder } from "@storm/framework/Identity.ts"
-import { nodeActor } from "@storm/kernel/Actor.ts"
-import type { Actor, PersonActor } from "@storm/kernel/Actor.ts"
+import { Actor, nodeActor } from "@storm/kernel/Actor.ts"
+import type { PersonActor } from "@storm/kernel/Actor.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import { Array as Arr, Context, DateTime, Duration, Effect, Layer, Option, Redacted, Ref } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -41,7 +41,7 @@ const ownerOnly = new LoginRefused({ message: "Only Storm's owner can log a brow
 const unsaved = new LoginRefused({ message: "The new token could not be saved, so nothing changed." })
 
 const isOwner = (owner: Owner, caller: Actor): boolean =>
-  caller._tag === "Person" && caller.handle === owner.actor.handle
+  Actor.isAnyOf(["Person"])(caller) && caller.handle === owner.actor.handle
 
 const ownerOf = (roster: Roster, caller: Actor): Effect.Effect<Owner, LoginRefused> =>
   Effect.fromOption(Option.filter(roster.owner, (owner) => isOwner(owner, caller))).pipe(

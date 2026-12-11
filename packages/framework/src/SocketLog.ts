@@ -1,21 +1,21 @@
-import type { Actor } from "@storm/kernel/Actor.ts"
-import { Cause, Effect, Exit, Layer, Option } from "effect"
+import { Actor } from "@storm/kernel/Actor.ts"
+import { Cause, Effect, Exit, Layer, Option, Predicate } from "effect"
 import { HttpRouter, HttpServerRequest } from "effect/http"
 import { RpcServer } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { Principals, callerOf } from "./Identity.ts"
 
-const nameOf = (actor: Actor): string => {
-  if (actor._tag === "Node") return actor.node
-  if (actor._tag === "Person") return actor.handle
-  return actor.name
-}
+const nameOf = Actor.match({
+  Node: (node): string => node.node,
+  Person: (person): string => person.handle,
+  System: (system): string => system.name
+})
 
 const callerName = (caller: Option.Option<Actor>): string =>
   Option.match(caller, { onNone: () => "unidentified", onSome: nameOf })
 
 const closeOf = (error: Socket.SocketError) =>
-  error.reason._tag === "SocketCloseError"
+  Predicate.isTagged(error.reason, "SocketCloseError")
     ? { code: error.reason.code, reason: error.reason.closeReason ?? "" }
     : { code: "none", reason: error.reason._tag }
 
@@ -39,7 +39,7 @@ const withWatchedUpgrade = (
       key === "upgrade" ? Effect.map(target.upgrade, (socket) => watched(socket, caller)) : Reflect.get(target, key)
   })
 
-const endedBy = (exit: Exit.Exit<unknown, unknown>, caller: string) =>
+const endedBy = <A, E>(exit: Exit.Exit<A, E>, caller: string) =>
   Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
     ? Effect.logDebug("socket closed by the server", { caller })
     : Effect.void

@@ -36,16 +36,12 @@ export class InboxItemNotFound extends Schema.TaggedError<InboxItemNotFound, { r
 
 export const tabOf =
   (now: DateTime.Utc) =>
-  (item: Item): Tab => {
-    switch (item.state._tag) {
-      case "Done":
-        return "done"
-      case "Snoozed":
-        return DateTime.isGreaterThan(item.state.until, now) ? "snoozed" : "open"
-      case "Open":
-        return "open"
-    }
-  }
+  (item: Item): Tab =>
+    ItemState.match(item.state, {
+      Done: (): Tab => "done",
+      Snoozed: (snoozed): Tab => (DateTime.isGreaterThan(snoozed.until, now) ? "snoozed" : "open"),
+      Open: (): Tab => "open"
+    })
 
 export const isUnread =
   (now: DateTime.Utc) =>

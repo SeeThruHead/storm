@@ -1,3 +1,4 @@
+import { Actor } from "@storm/kernel/Actor.ts"
 import { assert, describe, it } from "@effect/vitest"
 import { InboxItemId } from "@storm/kernel/Ids.ts"
 import { DateTime, Duration, Effect, Fiber, Layer, Stream } from "effect"
@@ -23,7 +24,7 @@ describe("the Inbox fake", () => {
       assert.strictEqual(items.length, 10)
       assert.strictEqual(items[0]?.text, "The slice sidebar is running on :5173; screenshot in the PM chat.")
       assert.deepStrictEqual(
-        items.filter((item) => item.from._tag !== "Node").map((item) => [item.kind, item.from._tag]),
+        items.filter((item) => !Actor.isAnyOf(["Node"])(item.from)).map((item) => [item.kind, item.from._tag]),
         [
           ["failed", "System"],
           ["due", "System"],

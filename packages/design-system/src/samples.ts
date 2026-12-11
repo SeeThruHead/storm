@@ -1,16 +1,16 @@
-import type { Face } from "./components/Avatar.tsx"
+import { Face } from "./components/Avatar.tsx"
 import type { KeyGroup } from "./components/KeyPopup.tsx"
 
 export const faces = {
-  stormLead: { _tag: "Sprite", sprite: "guts", who: "storm-lead" },
-  stormPm: { _tag: "Sprite", sprite: "cut", who: "storm-pm" },
-  stormSlice: { _tag: "Sprite", sprite: "flash", who: "Storm" },
-  worker: { _tag: "Sprite", sprite: "ice", who: "storm-worker-1" },
-  homelab: { _tag: "Sprite", sprite: "porygon", who: "Homelab" },
-  media: { _tag: "Sprite", sprite: "mario", who: "Media" },
-  unknown: { _tag: "Initials", initials: "CR", who: "wt-checkout-retry" },
-  shane: { _tag: "Me" },
-  person: { _tag: "Person", initials: "AK", who: "Alex Kim" }
+  stormLead: Face.cases.Sprite.make({ sprite: "guts", who: "storm-lead" }),
+  stormPm: Face.cases.Sprite.make({ sprite: "cut", who: "storm-pm" }),
+  stormSlice: Face.cases.Sprite.make({ sprite: "flash", who: "Storm" }),
+  worker: Face.cases.Sprite.make({ sprite: "ice", who: "storm-worker-1" }),
+  homelab: Face.cases.Sprite.make({ sprite: "porygon", who: "Homelab" }),
+  media: Face.cases.Sprite.make({ sprite: "mario", who: "Media" }),
+  unknown: Face.cases.Initials.make({ initials: "CR", who: "wt-checkout-retry" }),
+  shane: Face.cases.Me.make({}),
+  person: Face.cases.Person.make({ initials: "AK", who: "Alex Kim" })
 } as const satisfies Readonly<Record<string, Face>>
 
 const keys = (rows: ReadonlyArray<readonly [string, string]>) =>

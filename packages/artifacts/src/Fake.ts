@@ -1,10 +1,10 @@
 import { NodeActor, PersonActor } from "@storm/kernel/Actor.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
-import { DocId, DocSpaceId, NodeName, PersonHandle, generateId } from "@storm/kernel/Ids.ts"
+import { DocId, DocSpaceId, NodeName, PersonHandle, TicketKey, generateId } from "@storm/kernel/Ids.ts"
 import type { DocSlug, DocSpaceId as DocSpaceIdType } from "@storm/kernel/Ids.ts"
 import { DateTime, Effect, Layer, Option, Predicate, Ref, Schema } from "effect"
 import { Artifacts } from "./Artifacts.ts"
-import { Block, DocNotFound, DocSpace, DocSpaceNotFound, DocSummary } from "./Doc.ts"
+import { Block, ChecklistItem, DocNotFound, DocSpace, DocSpaceNotFound, DocSummary } from "./Doc.ts"
 import type { Doc } from "./Doc.ts"
 
 type DocFixture = {
@@ -25,15 +25,18 @@ type SpaceFixture = {
   readonly docs: ReadonlyArray<DocFixture>
 }
 
-const h = (text: string) => ({ _tag: "Heading", text })
-const p = (text: string) => ({ _tag: "Paragraph", text })
-const tickets = (...keys: ReadonlyArray<string>) => ({ _tag: "Tickets", keys })
-const check = (...items: ReadonlyArray<string | readonly [boolean, string]>) => ({
-  _tag: "Checklist",
-  items: items.map((item) =>
-    Predicate.isString(item) ? { _tag: "TicketItem", key: item } : { _tag: "TextItem", done: item[0], text: item[1] }
-  )
-})
+const h = (text: string) => Block.cases.Heading.make({ text })
+const p = (text: string) => Block.cases.Paragraph.make({ text })
+const tickets = (...keys: ReadonlyArray<string>) =>
+  Block.cases.Tickets.make({ keys: keys.map((key) => TicketKey.make(key)) })
+const check = (...items: ReadonlyArray<string | readonly [boolean, string]>) =>
+  Block.cases.Checklist.make({
+    items: items.map((item) =>
+      Predicate.isString(item)
+        ? ChecklistItem.cases.TicketItem.make({ key: TicketKey.make(item) })
+        : ChecklistItem.cases.TextItem.make({ done: item[0], text: item[1] })
+    )
+  })
 
 const spaces: ReadonlyArray<SpaceFixture> = [
   {

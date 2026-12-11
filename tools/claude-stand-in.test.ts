@@ -2,7 +2,7 @@ import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk"
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import * as AgentSdk from "@storm/sessions/agent/AgentSdk.ts"
-import { ClaudeCode } from "@storm/sessions/agent/ClaudeCode.ts"
+import { ClaudeCode, HarnessEvent } from "@storm/sessions/agent/ClaudeCode.ts"
 import { draftsOf } from "@storm/sessions/agent/ClaudeTranscript.ts"
 import { Cause, Config, Effect, Exit, FileSystem, Option, Path, Schema, Stream } from "effect"
 import { z } from "zod"
@@ -71,7 +71,7 @@ const played = Effect.fnUntraced(function* (input: Readonly<Record<string, unkno
       })
     )
   ).pipe(
-    Stream.takeUntil((event) => event._tag === "Finished"),
+    Stream.takeUntil(HarnessEvent.$is("Finished")),
     Stream.runCollect,
     Effect.timeout("10 seconds"),
     Effect.provide(AgentSdk.layer(settings))

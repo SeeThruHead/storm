@@ -1,9 +1,9 @@
-import type { Actor } from "@storm/kernel/Actor.ts"
+import { Actor } from "@storm/kernel/Actor.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Option } from "effect"
 
-export const whose = (actor: Actor): Option.Option<NodeName> => {
-  if (actor._tag === "Node") return Option.some(actor.node)
-  if (actor._tag === "Person") return Option.some(NodeName.make(actor.handle))
-  return Option.none()
-}
+export const whose = Actor.match({
+  Node: (node): Option.Option<NodeName> => Option.some(node.node),
+  Person: (person): Option.Option<NodeName> => Option.some(NodeName.make(person.handle)),
+  System: (): Option.Option<NodeName> => Option.none()
+})

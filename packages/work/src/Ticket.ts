@@ -82,7 +82,7 @@ export const Filter = Schema.Union([
   Schema.TaggedStruct("Unassigned", {}),
   Schema.TaggedStruct("OfType", { type: TicketType }),
   Schema.TaggedStruct("AtLeast", { priority: Priority })
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 export type Filter = typeof Filter.Type
 
 export const SavedView = Schema.Struct({
@@ -119,22 +119,15 @@ export const isBlocked = (ticket: Ticket, all: ReadonlyArray<Ticket>): boolean =
 export const isReady = (ticket: Ticket, all: ReadonlyArray<Ticket>): boolean =>
   (ticket.status === "todo" || ticket.status === "backlog") && !ticket.blockedBy.some(isOpenBlocker(all))
 
-const keeps = (filter: Filter, ticket: Ticket, all: ReadonlyArray<Ticket>): boolean => {
-  switch (filter._tag) {
-    case "Everything":
-      return true
-    case "Ready":
-      return isReady(ticket, all)
-    case "Blocked":
-      return isBlocked(ticket, all)
-    case "Unassigned":
-      return ticket.assignee === undefined
-    case "OfType":
-      return ticket.type === filter.type
-    case "AtLeast":
-      return rank[ticket.priority] <= rank[filter.priority]
-  }
-}
+const keeps = (filter: Filter, ticket: Ticket, all: ReadonlyArray<Ticket>): boolean =>
+  Filter.match(filter, {
+    Everything: () => true,
+    Ready: () => isReady(ticket, all),
+    Blocked: () => isBlocked(ticket, all),
+    Unassigned: () => ticket.assignee === undefined,
+    OfType: (ofType) => ticket.type === ofType.type,
+    AtLeast: (atLeast) => rank[ticket.priority] <= rank[atLeast.priority]
+  })
 
 export const applyFilter = (filter: Filter, all: ReadonlyArray<Ticket>): ReadonlyArray<Ticket> =>
   all.filter((ticket) => keeps(filter, ticket, all))

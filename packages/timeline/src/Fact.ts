@@ -63,21 +63,21 @@ export type FactFilter = typeof FactFilter.Type
 
 export const countedKind = (fact: Fact): string => fact.marked?.kind ?? fact.kind
 
-export const actorNameOf = (fact: Fact): string => {
-  if (fact.actor._tag === "Node") return fact.actor.node
-  if (fact.actor._tag === "Person") return fact.actor.handle
-
-  return fact.actor.name
-}
+export const actorNameOf = (fact: Fact): string =>
+  Actor.match(fact.actor, {
+    Node: (node) => node.node,
+    Person: (person) => person.handle,
+    System: (system) => system.name
+  })
 
 const sameName = (left: string, right: string): boolean => left === right
 
-const actedBy = (fact: Fact, actor: NodeName): boolean => {
-  if (fact.actor._tag === "Node") return fact.actor.node === actor
-  if (fact.actor._tag === "Person") return sameName(fact.actor.handle, actor)
-
-  return false
-}
+const actedBy = (fact: Fact, actor: NodeName): boolean =>
+  Actor.match(fact.actor, {
+    Node: (node) => node.node === actor,
+    Person: (person) => sameName(person.handle, actor),
+    System: () => false
+  })
 
 const checks = (filter: FactFilter): ReadonlyArray<(fact: Fact) => boolean> => [
   (fact) => filter.kinds === undefined || filter.kinds.includes(fact.kind),
