@@ -207,7 +207,6 @@
         "**/packages/artifacts/**",
         "**/packages/design-system/**",
         "**/packages/framework/**",
-        "**/packages/graph/**",
         "**/packages/identity/**",
         "**/packages/inbox/**",
         "**/packages/sessions/**",
