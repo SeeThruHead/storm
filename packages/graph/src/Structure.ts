@@ -1,6 +1,6 @@
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Effect, Graph, Option, Schema } from "effect"
-import type { Definition, Edge, EdgeKind, Node } from "./Definition.ts"
+import { type Definition, type Edge, type EdgeKind, Node } from "./Definition.ts"
 
 export type Placed = { readonly name: NodeName; readonly node: Node }
 
@@ -24,7 +24,7 @@ export const MissingEnd = Schema.TaggedStruct("MissingEnd", {
 export const ContainmentCycle = Schema.TaggedStruct("ContainmentCycle", { path: Schema.Array(NodeName) })
 export const Unreachable = Schema.TaggedStruct("Unreachable", { node: NodeName })
 
-export const Problem = Schema.Union([MissingEnd, ContainmentCycle, Unreachable])
+export const Problem = Schema.Union([MissingEnd, ContainmentCycle, Unreachable]).pipe(Schema.toTaggedUnion("_tag"))
 export type Problem = typeof Problem.Type
 
 type Joined = { readonly from: NodeName; readonly to: NodeName; readonly along: Link }
@@ -35,10 +35,14 @@ const placedOf = (definition: Definition): ReadonlyArray<Placed> =>
   Object.entries(definition.nodes).map(([name, node]) => ({ name: NodeName.make(name), node }))
 
 const containerOf = (node: Node): Option.Option<NodeName> =>
-  node._tag === "Human" ? Option.none() : Option.fromNullishOr(node.in)
+  Node.matchOrElse(node, { Human: () => Option.none() }, (placed) => Option.fromNullishOr(placed.in))
 
 const ownerOf = (node: Node): Option.Option<NodeName> =>
-  node._tag === "Window" || node._tag === "Terminal" ? Option.some(node.owner) : Option.none()
+  Node.matchOrElse(
+    node,
+    { Window: (window) => Option.some(window.owner), Terminal: (terminal) => Option.some(terminal.owner) },
+    () => Option.none()
+  )
 
 const containments = (placed: ReadonlyArray<Placed>): ReadonlyArray<Joined> =>
   placed.flatMap(({ name, node }) =>
@@ -144,17 +148,25 @@ const cycles = (structure: Structure): ReadonlyArray<Problem> =>
     )
   )
 
-const isEntry = (definition: Definition, placed: Placed): boolean => {
-  if (placed.node._tag === "Schedule") return true
-  if (placed.node._tag !== "Window") return false
-  return definition.nodes[placed.node.owner]?._tag === "Human"
-}
+const isHuman = Node.isAnyOf(["Human"])
+
+const isWindow = Node.isAnyOf(["Window"])
+
+const isEntry = (definition: Definition, placed: Placed): boolean =>
+  Node.matchOrElse(
+    placed.node,
+    {
+      Schedule: () => true,
+      Window: (window) => Option.exists(Option.fromNullishOr(definition.nodes[window.owner]), isHuman)
+    },
+    () => false
+  )
 
 const ownsWindow = (definition: Definition, human: NodeName): boolean =>
-  Object.values(definition.nodes).some((node) => node._tag === "Window" && node.owner === human)
+  Object.values(definition.nodes).some((node) => isWindow(node) && node.owner === human)
 
 const isExempt = (definition: Definition, placed: Placed): boolean =>
-  placed.node._tag === "Group" || (placed.node._tag === "Human" && ownsWindow(definition, placed.name))
+  Node.matchOrElse(placed.node, { Group: () => true, Human: () => ownsWindow(definition, placed.name) }, () => false)
 
 const entries = (definition: Definition, structure: Structure): Array<Graph.NodeIndex> =>
   placedOf(definition)
@@ -188,7 +200,9 @@ export class GraphUnsound extends Schema.TaggedError<GraphUnsound, { readonly br
   { problems: Schema.Array(Problem), message: Schema.String }
 ) {}
 
-export const isRefusing = (problem: Problem): boolean => problem._tag !== "Unreachable"
+const isUnreachable = Problem.isAnyOf(["Unreachable"])
+
+export const isRefusing = (problem: Problem): boolean => !isUnreachable(problem)
 
 export const refusals = (definition: Definition): ReadonlyArray<Problem> => problems(definition).filter(isRefusing)
 
@@ -203,16 +217,11 @@ const linkWords: Readonly<Record<Link, string>> = {
   owner: "be owned by"
 }
 
-export const said = (problem: Problem): string => {
-  switch (problem._tag) {
-    case "MissingEnd":
-      return `${problem.from} is set to ${linkWords[problem.along]} ${problem.to}, but there is no node ${problem.missing}.`
-    case "ContainmentCycle":
-      return `These nodes sit inside each other in a circle: ${problem.path.join(" in ")}.`
-    case "Unreachable":
-      return `Nothing a person or a schedule starts can reach ${problem.node}.`
-  }
-}
+export const said = Problem.match({
+  MissingEnd: (end) => `${end.from} is set to ${linkWords[end.along]} ${end.to}, but there is no node ${end.missing}.`,
+  ContainmentCycle: (cycle) => `These nodes sit inside each other in a circle: ${cycle.path.join(" in ")}.`,
+  Unreachable: (stranded) => `Nothing a person or a schedule starts can reach ${stranded.node}.`
+})
 
 export const checked = Effect.fn("Structure.checked")(function* (definition: Definition) {
   const found = problems(definition)

@@ -1,6 +1,6 @@
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import type { EdgeKind } from "./Definition.ts"
-import type { Flow } from "./Flow.ts"
+import { Flow, type MessageSent } from "./Flow.ts"
 import * as Queue from "./Queue.ts"
 
 export type Liveness = "up" | "asleep" | "down"
@@ -32,16 +32,6 @@ export const empty: Pulse = { seen: 0, liveness: {}, queues: {}, passes: [], sen
 
 export const edgeKey = (from: NodeName, to: NodeName, along: EdgeKind): string => `${along}:${from}>${to}`
 
-type LivenessFlow = Extract<Flow, { readonly _tag: "NodeUp" | "NodeAsleep" | "NodeDown" }>
-
-const livenessOf: Readonly<Record<LivenessFlow["_tag"], Liveness>> = {
-  NodeUp: "up",
-  NodeAsleep: "asleep",
-  NodeDown: "down"
-}
-
-const isLiveness = (flow: Flow): flow is LivenessFlow => flow._tag in livenessOf
-
 const passed = (pulse: Pulse, pass: Pass): Pulse => {
   const key = edgeKey(pass.from, pass.to, pass.along)
 
@@ -58,7 +48,7 @@ const without = (travelling: Pulse["travelling"], id: string): Pulse["travelling
 const awayFrom = (travelling: Pulse["travelling"], node: NodeName): Pulse["travelling"] =>
   Object.fromEntries(Object.entries(travelling).filter(([, travel]) => travel.from !== node && travel.to !== node))
 
-const sent = (pulse: Pulse, flow: Extract<Flow, { readonly _tag: "MessageSent" }>): Pulse => {
+const sent = (pulse: Pulse, flow: MessageSent): Pulse => {
   const travel: Travel = { from: flow.from, to: flow.to, along: flow.along }
   if (flow.id === undefined) return passed(pulse, { key: pulse.seen, ...travel })
 
@@ -75,26 +65,27 @@ const arrived = (pulse: Pulse, id: string): Pulse => {
   return passed({ ...pulse, travelling: without(pulse.travelling, id) }, { key: pulse.seen, ...travel })
 }
 
-const noted = (pulse: Pulse, flow: Flow): Pulse => {
-  if (flow._tag === "MessageSent") return sent(pulse, flow)
-  if (flow._tag === "LetterOpened") return arrived(pulse, flow.id)
-  if (flow._tag === "MessageUndelivered" || flow._tag === "MessageDeadLettered") {
-    return { ...pulse, travelling: without(pulse.travelling, flow.id) }
-  }
-  if (flow._tag === "NodeDown")
-    return {
-      ...pulse,
-      travelling: awayFrom(pulse.travelling, flow.node),
-      liveness: { ...pulse.liveness, [flow.node]: "down" }
-    }
-  if (flow._tag === "MachineChanged") {
-    return { ...pulse, machines: { ...pulse.machines, [flow.machine]: flow.to } }
-  }
-  if (isLiveness(flow)) {
-    return { ...pulse, liveness: { ...pulse.liveness, [flow.node]: livenessOf[flow._tag] } }
-  }
+const lost = (pulse: Pulse, id: string): Pulse => ({ ...pulse, travelling: without(pulse.travelling, id) })
 
-  return { ...pulse, queues: Queue.step(pulse.queues, flow) }
-}
+const lively = (pulse: Pulse, node: NodeName, liveness: Liveness): Pulse => ({
+  ...pulse,
+  liveness: { ...pulse.liveness, [node]: liveness }
+})
+
+const noted = (pulse: Pulse, flow: Flow): Pulse =>
+  Flow.matchOrElse(
+    flow,
+    {
+      MessageSent: (message) => sent(pulse, message),
+      LetterOpened: (letter) => arrived(pulse, letter.id),
+      MessageUndelivered: (undelivered) => lost(pulse, undelivered.id),
+      MessageDeadLettered: (dead) => lost(pulse, dead.id),
+      NodeUp: (up) => lively(pulse, up.node, "up"),
+      NodeAsleep: (asleep) => lively(pulse, asleep.node, "asleep"),
+      NodeDown: (down) => lively({ ...pulse, travelling: awayFrom(pulse.travelling, down.node) }, down.node, "down"),
+      MachineChanged: (change) => ({ ...pulse, machines: { ...pulse.machines, [change.machine]: change.to } })
+    },
+    (other) => ({ ...pulse, queues: Queue.step(pulse.queues, other) })
+  )
 
 export const step = (pulse: Pulse, flow: Flow): Pulse => ({ ...noted(pulse, flow), seen: pulse.seen + 1 })

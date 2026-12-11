@@ -6,15 +6,14 @@ import { start } from "@storm/primitives/Fact.ts"
 import type { FactKind } from "@storm/primitives/Fact.ts"
 import { FactLog, appendSurely } from "@storm/primitives/FactLog.ts"
 import type { FactLogUnavailable, FactUnrecorded } from "@storm/primitives/FactLog.ts"
-import { Context, DateTime, Effect, Layer, Option, Result, Schema, Stream, SubscriptionRef } from "effect"
+import { Context, DateTime, Effect, Layer, Option, Predicate, Result, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
-import type { Definition, Lease, Node } from "./Definition.ts"
-import { applyAll } from "./Edit.ts"
-import type { Edit } from "./Edit.ts"
+import { type Definition, type Lease, Node } from "./Definition.ts"
+import { Edit, applyAll } from "./Edit.ts"
 import type { NewEvent } from "./Events.ts"
 import { recordedEvent } from "./Taxonomy.ts"
 import type { EditRefused } from "./Edit.ts"
-import { Flow, flowKind, isFlow } from "./Flow.ts"
+import { Flow, type MessageDeadLettered, type MessageResent, flowKind, isFlow } from "./Flow.ts"
 import { editMadeKind, editOf, encodeEditMade } from "./GraphFacts.ts"
 import { GraphNode } from "./Mailbox.ts"
 import { NoOutlet, NotHolder, NotParked, Undelivered, hopName, signedBy } from "./NodeKind.ts"
@@ -47,25 +46,28 @@ const replayed = (definition: Definition, fact: StoredFact): Definition =>
     onSome: (edit) => Result.getOrElse(applyAll(definition, [edit]), () => definition)
   })
 
-const isAddNode = (edit: Edit): edit is Extract<Edit, { readonly _tag: "AddNode" }> => edit._tag === "AddNode"
+const isAddNode = Edit.isAnyOf(["AddNode"])
 
-const isTakeable = (hop: Hop, node: Node): boolean => hop.along === "takes" && node._tag === "Queue"
+const isQueue = Node.isAnyOf(["Queue"])
 
-const isUndelivered = (error: { readonly _tag: string }): error is Undelivered => error._tag === "Undelivered"
+const isTakeable = (hop: Hop, node: Node): boolean => hop.along === "takes" && isQueue(node)
 
-type Parking = Extract<Flow, { readonly _tag: "MessageDeadLettered" | "MessageResent" }>
+const isParking = Flow.isAnyOf(["MessageDeadLettered", "MessageResent"])
+
+const isDeadLettered = Flow.isAnyOf(["MessageDeadLettered"])
+
+const isResent = Flow.isAnyOf(["MessageResent"])
 
 const isParkingOf =
   (id: MessageId) =>
-  (flow: Flow): flow is Parking =>
-    (flow._tag === "MessageDeadLettered" || flow._tag === "MessageResent") && flow.id === id
+  (flow: Flow): flow is MessageDeadLettered | MessageResent =>
+    isParking(flow) && flow.id === id
 const mayRelease = (hold: Queue.Hold, by: NodeName, owner: NodeName): boolean => hold.holder === by || by === owner
 
 const leaseOf = (definition: Definition, queue: NodeName): Option.Option<Lease> => {
-  const node = definition.nodes[queue]
-  if (node?._tag !== "Queue") return Option.none()
+  const node = Option.filter(Option.fromNullishOr(definition.nodes[queue]), isQueue)
 
-  return Option.fromNullishOr(node.lease)
+  return Option.flatMap(node, (found) => Option.fromNullishOr(found.lease))
 }
 
 const untilFor = (definition: Definition, queue: NodeName, at: DateTime.Utc): { readonly until?: DateTime.Utc } =>
@@ -141,7 +143,7 @@ export class Network extends Context.Service<
         const enqueue = Effect.fn("Network.enqueue")(function* (queue: NodeName, message: Message) {
           const id = yield* Schema.decodeEffect(FactId)(message.id).pipe(Effect.orDie)
           const { at, text: item } = message
-          yield* commit({ _tag: "ItemEnqueued", at, queue, item, id: message.id }, Option.some(id))
+          yield* commit(Flow.cases.ItemEnqueued.make({ at, queue, item, id: message.id }), Option.some(id))
         })
 
         const takeNext = Effect.fn("Network.takeNext")(function* (queue: NodeName, by: NodeName) {
@@ -152,7 +154,7 @@ export class Network extends Context.Service<
           const { id, text } = item.value
           const current = yield* SubscriptionRef.get(definition)
           const until = untilFor(current, queue, at)
-          yield* commit({ _tag: "ItemTaken", at, queue, by, item: text, id, ...until }, Option.none())
+          yield* commit(Flow.cases.ItemTaken.make({ at, queue, by, item: text, id, ...until }), Option.none())
 
           return item
         })
@@ -163,7 +165,7 @@ export class Network extends Context.Service<
           if (Option.isNone(hold)) return yield* new NotHolder({ queue, id, by })
           const at = yield* DateTime.now
           const { item, holder } = hold.value
-          yield* commit({ _tag: "ItemReleased", at, queue, holder, by, item: item.text, id }, Option.none())
+          yield* commit(Flow.cases.ItemReleased.make({ at, queue, holder, by, item: item.text, id }), Option.none())
         })
 
         const wake = Effect.fn("Network.wake")(function* (name: NodeName) {
@@ -196,7 +198,7 @@ export class Network extends Context.Service<
         const undelivered = Effect.fnUntraced(function* (message: Message, reason: string) {
           const at = yield* DateTime.now
           yield* Performance.abandoned(message.id)
-          yield* record({ _tag: "MessageUndelivered", at, id: message.id, to: message.to, reason })
+          yield* record(Flow.cases.MessageUndelivered.make({ at, id: message.id, to: message.to, reason }))
 
           return yield* new Undelivered({ to: message.to, reason })
         })
@@ -215,7 +217,7 @@ export class Network extends Context.Service<
           const at = yield* DateTime.now
           const signed = signedBy(sender)
           const message: Message = { id, from, to: hop.to, along: hop.along, at, text, ...signed }
-          yield* record({ _tag: "MessageSent", at, from, to: hop.to, along: hop.along, text, id, ...signed })
+          yield* record(Flow.cases.MessageSent.make({ at, from, to: hop.to, along: hop.along, text, id, ...signed }))
           yield* Performance.departed("hop", hopName(message), message.id, at)
           yield* delivered(message)
 
@@ -232,7 +234,7 @@ export class Network extends Context.Service<
             .Take({ by: from })
             .pipe(
               Effect.mapError((error) =>
-                isUndelivered(error) ? error : new Undelivered({ to: hop.to, reason: error._tag })
+                Predicate.isTagged(error, "Undelivered") ? error : new Undelivered({ to: hop.to, reason: error._tag })
               )
             )
         })
@@ -277,7 +279,7 @@ export class Network extends Context.Service<
         const park = Effect.fn("Network.park")(function* (message: Message, tries: number) {
           const at = yield* DateTime.now
           const { id, at: sentAt, from, to, along, text } = message
-          yield* record({ _tag: "MessageDeadLettered", at, id, sentAt, from, to, along, text, attempts: tries })
+          yield* record(Flow.cases.MessageDeadLettered.make({ at, id, sentAt, from, to, along, text, attempts: tries }))
           yield* settle(message)
         })
 
@@ -295,14 +297,14 @@ export class Network extends Context.Service<
         const resend = Effect.fn("Network.resend")(function* (id: MessageId) {
           const parkings = yield* parkingsOf(id)
           const last = parkings.at(-1)
-          if (last?._tag !== "MessageDeadLettered") return yield* new NotParked({ id })
+          if (last === undefined || !isDeadLettered(last)) return yield* new NotParked({ id })
           const { sentAt, from, to, along, text } = last
           const current = yield* SubscriptionRef.get(definition)
           if (!hops(current, from).some(sameHop({ to, along }))) return yield* new NoOutlet({ from, to, along })
-          const resent = parkings.filter((parking) => parking._tag === "MessageResent").length + 1
+          const resent = parkings.filter(isResent).length + 1
           const message: Message = { id, from, to, along, at: sentAt, text, resent }
           const at = yield* DateTime.now
-          yield* record({ _tag: "MessageResent", at, id, to })
+          yield* record(Flow.cases.MessageResent.make({ at, id, to }))
           yield* delivered(message)
 
           return message

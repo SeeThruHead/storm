@@ -8,7 +8,7 @@ import { Array as Arr, DateTime, Effect, Option, Schema } from "effect"
 import type { Definition, NodeKind } from "./Definition.ts"
 import { EventRefused, KindName, MarkRefused, storedCategories } from "./Events.ts"
 import type { EventKind, EventSpec, IconName, KindEntry, NewEvent } from "./Events.ts"
-import type { EventMarked, EventRecorded } from "./Flow.ts"
+import { EventMarked, EventRecorded } from "./Flow.ts"
 
 export const builtIn: Readonly<Partial<Record<NodeKind, ReadonlyArray<KindEntry>>>> = {
   Agent: [
@@ -137,7 +137,7 @@ export const recordedEvent = Effect.fn("Taxonomy.recordedEvent")(function* (
   if (!mayEmit(definition, name, event.kind)) return yield* notDeclared(name, event.kind)
   const id = yield* generateId(EventId)
   const at = yield* DateTime.now
-  const recorded: EventRecorded = { _tag: "EventRecorded", at, id, node: name, ...event }
+  const recorded = EventRecorded.make({ at, id, node: name, ...event })
 
   return recorded
 })
@@ -168,8 +168,7 @@ export const markedEvent = Effect.fn("Taxonomy.markedEvent")(function* (
 ) {
   if (!marksOf(definition, kind).includes(mark)) return yield* undeclaredMark(event, kind, mark)
   const at = yield* DateTime.now
-  const marked: EventMarked = {
-    _tag: "EventMarked",
+  const marked = EventMarked.make({
     at,
     event,
     kind,
@@ -177,7 +176,7 @@ export const markedEvent = Effect.fn("Taxonomy.markedEvent")(function* (
     by,
     ...(note === undefined ? {} : { note }),
     ...(id === undefined ? {} : { id })
-  }
+  })
 
   return marked
 })

@@ -26,8 +26,8 @@ export class Graph extends Context.Service<
     readonly applyAll: (edits: Array.NonEmptyReadonlyArray<Edit>, by: Actor) => Effect.Effect<Definition, EditRefused>
     readonly flow: Stream.Stream<Flow>
     readonly waitingAt: (node: NodeName) => Effect.Effect<WaitingAt>
-    readonly unopened: Effect.Effect<ReadonlyArray<typeof MessageSent.Type>>
-    readonly recentMessages: Effect.Effect<ReadonlyArray<typeof MessageSent.Type>>
+    readonly unopened: Effect.Effect<ReadonlyArray<MessageSent>>
+    readonly recentMessages: Effect.Effect<ReadonlyArray<MessageSent>>
     readonly sendFromWindow: (
       window: NodeName,
       text: string,

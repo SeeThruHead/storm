@@ -2,10 +2,10 @@ import { FactId, generateId } from "@storm/kernel/Ids.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import { start } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
-import { Array as Arr, DateTime, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
+import { Array as Arr, DateTime, Effect, Layer, Option, Predicate, Schema, Stream, SubscriptionRef } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { MappingUnsaved, slicesOf } from "./Definition.ts"
-import type { Definition, Mapping, Node, Processes } from "./Definition.ts"
+import { MappingUnsaved, Node, slicesOf } from "./Definition.ts"
+import type { Definition, Mapping, Processes } from "./Definition.ts"
 import { EditRefused } from "./Edit.ts"
 import type { Edit } from "./Edit.ts"
 import { Flow, isFlow } from "./Flow.ts"
@@ -32,7 +32,7 @@ export type Options = {
   readonly processes: Processes
 }
 
-const isWindow = (node: Node): boolean => node._tag === "Window"
+const isWindow = Node.isAnyOf(["Window"])
 
 const unsaved = (edits: Arr.NonEmptyReadonlyArray<Edit>) =>
   new EditRefused({ edit: Arr.headNonEmpty(edits), message: "The edit could not be saved, so it was not made." })
@@ -105,7 +105,7 @@ const live = (options: Options) =>
       const applyAll = (edits: Arr.NonEmptyReadonlyArray<Edit>, editor: Actor) =>
         network
           .apply(edits, editor)
-          .pipe(Effect.mapError((error) => (error._tag === "EditRefused" ? error : unsaved(edits))))
+          .pipe(Effect.mapError((error) => (Predicate.isTagged(error, "EditRefused") ? error : unsaved(edits))))
 
       const current = yield* SubscriptionRef.get(network.definition)
       const names = yield* Effect.forEach(Object.keys(current.nodes), nodeName)

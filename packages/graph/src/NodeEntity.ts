@@ -2,14 +2,15 @@ import type { NodeName } from "@storm/kernel/Ids.ts"
 import { DateTime, Duration, Effect, Option } from "effect"
 import { Entity } from "effect/cluster"
 import * as Performance from "@storm/framework/Performance.ts"
-import type { Node } from "./Definition.ts"
+import { Node } from "./Definition.ts"
+import { Flow } from "./Flow.ts"
 import { GraphNode } from "./Mailbox.ts"
 import { Network, maxAttempts, nodeName } from "./Network.ts"
 import { NodeKinds, Undelivered, hopName, quiet } from "./NodeKind.ts"
 import type { Behaviour, Message } from "./NodeKind.ts"
 import type { FactUnrecorded } from "@storm/primitives/FactLog.ts"
 
-const isQueue = (node: Option.Option<Node>): boolean => Option.exists(node, (found) => found._tag === "Queue")
+const isQueue = (node: Option.Option<Node>): boolean => Option.exists(node, Node.isAnyOf(["Queue"]))
 
 const queueing = (network: typeof Network.Service, queue: NodeName): Behaviour => ({
   receive: (_, message) => network.enqueue(queue, message).pipe(Effect.orDie)
@@ -30,7 +31,7 @@ export const layer = GraphNode.toLayer(
 
     const opened = Effect.fnUntraced(function* (message: Message) {
       const at = yield* DateTime.now
-      yield* network.record({ _tag: "LetterOpened", at, id: message.id, node: name })
+      yield* network.record(Flow.cases.LetterOpened.make({ at, id: message.id, node: name }))
       yield* Performance.arrived("hop", hopName(message), message.id, message.at)
     })
 
@@ -60,10 +61,12 @@ export const layer = GraphNode.toLayer(
         : Effect.succeedNone
 
     const upAt = yield* DateTime.now
-    yield* network.record({ _tag: "NodeUp", at: upAt, node: name }).pipe(Effect.orDie)
+    yield* network.record(Flow.cases.NodeUp.make({ at: upAt, node: name })).pipe(Effect.orDie)
     yield* behaviour.up?.(context) ?? Effect.void
     yield* Effect.addFinalizer(() =>
-      Effect.flatMap(DateTime.now, (at) => network.record({ _tag: "NodeAsleep", at, node: name })).pipe(Effect.orDie)
+      Effect.flatMap(DateTime.now, (at) => network.record(Flow.cases.NodeAsleep.make({ at, node: name }))).pipe(
+        Effect.orDie
+      )
     )
 
     return GraphNode.of({

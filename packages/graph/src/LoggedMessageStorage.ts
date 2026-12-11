@@ -2,7 +2,7 @@ import { FactId, generateId } from "@storm/kernel/Ids.ts"
 import { FactKind } from "@storm/primitives/Fact.ts"
 import type { NewFact } from "@storm/primitives/Fact.ts"
 import { FactLog } from "@storm/primitives/FactLog.ts"
-import { DateTime, Effect, Layer, Option, Schema } from "effect"
+import { DateTime, Effect, Layer, Option, Predicate, Schema } from "effect"
 import { Entity, Message, MessageStorage, SqlMessageStorage } from "effect/cluster"
 import { PersistenceError } from "effect/cluster/ClusterError"
 import type { Reply } from "effect/cluster"
@@ -24,7 +24,7 @@ export const EnvelopeAnswered = Schema.TaggedStruct("EnvelopeAnswered", {
   reply: Schema.Literals(["Success", "Failure", "Chunk"])
 })
 
-export const EnvelopeFact = Schema.Union([EnvelopeSaved, EnvelopeAnswered])
+export const EnvelopeFact = Schema.Union([EnvelopeSaved, EnvelopeAnswered]).pipe(Schema.toTaggedUnion("_tag"))
 export type EnvelopeFact = typeof EnvelopeFact.Type
 
 const encodeFact = Schema.encodeEffect(Schema.toCodecJson(EnvelopeFact))
@@ -32,7 +32,7 @@ const encodeFact = Schema.encodeEffect(Schema.toCodecJson(EnvelopeFact))
 const replyOf = <R extends Rpc.Any>(reply: Reply.Reply<R>): typeof EnvelopeAnswered.Type =>
   EnvelopeAnswered.make({
     requestId: String(reply.requestId),
-    reply: reply._tag === "Chunk" ? "Chunk" : reply.exit._tag
+    reply: Predicate.isTagged(reply, "Chunk") ? "Chunk" : reply.exit._tag
   })
 
 const sender = Effect.map(Effect.serviceOption(Entity.CurrentAddress), (address) =>
@@ -41,8 +41,6 @@ const sender = Effect.map(Effect.serviceOption(Entity.CurrentAddress), (address)
     onSome: (found) => ({ from: { entityType: found.entityType, entityId: found.entityId } })
   })
 )
-
-const unrecorded = (cause: unknown) => new PersistenceError({ cause })
 
 export const layer = Layer.effect(
   MessageStorage.MessageStorage,
@@ -57,7 +55,7 @@ export const layer = Layer.effect(
       const at = yield* DateTime.now
       const entry: NewFact = { id, at, kind: envelopeKind, data }
       yield* Effect.annotateCurrentSpan({ "storm.fact": id, "storm.envelope": fact._tag })
-      yield* log.append([entry]).pipe(Effect.mapError(unrecorded))
+      yield* log.append([entry]).pipe(Effect.mapError((cause) => new PersistenceError({ cause })))
     })
 
     const saved = Effect.fnUntraced(function* <R extends Rpc.Any>(message: Message.Outgoing<R>) {

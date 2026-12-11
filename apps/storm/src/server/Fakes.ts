@@ -32,16 +32,16 @@ const facts = FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(":memory:"
 const timelineSeeded = (seeds: SeededTimeline.SeedCount) =>
   SeededTimeline.layer(SeededTimeline.home, seeds).pipe(Layer.provideMerge(Graph.layer))
 
-const typedBy = (message: typeof MessageSent.Type): string =>
+const typedBy = (message: MessageSent): string =>
   message.sender?._tag === "Node" ? ` (typed by ${message.sender.node})` : ""
 
-const letterOf = (message: typeof MessageSent.Type): string => `${message.from}${typedBy(message)}: ${message.text}`
+const letterOf = (message: MessageSent): string => `${message.from}${typedBy(message)}: ${message.text}`
 
 const lettersHeard = Layer.effectDiscard(
   Effect.gen(function* () {
     const graph = yield* GraphService
     const letters = yield* Sessions.Letters
-    const passed = (message: typeof MessageSent.Type) =>
+    const passed = (message: MessageSent) =>
       Effect.andThen(
         letters.heard(message.to, letterOf(message)),
         message.id === undefined ? Effect.void : letters.told(message.from, message.to, message.text, message.id)

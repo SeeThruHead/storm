@@ -1,7 +1,7 @@
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { ProcessName, Role, merge } from "./Definition.ts"
-import type { Definition, Edge, EdgeKind, Node, Processes } from "./Definition.ts"
+import { type Definition, type Edge, type EdgeKind, Node, type Processes } from "./Definition.ts"
 import { decisionKind } from "./Events.ts"
 import type { Events } from "./Events.ts"
 import * as Structure from "./Structure.ts"
@@ -29,12 +29,12 @@ export const events: Events = {
 export const team = (slice: NodeName, owner: NodeName): Definition => {
   const at = (part: Part) => partOf(slice, part)
   const nodes: ReadonlyArray<readonly [NodeName, Node]> = [
-    [at("window"), { _tag: "Window", in: slice, owner }],
-    [at("pm"), { _tag: "Agent", in: slice, role: Role.make("PM") }],
-    [at("lead"), { _tag: "Agent", in: slice, role: Role.make("lead") }],
-    [at("workers"), { _tag: "Pool", in: slice, role: Role.make("worker"), size: workers }],
-    [at("room"), { _tag: "Channel", in: slice, display: "team room" }],
-    [at("queue"), { _tag: "Queue", in: slice, display: "work queue" }]
+    [at("window"), Node.cases.Window.make({ in: slice, owner })],
+    [at("pm"), Node.cases.Agent.make({ in: slice, role: Role.make("PM") })],
+    [at("lead"), Node.cases.Agent.make({ in: slice, role: Role.make("lead") })],
+    [at("workers"), Node.cases.Pool.make({ in: slice, role: Role.make("worker"), size: workers })],
+    [at("room"), Node.cases.Channel.make({ in: slice, display: "team room" })],
+    [at("queue"), Node.cases.Queue.make({ in: slice, display: "work queue" })]
   ]
 
   return {
@@ -54,8 +54,10 @@ export const team = (slice: NodeName, owner: NodeName): Definition => {
   }
 }
 
+const isGroup = Node.isAnyOf(["Group"])
+
 const runsPreset = (processes: Processes, node: Node): boolean =>
-  node._tag === "Group" && node.level === "slice" && (node.process ?? processes.fallback) === processName
+  isGroup(node) && node.level === "slice" && (node.process ?? processes.fallback) === processName
 
 const isBare = (definition: Definition, slice: NodeName): boolean => {
   if (Structure.members(Structure.of(definition), slice).length > 0) return false

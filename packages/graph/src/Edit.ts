@@ -9,7 +9,7 @@ export const Connect = Schema.TaggedStruct("Connect", { edge: Edge })
 export const Cut = Schema.TaggedStruct("Cut", { edge: Edge })
 export const ChangeNode = Schema.TaggedStruct("ChangeNode", { name: NodeName, node: Node })
 
-export const Edit = Schema.Union([AddNode, RemoveNode, Connect, Cut, ChangeNode])
+export const Edit = Schema.Union([AddNode, RemoveNode, Connect, Cut, ChangeNode]).pipe(Schema.toTaggedUnion("_tag"))
 export type Edit = typeof Edit.Type
 
 export class EditRefused extends Schema.TaggedError<EditRefused, { readonly brand: unique symbol }>()("EditRefused", {
@@ -51,29 +51,25 @@ const removeEdge = (definition: Definition, edge: Edge): Result.Result<Definitio
 const changeNode = (definition: Definition, name: NodeName, node: Node): Result.Result<Definition, string> => {
   const before = nodeOf(definition, name)
   if (Option.isNone(before)) return Result.fail(`There is no node ${name}.`)
-  if (before.value._tag !== node._tag) return Result.fail(`${name} is a ${before.value._tag} and stays one.`)
+  if (!Node.isAnyOf([before.value._tag])(node)) return Result.fail(`${name} is a ${before.value._tag} and stays one.`)
 
   return Result.succeed({ ...definition, nodes: { ...definition.nodes, [name]: node } })
 }
 
-const step = (definition: Definition, edit: Edit): Result.Result<Definition, string> => {
-  switch (edit._tag) {
-    case "AddNode":
-      return has(definition, edit.name)
-        ? Result.fail(`There is already a node ${edit.name}.`)
-        : Result.succeed({ ...definition, nodes: { ...definition.nodes, [edit.name]: edit.node } })
-    case "RemoveNode":
-      return has(definition, edit.name)
-        ? Result.succeed(withoutNode(definition, edit.name))
-        : Result.fail(`There is no node ${edit.name}.`)
-    case "Connect":
-      return addEdge(definition, edit.edge)
-    case "Cut":
-      return removeEdge(definition, edit.edge)
-    case "ChangeNode":
-      return changeNode(definition, edit.name, edit.node)
-  }
-}
+const step = (definition: Definition, edit: Edit): Result.Result<Definition, string> =>
+  Edit.match(edit, {
+    AddNode: (add) =>
+      has(definition, add.name)
+        ? Result.fail(`There is already a node ${add.name}.`)
+        : Result.succeed({ ...definition, nodes: { ...definition.nodes, [add.name]: add.node } }),
+    RemoveNode: (remove) =>
+      has(definition, remove.name)
+        ? Result.succeed(withoutNode(definition, remove.name))
+        : Result.fail(`There is no node ${remove.name}.`),
+    Connect: (connect) => addEdge(definition, connect.edge),
+    Cut: (cut) => removeEdge(definition, cut.edge),
+    ChangeNode: (change) => changeNode(definition, change.name, change.node)
+  })
 
 const added = (before: Definition, after: Definition): ReadonlyArray<string> => {
   const had = Structure.refusals(before).map(Structure.said)
@@ -109,23 +105,18 @@ const restored = (before: Definition, name: NodeName): ReadonlyArray<Edit> =>
     ]
   })
 
-export const inverse = (before: Definition, edit: Edit): ReadonlyArray<Edit> => {
-  switch (edit._tag) {
-    case "AddNode":
-      return [RemoveNode.make({ name: edit.name })]
-    case "RemoveNode":
-      return restored(before, edit.name)
-    case "Connect":
-      return [Cut.make({ edge: edit.edge })]
-    case "Cut":
-      return [Connect.make({ edge: edit.edge })]
-    case "ChangeNode":
-      return Option.match(nodeOf(before, edit.name), {
+export const inverse = (before: Definition, edit: Edit): ReadonlyArray<Edit> =>
+  Edit.match(edit, {
+    AddNode: (add): ReadonlyArray<Edit> => [RemoveNode.make({ name: add.name })],
+    RemoveNode: (remove) => restored(before, remove.name),
+    Connect: (connect) => [Cut.make({ edge: connect.edge })],
+    Cut: (cut) => [Connect.make({ edge: cut.edge })],
+    ChangeNode: (change) =>
+      Option.match(nodeOf(before, change.name), {
         onNone: () => [],
-        onSome: (node) => [ChangeNode.make({ name: edit.name, node })]
+        onSome: (node) => [ChangeNode.make({ name: change.name, node })]
       })
-  }
-}
+  })
 
 export const isWired = (definition: Definition): boolean => Structure.refusals(definition).length === 0
 

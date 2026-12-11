@@ -2,7 +2,8 @@ import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import type { StoredFact } from "@storm/primitives/Fact.ts"
 import * as Projection from "@storm/primitives/Projection.ts"
 import { DateTime, Option, Schema } from "effect"
-import { Flow, isFlow } from "./Flow.ts"
+import { Edit } from "./Edit.ts"
+import { Flow, isFlow, type ItemReleased, type ItemRenewed, type ItemTaken } from "./Flow.ts"
 import { editOf } from "./GraphFacts.ts"
 
 export const QueueItem = Schema.Struct({ id: MessageId, text: Schema.NonEmptyString, at: Schema.DateTimeUtc })
@@ -19,7 +20,7 @@ export const Held = Schema.TaggedStruct("Held", {
   lease: Schema.optionalKey(LeaseTerm)
 })
 
-export const Entry = Schema.Union([Waiting, Held])
+export const Entry = Schema.Union([Waiting, Held]).pipe(Schema.toTaggedUnion("_tag"))
 export type Entry = typeof Entry.Type
 
 export const Queues = Schema.Record(NodeName, Schema.Array(Entry))
@@ -29,7 +30,9 @@ export const entriesIn = (queues: Queues, queue: NodeName): ReadonlyArray<Entry>
 
 const has = (entries: ReadonlyArray<Entry>, id: MessageId): boolean => entries.some((entry) => entry.item.id === id)
 
-const isWaiting = (entry: Entry): entry is typeof Waiting.Type => entry._tag === "Waiting"
+const isWaiting = Entry.isAnyOf(["Waiting"])
+
+const isHeld = Entry.isAnyOf(["Held"])
 
 const enqueue = (queues: Queues, queue: NodeName, item: QueueItem): Queues => {
   const entries = entriesIn(queues, queue)
@@ -47,12 +50,12 @@ const hold =
       ? Held.make({ item: entry.item, by, takenAt, ...termOf(takenAt, until) })
       : entry
 
-const take = (queues: Queues, flow: Extract<Flow, { _tag: "ItemTaken" }>, id: MessageId): Queues => ({
+const take = (queues: Queues, flow: ItemTaken, id: MessageId): Queues => ({
   ...queues,
   [flow.queue]: entriesIn(queues, flow.queue).map(hold(id, flow.by, flow.at, flow.until))
 })
 
-const isHeldBy = (entry: Entry, by: NodeName): entry is typeof Held.Type => entry._tag === "Held" && entry.by === by
+const isHeldBy = (entry: Entry, by: NodeName): entry is typeof Held.Type => isHeld(entry) && entry.by === by
 
 const waitingAgain = (entry: typeof Held.Type): Entry => Waiting.make({ item: entry.item })
 
@@ -84,13 +87,13 @@ const isLeasedTo = (entry: Entry, id: MessageId, holder: NodeName): entry is typ
 }
 
 const renew =
-  (flow: Extract<Flow, { _tag: "ItemRenewed" }>) =>
+  (flow: ItemRenewed) =>
   (entry: Entry): Entry =>
     isLeasedTo(entry, flow.id, flow.holder)
       ? Held.make({ ...entry, lease: { since: flow.at, until: flow.until } })
       : entry
 
-const renewedIn = (queues: Queues, flow: Extract<Flow, { _tag: "ItemRenewed" }>): Queues => ({
+const renewedIn = (queues: Queues, flow: ItemRenewed): Queues => ({
   ...queues,
   [flow.queue]: entriesIn(queues, flow.queue).map(renew(flow))
 })
@@ -100,7 +103,7 @@ const releaseAllOf =
   (entry: Entry): Entry =>
     isHeldBy(entry, by) ? waitingAgain(entry) : entry
 
-const releasedFrom = (queues: Queues, flow: Extract<Flow, { _tag: "ItemReleased" }>): Queues => ({
+const releasedFrom = (queues: Queues, flow: ItemReleased): Queues => ({
   ...queues,
   [flow.queue]: entriesIn(queues, flow.queue).map(release(flow.id, flow.holder, flow.lapsed))
 })
@@ -113,28 +116,34 @@ export type Hold = { readonly item: QueueItem; readonly holder: NodeName }
 export const holdOf = (queues: Queues, queue: NodeName, id: MessageId): Option.Option<Hold> =>
   Option.fromNullishOr(
     entriesIn(queues, queue).flatMap((entry) =>
-      entry._tag === "Held" && entry.item.id === id ? [{ item: entry.item, holder: entry.by }] : []
+      isHeld(entry) && entry.item.id === id ? [{ item: entry.item, holder: entry.by }] : []
     )[0]
   )
 
-export const step = (queues: Queues, flow: Flow): Queues => {
-  if (flow._tag === "ItemEnqueued" && flow.id !== undefined) {
-    return enqueue(queues, flow.queue, { id: flow.id, text: flow.item, at: flow.at })
-  }
-  if (flow._tag === "ItemTaken" && flow.id !== undefined) return take(queues, flow, flow.id)
-  if (flow._tag === "ItemReleased") return releasedFrom(queues, flow)
-  if (flow._tag === "ItemRenewed") return renewedIn(queues, flow)
-
-  return queues
-}
+export const step = (queues: Queues, flow: Flow): Queues =>
+  Flow.matchOrElse(
+    flow,
+    {
+      ItemEnqueued: (enqueued) =>
+        enqueued.id === undefined
+          ? queues
+          : enqueue(queues, enqueued.queue, { id: enqueued.id, text: enqueued.item, at: enqueued.at }),
+      ItemTaken: (taken) => (taken.id === undefined ? queues : take(queues, taken, taken.id)),
+      ItemReleased: (released) => releasedFrom(queues, released),
+      ItemRenewed: (renewed) => renewedIn(queues, renewed)
+    },
+    () => queues
+  )
 
 export const next = (queues: Queues, queue: NodeName): Option.Option<QueueItem> =>
   Option.map(Option.fromNullishOr(entriesIn(queues, queue).find(isWaiting)), (entry) => entry.item)
 
 const readFlow = Schema.decodeUnknownOption(Schema.toCodecJson(Flow))
 
+const isRemoveNode = Edit.isAnyOf(["RemoveNode"])
+
 const removedNode = (fact: StoredFact): Option.Option<NodeName> =>
-  Option.flatMap(editOf(fact), (edit) => (edit._tag === "RemoveNode" ? Option.some(edit.name) : Option.none()))
+  Option.map(Option.filter(editOf(fact), isRemoveNode), (edit) => edit.name)
 
 const stepFlowFact = (queues: Queues, fact: StoredFact): Queues =>
   isFlow(fact)
@@ -162,9 +171,7 @@ export type Leased = {
 }
 
 const leasedOf = (queue: NodeName, entry: Entry): ReadonlyArray<Leased> =>
-  entry._tag === "Held" && entry.lease !== undefined
-    ? [{ queue, item: entry.item, holder: entry.by, term: entry.lease }]
-    : []
+  isHeld(entry) && entry.lease !== undefined ? [{ queue, item: entry.item, holder: entry.by, term: entry.lease }] : []
 
 export const leasedIn = (all: Queues): ReadonlyArray<Leased> =>
   Object.entries(all).flatMap(([queue, entries]) => entries.flatMap((entry) => leasedOf(NodeName.make(queue), entry)))

@@ -17,11 +17,11 @@ import {
   SubscriptionRef
 } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { Definition, merge, slicesOf } from "./Definition.ts"
+import { type Boundary, Definition, Level, Node, ProcessName, Role, merge, slicesOf } from "./Definition.ts"
 import type { Mapping } from "./Definition.ts"
-import { applyAll } from "./Edit.ts"
-import type { Edit, EditRefused } from "./Edit.ts"
-import type { Flow } from "./Flow.ts"
+import { Edit, applyAll } from "./Edit.ts"
+import type { EditRefused } from "./Edit.ts"
+import { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { NotAWindow, Unconnected, hopName, signedBy } from "./NodeKind.ts"
@@ -49,38 +49,60 @@ const eventsAbout = (message: Message): ReadonlyArray<NewEvent> => [
   ...(/risk/i.test(message.text) ? [{ kind: riskKind, text: `This could slip: ${message.text}` }] : [])
 ]
 
-const slice = (display: string, extra: object = {}) => ({
-  _tag: "Group",
-  display,
-  level: "slice",
-  boundary: "home",
-  ...extra
-})
-const agent = (group: string, role: string) => ({ _tag: "Agent", in: group, role })
-const queue = (group: string, display: string) => ({ _tag: "Queue", in: group, display })
+const node = (name: string) => NodeName.make(name)
+
+const kindAt =
+  (kind: Node["_tag"]) =>
+  (definition: Definition, name: NodeName): boolean =>
+    Option.exists(Option.fromNullishOr(definition.nodes[name]), Node.isAnyOf([kind]))
+
+const isAgentAt = kindAt("Agent")
+
+const isWindowAt = kindAt("Window")
+
+const isQueueAt = kindAt("Queue")
+
+type SliceSettings = { readonly boundary?: Boundary; readonly process?: string }
+
+const slice = (display: string, settings: SliceSettings = {}) =>
+  Node.cases.Group.make({
+    display,
+    level: Level.make("slice"),
+    boundary: settings.boundary ?? "home",
+    ...(settings.process === undefined ? {} : { process: ProcessName.make(settings.process) })
+  })
+const placedIn = (group: string) => ({ in: node(group) })
+const agent = (group: string, role: string) => Node.cases.Agent.make({ ...placedIn(group), role: Role.make(role) })
+const queue = (group: string, display: string) => Node.cases.Queue.make({ ...placedIn(group), display })
+const machine = (group: string, display: string) => Node.cases.Machine.make({ ...placedIn(group), display })
+const windowIn = (group: string) => Node.cases.Window.make({ ...placedIn(group), owner: node("shane") })
 
 const start = {
   nodes: {
-    shane: { _tag: "Human", display: "Shane" },
+    shane: Node.cases.Human.make({ display: "Shane" }),
     storm: slice("Storm"),
     "storm-pm": agent("storm", "PM"),
     "storm-lead": agent("storm", "lead"),
-    "storm-workers": { _tag: "Pool", in: "storm", role: "worker", size: 3 },
-    "storm-window": { _tag: "Window", in: "storm", owner: "shane" },
+    "storm-workers": Node.cases.Pool.make({ ...placedIn("storm"), role: Role.make("worker"), size: 3 }),
+    "storm-window": windowIn("storm"),
     "storm-queue": queue("storm", "tickets"),
-    pr: { _tag: "Machine", in: "storm", display: "PR lifecycle" },
-    nightly: { _tag: "Schedule", in: "storm", display: "nightly check", cron: "0 7 * * *" },
-    "storm-worker-3-dev": { _tag: "Terminal", in: "storm", owner: "storm-workers", display: "dev server" },
+    pr: machine("storm", "PR lifecycle"),
+    nightly: Node.cases.Schedule.make({ ...placedIn("storm"), display: "nightly check", cron: "0 7 * * *" }),
+    "storm-worker-3-dev": Node.cases.Terminal.make({
+      ...placedIn("storm"),
+      owner: node("storm-workers"),
+      display: "dev server"
+    }),
     homelab: slice("Homelab", { process: "lead-workers" }),
     "homelab-keeper": agent("homelab", "lead"),
     "homelab-worker": agent("homelab", "worker"),
     "homelab-queue": queue("homelab", "stack tasks"),
-    "homelab-window": { _tag: "Window", in: "homelab", owner: "shane" },
+    "homelab-window": windowIn("homelab"),
     media: slice("Media"),
     "media-pm": agent("media", "PM"),
     "media-encoder": agent("media", "worker"),
     "encode-queue": queue("media", "encode queue"),
-    "media-window": { _tag: "Window", in: "media", owner: "shane" },
+    "media-window": windowIn("media"),
     atlas: slice("Atlas", { boundary: "work", process: "chat-per-worktree" }),
     "wt-checkout-retry": agent("atlas", "worktree"),
     "wt-search-facets": agent("atlas", "worktree"),
@@ -90,8 +112,8 @@ const start = {
     "beacon-lead": agent("beacon", "lead"),
     "beacon-worker": agent("beacon", "worker"),
     "beacon-tickets": queue("beacon", "tickets"),
-    "beacon-pr": { _tag: "Machine", in: "beacon", display: "PR lifecycle" },
-    "beacon-window": { _tag: "Window", in: "beacon", owner: "shane" }
+    "beacon-pr": machine("beacon", "PR lifecycle"),
+    "beacon-window": windowIn("beacon")
   },
   edges: [
     { kind: "talks", from: "shane", to: "storm-pm" },
@@ -135,7 +157,7 @@ const research = {
     "research-pm": agent("research", "PM"),
     "research-scout": agent("research", "worker"),
     "research-questions": queue("research", "open questions"),
-    "research-window": { _tag: "Window", in: "research", owner: "shane" }
+    "research-window": windowIn("research")
   },
   edges: [
     { kind: "talks", from: "shane", to: "research-pm" },
@@ -157,64 +179,61 @@ export const slowSend = Duration.millis(600)
 const dawdle = (text: string) => (text.startsWith(slowText) ? Effect.sleep(slowSend) : Effect.void)
 
 const isOnward = (definition: Definition, message: Message, hop: Hop): boolean =>
-  hop.along === "talks" && hop.to !== message.from && definition.nodes[hop.to]?._tag === "Agent"
+  hop.along === "talks" && hop.to !== message.from && isAgentAt(definition, hop.to)
 
 type Moment = (at: DateTime.Utc) => Flow
 
-const node = (name: string) => NodeName.make(name)
-
 const talks =
   (from: string, to: string, text: string): Moment =>
-  (at) => ({
-    _tag: "MessageSent",
-    at,
-    from: node(from),
-    to: node(to),
-    along: "talks",
-    text
-  })
+  (at) =>
+    Flow.cases.MessageSent.make({ at, from: node(from), to: node(to), along: "talks", text })
 
 export const flowCycle: ReadonlyArray<readonly [seconds: number, moment: Moment]> = [
   [1, talks("shane", "storm-pm", "Can the sidebar ship today?")],
   [3, talks("storm-pm", "storm-lead", "Shane wants the sidebar today")],
-  [5, (at) => ({ _tag: "ItemEnqueued", at, queue: node("storm-queue"), item: "ST-140" })],
-  [7, (at) => ({ _tag: "ItemTaken", at, queue: node("storm-queue"), by: node("storm-workers"), item: "ST-140" })],
-  [11, (at) => ({ _tag: "MachineChanged", at, machine: node("pr"), from: "open", to: "review", subject: "PR 214" })],
+  [5, (at) => Flow.cases.ItemEnqueued.make({ at, queue: node("storm-queue"), item: "ST-140" })],
+  [7, (at) => Flow.cases.ItemTaken.make({ at, queue: node("storm-queue"), by: node("storm-workers"), item: "ST-140" })],
+  [
+    11,
+    (at) => Flow.cases.MachineChanged.make({ at, machine: node("pr"), from: "open", to: "review", subject: "PR 214" })
+  ],
   [
     14,
-    (at) => ({
-      _tag: "MessageSent",
-      at,
-      from: node("nightly"),
-      to: node("storm-lead"),
-      along: "wakes",
-      text: "nightly check"
-    })
+    (at) =>
+      Flow.cases.MessageSent.make({
+        at,
+        from: node("nightly"),
+        to: node("storm-lead"),
+        along: "wakes",
+        text: "nightly check"
+      })
   ],
-  [17, (at) => ({ _tag: "NodeAsleep", at, node: node("homelab-worker") })],
-  [19, (at) => ({ _tag: "MachineChanged", at, machine: node("pr"), from: "review", to: "merged", subject: "PR 214" })]
+  [17, (at) => Flow.cases.NodeAsleep.make({ at, node: node("homelab-worker") })],
+  [
+    19,
+    (at) => Flow.cases.MachineChanged.make({ at, machine: node("pr"), from: "review", to: "merged", subject: "PR 214" })
+  ]
 ]
 
 const nodesOf = (definition: Definition): ReadonlyArray<NodeName> => Object.keys(definition.nodes).map(node)
 
 const agentsOf = (definition: Definition): ReadonlyArray<NodeName> =>
-  nodesOf(definition).filter((name) => definition.nodes[name]?._tag === "Agent")
+  nodesOf(definition).filter((name) => isAgentAt(definition, name))
+
+const isGone = Flow.isAnyOf(["NodeAsleep", "NodeDown"])
 
 const stillAwake = (awake: HashSet.HashSet<NodeName>, flow: Flow): HashSet.HashSet<NodeName> =>
-  flow._tag === "NodeAsleep" || flow._tag === "NodeDown" ? HashSet.remove(awake, flow.node) : awake
+  isGone(flow) ? HashSet.remove(awake, flow.node) : awake
 
-const changeOf = (edit: Edit): ReadonlyArray<Moment> => {
-  switch (edit._tag) {
-    case "AddNode":
-      return [(at) => ({ _tag: "NodeUp", at, node: edit.name })]
-    case "RemoveNode":
-      return [(at) => ({ _tag: "NodeDown", at, node: edit.name })]
-    case "Connect":
-    case "Cut":
-    case "ChangeNode":
-      return []
-  }
-}
+const noMoments = (): ReadonlyArray<Moment> => []
+
+const changeOf = Edit.match({
+  AddNode: (add): ReadonlyArray<Moment> => [(at) => Flow.cases.NodeUp.make({ at, node: add.name })],
+  RemoveNode: (remove): ReadonlyArray<Moment> => [(at) => Flow.cases.NodeDown.make({ at, node: remove.name })],
+  Connect: noMoments,
+  Cut: noMoments,
+  ChangeNode: noMoments
+})
 
 export const layer = Layer.effect(
   Graph,
@@ -255,7 +274,11 @@ export const layer = Layer.effect(
         )
       )
 
-    const upMoments = nodesOf(grown).map((name): Moment => (at) => ({ _tag: "NodeUp", at, node: name }))
+    const upMoments = nodesOf(grown).map(
+      (name): Moment =>
+        (at) =>
+          Flow.cases.NodeUp.make({ at, node: name })
+    )
 
     yield* Fake.play([
       Fake.step(
@@ -282,22 +305,16 @@ export const layer = Layer.effect(
       const at = yield* DateTime.now
       const signed = signedBy(sender)
       const message: Message = { id, from, to: hop.to, along: hop.along, at, text, ...signed }
-      yield* PubSub.publish(moving, {
-        _tag: "MessageSent",
-        at,
-        from,
-        to: hop.to,
-        along: hop.along,
-        text,
-        id,
-        ...signed
-      })
+      yield* PubSub.publish(
+        moving,
+        Flow.cases.MessageSent.make({ at, from, to: hop.to, along: hop.along, text, id, ...signed })
+      )
 
       return message
     })
 
     const decideOn = Effect.fnUntraced(function* (definition: Definition, message: Message) {
-      if (definition.nodes[message.from]?._tag !== "Window") return
+      if (!isWindowAt(definition, message.from)) return
       const recorded = yield* Effect.forEach(eventsAbout(message), (event) =>
         recordedEvent(definition, message.to, event).pipe(
           Effect.provideService(SecureRandom.SecureRandom, random),
@@ -309,7 +326,7 @@ export const layer = Layer.effect(
 
     const opened = Effect.fnUntraced(function* (message: Message) {
       const at = yield* DateTime.now
-      yield* PubSub.publish(moving, { _tag: "LetterOpened", at, id: message.id, node: message.to })
+      yield* PubSub.publish(moving, Flow.cases.LetterOpened.make({ at, id: message.id, node: message.to }))
       yield* Performance.arrived("hop", hopName(message), message.id, message.at)
     })
 
@@ -335,18 +352,18 @@ export const layer = Layer.effect(
     })
 
     const enqueueFrom = Effect.fnUntraced(function* (definition: Definition, message: Message) {
-      const queues = hops(definition, message.to).filter((hop) => definition.nodes[hop.to]?._tag === "Queue")
+      const queues = hops(definition, message.to).filter((hop) => isQueueAt(definition, hop.to))
       const at = yield* DateTime.now
       yield* Effect.forEach(queues, (hop) =>
         Effect.flatMap(newMessageId, (id) =>
-          PubSub.publish(moving, { _tag: "ItemEnqueued", at, queue: hop.to, item: message.text, id })
+          PubSub.publish(moving, Flow.cases.ItemEnqueued.make({ at, queue: hop.to, item: message.text, id }))
         )
       )
     })
 
     const sendFromWindow = Effect.fn("Graph.sendFromWindow")(function* (window: NodeName, text: string, sender: Actor) {
       const definition = yield* SubscriptionRef.get(current)
-      if (definition.nodes[window]?._tag !== "Window") return yield* new NotAWindow({ node: window })
+      if (!isWindowAt(definition, window)) return yield* new NotAWindow({ node: window })
       const outward = hops(definition, window)
       if (!Arr.isReadonlyArrayNonEmpty(outward)) return yield* new Unconnected({ window })
       yield* dawdle(text)
@@ -363,7 +380,7 @@ export const layer = Layer.effect(
       sender: Actor
     ) {
       const definition = yield* SubscriptionRef.get(current)
-      if (definition.nodes[window]?._tag !== "Window") return yield* new NotAWindow({ node: window })
+      if (!isWindowAt(definition, window)) return yield* new NotAWindow({ node: window })
       const hop = yield* Effect.fromOption(Arr.findFirst(hops(definition, window), (one) => one.to === to)).pipe(
         Effect.mapError(() => new Unconnected({ window }))
       )

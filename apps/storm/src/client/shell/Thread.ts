@@ -4,7 +4,7 @@ import type { EntryId } from "@storm/kernel/Ids.ts"
 import { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { DateTime, Option, Schema } from "effect"
 
-export type MessageSent = typeof MessageSent.Type
+export type { MessageSent }
 
 export const Outgoing = Schema.Struct({
   key: ActionKey,

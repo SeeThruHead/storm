@@ -1,22 +1,21 @@
-import type { Flow } from "./Flow.ts"
+import { Flow, type MessageSent } from "./Flow.ts"
 
-type Sent = Extract<Flow, { readonly _tag: "MessageSent" }>
-
-export type Recent = ReadonlyArray<Sent>
+export type Recent = ReadonlyArray<MessageSent>
 
 export const kept = 500
 
 export const none: Recent = []
 
-export const step = (recent: Recent, flow: Flow): Recent =>
-  flow._tag === "MessageSent" ? [...recent, flow].slice(-kept) : recent
+const isSent = Flow.isAnyOf(["MessageSent"])
+
+export const step = (recent: Recent, flow: Flow): Recent => (isSent(flow) ? [...recent, flow].slice(-kept) : recent)
 
 const isAmong =
   (recent: Recent) =>
-  (message: Sent): boolean =>
+  (message: MessageSent): boolean =>
     message.id === undefined || !recent.some((each) => each.id === message.id)
 
-export const withUnopened = (recent: Recent, unopened: ReadonlyArray<Sent>): Recent => {
+export const withUnopened = (recent: Recent, unopened: ReadonlyArray<MessageSent>): Recent => {
   const older = unopened.filter(isAmong(recent))
   return [...older, ...recent]
 }

@@ -1,6 +1,6 @@
 import type { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
-import type { Flow } from "./Flow.ts"
+import { Flow, type MessageSent } from "./Flow.ts"
 import * as Queue from "./Queue.ts"
 
 export const WaitingAt = Schema.Struct({
@@ -9,12 +9,10 @@ export const WaitingAt = Schema.Struct({
 })
 export type WaitingAt = typeof WaitingAt.Type
 
-type Sent = Extract<Flow, { readonly _tag: "MessageSent" }>
-
 export type Waiting = {
   readonly letters: Readonly<Record<NodeName, ReadonlyArray<MessageId>>>
   readonly queues: Queue.Queues
-  readonly sent: Readonly<Record<MessageId, Sent>>
+  readonly sent: Readonly<Record<MessageId, MessageSent>>
 }
 
 export const none: Waiting = { letters: {}, queues: {}, sent: {} }
@@ -26,7 +24,7 @@ const posted = (waiting: Waiting, node: NodeName, id: MessageId): Waiting =>
     ? waiting
     : { ...waiting, letters: { ...waiting.letters, [node]: [...lettersFor(waiting, node), id] } }
 
-const written = (waiting: Waiting, message: Sent, id: MessageId): Waiting => {
+const written = (waiting: Waiting, message: MessageSent, id: MessageId): Waiting => {
   const held = posted(waiting, message.to, id)
 
   return { ...held, sent: { ...held.sent, [id]: message } }
@@ -42,7 +40,7 @@ const opened = (waiting: Waiting, node: NodeName, id: MessageId): Waiting => ({
   sent: Object.fromEntries(Object.entries(waiting.sent).filter(([held]) => held !== id))
 })
 
-export const unopened = (waiting: Waiting): ReadonlyArray<Sent> =>
+export const unopened = (waiting: Waiting): ReadonlyArray<MessageSent> =>
   Object.values(waiting.letters)
     .flat()
     .flatMap((id) => {
@@ -50,14 +48,17 @@ export const unopened = (waiting: Waiting): ReadonlyArray<Sent> =>
       return message === undefined ? [] : [message]
     })
 
-export const step = (waiting: Waiting, flow: Flow): Waiting => {
-  if (flow._tag === "MessageSent") return flow.id === undefined ? waiting : written(waiting, flow, flow.id)
-  if (flow._tag === "MessageResent") return posted(waiting, flow.to, flow.id)
-  if (flow._tag === "LetterOpened") return opened(waiting, flow.node, flow.id)
-  if (flow._tag === "MessageDeadLettered") return putAside(waiting, flow.to, flow.id)
-
-  return { ...waiting, queues: Queue.step(waiting.queues, flow) }
-}
+export const step = (waiting: Waiting, flow: Flow): Waiting =>
+  Flow.matchOrElse(
+    flow,
+    {
+      MessageSent: (sent) => (sent.id === undefined ? waiting : written(waiting, sent, sent.id)),
+      MessageResent: (resent) => posted(waiting, resent.to, resent.id),
+      LetterOpened: (letter) => opened(waiting, letter.node, letter.id),
+      MessageDeadLettered: (dead) => putAside(waiting, dead.to, dead.id)
+    },
+    (other) => ({ ...waiting, queues: Queue.step(waiting.queues, other) })
+  )
 
 export const at = (waiting: Waiting, node: NodeName): WaitingAt => ({
   letters: lettersFor(waiting, node).length,

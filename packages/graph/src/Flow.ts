@@ -18,6 +18,7 @@ export const MessageSent = Schema.TaggedStruct("MessageSent", {
   id: Schema.optionalKey(MessageId),
   sender: Schema.optionalKey(Actor)
 })
+export type MessageSent = typeof MessageSent.Type
 
 export const ItemEnqueued = Schema.TaggedStruct("ItemEnqueued", {
   ...at,
@@ -34,6 +35,7 @@ export const ItemTaken = Schema.TaggedStruct("ItemTaken", {
   id: Schema.optionalKey(MessageId),
   until: Schema.optionalKey(Schema.DateTimeUtc)
 })
+export type ItemTaken = typeof ItemTaken.Type
 
 export const ItemReleased = Schema.TaggedStruct("ItemReleased", {
   ...at,
@@ -44,6 +46,7 @@ export const ItemReleased = Schema.TaggedStruct("ItemReleased", {
   id: MessageId,
   lapsed: Schema.optionalKey(Schema.DateTimeUtc)
 })
+export type ItemReleased = typeof ItemReleased.Type
 
 export const ItemRenewed = Schema.TaggedStruct("ItemRenewed", {
   ...at,
@@ -53,6 +56,7 @@ export const ItemRenewed = Schema.TaggedStruct("ItemRenewed", {
   id: MessageId,
   until: Schema.DateTimeUtc
 })
+export type ItemRenewed = typeof ItemRenewed.Type
 
 export const MachineChanged = Schema.TaggedStruct("MachineChanged", {
   ...at,
@@ -78,8 +82,10 @@ export const MessageDeadLettered = Schema.TaggedStruct("MessageDeadLettered", {
   text: Schema.NonEmptyString,
   attempts: Schema.Int
 })
+export type MessageDeadLettered = typeof MessageDeadLettered.Type
 
 export const MessageResent = Schema.TaggedStruct("MessageResent", { ...at, id: MessageId, to: NodeName })
+export type MessageResent = typeof MessageResent.Type
 
 export const LetterOpened = Schema.TaggedStruct("LetterOpened", { ...at, id: MessageId, node: NodeName })
 
@@ -126,7 +132,7 @@ export const Flow = Schema.Union([
   EventRecorded,
   EventMarked,
   MessageUndelivered
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 export type Flow = typeof Flow.Type
 
 export const flowKind = FactKind.make("graph.flow")

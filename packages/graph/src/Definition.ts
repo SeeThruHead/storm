@@ -65,7 +65,9 @@ export const Window = Schema.TaggedStruct("Window", { ...placed, owner: NodeName
 
 export const Channel = Schema.TaggedStruct("Channel", { ...placed, display: Schema.NonEmptyString })
 
-export const Node = Schema.Union([Human, Group, Agent, Pool, Queue, Machine, Schedule, Terminal, Window, Channel])
+export const Node = Schema.Union([Human, Group, Agent, Pool, Queue, Machine, Schedule, Terminal, Window, Channel]).pipe(
+  Schema.toTaggedUnion("_tag")
+)
 export type Node = typeof Node.Type
 
 export const NodeKind = Schema.Literals([
@@ -160,7 +162,9 @@ const sliceOf = (processes: Processes, node: NodeName, group: Group): Option.Opt
     process
   }))
 
-const isSlice = (node: Node): node is Group => node._tag === "Group" && node.level === "slice"
+const isGroup = Node.isAnyOf(["Group"])
+
+const isSlice = (node: Node): node is Group => isGroup(node) && node.level === "slice"
 
 export const slicesOf = (definition: Definition, processes: Processes): ReadonlyArray<Slice> =>
   Object.entries(definition.nodes).flatMap(([name, node]) =>
