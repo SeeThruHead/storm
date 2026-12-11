@@ -242,6 +242,15 @@
       }
     },
     {
+      "files": ["**/src/tear/**"],
+      "rules": {
+        "house/no-mutation": "off",
+        "house/run-at-entry-only": "off",
+        "sth/unknown-at-edge": "off",
+        "sth/no-tag-literal": "off"
+      }
+    },
+    {
       "files": ["**/src/index.ts", "**/src/main.ts"],
       "rules": {
         "unicorn/no-empty-file": "off"

@@ -12,6 +12,7 @@
     "format:fix": "oxfmt",
     "test": "bun --bun vitest run",
     "test:related": "bun --bun vitest related --run",
+    "test:tear": "tear test src/tear --runs 50 --schedule pct",
     "check": "bun run format && bun run lint && bun run typecheck && bun run test"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "effect": "4.2.0"
   },
   "devDependencies": {
+    "@anomaly/tear": "0.3.1",
     "@effect/platform-bun": "4.2.0",
     "@effect/tsgo": "0.76.0",
     "@effect/vitest": "4.2.0",
