@@ -9,7 +9,6 @@ pre-commit:
       glob: "*.{ts,tsx,js,json,yml,yaml}"
       exclude:
         - "packages/lint/fixtures/**"
-        - "vendor/**"
       run: bun run --silent format:staged {staged_files}
       stage_fixed: true
     lint:
@@ -17,7 +16,6 @@ pre-commit:
       glob: "*.{ts,tsx}"
       exclude:
         - "packages/lint/fixtures/**"
-        - "vendor/**"
       run: bun run --silent lint:staged {staged_files}
     typecheck:
       priority: 4

@@ -6,7 +6,7 @@ import { DateTime, Schema } from "effect"
 import { initialState } from "./Live.ts"
 import type { LiveState } from "./Live.ts"
 import type { ItemState, Pending } from "./Outbox.ts"
-import { failedItems, waitingCount, waitingLine } from "./OutboxStatus.tsx"
+import { failedItems, waitingCount, waitingLine } from "./OutboxStatus.ts"
 
 const agent = NodeActor.make({ node: NodeName.make("storm-pm") })
 

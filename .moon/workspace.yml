@@ -4,6 +4,5 @@ projects:
   - apps/*
   - packages/*
   - tools
-  - vendor/spar/packages/*
 vcs:
   defaultBranch: main

@@ -5,6 +5,7 @@ import type { Actor } from "@storm/kernel/Actor.ts"
 import { owner } from "@storm/kernel/Actor.testing.ts"
 import { ActionKey, NodeName } from "@storm/kernel/Ids.ts"
 import { DateTime, Effect, Layer, Option, Result, Schema, Stream } from "effect"
+import { AtomRegistry } from "effect/reactivity"
 import { RpcTest } from "effect/rpc"
 import { actions } from "../../contract.ts"
 import * as Api from "../../server/Api.ts"
@@ -42,6 +43,7 @@ const clientAs = (actor: Actor) =>
   senderLayer.pipe(
     Layer.provideMerge(Layer.sync(OutboxStore, () => over(window.localStorage, Stream.empty))),
     Layer.provideMerge(Live.layer),
+    Layer.provideMerge(AtomRegistry.layer),
     Layer.provideMerge(apiAs(actor))
   )
 

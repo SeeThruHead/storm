@@ -1,28 +1,32 @@
-import type { NodeName } from "@storm/kernel/Ids.ts"
-import type { EdgeKind } from "./Definition.ts"
+import { NodeName } from "@storm/kernel/Ids.ts"
+import { Schema } from "effect"
+import { EdgeKind } from "./Definition.ts"
 import { Flow, type MessageSent } from "./Flow.ts"
 import * as Queue from "./Queue.ts"
 
-export type Liveness = "up" | "asleep" | "down"
+export const Liveness = Schema.Literals(["up", "asleep", "down"])
 
-export type Pass = {
-  readonly key: number
-  readonly from: NodeName
-  readonly to: NodeName
-  readonly along: EdgeKind
-}
+export type Liveness = typeof Liveness.Type
 
-export type Travel = Omit<Pass, "key">
+export const Travel = Schema.Struct({ from: NodeName, to: NodeName, along: EdgeKind })
 
-export type Pulse = {
-  readonly seen: number
-  readonly liveness: Readonly<Record<NodeName, Liveness>>
-  readonly queues: Queue.Queues
-  readonly passes: ReadonlyArray<Pass>
-  readonly sent: Readonly<Record<string, number>>
-  readonly machines: Readonly<Record<NodeName, string>>
-  readonly travelling: Readonly<Record<string, Travel>>
-}
+export type Travel = typeof Travel.Type
+
+export const Pass = Schema.Struct({ key: Schema.Finite, ...Travel.fields })
+
+export type Pass = typeof Pass.Type
+
+export const Pulse = Schema.Struct({
+  seen: Schema.Finite,
+  liveness: Schema.Record(NodeName, Liveness),
+  queues: Queue.Queues,
+  passes: Schema.Array(Pass),
+  sent: Schema.Record(Schema.String, Schema.Finite),
+  machines: Schema.Record(NodeName, Schema.String),
+  travelling: Schema.Record(Schema.String, Travel)
+})
+
+export type Pulse = typeof Pulse.Type
 
 export const recentPasses = 24
 

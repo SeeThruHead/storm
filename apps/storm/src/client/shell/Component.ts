@@ -1,50 +1,89 @@
-import { Effect, Option, Schema } from "effect"
-import type { Scope } from "effect"
-import { View } from "spar"
-import type { Element } from "spar"
-import { ComponentName } from "./Layout.ts"
-import type { Placement } from "./Layout.ts"
-import { Broken } from "./Broken.tsx"
-import type { Sdk } from "./Sdk.ts"
+import type { Screens } from "@storm/terminal/Screen.ts"
+import { Context, Effect, Layer, Option, Schema } from "effect"
+import type { AtomRegistry } from "effect/reactivity"
+import type { View } from "effect/ui"
+import { Component, Feature } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { Broken } from "./Broken.ts"
+import type { Needs } from "./Commands.ts"
+import { ComponentName, Placement } from "./Layout.ts"
+import type { Run } from "./Run.ts"
+import type { StoreSecret } from "./StoreSecret.ts"
 
-export type Spec<Options, I, A extends { readonly _tag: string }, PI, R extends Sdk> = {
-  readonly name: string
-  readonly options: Schema.Codec<Options, I>
-  readonly publishes: Schema.Codec<A, PI>
-  readonly view: View.Mountable<{ readonly options: Options }, never, R>
-}
+export const Placed = Schema.Struct({ options: Schema.Unknown })
+
+export type Placed = typeof Placed.Type
+
+export type PlacedNeeds = AtomRegistry.AtomRegistry | Needs | Run | Screens | Slot | StoreSecret
 
 export type Registered = {
   readonly name: ComponentName
-  readonly mount: (options: unknown) => Effect.Effect<Element, never, Sdk | Scope.Scope>
-}
-
-export const noEvents = Schema.Union([Schema.TaggedStruct("None", {})])
-
-export const define = <Options, I, A extends { readonly _tag: string }, PI, R extends Sdk = never>(
-  spec: Spec<Options, I, A, PI, R>
-) => {
-  const name = ComponentName.make(spec.name)
-  const decode = Schema.decodeUnknownEffect(spec.options)
-
-  const mount = (options: unknown) =>
-    decode(options ?? {}).pipe(
-      Effect.matchEffect({
-        onFailure: (problem) => View.mount(Broken, { name: spec.name, problem: problem.message }),
-        onSuccess: (decoded) => View.mount(spec.view, { options: decoded })
-      })
-    )
-
-  return { name: spec.name, publishes: spec.publishes, registered: { name, mount } }
+  readonly component: Component.Mountable<Placed, never, PlacedNeeds>
 }
 
 export type Registry = ReadonlyArray<Registered>
 
-export const mountFrom =
-  (registry: Registry) =>
-  (placement: Placement): Effect.Effect<Element, never, Sdk | Scope.Scope> =>
-    Option.match(Option.fromNullishOr(registry.find((entry) => entry.name === placement.component)), {
-      onNone: () =>
-        View.mount(Broken, { name: placement.component, problem: "No component is registered by this name." }),
-      onSome: (entry) => entry.mount(placement.options)
-    })
+export const register = (name: string, component: Component.Mountable<Placed, never, PlacedNeeds>): Registered => ({
+  name: ComponentName.make(name),
+  component
+})
+
+export const withOptions = <O, I, M, R>(
+  h: Html.H<M>,
+  { name, options, given }: { readonly name: string; readonly options: Schema.Codec<O, I>; readonly given: unknown },
+  view: (decoded: O) => View.Content<M, R>
+) =>
+  Option.match(Schema.decodeUnknownOption(options)(given ?? {}), {
+    onNone: () => Broken(h, { name, problem: "Its options do not fit what it takes." }),
+    onSome: view
+  })
+
+const SlotProps = Schema.Struct({ placement: Placement })
+
+type SlotProps = typeof SlotProps.Type
+
+export class Slot extends Feature.Service<Slot>()("Slot", { props: SlotProps }) {}
+
+const waiting = <M>(h: Html.H<M>) => h.span.attr("hidden", "")
+
+export const placed = <M>(h: Html.H<M>, placement: Placement, key: string = placement.component) =>
+  Slot.render(h, { key, props: { placement }, fallback: () => waiting(h) })
+
+const notRegistered = "No component is registered by this name."
+
+export const slotsFrom = (registry: Registry) =>
+  Html.component({ name: "Slot", props: SlotProps, model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: {},
+    view: (h) => {
+      const { component, options } = h.props.placement
+
+      return Option.match(Option.fromNullishOr(registry.find((entry) => entry.name === component)), {
+        onNone: () => Broken(h, { name: component, problem: notRegistered }),
+        onSome: (entry) => entry.component(h, { props: { options } })
+      })
+    }
+  })
+
+const selfPlacing = ({
+  registry,
+  context
+}: {
+  readonly registry: Registry
+  readonly context: Context.Context<Exclude<PlacedNeeds, Slot>>
+}): Feature.Implementation<SlotProps, never> => {
+  const implementation: Feature.Implementation<SlotProps, never> = {
+    component: slotsFrom(registry).pipe(
+      Component.provide(Layer.suspend(() => Layer.succeedContext(Context.add(context, Slot, implementation))))
+    ),
+    context: Context.empty()
+  }
+
+  return implementation
+}
+
+export const slotLayer = (registry: Registry): Layer.Layer<Slot, never, Exclude<PlacedNeeds, Slot>> =>
+  Layer.effect(
+    Slot,
+    Effect.map(Effect.context<Exclude<PlacedNeeds, Slot>>(), (context) => selfPlacing({ registry, context }))
+  )

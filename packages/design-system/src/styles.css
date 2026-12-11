@@ -454,16 +454,13 @@ kbd {
   padding: 12px 14px;
 }
 
-.overlay {
-  position: fixed;
-  inset: 0;
+.dialog::backdrop {
   background: var(--scrim);
-  display: grid;
-  place-items: center;
-  z-index: 30;
-  padding: 16px;
 }
 .dialog {
+  border: 0;
+  color: inherit;
+  max-width: calc(100% - 32px);
   background: var(--raised);
   border-radius: 14px;
   box-shadow: var(--shadow);

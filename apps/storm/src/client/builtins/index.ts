@@ -1,34 +1,34 @@
 import type { Registry } from "../shell/Component.ts"
-import { AgentPanel } from "./AgentPanel.tsx"
-import { Chat } from "./Chat.tsx"
-import { ColumnsLayout } from "./Columns.tsx"
-import { GraphEditor } from "./GraphEditor.tsx"
-import { Header } from "./Header.tsx"
-import { Inbox } from "./Inbox.tsx"
-import { Settings } from "./Settings.tsx"
-import { LiveGraph } from "./LiveGraph.tsx"
-import { Main } from "./Main.tsx"
-import { PerformancePanel } from "./PerformancePanel.tsx"
-import { Pages } from "./Pages.tsx"
-import { Sidebar } from "./Sidebar.tsx"
-import { Strip } from "./Strip.tsx"
-import { Timeline } from "./Timeline.tsx"
-import { TerminalPane } from "./TerminalPane.tsx"
+import { agentPanel } from "./AgentPanel.ts"
+import { chat } from "./Chat.ts"
+import { columnsLayout } from "./Columns.ts"
+import { graphEditor } from "./GraphEditor.ts"
+import { header } from "./Header.ts"
+import { inbox } from "./Inbox.ts"
+import { settings } from "./Settings.ts"
+import { liveGraph } from "./LiveGraph.ts"
+import { main } from "./Main.ts"
+import { performancePanel } from "./PerformancePanel.ts"
+import { pagesNav } from "./Pages.ts"
+import { sidebar } from "./Sidebar.ts"
+import { strip } from "./Strip.ts"
+import { timeline } from "./Timeline.ts"
+import { terminalPane } from "./TerminalPane.ts"
 
 export const builtins: Registry = [
-  ColumnsLayout,
-  Sidebar,
-  Pages,
-  Header,
-  Strip,
-  Main,
-  Chat,
-  AgentPanel,
-  TerminalPane,
-  Timeline,
-  Inbox,
-  Settings,
-  LiveGraph,
-  GraphEditor,
-  PerformancePanel
-].map((component) => component.registered)
+  columnsLayout,
+  sidebar,
+  pagesNav,
+  header,
+  strip,
+  main,
+  chat,
+  agentPanel,
+  terminalPane,
+  timeline,
+  inbox,
+  settings,
+  liveGraph,
+  graphEditor,
+  performancePanel
+]

@@ -1,5 +1,5 @@
-import { Face } from "./components/Avatar.tsx"
-import type { KeyGroup } from "./components/KeyPopup.tsx"
+import { Face } from "./components/Avatar.ts"
+import type { KeyGroup } from "./components/KeyPopup.ts"
 
 export const faces = {
   stormLead: Face.cases.Sprite.make({ sprite: "guts", who: "storm-lead" }),

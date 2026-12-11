@@ -49,8 +49,7 @@
           "tools/claudeScrub.ts",
           "tools/claude-stand-in.ts",
           "tools/claudeStandIn.ts",
-          "tools/claude-record.ts",
-          "tools/sparVendor.ts"
+          "tools/claude-record.ts"
         ]
       }
     ],

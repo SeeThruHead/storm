@@ -1,4 +1,5 @@
-import { DateTime, Effect, Layer, Stream } from "effect"
+import { DateTime, Effect, Layer, Schema, Stream } from "effect"
+import { define } from "./Commands.ts"
 import { bindingFor, bindings, needsOf, runPress } from "./Keys.ts"
 import { Live } from "./Live.ts"
 import { isSettled, settle, shownKey } from "./Presses.ts"
@@ -13,6 +14,8 @@ export const queuePress = Effect.fn("PressQueue.queuePress")(function* (key: str
   const at = yield* DateTime.now
   yield* live.commands.pressQueued({ key, at })
 })
+
+export const pressKey = define("key.press", Schema.Struct({ key: Schema.String }), ({ key }) => queuePress(key))
 
 const guarded = (press: Press) =>
   runPress(bindings, press.key).pipe(

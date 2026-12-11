@@ -15,8 +15,7 @@
   },
   "dependencies": {
     "@storm/design-system": "workspace:*",
-    "effect": "4.2.0",
-    "spar": "workspace:*"
+    "effect": "4.2.0"
   },
   "devDependencies": {
     "@effect/tsgo": "0.76.0",

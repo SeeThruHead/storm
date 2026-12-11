@@ -10,8 +10,9 @@ import { MarkId } from "@storm/kernel/Ids.ts"
 import { Motion, Preferences } from "@storm/identity/Preference.ts"
 import { InboxItemId } from "@storm/kernel/Ids.ts"
 import { Item, Tab } from "@storm/inbox/Item.ts"
-import { DateTime, Option, Schema } from "effect"
-import { Store } from "spar"
+import { Context, DateTime, Effect, Layer, Option, Schema, Stream } from "effect"
+import { Atom, AtomRegistry } from "effect/reactivity"
+import { UiAtom } from "effect/ui"
 import { Screen, ScreenName } from "./Layout.ts"
 import { standard, screens } from "./Screens.ts"
 import { Editor, idle } from "./GraphEditing.ts"
@@ -37,7 +38,6 @@ export const Viewer = Schema.Struct({
   agent: Schema.NullOr(NodeName),
   page: Schema.NullOr(Page),
   theme: Theme,
-  prefix: Schema.Boolean,
   screen: ScreenName,
   pane: Schema.NullOr(TerminalId),
   shownTerminals: Schema.Array(NodeName),
@@ -45,6 +45,7 @@ export const Viewer = Schema.Struct({
   timeline: Reading,
   inbox: InboxReading,
   performance: Schema.Boolean,
+  devtools: Schema.Boolean,
   motion: Motion,
   editor: Editor
 })
@@ -105,7 +106,6 @@ export const initialState: LiveState = {
     agent: null,
     page: null,
     theme: "dark",
-    prefix: false,
     screen: standard.name,
     pane: null,
     shownTerminals: [],
@@ -113,6 +113,7 @@ export const initialState: LiveState = {
     timeline: everything,
     inbox: openTab,
     performance: false,
+    devtools: false,
     motion: "device",
     editor: idle
   }
@@ -155,171 +156,136 @@ const landedKept = 50
 const landed = (marks: ReadonlyArray<MarkId>, fact: Fact): ReadonlyArray<MarkId> =>
   fact.marked?.id === undefined ? marks : [...marks, fact.marked.id].slice(-landedKept)
 
-export class Live extends Store.Tag<Live>()("storm/client/Live", {
-  state: LiveState,
-  initialState,
-  actions: {
-    graphChanged: Store.action(Definition, (state: LiveState, graph: Definition): LiveState => ({
-      ...arrivedAt(state, "graph"),
-      graph
-    })),
-    mappingLoaded: Store.action(Mapping, (state: LiveState, mapping: Mapping): LiveState => ({ ...state, mapping })),
-    processesLoaded: Store.action(Processes, (state: LiveState, processes: Processes): LiveState => ({
-      ...state,
-      processes
-    })),
-    statusChanged: Store.action(Status, (state: LiveState, status: Status): LiveState => ({
-      ...state,
-      statuses: { ...state.statuses, [status.agent]: status }
-    })),
-    messageSeen: Store.action(MessageSent, (state: LiveState, message: Sent): LiveState =>
+export const liveState = Atom.make(initialState).pipe(Atom.keepAlive)
+
+export const LiveRead = UiAtom.share(liveState, { name: "Live" })
+
+type Change = (next: (state: LiveState) => LiveState) => Effect.Effect<void>
+
+const commandsOf = (change: Change) => ({
+  graphChanged: (graph: Definition) => change((state) => ({ ...arrivedAt(state, "graph"), graph })),
+  mappingLoaded: (mapping: Mapping) => change((state) => ({ ...state, mapping })),
+  processesLoaded: (processes: Processes) => change((state) => ({ ...state, processes })),
+  statusChanged: (status: Status) =>
+    change((state) => ({ ...state, statuses: { ...state.statuses, [status.agent]: status } })),
+  messageSeen: (message: Sent) =>
+    change((state) =>
       isWindowMessage(state, message)
         ? { ...state, messages: { ...state.messages, [messageKey(message)]: message } }
         : state
     ),
-    signedIn: Store.action(Actor, (state: LiveState, me: Actor): LiveState => ({ ...state, me })),
-    outboxIs: Store.action(Schema.Array(Pending), (state: LiveState, outbox: Outbox): LiveState => ({
-      ...state,
-      outbox
-    })),
-    messagesSent: Store.action(Schema.Array(MessageSent), (state: LiveState, sent: ReadonlyArray<Sent>): LiveState => ({
+  signedIn: (me: Actor) => change((state) => ({ ...state, me })),
+  outboxIs: (outbox: Outbox) => change((state) => ({ ...state, outbox })),
+  messagesSent: (sent: ReadonlyArray<Sent>) =>
+    change((state) => ({
       ...state,
       messagesLoaded: true,
       messages: sent.reduce((seen, message) => ({ ...seen, [messageKey(message)]: message }), state.messages)
     })),
-    screensLoaded: Store.action(Schema.Array(Screen), (state: LiveState, loaded: ReadonlyArray<Screen>): LiveState => ({
-      ...state,
-      screens: loaded
-    })),
-    slicePicked: Store.action(NodeName, (state: LiveState, slice: NodeName): LiveState =>
-      viewing(state, { slice, agent: null, page: null, prompt: null })
-    ),
-    agentPicked: Store.action(Schema.NullOr(NodeName), (state: LiveState, agent: NodeName | null): LiveState =>
-      viewing(state, { agent, page: null })
-    ),
-    pageOpened: Store.action(Schema.NullOr(Page), (state: LiveState, page: Page | null): LiveState =>
-      viewing(state, { page })
-    ),
-    themeSet: Store.action(Theme, (state: LiveState, theme: Theme): LiveState => viewing(state, { theme })),
-    performanceShown: Store.action(Schema.Boolean, (state: LiveState, performance: boolean): LiveState =>
-      viewing(state, { performance })
-    ),
-    prefixSet: Store.action(Schema.Boolean, (state: LiveState, prefix: boolean): LiveState =>
-      viewing(state, { prefix })
-    ),
-    promptPicked: Store.action(Schema.NullOr(Schema.String), (state: LiveState, prompt: string | null): LiveState =>
-      viewing(state, { prompt })
-    ),
-    screenUsed: Store.action(ScreenName, (state: LiveState, screen: ScreenName): LiveState =>
-      viewing(state, { screen })
-    ),
-    terminalsLoaded: Store.action(
-      Schema.Array(Terminal),
-      (state: LiveState, terminals: ReadonlyArray<Terminal>): LiveState => ({
-        ...arrivedAt(state, "terminals"),
-        terminals
-      })
-    ),
-    panePicked: Store.action(Schema.NullOr(TerminalId), (state: LiveState, pane: TerminalId | null): LiveState =>
-      viewing(state, { pane })
-    ),
-    terminalsShown: Store.action(NodeName, (state: LiveState, agent: NodeName): LiveState =>
+  screensLoaded: (loaded: ReadonlyArray<Screen>) => change((state) => ({ ...state, screens: loaded })),
+  slicePicked: (slice: NodeName) => change((state) => viewing(state, { slice, agent: null, page: null, prompt: null })),
+  agentPicked: (agent: NodeName | null) => change((state) => viewing(state, { agent, page: null })),
+  pageOpened: (page: Page | null) => change((state) => viewing(state, { page })),
+  themeSet: (theme: Theme) => change((state) => viewing(state, { theme })),
+  performanceShown: (performance: boolean) => change((state) => viewing(state, { performance })),
+  devtoolsShown: (devtools: boolean) => change((state) => viewing(state, { devtools })),
+  promptPicked: (prompt: string | null) => change((state) => viewing(state, { prompt })),
+  screenUsed: (screen: ScreenName) => change((state) => viewing(state, { screen })),
+  terminalsLoaded: (terminals: ReadonlyArray<Terminal>) =>
+    change((state) => ({ ...arrivedAt(state, "terminals"), terminals })),
+  panePicked: (pane: TerminalId | null) => change((state) => viewing(state, { pane })),
+  terminalsShown: (agent: NodeName) =>
+    change((state) =>
       viewing(state, {
         shownTerminals: state.viewer.shownTerminals.includes(agent)
           ? state.viewer.shownTerminals.filter((shown) => shown !== agent)
           : [...state.viewer.shownTerminals, agent]
       })
     ),
-    transcriptSeen: Store.action(Transcript, (state: LiveState, transcript: Transcript): LiveState => ({
-      ...state,
-      transcript
-    })),
-    factArrived: Store.action(Fact, (state: LiveState, fact: Fact): LiveState => ({
+  transcriptSeen: (transcript: Transcript) => change((state) => ({ ...state, transcript })),
+  factArrived: (fact: Fact) =>
+    change((state) => ({
       ...state,
       feed: arrived(state.feed, fact, state.viewer.timeline.seen !== null),
       landedMarks: landed(state.landedMarks, fact)
     })),
-    inboxLoaded: Store.action(Schema.Array(Item), (state: LiveState, inbox: ReadonlyArray<Item>): LiveState => ({
-      ...state,
-      inbox
-    })),
-    clockTicked: Store.action(Schema.DateTimeUtc, (state: LiveState, now: DateTime.Utc): LiveState => ({
-      ...state,
-      now
-    })),
-    inboxTabSet: Store.action(Tab, (state: LiveState, tab: Tab): LiveState =>
-      inboxReading(state, { tab, selected: null })
-    ),
-    inboxGroupSet: Store.action(Schema.NullOr(NodeName), (state: LiveState, group: NodeName | null): LiveState =>
-      inboxReading(state, { group, selected: null })
-    ),
-    inboxSelected: Store.action(
-      Schema.NullOr(InboxItemId),
-      (state: LiveState, selected: InboxItemId | null): LiveState => inboxReading(state, { selected })
-    ),
-    timelineKindToggled: Store.action(Category, (state: LiveState, kind: Category): LiveState =>
-      reading(state, { kinds: toggled(state.viewer.timeline.kinds, kind) })
-    ),
-    timelineAgentSet: Store.action(Schema.NullOr(Schema.String), (state: LiveState, agent: string | null): LiveState =>
-      reading(state, { agent })
-    ),
-    timelineLevelSet: Store.action(Level, (state: LiveState, level: Level): LiveState => reading(state, { level })),
-    preferencesLoaded: Store.action(Preferences, (state: LiveState, preferences: Preferences): LiveState =>
+  inboxLoaded: (inbox: ReadonlyArray<Item>) => change((state) => ({ ...state, inbox })),
+  clockTicked: (now: DateTime.Utc) => change((state) => ({ ...state, now })),
+  inboxTabSet: (tab: Tab) => change((state) => inboxReading(state, { tab, selected: null })),
+  inboxGroupSet: (group: NodeName | null) => change((state) => inboxReading(state, { group, selected: null })),
+  inboxSelected: (selected: InboxItemId | null) => change((state) => inboxReading(state, { selected })),
+  timelineKindToggled: (kind: Category) =>
+    change((state) => reading(state, { kinds: toggled(state.viewer.timeline.kinds, kind) })),
+  timelineAgentSet: (agent: string | null) => change((state) => reading(state, { agent })),
+  timelineLevelSet: (level: Level) => change((state) => reading(state, { level })),
+  preferencesLoaded: (preferences: Preferences) =>
+    change((state) =>
       viewing(arrivedAt(state, "preferences"), {
         ...(preferences.theme === undefined ? {} : { theme: preferences.theme }),
         ...(preferences.motion === undefined ? {} : { motion: preferences.motion }),
         ...(preferences.performance === undefined ? {} : { performance: preferences.performance })
       })
     ),
-    editorSet: Store.action(Editor, (state: LiveState, editor: Editor): LiveState => viewing(state, { editor })),
-    timelineSinceSet: Store.action(Since, (state: LiveState, since: Since): LiveState =>
-      reading(state, { since, from: Option.getOrNull(fromFor(since, state.now)) })
-    ),
-    timelinePaused: Store.action(Schema.Boolean, (state: LiveState, paused: boolean): LiveState =>
+  editorSet: (editor: Editor) => change((state) => viewing(state, { editor })),
+  timelineSinceSet: (since: Since) =>
+    change((state) => reading(state, { since, from: Option.getOrNull(fromFor(since, state.now)) })),
+  timelinePaused: (paused: boolean) =>
+    change((state) =>
       paused ? reading(state, { seen: 0 }) : reading({ ...state, feed: caughtUp(state.feed) }, { seen: null })
     ),
-    timelineDecisionsShown: Store.action(Schema.Boolean, (state: LiveState, shown: boolean): LiveState =>
+  timelineDecisionsShown: (shown: boolean) =>
+    change((state) =>
       reading(state, shown ? { kinds: decisions.kinds, marks: decisions.marks } : { kinds: [], marks: null })
     ),
-    timelineNoticed: Store.action(Schema.String, (state: LiveState, notice: string): LiveState =>
-      reading(state, { notice })
-    ),
-    timelineMarkToggled: Store.action(Schema.String, (state: LiveState, mark: string): LiveState =>
-      reading(state, { marks: toggled(state.viewer.timeline.marks ?? [], mark) })
-    ),
-    timelineCaughtUp: Store.action(Schema.Struct({}), (state: LiveState): LiveState => ({
-      ...state,
-      feed: caughtUp(state.feed)
-    })),
-    feedOpened: Store.action(FactFilter, (state: LiveState, filter: FactFilter): LiveState => ({
-      ...state,
-      feed: opened(filter)
-    })),
-    feedPaged: Store.action(Paged, (state: LiveState, { filter, page }: Paged): LiveState => ({
-      ...state,
-      feed: paged(state.feed, filter, page)
-    })),
-    feedOlderStopped: Store.action(Schema.Struct({}), (state: LiveState): LiveState => ({
-      ...state,
-      feed: stopped(state.feed)
-    })),
-    feedLoadingOlder: Store.action(Schema.Struct({}), (state: LiveState): LiveState => ({
-      ...state,
-      feed: loadingOlder(state.feed)
-    })),
-    pressQueued: Store.action(PressAt, (state: LiveState, press: PressAt): LiveState => ({
+  timelineNoticed: (notice: string) => change((state) => reading(state, { notice })),
+  timelineMarkToggled: (mark: string) =>
+    change((state) => reading(state, { marks: toggled(state.viewer.timeline.marks ?? [], mark) })),
+  timelineCaughtUp: () => change((state) => ({ ...state, feed: caughtUp(state.feed) })),
+  feedOpened: (filter: FactFilter) => change((state) => ({ ...state, feed: opened(filter) })),
+  feedPaged: ({ filter, page }: Paged) => change((state) => ({ ...state, feed: paged(state.feed, filter, page) })),
+  feedOlderStopped: () => change((state) => ({ ...state, feed: stopped(state.feed) })),
+  feedLoadingOlder: () => change((state) => ({ ...state, feed: loadingOlder(state.feed) })),
+  pressQueued: (press: PressAt) =>
+    change((state) => ({
       ...state,
       presses: [...state.presses, { seq: state.pressed, key: press.key, at: press.at }],
       pressed: state.pressed + 1,
       refusedPress: null
     })),
-    pressesTaken: Store.action(Taken, (state: LiveState, taken: Taken): LiveState => ({
+  pressesTaken: (taken: Taken) =>
+    change((state) => ({
       ...state,
       presses: state.presses.filter((press) => !taken.seqs.includes(press.seq)),
       refusedPress: taken.refused ?? state.refusedPress
     }))
-  },
-  selectors: {
-    viewer: Store.selector(Viewer, (state: LiveState) => state.viewer)
+})
+
+export type LiveCommands = ReturnType<typeof commandsOf>
+
+export class Live extends Context.Service<
+  Live,
+  {
+    readonly state: {
+      readonly get: Effect.Effect<LiveState>
+      readonly changes: Stream.Stream<LiveState>
+      readonly watch: <A>(select: (state: LiveState) => A) => Stream.Stream<A>
+    }
+    readonly commands: LiveCommands
   }
-}) {}
+>()("storm/client/Live") {
+  static readonly layer = Layer.effect(
+    Live,
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry
+
+      return Live.of({
+        state: {
+          get: Effect.sync(() => registry.get(liveState)),
+          changes: AtomRegistry.toStream(registry, liveState).pipe(Stream.drop(1)),
+          watch: (select) => AtomRegistry.toStream(registry, liveState).pipe(Stream.map(select), Stream.changes)
+        },
+        commands: commandsOf((next) => Effect.sync(() => registry.update(liveState, next)))
+      })
+    })
+  )
+}

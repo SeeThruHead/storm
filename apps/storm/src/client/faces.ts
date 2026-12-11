@@ -1,4 +1,4 @@
-import { Face } from "@storm/design-system/components/Avatar.tsx"
+import { Face } from "@storm/design-system/components/Avatar.ts"
 import { characterSets } from "@storm/design-system/avatars/characters.ts"
 import { Option } from "effect"
 

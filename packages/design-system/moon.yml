@@ -8,8 +8,6 @@ fileGroups:
     - /packages/lint/oxlintrc.json
     - /packages/testing/package.json
     - /packages/testing/src/**/*
-    - /vendor/spar/packages/spar/package.json
-    - /vendor/spar/packages/spar/src/**/*
 tasks:
   typecheck:
     command: bun run typecheck

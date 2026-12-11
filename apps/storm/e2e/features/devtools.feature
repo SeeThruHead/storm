@@ -1,25 +1,26 @@
-Feature: Spar's devtools in the built Storm
+Feature: The Effect UI inspector in the built Storm
 
   Background:
     Given a Storm of its own is running
     When I open my own Storm
 
-  Scenario: Ctrl+A D opens the devtools, and a chat send is one trace from the page to the server
-    Then Spar's devtools are hidden
+  Scenario: Ctrl+A D shows the inspector, and a chat send shows in its timeline
+    Then the Effect UI inspector is hidden
     When I press Ctrl+A then "D"
-    Then Spar's devtools are open
+    Then the Effect UI inspector is shown
     When I send "Trace this send"
-    And I open the trace of the command that queued my first message
-    Then the trace runs through "page Commands.send", "page SendFromWindow", "backend SendFromWindow", "backend Graph.sendFromWindow" and "page storm/client/Live/messagesSent"
+    And I open the Effect UI inspector
+    Then its timeline holds a "DraftSent" message
     When I press Ctrl+A then "D"
-    Then Spar's devtools are hidden
+    Then the Effect UI inspector is hidden
 
-  Scenario: A stored secret never reaches the devtools or the server's spans
+  Scenario: A stored secret never reaches the inspector or the server's spans
     When I store "gitea-value-8c41f" as the "Gitea token"
     Then the secret request says the "Gitea token" is stored
     When I press Ctrl+A then "D"
-    Then the devtools' history holds the "StoreSecret" call
-    And "gitea-value-8c41f" is nowhere in the devtools
+    And I open the Effect UI inspector
+    Then its timeline holds a "SecretGiven" message
+    And "gitea-value-8c41f" is nowhere in the inspector
     And the server's spans hold the "StoreSecret" call but not "gitea-value-8c41f"
 
   Scenario: A token sent to the server never reaches its spans

@@ -1,8 +1,8 @@
 import { Principals, forCallers } from "@storm/framework/Identity.ts"
 import { Context, Effect, Layer, MutableRef, Struct, Tracer } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
-import { SpanBuffer, recordedOf } from "spar/devtools/spans"
-import type { Recorded } from "spar/devtools/spans"
+import { SpanBuffer, recordedOf } from "./Spans.ts"
+import type { Recorded } from "./Spans.ts"
 
 export const keep = 2000
 
@@ -22,7 +22,7 @@ export const shownAttributes: ReadonlySet<string> = new Set([
   "storm.kind"
 ])
 
-export const backendPath = "/@spar/backend/0"
+export const backendPath = "/traces"
 
 const cut = (text: string): string => text.slice(0, longest)
 

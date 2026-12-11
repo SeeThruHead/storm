@@ -7,7 +7,7 @@ import { ActionKey, EventId, FactId, MarkId, NodeName, TerminalId, generateId } 
 import { Mark } from "@storm/kernel/Mark.ts"
 import { Fact } from "@storm/timeline/Fact.ts"
 import { SecureRandom } from "effect/crypto"
-import { DateTime, Effect, Option, Schema } from "effect"
+import { DateTime, Effect, Option, Predicate, Schema } from "effect"
 import {
   chatAgent,
   closing,
@@ -30,21 +30,37 @@ import { refreshTerminals } from "./TerminalList.ts"
 
 export type Needs = Live | StormApi | OutboxSender
 
-export type Command<A, I> = {
+export type Asked = {
   readonly name: string
+  readonly runAsked: (args: Schema.Json) => Effect.Effect<void, never, Needs>
+}
+
+export type Command<A, I> = Asked & {
   readonly args: Schema.Codec<A, I>
   readonly run: (args: A) => Effect.Effect<void, never, Needs>
 }
+
+export const isAsked = (value: unknown): value is Asked =>
+  Predicate.hasProperty(value, "name") && Predicate.hasProperty(value, "runAsked")
 
 export const define = <A, I>(
   name: string,
   args: Schema.Codec<A, I>,
   run: (args: A) => Effect.Effect<void, never, Needs>
-): Command<A, I> => ({
-  name,
-  args,
-  run
-})
+): Command<A, I> => {
+  const checked = Schema.decodeUnknownEffect(Schema.toType(args))
+
+  return {
+    name,
+    args,
+    run,
+    runAsked: (asked) =>
+      checked(asked).pipe(
+        Effect.flatMap(run),
+        Effect.catchTag("SchemaError", (problem) => Effect.logWarning(`${name} was asked with bad args`, problem))
+      )
+  }
+}
 
 const wrapped = (index: number, length: number): number => ((index % length) + length) % length
 
@@ -311,7 +327,7 @@ export const pauseTimeline = define("timeline.pause", Schema.Struct({ paused: Sc
 )
 
 export const catchUpTimeline = define("timeline.catch-up", Schema.Struct({}), () =>
-  Effect.flatMap(Effect.service(Live), (live) => live.commands.timelineCaughtUp({}))
+  Effect.flatMap(Effect.service(Live), (live) => live.commands.timelineCaughtUp())
 )
 
 export const followTimeline = define("timeline.follow", Schema.Struct({}), () => followFeed())
@@ -367,11 +383,11 @@ export const markEvent = define(
   })
 )
 
-export const devtoolsShortcut: KeyboardEventInit = { code: "KeyD", altKey: true, shiftKey: true }
-
 export const toggleDevtools = define("devtools.toggle", Schema.Struct({}), () =>
-  Effect.sync(() => {
-    document.dispatchEvent(new KeyboardEvent("keydown", devtoolsShortcut))
+  Effect.gen(function* () {
+    const live = yield* Live
+    const state = yield* live.state.get
+    yield* live.commands.devtoolsShown(!state.viewer.devtools)
   })
 )
 

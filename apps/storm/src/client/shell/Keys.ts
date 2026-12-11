@@ -1,4 +1,4 @@
-import type { KeyGroup } from "@storm/design-system/components/KeyPopup.tsx"
+import type { KeyGroup } from "@storm/design-system/components/KeyPopup.ts"
 import { Effect } from "effect"
 import type { Command, Needs } from "./Commands.ts"
 import {
@@ -69,7 +69,7 @@ export const bindings: ReadonlyArray<Binding> = [
   bind("Widgets", "l", "light or dark", ["l"], ["preferences"])(toggleTheme, () => ({})),
   bind("Widgets", "L", "next layout", ["L"])(nextScreen, () => ({})),
   bind("Widgets", "P", "performance numbers", ["P"], ["preferences"])(togglePerformance, () => ({})),
-  bind("Widgets", "D", "Spar's devtools", ["D"])(toggleDevtools, () => ({})),
+  bind("Widgets", "D", "the Effect UI inspector", ["D"])(toggleDevtools, () => ({})),
   bind("Panes", "%", "split into a shell", ["%"], panes)(splitPane, () => ({})),
   bind("Panes", "x", "close the pane", ["x"], panes)(closePane, () => ({})),
   bind("Panes", "t", "the agent's terminals", ["t"], graph)(showTerminals, () => ({}))
@@ -94,4 +94,5 @@ export const needsOf =
 export const runPress = (all: ReadonlyArray<Binding>, press: string): Effect.Effect<void, never, Needs> =>
   bindingFor(all, press)?.run(press) ?? Effect.void
 
-export const isPrefix = (event: KeyboardEvent): boolean => event.ctrlKey && event.key.toLowerCase() === "a"
+export const isPrefix = (press: { readonly ctrlKey: boolean; readonly key: string }): boolean =>
+  press.ctrlKey && press.key.toLowerCase() === "a"

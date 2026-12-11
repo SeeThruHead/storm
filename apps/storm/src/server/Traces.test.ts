@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Deferred, Effect, Fiber } from "effect"
-import { SpanBuffer, textOf } from "spar/devtools/spans"
+import { SpanBuffer, textOf } from "./Spans.ts"
 import { keep, layer, longest } from "./Traces.ts"
 
 const secret = "hunter2-the-stored-secret"

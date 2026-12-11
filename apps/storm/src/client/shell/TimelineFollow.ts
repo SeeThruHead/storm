@@ -18,11 +18,11 @@ const filterIn = (state: LiveState): FactFilter => filterFor(state.viewer.timeli
 const olderPage = Effect.fn("TimelineFollow.olderPage")(function* (filter: FactFilter, cursor: TimelineCursor) {
   const live = yield* Live
   const { call } = yield* StormApi
-  yield* live.commands.feedLoadingOlder({})
+  yield* live.commands.feedLoadingOlder()
 
   const page = yield* call("FactsPage", { filter, before: cursor }).pipe(
     Effect.tapCause((cause) => Effect.logWarning("The timeline could not read older events", cause)),
-    Effect.tapError(() => live.commands.feedOlderStopped({}))
+    Effect.tapError(() => live.commands.feedOlderStopped())
   )
 
   yield* live.commands.feedPaged({ filter, page })
