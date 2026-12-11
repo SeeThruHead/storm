@@ -33,13 +33,11 @@ const queuedState = ItemState.cases.Queued.make({})
 
 const SavedUnconfirmed = Schema.TaggedStruct("Unconfirmed", { reason: Schema.String })
 
-const isUnconfirmed = Schema.is(SavedUnconfirmed)
-
 const SavedItemState = Schema.Union([ItemState, SavedUnconfirmed]).pipe(
   Schema.decodeTo(
     Schema.toType(ItemState),
     SchemaTransformation.transform({
-      decode: (state): ItemState => (isUnconfirmed(state) ? queuedState : state),
+      decode: (state): ItemState => (Schema.is(SavedUnconfirmed)(state) ? queuedState : state),
       encode: (state) => state
     })
   )
@@ -114,17 +112,13 @@ export const confirmWithin = Duration.days(7)
 
 export const tooOld = "Not confirmed within 7 days, so it won't be sent again on its own."
 
-const isUnsentState = ItemState.isAnyOf(["Queued", "Waiting"])
-
 const isWaiting = ItemState.isAnyOf(["Waiting"])
 
 const isFailed = ItemState.isAnyOf(["Failed"])
 
-const isQueued = ItemState.isAnyOf(["Queued"])
-
 const isSettingPreferences = UserAction.isAnyOf(["SetPreferences"])
 
-const isUnsent = (item: Pending): boolean => isUnsentState(item.state)
+const isUnsent = (item: Pending): boolean => ItemState.isAnyOf(["Queued", "Waiting"])(item.state)
 
 const supersedes =
   (newer: Pending) =>
@@ -161,9 +155,7 @@ export const unreached = (outbox: Outbox, key: ActionKey, now: DateTime.Utc): Ou
     return ItemState.cases.Waiting.make({ retryAt: DateTime.addDuration(now, waitAfter(tries - 1)), tries })
   })(outbox)
 
-const isSending = ItemState.isAnyOf(["Sending"])
-
-const afterReload = (state: ItemState): ItemState => (isSending(state) ? queuedState : state)
+const afterReload = (state: ItemState): ItemState => (ItemState.isAnyOf(["Sending"])(state) ? queuedState : state)
 
 export const resumed = (outbox: Outbox): Outbox => outbox.map((item) => ({ ...item, state: afterReload(item.state) }))
 
@@ -189,7 +181,7 @@ export const settled = (outbox: Outbox, key: ActionKey): Outbox => outbox.filter
 export const mine = (outbox: Outbox, actor: Actor): Outbox => outbox.filter((item) => sameActor(item.actor, actor))
 
 const isDue = (item: Pending, now: DateTime.Utc): boolean => {
-  if (isQueued(item.state)) return true
+  if (ItemState.isAnyOf(["Queued"])(item.state)) return true
   if (!isWaiting(item.state)) return false
   return DateTime.isLessThanOrEqualTo(item.state.retryAt, now)
 }

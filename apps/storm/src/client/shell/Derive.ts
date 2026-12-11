@@ -2,7 +2,7 @@ import { TerminalState } from "@storm/sessions/Terminal.ts"
 import { canReach } from "@storm/graph/Route.ts"
 import * as Structure from "@storm/graph/Structure.ts"
 import { ChatItem, noTranscript, thread } from "./Thread.ts"
-import type { Outgoing, Said, Transcript } from "./Thread.ts"
+import type { Outgoing, Transcript } from "./Thread.ts"
 import { UserAction, mine, stoppedReason } from "./Outbox.ts"
 import type { Pending } from "./Outbox.ts"
 import type { Definition, Mapping, Slice } from "@storm/graph/Definition.ts"
@@ -249,12 +249,10 @@ export type Prompt = { readonly id: string; readonly label: string; readonly rep
 
 const isSaid = ChatItem.$is("Said")
 
-const isMineSaid = (item: ChatItem): item is Said => isSaid(item) && item.mine
-
 export const prompts = (state: LiveState): ReadonlyArray<Prompt> => {
   const items = chatItems(state)
   return items.flatMap((item, at) => {
-    if (!isMineSaid(item)) return []
+    if (!isSaid(item) || !item.mine) return []
     const reply = items.slice(at + 1).find(isSaid)
     return [{ id: item.key, label: item.text, reply: reply !== undefined && !reply.mine ? reply.text : "" }]
   })

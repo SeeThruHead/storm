@@ -20,10 +20,8 @@ const fullReset = encoder.encode("\u001bc")
 
 const isDisconnected = (error: object): boolean => Predicate.isTagged(error, "RpcClientError")
 
-const isExited = TerminalChunk.isAnyOf(["Exited"])
-
 const shown = (chunk: TerminalChunk): Uint8Array =>
-  isExited(chunk) ? encoder.encode(`\r\n[exited with code ${chunk.code}]\r\n`) : chunk.bytes
+  TerminalChunk.isAnyOf(["Exited"])(chunk) ? encoder.encode(`\r\n[exited with code ${chunk.code}]\r\n`) : chunk.bytes
 
 const warned =
   (what: string) =>

@@ -123,13 +123,11 @@ const said = ({ closesSend = false, details, ...saying }: Saying): Timed => ({
   item: ChatItem.Said({ ...saying, closesSend, details: details ?? null })
 })
 
-const typedFor = Actor.isAnyOf(["Node"])
-
 const fromMessage =
   (window: NodeName) =>
   (message: MessageSent): Timed => {
     const shared = { key: messageKey(message), text: message.text, at: message.at }
-    return message.sender !== undefined && typedFor(message.sender)
+    return message.sender !== undefined && Actor.isAnyOf(["Node"])(message.sender)
       ? said({ ...shared, who: message.sender.node, mine: false })
       : said({ ...shared, who: message.from, mine: message.from === window })
   }
@@ -153,22 +151,16 @@ type Context = {
 const isLogged = ({ loggedSince }: Context, at: DateTime.Utc): boolean =>
   loggedSince !== null && DateTime.isGreaterThanOrEqualTo(at, loggedSince)
 
-const isAnswered = TranscriptEntry.isAnyOf(["Answered"])
-
-const isAskExpired = TranscriptEntry.isAnyOf(["AskExpired"])
-
-const isSecretStored = TranscriptEntry.isAnyOf(["SecretStored"])
-
 const isToolCall = TranscriptEntry.isAnyOf(["ToolCall"])
 
 const answerTo = (entries: ReadonlyArray<TranscriptEntry>, question: EntryId): string | null =>
-  entries.filter(isAnswered).find((entry) => entry.question === question)?.answer ?? null
+  entries.filter(TranscriptEntry.isAnyOf(["Answered"])).find((entry) => entry.question === question)?.answer ?? null
 
 const isExpired = (entries: ReadonlyArray<TranscriptEntry>, ask: EntryId): boolean =>
-  entries.filter(isAskExpired).some((entry) => entry.ask === ask)
+  entries.filter(TranscriptEntry.isAnyOf(["AskExpired"])).some((entry) => entry.ask === ask)
 
 const isStored = (entries: ReadonlyArray<TranscriptEntry>, request: EntryId): boolean =>
-  entries.filter(isSecretStored).some((entry) => entry.request === request)
+  entries.filter(TranscriptEntry.isAnyOf(["SecretStored"])).some((entry) => entry.request === request)
 
 type Chat = {
   readonly who: NodeName
@@ -243,9 +235,8 @@ const toolCall = (context: Context, entry: ToolEntry): ReadonlyArray<Timed> => {
 const isTellWindow = (window: NodeName, entry: TranscriptEntry | undefined): boolean =>
   entry !== undefined && isToolCall(entry) && entry.tool === tellTool(window)
 
-const isShanes = TranscriptEntry.isAnyOf(["UserTurn", "Answered", "SecretStored"])
-
-const endsTurn = (entry: TranscriptEntry | undefined): boolean => entry === undefined || isShanes(entry)
+const endsTurn = (entry: TranscriptEntry | undefined): boolean =>
+  entry === undefined || TranscriptEntry.isAnyOf(["UserTurn", "Answered", "SecretStored"])(entry)
 
 const isSendClosing = ({ window, entries }: Context, index: number): boolean =>
   isTellWindow(window, entries[index - 1]) && endsTurn(entries[index + 1])
