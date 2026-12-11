@@ -11,7 +11,9 @@ export const layer = Layer.effectDiscard(
     yield* graph.flow.pipe(
       Stream.runForEach((flow) => {
         if (!Flow.isAnyOf(["MessageSent"])(flow)) return Effect.void
+
         if (flow.sender?._tag !== "Person" || flow.id === undefined) return Effect.void
+
         return asks.answerWithLetter(flow.to, flow.id, flow.text).pipe(Effect.asVoid)
       }),
       Effect.withSpan("LetterAnswers.watch"),

@@ -108,10 +108,12 @@ describe("the Sessions fake", () => {
     Effect.gen(function* () {
       const sessions = yield* Sessions
       const session = yield* currentSession("storm-pm")
+
       const seeded = yield* sessions.transcript(session).pipe(
         Stream.takeUntil((entry) => TranscriptEntry.isAnyOf(["SecretAsked"])(entry)),
         Stream.runCollect
       )
+
       const question =
         Array.from(seeded).find((entry) => TranscriptEntry.isAnyOf(["Question"])(entry))?.id ??
         (yield* Effect.die("no question"))
@@ -119,6 +121,7 @@ describe("the Sessions fake", () => {
       yield* sessions.answer(session, question, "The composer", owner)
       const again = yield* Effect.flip(sessions.answer(session, question, "The message rail", owner))
       const unknown = yield* Effect.flip(sessions.answer(session, EntryId.make(session), "Either", owner))
+
       const answered = yield* sessions.transcript(session).pipe(
         Stream.takeUntil((entry) => TranscriptEntry.isAnyOf(["Answered"])(entry)),
         Stream.runCollect
@@ -137,16 +140,19 @@ describe("the Sessions fake", () => {
     Effect.gen(function* () {
       const sessions = yield* Sessions
       const session = yield* currentSession("storm-pm")
+
       const seeded = yield* sessions.transcript(session).pipe(
         Stream.takeUntil((entry) => TranscriptEntry.isAnyOf(["SecretAsked"])(entry)),
         Stream.runCollect
       )
+
       const request =
         Array.from(seeded).find((entry) => TranscriptEntry.isAnyOf(["SecretAsked"])(entry))?.id ??
         (yield* Effect.die("no ask"))
 
       yield* sessions.storeSecret(session, request, Redacted.make("token-value-77"), owner)
       const again = yield* Effect.flip(sessions.storeSecret(session, request, Redacted.make("token-value-77"), owner))
+
       const stored = yield* sessions.transcript(session).pipe(
         Stream.takeUntil((entry) => TranscriptEntry.isAnyOf(["SecretStored"])(entry)),
         Stream.runCollect

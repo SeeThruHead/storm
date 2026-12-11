@@ -16,8 +16,11 @@ const grown = <A>(
     Option.getOrElse(sent, () => []),
     parts
   )
+
   const next = Option.some(sizes(parts))
+
   if (Option.isSome(sent) && batch.length === 0) return [next, []]
+
   return [next, [batch]]
 }
 

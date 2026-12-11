@@ -5,6 +5,7 @@ import { Context, DateTime, Effect, HashMap, Layer, type Option, Ref, Schema } f
 import { Migrator, SqlClient, SqlSchema } from "effect/sql"
 
 export const OnceKey = Schema.Union([ActionKey, MarkId])
+
 export type OnceKey = typeof OnceKey.Type
 
 export const Kept = Schema.Struct({
@@ -13,6 +14,7 @@ export const Kept = Schema.Struct({
   result: Schema.String,
   at: Schema.DateTimeUtc
 })
+
 export type Kept = typeof Kept.Type
 
 const KeptRow = Schema.Struct({

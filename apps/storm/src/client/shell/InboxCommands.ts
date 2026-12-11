@@ -12,6 +12,7 @@ import { UserAction } from "./Outbox.ts"
 import { OutboxSender } from "./OutboxSender.ts"
 
 export const SnoozeFor = Schema.Literals(["hour", "tomorrow"])
+
 export type SnoozeFor = typeof SnoozeFor.Type
 
 const listOf = (state: LiveState) => shown(state.viewer.inbox, state.now, state.inbox)
@@ -94,6 +95,7 @@ export const reopenInboxItem = define("inbox.reopen", Schema.Struct({}), () =>
 
 const untilFor = Effect.fn("InboxCommands.untilFor")(function* (snooze: SnoozeFor) {
   const now = yield* DateTime.now
+
   if (snooze === "hour") return inAnHour(now)
 
   return tomorrowAtNine(DateTime.makeZonedUnsafe(now, { timeZone: DateTime.zoneMakeLocal() }))

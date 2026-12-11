@@ -4,6 +4,7 @@ import { Context, Effect, FileSystem, Layer, Path, Redacted, Schema } from "effe
 export const SecretName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_-]{0,63}$/)).pipe(
   Schema.brand("SecretName")
 )
+
 export type SecretName = typeof SecretName.Type
 
 export class VaultUnavailable extends Schema.TaggedError<VaultUnavailable, { readonly brand: unique symbol }>()(

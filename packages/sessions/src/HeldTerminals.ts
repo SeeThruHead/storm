@@ -51,6 +51,7 @@ const isGeneration = Schema.is(HolderGeneration)
 
 const rankOf = (path: Path.Path, socket: string) => {
   const name = path.basename(socket, socketSuffix)
+
   return isGeneration(name) ? name : ""
 }
 
@@ -134,10 +135,12 @@ export const layer = (folder: string): Layer.Layer<Terminals, HolderMissing, Fil
         )
         const gone = [...HashMap.values(known)].filter((holder) => !found.includes(holder.socket))
         yield* Effect.forEach(gone, (holder) => Scope.close(holder.scope, Exit.void), { discard: true })
+
         const fresh = yield* Effect.forEach(
           unknown.filter((_, at) => alive[at]),
           open
         )
+
         const kept = gone.reduce((all, holder) => HashMap.remove(all, holder.socket), known)
         const now = fresh.reduce((all, holder) => HashMap.set(all, holder.socket, holder), kept)
         yield* Ref.set(holders, now)
@@ -147,6 +150,7 @@ export const layer = (folder: string): Layer.Layer<Terminals, HolderMissing, Fil
 
       const ownerOf = Effect.fn("HeldTerminals.ownerOf")(function* (terminal: TerminalId) {
         const all = yield* refreshed
+
         const holding = yield* Effect.forEach(
           all,
           (holder) =>
@@ -155,7 +159,9 @@ export const layer = (folder: string): Layer.Layer<Terminals, HolderMissing, Fil
             ),
           { concurrency: "unbounded" }
         )
+
         const found = holding.flat()[0]
+
         if (found === undefined) return yield* notFound(terminal)
 
         return found
@@ -173,6 +179,7 @@ export const layer = (folder: string): Layer.Layer<Terminals, HolderMissing, Fil
       const start = Effect.fn("HeldTerminals.start")(function* (request: StartRequest) {
         const all = yield* refreshed
         const newest = all.at(-1)
+
         if (newest === undefined) return yield* unreachable(request.owner)
 
         return yield* newest.client.StartTerminal(request).pipe(

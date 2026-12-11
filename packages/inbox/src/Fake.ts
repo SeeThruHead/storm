@@ -12,8 +12,10 @@ import type { ItemKind } from "./Item.ts"
 type Line = readonly [kind: ItemKind, slice: string, from: Actor, ago: number, text: string, ref: Ref]
 
 const agent = (node: string) => Actor.cases.Node.make({ node: NodeName.make(node) })
+
 const person = (handle: string, name: string, role: string) =>
   Actor.cases.Person.make({ handle: PersonHandle.make(handle), name, role })
+
 const system = (name: string) => Actor.cases.System.make({ name })
 const ticket = (key: string) => Ref.cases.TicketRef.make({ key: TicketKey.make(key) })
 const room = (slice: string) => Ref.cases.RoomRef.make({ slice: NodeName.make(slice) })
@@ -129,6 +131,7 @@ export const layer = Layer.effect(
 
     const change = Effect.fnUntraced(function* (id: InboxItemIdType, edit: (item: Item, now: DateTime.Utc) => Item) {
       const now = yield* DateTime.now
+
       const changed = yield* SubscriptionRef.modify(items, (all): readonly [Item | undefined, ReadonlyArray<Item>] => {
         const found = all.find((item) => item.id === id)
         const next = found === undefined ? undefined : edit(found, now)

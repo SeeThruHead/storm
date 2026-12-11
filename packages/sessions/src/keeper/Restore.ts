@@ -6,6 +6,7 @@ export const RecordState = Schema.Union([
   Schema.TaggedStruct("Exited", { code: Schema.Int }),
   Schema.TaggedStruct("Stopped", {})
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type RecordState = typeof RecordState.Type
 
 export const KeptRecord = Schema.Struct({
@@ -14,6 +15,7 @@ export const KeptRecord = Schema.Struct({
   lastActive: Schema.Int,
   folder: Schema.optional(Schema.NonEmptyString)
 })
+
 export type KeptRecord = typeof KeptRecord.Type
 
 export const RecordFile = Schema.fromJsonString(KeptRecord)
@@ -33,7 +35,9 @@ export const freshNote = "[restored after a restart: started a new session, anot
 
 const programOf = (command: ReadonlyArray<string>): Program => {
   const name = (command[0] ?? "").split("/").at(-1)
+
   if (name === "claude") return "claude"
+
   if (name === "codex") return "codex"
 
   return "other"
@@ -41,6 +45,7 @@ const programOf = (command: ReadonlyArray<string>): Program => {
 
 const resumed = (program: Program, command: ReadonlyArray<string>): ReadonlyArray<string> => {
   if (program === "claude") return command.includes("--continue") ? command : [...command, "--continue"]
+
   if (program === "codex") return [command[0] ?? "codex", "resume", "--last"]
 
   return command
@@ -62,8 +67,10 @@ const restoreOf =
   (running: ReadonlyArray<KeptRecord>) =>
   (record: KeptRecord): Restore => {
     const program = programOf(record.terminal.command)
+
     if (program === "other")
       return { record, cwd: folderOf(record), command: record.terminal.command, note: restoredNote }
+
     if (isLatestOfGroup(record, running)) {
       return { record, cwd: folderOf(record), command: resumed(program, record.terminal.command), note: restoredNote }
     }

@@ -108,6 +108,7 @@ describe("the session ledger in the fact log", () => {
 
       const read = Effect.gen(function* () {
         const ledger = yield* SessionLedger
+
         return {
           worker: yield* ledger.session(worker),
           pm: yield* ledger.session(pm),
@@ -137,6 +138,7 @@ describe("the session ledger in the fact log", () => {
         yield* ledger.recordSession(worker, session)
         yield* ledger.recordSession(worker, session)
         const log = yield* FactLog
+
         return (yield* log.after(start, 100)).length
       }).pipe(Effect.provide(ledgerIn(facts)))
 

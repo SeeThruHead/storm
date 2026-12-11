@@ -12,6 +12,7 @@ const itemsOf = (count: number) => Array.from({ length: count }, (_, at) => ({ i
 
 const isInOrder = (shown: ReadonlyArray<{ readonly id: string }>, all: ReadonlyArray<{ readonly id: string }>) => {
   const places = shown.map((item) => all.indexOf(item))
+
   return places.every((place, at) => at === 0 || place > (places[at - 1] ?? -1))
 }
 

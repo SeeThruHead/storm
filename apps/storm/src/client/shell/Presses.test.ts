@@ -17,6 +17,7 @@ const Step = Schema.Union([
   Schema.TaggedStruct("Arrived", { arrival: Arrival }),
   Schema.TaggedStruct("Waited", { seconds: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 15 })) })
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 type Step = typeof Step.Type
 
 type World = {
@@ -50,6 +51,7 @@ const changed = (world: World, step: Step): World =>
 
 const drained = (world: World): World => {
   const settled = settle(world.queue, world.arrived, needsOf, world.now)
+
   return {
     ...world,
     queue: settled.kept,
@@ -108,6 +110,7 @@ describe("keys pressed while the page loads", () => {
       { _tag: "Arrived", arrival: "graph" },
       { _tag: "Pressed", key: "%" }
     ])
+
     assert.deepStrictEqual(early.run, [])
     assert.strictEqual(waitingLine(early.queue, null), "Ctrl+A % waits for the page to load.")
 
@@ -116,6 +119,7 @@ describe("keys pressed while the page loads", () => {
       { _tag: "Pressed", key: "%" },
       { _tag: "Arrived", arrival: "terminals" }
     ])
+
     assert.deepStrictEqual(loaded.run, [0])
   })
 

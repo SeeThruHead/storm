@@ -49,8 +49,10 @@ const started = (role: Role, env: Readonly<Record<string, string>>, output: Outp
     env: { ...process.env, ...env, STORM_ROLE: role, STORM_LOG_LEVEL: "Debug", SHELL: "/bin/bash" },
     stdio: ["ignore", "pipe", "pipe"]
   })
+
   child.stdout?.on("data", relayed(role, env["STORM_DATA_DIR"] ?? "", output, process.stdout))
   child.stderr?.on("data", relayed(role, env["STORM_DATA_DIR"] ?? "", output, process.stderr))
+
   return child
 }
 
@@ -89,9 +91,12 @@ type Readiness = "ready" | "no port yet" | "no owner token yet" | "not answering
 
 const readiness = async (request: APIRequestContext, data: string): Promise<Readiness> => {
   const port = portIn(data)
+
   if (port === undefined) return "no port yet"
+
   if (!existsSync(ownerTokenFile(data))) return "no owner token yet"
   const token = readFileSync(ownerTokenFile(data), "utf8")
+
   return (await answersTo(request, urlFor(port), token)) ? "ready" : "not answering to its own owner token"
 }
 
@@ -105,9 +110,11 @@ const answering = async (request: APIRequestContext, data: string, server: Child
       (): Outcome => "ready",
       (): Outcome => "it never answered to its own owner token"
     )
+
   const ended = hasExited(server)
     ? Promise.resolve<Outcome>("its server exited")
     : once(server, "exit").then((): Outcome => "its server exited")
+
   return Promise.race([polled, ended])
 }
 
@@ -122,6 +129,7 @@ const serving = async (
 ): Promise<Serving> => {
   rmSync(portFile(data), { force: true })
   const server = started("server", { ...env, STORM_PORT: String(port) }, output)
+
   return { server, outcome: await answering(request, data, server) }
 }
 
@@ -134,7 +142,9 @@ const servingOn = async (
 ): Promise<ChildProcess> => {
   const [port = 0, ...rest] = ports
   const tried = await serving(request, env, data, port, output)
+
   if (tried.outcome === "ready") return tried.server
+
   if (tried.outcome === "its server exited" && rest.length > 0) return servingOn(request, env, data, rest, output)
   throw new Error(
     `The Storm with data ${data} never answered as itself: ${tried.outcome}. Its output:\n${textOf(output)}`

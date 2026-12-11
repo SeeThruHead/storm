@@ -25,6 +25,7 @@ export const Pages = define({
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
       yield* Effect.forkScoped(inboxFeed)
+
       return {
         open: sdk.live.select((state) => state.viewer.page),
         unread: sdk.live.select((state) => unread(state.now, state.inbox)),

@@ -48,6 +48,7 @@ describe("the server's routes", () => {
       )
       const routes = yield* Ref.get(seen)
       const guardedElsewhere = routes.filter((route) => !isOpen(route) && !rpc.includes(route.path))
+
       const web = HttpRouter.toWebHandler(
         Web.routes("/nowhere").pipe(Layer.provide(Fakes.layer), HttpRouter.provideRequest(Traces.layer)),
         {
@@ -60,6 +61,7 @@ describe("the server's routes", () => {
           web.handler(new Request(`http://storm.test${concrete(route.path)}`, { method: route.method }))
         ).pipe(Effect.map((response) => ({ ...route, status: response.status })))
       )
+
       yield* Effect.promise(() => web.dispose())
 
       assert.includeDeepMembers(

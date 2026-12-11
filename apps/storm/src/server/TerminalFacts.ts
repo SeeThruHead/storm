@@ -12,6 +12,7 @@ export const terminalStopped = FactKind.make("terminal.stopped")
 export const terminalStartFailed = FactKind.make("terminal.start-failed")
 
 export const TerminalFact = Schema.Struct({ terminal: TerminalId, owner: NodeName, title: Schema.String })
+
 export type TerminalFact = typeof TerminalFact.Type
 
 export const TerminalStartFailure = Schema.Struct({ ...TerminalFact.fields, reason: Schema.String })
@@ -63,6 +64,7 @@ export const over = <E, R>(base: Layer.Layer<Terminals, E, R>) =>
 
       const stop = Effect.fn("TerminalFacts.stop")(function* (id: TerminalId) {
         const before = yield* known(id)
+
         if (Option.isNone(before)) return yield* terminals.stop(id)
         const { owner, title } = before.value
         yield* record(terminalStopped, { terminal: id, owner, title })

@@ -29,10 +29,12 @@ export const PerformancePanel = define({
   view: Effect.fn("PerformancePanel")(
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
+
       const server = yield* Reactive.fromStream(
         none,
         sdk.actions.call(WatchPerformance, undefined).pipe(Stream.retry(Schedule.spaced("2 seconds")), Stream.orDie)
       )
+
       const screen = yield* Reactive.fromStream(none, frameFigures)
       const both = yield* Reactive.zip(screen, server)
 

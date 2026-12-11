@@ -19,6 +19,7 @@ const encodeFlow = Schema.encodeEffect(Schema.toCodecJson(Flow))
 const decodeFact = Schema.decodeUnknownEffect(Fact)
 
 export const SeedCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("SeedCount"))
+
 export type SeedCount = typeof SeedCount.Type
 
 export const noSeeds = SeedCount.make(0)

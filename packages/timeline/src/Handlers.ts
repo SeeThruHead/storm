@@ -5,7 +5,9 @@ import { Timeline } from "./Timeline.ts"
 
 const watched = (timeline: typeof Timeline.Service, payload: typeof WatchFacts.payloadSchema.Type) => {
   if (payload.after !== undefined) return timeline.factsAfter(payload.filter, payload.after)
+
   if (payload.fromNow === true) return timeline.factsFromNow(payload.filter)
+
   return timeline.factsLive(payload.filter)
 }
 

@@ -19,6 +19,7 @@ describe("navigation pieces", () => {
   it.live("a sidebar entry says which slice it is, whether it is the current one, and reports a click", () =>
     Effect.gen(function* () {
       const { note, after } = yield* recordClicks
+
       const Example = () => (
         <nav aria-label="Slices">
           <SliceEntry current={true} onSelect={note("storm")}>
@@ -35,6 +36,7 @@ describe("navigation pieces", () => {
           </SliceEntry>
         </nav>
       )
+
       yield* Testing.mount(Example)
       const storm = yield* buttonHolding("Storm")
       const homelab = yield* buttonHolding("Homelab")
@@ -49,6 +51,7 @@ describe("navigation pieces", () => {
   it.live("a team card names its agent, says what it is doing in words, and toggles as picked", () =>
     Effect.gen(function* () {
       const { note, after } = yield* recordClicks
+
       const Example = () => (
         <TeamCard picked={false} onPick={note("worker")}>
           <Avatar face={faces.worker} size={32} />
@@ -62,6 +65,7 @@ describe("navigation pieces", () => {
           </CardWork>
         </TeamCard>
       )
+
       yield* Testing.mount(Example)
       const card = yield* buttonHolding("storm-worker-1")
       expect(card.getAttribute("aria-pressed")).toBe("false")

@@ -47,6 +47,7 @@ const clientAs = (actor: Actor) =>
 
 const signedIn = Effect.gen(function* () {
   const live = yield* Live
+
   return yield* live.state.changes.pipe(
     Stream.filterMap((state) => (state.me === null ? Result.failVoid : Result.succeed(state.me))),
     Stream.runHead,
@@ -91,12 +92,15 @@ describe("the outbox sender", () => {
 
       const saved = yield* Effect.gen(function* () {
         const { call } = yield* StormApi
+
         const light = yield* call("WatchPreferences", {}).pipe(
           Stream.filter((preferences) => preferences.theme === "light"),
           Stream.runHead,
           Effect.timeout("5 seconds")
         )
+
         yield* sentAllOf(owner)
+
         return light
       }).pipe(Effect.scoped, Effect.provide(clientAs(owner)))
 

@@ -21,6 +21,7 @@ const visit = Effect.fn(function* (held: Logins["Service"], query: string) {
   const web = HttpRouter.toWebHandler(LoginPage.routes.pipe(Layer.provide(Layer.succeed(Logins, held))), {
     disableLogger: true
   })
+
   const answer = yield* Effect.promise(() => web.handler(new Request(`http://storm.test${LoginPage.path}${query}`)))
   const body = yield* Effect.promise(() => answer.text())
   yield* Effect.promise(() => web.dispose())

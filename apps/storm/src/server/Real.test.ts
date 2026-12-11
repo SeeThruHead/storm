@@ -101,6 +101,7 @@ describe("the real composition", () => {
           const storm = yield* client(actions)
           const now = yield* storm.GetGraph()
           const node = now.nodes[lead]
+
           if (node?._tag !== "Agent") return yield* Effect.die("storm-lead is not an agent")
           yield* storm.ApplyEdit({ edit: { _tag: "ChangeNode", name: lead, node: { ...node, brief: "Leads Storm" } } })
           const guestNode = { _tag: "Human", display: "Guest" } as const
@@ -247,7 +248,9 @@ const realLayer = (directory: string) =>
 
 const shownEntry = (entry: TranscriptEntry): string => {
   if (TranscriptEntry.isAnyOf(["UserTurn", "AgentTurn"])(entry)) return `${entry._tag}: ${entry.text}`
+
   if (TranscriptEntry.isAnyOf(["ToolCall"])(entry)) return entry.tool
+
   return entry._tag
 }
 
@@ -308,6 +311,7 @@ describe("an agent's chat in the real composition", () => {
       const text = yield* fs.readFileString(new URL("../../graph.json", import.meta.url).pathname)
       const shipped = yield* Schema.decodeEffect(Schema.fromJsonString(Definition))(text)
       const placed = Structure.of(shipped)
+
       const empty = Object.entries(shipped.nodes)
         .filter(([, node]) => Node.isAnyOf(["Group"])(node) && node.level === "slice")
         .map(([name]) => NodeName.make(name))
@@ -337,6 +341,7 @@ describe("agent nodes in the real composition", () => {
   it.live("never finish taking a letter until Claude auth is set, so it waits in the mailbox", () =>
     Effect.gen(function* () {
       const kinds = yield* NodeKinds
+
       const taken = yield* kinds
         .of("Agent")
         .receive(asleep, letter)
@@ -397,6 +402,7 @@ describe("the inbox in the real composition", () => {
 
           return opened
         }).pipe(Effect.provide(realStorm(directory)))
+
         const after = yield* inboxNow.pipe(Effect.provide(realStorm(directory)))
 
         assert.deepStrictEqual(

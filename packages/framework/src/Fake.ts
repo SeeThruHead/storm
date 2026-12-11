@@ -11,10 +11,12 @@ const byTime = (left: Step, right: Step): number => Duration.toMillis(left.at) -
 
 const sequence = (steps: ReadonlyArray<Step>, end: Duration.Duration) => {
   const ordered = steps.toSorted(byTime)
+
   const timed = ordered.map((current, index) => ({
     run: current.run,
     wait: Duration.subtract(current.at, ordered[index - 1]?.at ?? Duration.zero)
   }))
+
   const rest = Duration.max(Duration.zero, Duration.subtract(end, ordered.at(-1)?.at ?? Duration.zero))
 
   return Effect.andThen(

@@ -49,7 +49,9 @@ type Failure = Effect.Error<ReturnType<typeof delivered>>
 
 const reasonOf = (error: Failure): string => {
   const known = refusals[error._tag]
+
   if (known !== undefined) return known
+
   return Predicate.isString(error.message) && error.message !== "" ? error.message : error._tag
 }
 
@@ -72,7 +74,9 @@ const markLanded = Effect.fn("OutboxSender.markLanded")(function* (id: MarkId) {
 const markSaved = Effect.fn("OutboxSender.markSaved")(function* (payload: typeof MarkEvent.payloadSchema.Type) {
   const { call } = yield* StormApi
   const marked = yield* call("MarkEvent", payload)
+
   if (marked.id === undefined) return
+
   return yield* markLanded(marked.id)
 })
 
@@ -80,36 +84,49 @@ const delivered = Effect.fn("OutboxSender.delivered")(function* (item: Pending) 
   const { call } = yield* StormApi
   const live = yield* Live
   const { action, key } = item
+
   if (UserAction.isAnyOf(["SendFromWindow"])(action)) {
     const messages = yield* call("SendFromWindow", { ...action.payload, key })
+
     return yield* live.commands.messagesSent(messages.map(toSent))
   }
+
   if (UserAction.isAnyOf(["StartTerminal"])(action)) {
     const started = yield* call("StartTerminal", { ...action.payload, key })
     yield* refreshTerminals
+
     return yield* live.commands.panePicked(started.id)
   }
+
   if (UserAction.isAnyOf(["StopTerminal"])(action)) {
     yield* call("StopTerminal", action.payload)
     yield* refreshTerminals
+
     return yield* live.commands.panePicked(null)
   }
+
   if (UserAction.isAnyOf(["MarkEvent"])(action)) return yield* markSaved(action.payload)
+
   if (UserAction.isAnyOf(["SetPreferences"])(action))
     return yield* Effect.asVoid(call("SetPreferences", action.payload))
+
   if (UserAction.isAnyOf(["AnswerQuestion"])(action)) return yield* call("AnswerQuestion", { ...action.payload, key })
+
   if (UserAction.isAnyOf(["Snooze"])(action)) return yield* Effect.asVoid(call("Snooze", action.payload))
+
   return yield* Effect.asVoid(call(action._tag, action.payload))
 })
 
 const lockHeld = Effect.fn("OutboxSender.lockHeld")(function* (name: string) {
   const locks = globalThis.navigator?.locks ?? null
+
   if (locks === null) return
   const acquired = Promise.withResolvers<void>()
   const released = Promise.withResolvers<void>()
   yield* Effect.sync(() => {
     void locks.request(name, () => {
       acquired.resolve()
+
       return released.promise
     })
   })
@@ -119,8 +136,11 @@ const lockHeld = Effect.fn("OutboxSender.lockHeld")(function* (name: string) {
 
 const outcome = (outbox: Outbox.Outbox, item: Pending, cause: Cause.Cause<Failure>, now: DateTime.Utc) => {
   const failure = Cause.findErrorOption(cause)
+
   if (Option.isNone(failure)) return Outbox.unreached(outbox, item.key, now)
+
   if (isUnreached(failure.value)) return Outbox.unreached(outbox, item.key, now)
+
   return Outbox.refused(outbox, item.key, reasonOf(failure.value))
 }
 
@@ -138,6 +158,7 @@ const make = Effect.gen(function* () {
   ) {
     const before = (yield* live.state.get).outbox
     const [after, result] = change(before)
+
     if (after === before) return result
     const kept = new Set(after.map((item) => item.key))
     yield* Effect.forEach(
@@ -151,6 +172,7 @@ const make = Effect.gen(function* () {
       { discard: true }
     )
     yield* live.commands.outboxIs(after)
+
     return result
   })
 
@@ -159,7 +181,9 @@ const make = Effect.gen(function* () {
 
   const signedIn = Effect.gen(function* () {
     const state = yield* live.state.get
+
     if (state.me !== null) return state.me
+
     return yield* live.state.changes.pipe(
       Stream.filterMap((next) => (next.me === null ? Result.failVoid : Result.succeed(next.me))),
       Stream.runHead,
@@ -184,6 +208,7 @@ const make = Effect.gen(function* () {
       updated((outbox) => {
         const current = Outbox.expired(outbox, now)
         const due = Outbox.ready(current, me, now)
+
         return [due.reduce((next, item) => Outbox.sending(next, item.key), current), due] as const
       })
     )
@@ -222,10 +247,12 @@ const make = Effect.gen(function* () {
     const key = yield* generateId(ActionKey).pipe(Effect.provide(SecureRandom.layerWebCrypto), Effect.orDie)
     const made = yield* DateTime.now
     const span = yield* Effect.option(Effect.currentSpan)
+
     const trace = Option.match(span, {
       onNone: () => ({}),
       onSome: (current) => ({ trace: { traceId: current.traceId, spanId: current.spanId } })
     })
+
     yield* changed((outbox) =>
       Outbox.queued(outbox, { key, actor, action, made, state: ItemState.cases.Queued.make({}), ...trace })
     )

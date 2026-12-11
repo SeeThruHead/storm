@@ -17,12 +17,15 @@ const axeScript = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
 
 export const accessibilityProblems = async (page: Page): Promise<ReadonlyArray<string>> => {
   await page.addScriptTag({ path: axeScript })
+
   const found = await page.evaluate(async () => {
     const run: unknown = Reflect.get(Reflect.get(globalThis, "axe") ?? {}, "run")
+
     return typeof run === "function"
       ? run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] })
       : { violations: [{ id: "axe-missing", help: "axe did not load", nodes: [] }] }
   })
+
   return Schema.decodeUnknownSync(Audit)(found).violations.map(
     (violation) => `${violation.id}: ${violation.help} (${violation.nodes.map((node) => node.html).join(" ")})`
   )

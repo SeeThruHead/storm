@@ -10,6 +10,7 @@ const problemOf = ({ name, text }: TicketFile): ReadonlyArray<string> => {
   if (!ticketName.test(name)) return [`${name} is not named sto-<id>.md; rename a ticket made in a worktree to sto-`]
   const id = idOf(text)
   const expected = name.replace(/\.md$/, "")
+
   return id === expected ? [] : [`${name} has id ${id ?? "(none)"}, not ${expected}`]
 }
 

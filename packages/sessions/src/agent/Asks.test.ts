@@ -28,6 +28,7 @@ const kept = Effect.gen(function* () {
         Ref.update(secrets, (all) => new Map([...all, [`${agent}/${name}`, Redacted.value(value)]]))
     })
   )
+
   const sent = Layer.succeed(
     Letters,
     Letters.of({ send: (agent, text) => Ref.update(letters, (all) => [...all, `${agent}: ${text}`]) })

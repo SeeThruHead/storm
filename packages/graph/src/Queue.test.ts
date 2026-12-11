@@ -62,6 +62,7 @@ describe("Queue held items", () => {
   it.prop("taking an item again keeps its first taker", { ids: Ids }, ({ ids }) => {
     const filled = ids.map(enqueued).reduce(step, {})
     const once = ids.map(taken).reduce(step, filled)
+
     const again = ids
       .map((id): Flow => Flow.cases.ItemTaken.make({ at, queue, by: NodeName.make("other"), item: `item ${id}`, id }))
       .reduce(step, once)
@@ -103,6 +104,7 @@ const Op = Schema.Union([
   Schema.TaggedStruct("Renew", { item: Slot, by: Taker }),
   Schema.TaggedStruct("Lapse", { item: Slot, stale: Schema.Boolean })
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 type Op = typeof Op.Type
 
 type Run = {
@@ -168,6 +170,7 @@ const lapsing = (run: Run, id: MessageId, stale: boolean): Run =>
     onNone: () => run,
     onSome: ([hold, term]) => {
       const lapsed = stale ? DateTime.subtract(term.until, { minutes: 1 }) : term.until
+
       const after = step(
         run.queues,
         Flow.cases.ItemReleased.make({
@@ -192,11 +195,13 @@ const lapsing = (run: Run, id: MessageId, stale: boolean): Run =>
 
 const enqueuing = (run: Run, id: MessageId): Run => {
   const known = run.enqueued.includes(id) ? run.enqueued : [...run.enqueued, id]
+
   return { ...run, queues: step(run.queues, enqueued(id)), enqueued: known }
 }
 
 const releasing = (run: Run, id: MessageId, by: NodeName): Run => {
   const effective = Option.exists(holdOf(run.queues, queue, id), (hold) => hold.holder === by)
+
   return {
     ...run,
     queues: step(run.queues, released(id, by)),

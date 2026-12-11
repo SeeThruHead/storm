@@ -5,12 +5,15 @@ export const Say = Schema.Struct({ say: Schema.NonEmptyString })
 export const Call = Schema.Struct({ call: Schema.NonEmptyString, input: Schema.Record(Schema.String, Schema.Unknown) })
 
 export const Step = Schema.Union([Say, Call])
+
 export type Step = typeof Step.Type
 
 export const Turn = Schema.Struct({ when: Schema.NonEmptyString, steps: Schema.NonEmptyArray(Step) })
+
 export type Turn = typeof Turn.Type
 
 export const Script = Schema.Struct({ turns: Schema.Array(Turn) })
+
 export type Script = typeof Script.Type
 
 export const isCall = Schema.is(Call)
@@ -21,6 +24,7 @@ export const Recording = Schema.Struct({
   fromClaude: Schema.Array(Schema.Unknown),
   sessionFile: Schema.Array(Schema.Unknown)
 })
+
 export type Recording = typeof Recording.Type
 
 type Fields = Readonly<Record<string, unknown>>
@@ -31,6 +35,7 @@ const at = (value: unknown, key: string): unknown => fieldsOf(value)[key]
 
 const firstBlockType = (message: unknown): unknown => {
   const content = at(at(message, "message"), "content")
+
   if (!Array.isArray(content)) return Predicate.isString(content) ? "string" : undefined
 
   return at(content[0], "type")
@@ -62,14 +67,22 @@ const kindIn = (kinds: Readonly<Record<string, Kind>>, block: unknown): Option.O
 export const kindOf = (message: unknown, inFile: boolean): Option.Option<Kind> => {
   const type = at(message, "type")
   const block = firstBlockType(message)
+
   if (inFile && type === "user") return Option.some(block === "string" ? "file-user" : "file-tool-result")
+
   if (inFile && type === "assistant") return kindIn(fileAssistantKinds, block)
+
   if (type === "system" && at(message, "subtype") === "init") return Option.some("init")
+
   if (type === "control_response") return Option.some("initialized")
+
   if (type === "assistant") return kindIn(assistantKinds, block)
+
   if (type === "control_request" && at(at(message, "request"), "subtype") === "mcp_message")
     return Option.some("mcp-call")
+
   if (type === "user") return Option.some("tool-result")
+
   if (type === "result") return Option.some("result")
 
   return Option.none()
@@ -247,14 +260,20 @@ export const ToolSchema = Schema.Struct({
     additionalProperties: Schema.optionalKey(Schema.Unknown)
   })
 })
+
 export type ToolSchema = typeof ToolSchema.Type
 
 const hasType = (type: string | undefined, value: unknown): boolean => {
   if (type === undefined) return true
+
   if (type === "string") return Predicate.isString(value)
+
   if (type === "number" || type === "integer") return Predicate.isNumber(value)
+
   if (type === "boolean") return Predicate.isBoolean(value)
+
   if (type === "array") return Array.isArray(value)
+
   if (type === "object") return Predicate.isObject(value) && !Array.isArray(value)
 
   return true
@@ -263,8 +282,10 @@ const hasType = (type: string | undefined, value: unknown): boolean => {
 export const problemsWith = (tool: ToolSchema, input: Fields): ReadonlyArray<string> => {
   const properties = tool.inputSchema.properties ?? {}
   const missing = (tool.inputSchema.required ?? []).filter((key) => !(key in input))
+
   const unknown =
     tool.inputSchema.additionalProperties === false ? Object.keys(input).filter((key) => !(key in properties)) : []
+
   const mistyped = Object.entries(input).filter(([key, value]) => !hasType(properties[key]?.type, value))
 
   return [
@@ -279,6 +300,7 @@ export const turnFor = (script: Script, prompt: string): Option.Option<Turn> =>
 
 const kindName = (value: unknown): string => {
   if (value === null) return "null"
+
   if (Array.isArray(value)) return "array"
 
   return typeof value
@@ -288,11 +310,14 @@ const isPlain = (value: unknown): value is Fields => Predicate.isObject(value) &
 
 const objectMisfits = (recorded: Fields, made: Fields, where: string): ReadonlyArray<string> => {
   const recordedKeys = Object.keys(recorded)
+
   if (recordedKeys.length === 0) return []
   const missing = recordedKeys.filter((key) => !(key in made)).map((key) => `${where}.${key} is missing`)
+
   const extra = Object.keys(made)
     .filter((key) => !(key in recorded))
     .map((key) => `${where}.${key} is not in Claude's`)
+
   const inner = recordedKeys
     .filter((key) => key in made)
     .flatMap((key) => misfits(recorded[key], made[key], `${where}.${key}`))
@@ -313,7 +338,9 @@ const arrayMisfits = (
 export const misfits = (recorded: unknown, made: unknown, where = "$"): ReadonlyArray<string> => {
   if (kindName(recorded) !== kindName(made))
     return [`${where} is a ${kindName(made)}, Claude's is a ${kindName(recorded)}`]
+
   if (Array.isArray(recorded) && Array.isArray(made)) return arrayMisfits(recorded, made, where)
+
   if (isPlain(recorded) && isPlain(made)) return objectMisfits(recorded, made, where)
 
   return []

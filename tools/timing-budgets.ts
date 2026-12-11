@@ -17,6 +17,7 @@ const Saved = Schema.fromJsonString(
     inFlight: Schema.optionalKey(Schema.Array(Figures.Sample))
   })
 )
+
 type Saved = typeof Saved.Type
 
 const encodeSaved = Schema.encodeEffect(Saved)
@@ -62,6 +63,7 @@ const judged = Effect.fn("TimingBudgets.judged")(function* (folder: string) {
   yield* Effect.forEach(figures, (figure) => Console.log(`  ${Figures.reportLine(figure)}`), { discard: true })
   yield* Console.log(unjudgedLine(unjudged))
   yield* Console.log(`${figures.length} timings measured, ${over.length} over budget`)
+
   if (over.length > 0) return yield* new OverBudget({ over: over.length })
 })
 

@@ -47,6 +47,7 @@ const DetailsCard = Effect.fn("DetailsCard")(
   function* (props: { readonly details: Reactive.Reactive<Details> }) {
     const open = yield* UiState.make("open", Schema.Boolean, false)
     const first = yield* props.details.get
+
     return {
       details: props.details,
       open: UiState.value(open),
@@ -88,6 +89,7 @@ const SaidMessage = Effect.fn("SaidMessage")(
   function* (props: { readonly said: Reactive.Reactive<Said>; readonly slice: Reactive.Reactive<string> }) {
     const first = yield* props.said.get
     const slice = yield* props.slice.get
+
     return {
       face: first.mine ? Face.cases.Me.make({}) : memberFace(slice, first.who),
       who: first.mine ? "Shane" : first.who,
@@ -119,6 +121,7 @@ const ToolsRow = Effect.fn("ToolsRow")(
   function* (props: { readonly calls: Reactive.Reactive<ReadonlyArray<Call>> }) {
     const open = yield* UiState.make("open", Schema.Boolean, false)
     const first = yield* props.calls.get
+
     return {
       calls: props.calls,
       open: UiState.value(open),
@@ -160,6 +163,7 @@ const ChatterRow = Effect.fn("ChatterRow")(
   function* (props: { readonly lines: Reactive.Reactive<ReadonlyArray<Line>>; readonly agent: string }) {
     const open = yield* UiState.make("open", Schema.Boolean, false)
     const first = yield* props.lines.get
+
     return {
       lines: props.lines,
       open: UiState.value(open),
@@ -227,6 +231,7 @@ const AskRow = Effect.fn("AskRow")(
     const sdk = yield* Sdk
     const first = yield* props.ask.get
     const slice = yield* props.slice.get
+
     const onAnswer = (picked: string) =>
       Effect.flatMap(props.session.get, (session) =>
         session === null
@@ -237,6 +242,7 @@ const AskRow = Effect.fn("AskRow")(
               answer: picked
             })
       )
+
     return {
       face: memberFace(slice, first.who),
       who: first.who,
@@ -276,6 +282,7 @@ const SecretRow = Effect.fn("SecretRow")(
     const first = yield* props.secret.get
     const slice = yield* props.slice.get
     const refusal = yield* refusedState
+
     const onStore = (value: string) =>
       Effect.flatMap(props.session.get, (session) =>
         session === null || value === ""
@@ -291,6 +298,7 @@ const SecretRow = Effect.fn("SecretRow")(
                 Effect.catchCause((cause) => Effect.logWarning("Could not store the secret", cause))
               )
       )
+
     return {
       face: memberFace(slice, first.who),
       who: first.who,
@@ -327,8 +335,10 @@ const rowOf = Effect.fnUntraced(function* (props: {
   readonly session: Reactive.Reactive<string | null>
 }) {
   const first = yield* props.item.get
+
   const latest = <Tag extends ChatItem["_tag"]>(tag: Tag, was: Data.TaggedEnum.Value<ChatItem, Tag>) =>
     Reactive.map(props.item, (item) => (ChatItem.$is(tag)(item) ? item : was))
+
   return yield* ChatItem.$match(first, {
     Said: (said) => View.mount(SaidMessage, { said: latest("Said", said), slice: props.slice }),
     Tools: (tools) => View.mount(ToolsRow, { calls: Reactive.map(latest("Tools", tools), (now) => now.calls) }),
@@ -358,6 +368,7 @@ const ChatRow = Effect.fn("ChatRow")(
     readonly session: Reactive.Reactive<string | null>
   }) {
     const first = yield* props.item.get
+
     return { id: `msg-${first.key}`, body: yield* rowOf(props) }
   },
   Effect.map(
@@ -371,6 +382,7 @@ const ChatRow = Effect.fn("ChatRow")(
 
 const typed = (form: HTMLFormElement): string => {
   const value = new FormData(form).get("message")
+
   return Predicate.isString(value) ? value.trim() : ""
 }
 
@@ -392,6 +404,7 @@ export const Chat = define({
       const active = sdk.live.select((state) => state.viewer.prompt)
       yield* Effect.forkScoped(Stream.runForEach(active.changes, scrollTo))
       const sendTyped = (text: string) => (text === "" ? Effect.void : sdk.commands.run(send, { text }))
+
       return {
         items: sdk.live.select(chatItems),
         session: sdk.live.select(chatSession),

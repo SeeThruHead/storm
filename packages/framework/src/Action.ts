@@ -136,6 +136,7 @@ const refusal = (action: ToolReady) => (error: unknown) =>
 
 const settled = (action: ToolReady, result: ReturnType<ActionHandler["handler"]>) => {
   if (Rpc.isWrapper(result)) return notUnary()
+
   if (!Effect.isEffect(result)) return notUnary()
 
   return Effect.catch(result, refusal(action))
@@ -143,6 +144,7 @@ const settled = (action: ToolReady, result: ReturnType<ActionHandler["handler"]>
 
 const runAction = (handlers: Context.Context<never>, action: ToolReady) => (params: unknown) => {
   const { handler, context } = Context.getUnsafe(handlers, handlerKey(action))
+
   const result = handler(params, {
     client: new Rpc.ServerClient(0),
     requestId: RpcMessage.RequestId(action._tag),

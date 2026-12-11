@@ -3,12 +3,15 @@ import { BoardId, CommentId, DocSlug, NodeName, RepoName, SavedViewId, TicketId,
 import { Schema } from "effect"
 
 export const Status = Schema.Literals(["backlog", "todo", "doing", "review", "done"])
+
 export type Status = typeof Status.Type
 
 export const Priority = Schema.Literals(["urgent", "high", "medium", "low"])
+
 export type Priority = typeof Priority.Type
 
 export const TicketType = Schema.Literals(["feature", "bug", "chore", "task"])
+
 export type TicketType = typeof TicketType.Type
 
 export const Store = Schema.Literals(["storm", "tk", "linear", "jira"])
@@ -27,9 +30,11 @@ export const Board = Schema.Struct({
   repos: Schema.Array(RepoName),
   statuses: Schema.Array(Status)
 })
+
 export type Board = typeof Board.Type
 
 export const Tag = Schema.NonEmptyString.pipe(Schema.brand("Tag"))
+
 export type Tag = typeof Tag.Type
 
 export const Ticket = Schema.Struct({
@@ -50,6 +55,7 @@ export const Ticket = Schema.Struct({
   blockedBy: Schema.Array(TicketKey),
   due: Schema.optionalKey(Schema.DateTimeUtc)
 })
+
 export type Ticket = typeof Ticket.Type
 
 export const Reaction = Schema.Struct({
@@ -66,6 +72,7 @@ export const Comment = Schema.Struct({
   reactions: Schema.Array(Reaction),
   replyTo: Schema.optionalKey(CommentId)
 })
+
 export type Comment = typeof Comment.Type
 
 export const TicketDetail = Schema.Struct({
@@ -73,6 +80,7 @@ export const TicketDetail = Schema.Struct({
   description: Schema.String,
   comments: Schema.Array(Comment)
 })
+
 export type TicketDetail = typeof TicketDetail.Type
 
 export const Filter = Schema.Union([
@@ -83,6 +91,7 @@ export const Filter = Schema.Union([
   Schema.TaggedStruct("OfType", { type: TicketType }),
   Schema.TaggedStruct("AtLeast", { priority: Priority })
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type Filter = typeof Filter.Type
 
 export const SavedView = Schema.Struct({
@@ -91,6 +100,7 @@ export const SavedView = Schema.Struct({
   shared: Schema.Boolean,
   filter: Filter
 })
+
 export type SavedView = typeof SavedView.Type
 
 export class BoardNotFound extends Schema.TaggedError<BoardNotFound, { readonly brand: unique symbol }>()(

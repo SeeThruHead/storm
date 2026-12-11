@@ -81,10 +81,12 @@ export const make = Effect.fn("Logins.make")(function* (roster: Roster) {
   const agents = yield* Effect.forEach(roster.agents, (agent) =>
     Effect.map(tokenFor(agent), (token): Holder => ({ token, actor: nodeActor(agent) }))
   )
+
   const startingToken = yield* Option.match(roster.owner, {
     onNone: () => Effect.succeedNone,
     onSome: (owner) => Effect.asSome(tokenFor(owner.name))
   })
+
   const ownerToken = yield* Ref.make(startingToken)
   const pending = yield* Ref.make<ReadonlyArray<Pending>>([])
 
@@ -111,6 +113,7 @@ export const make = Effect.fn("Logins.make")(function* (roster: Roster) {
 
   const redeem = Effect.fn("Logins.redeem")(function* (code: string) {
     const now = yield* DateTime.now
+
     const found = yield* Ref.modify(pending, (held) => {
       const hits = matching(held, code)
       const kept = held.filter((entry, index) => !hits[index] && liveAt(now)(entry))
@@ -118,6 +121,7 @@ export const make = Effect.fn("Logins.make")(function* (roster: Roster) {
 
       return [Arr.isReadonlyArrayNonEmpty(used), kept]
     })
+
     if (!found) return Option.none()
 
     return yield* Ref.get(ownerToken)

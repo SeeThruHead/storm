@@ -47,7 +47,9 @@ const isUnder = (graph: Definition, name: NodeName, level: string): boolean =>
 
 const fits = (graph: Definition, name: NodeName, node: Node, rule: Rule): boolean => {
   if (rule.when.level !== undefined && !Option.contains(levelOf(node), rule.when.level)) return false
+
   if (rule.when.under !== undefined && !isUnder(graph, name, rule.when.under)) return false
+
   return rule.when.kind === undefined || rule.when.kind.includes(node._tag)
 }
 
@@ -76,6 +78,7 @@ export const slices = (state: LiveState): ReadonlyArray<Slice> =>
 
 export const currentSlice = (state: LiveState): Option.Option<Slice> => {
   const all = slices(state)
+
   return Option.orElse(Option.fromNullishOr(all.find((slice) => slice.node === state.viewer.slice)), () =>
     Option.fromNullishOr(all[0])
   )
@@ -86,7 +89,9 @@ export const entries = (state: LiveState): ReadonlyArray<Entry> =>
     const members = names(state.graph)
       .filter(inSlice(state, slice.node))
       .filter((name) => placedAs(state, name, "sidebar", "rollup"))
+
     const known = members.flatMap((name) => Option.toArray(statusOf(state, name)))
+
     return {
       slice,
       members,
@@ -130,6 +135,7 @@ const roleOf = (node: Node | undefined): Option.Option<string> =>
 
 const isWindowIn = (state: LiveState, slice: NodeName) => (name: NodeName) => {
   const node = state.graph.nodes[name]
+
   return node !== undefined && Node.isAnyOf(["Window"])(node) && node.in === slice
 }
 
@@ -186,6 +192,7 @@ export const closing = (state: LiveState): Option.Option<Terminal> =>
   Option.orElse(Option.fromNullishOr(panes(state).find((pane) => pane.id === state.viewer.pane)), () =>
     Option.fromNullishOr(panes(state).at(-1))
   )
+
 export const windowOf = (state: LiveState): Option.Option<NodeName> =>
   Option.flatMap(currentSlice(state), (slice) => windowIn(state, slice.node))
 
@@ -241,6 +248,7 @@ export const chatItems = (state: LiveState): ReadonlyArray<ChatItem> =>
     onNone: () => [],
     onSome: (window) => {
       const { messages, transcript } = recordedIn(state)
+
       return thread(window, messages, transcript, isWired(state) ? outgoingIn(state, window) : [])
     }
   })
@@ -251,9 +259,11 @@ const isSaid = ChatItem.$is("Said")
 
 export const prompts = (state: LiveState): ReadonlyArray<Prompt> => {
   const items = chatItems(state)
+
   return items.flatMap((item, at) => {
     if (!isSaid(item) || !item.mine) return []
     const reply = items.slice(at + 1).find(isSaid)
+
     return [{ id: item.key, label: item.text, reply: reply !== undefined && !reply.mine ? reply.text : "" }]
   })
 }
@@ -271,5 +281,6 @@ export const answerRefusal =
   (question: EntryId) =>
   (state: LiveState): string => {
     const failed = state.outbox.find(isAnswerTo(question))?.state
+
     return failed === undefined ? "" : (stoppedReason(failed) ?? "")
   }

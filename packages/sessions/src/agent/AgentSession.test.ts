@@ -99,6 +99,7 @@ describe("an agent node's Claude session", () => {
       yield* agent.take(letter("m-1", "Is step 2 done?"))
 
       const entries = yield* agent.transcript.pipe(Stream.take(4), Stream.runCollect)
+
       const tells = entries.flatMap((entry) =>
         TranscriptEntry.isAnyOf(["ToolCall"])(entry) ? [[entry.tool, entry.message]] : []
       )
@@ -159,6 +160,7 @@ describe("an agent node's Claude session", () => {
           { type: "result", subtype: "error_max_turns", is_error: true }
         ]
       ])
+
       const told = yield* Ref.make<ReadonlyArray<string>>([])
       const agent = yield* started(told).pipe(Effect.provide(claude.layer))
       const failed = yield* Effect.flip(agent.take(letter("m-1", "Is step 2 done?")))
@@ -173,6 +175,7 @@ describe("an agent node's Claude session", () => {
         ClaudeCode,
         ClaudeCode.of({ open: () => Stream.fail(new HarnessFailed({ message: "claude is not installed" })) })
       )
+
       const told = yield* Ref.make<ReadonlyArray<string>>([])
       const agent = yield* started(told).pipe(Effect.provide(broken))
       const failed = yield* Effect.flip(agent.take(letter("m-1", "Is step 2 done?")))

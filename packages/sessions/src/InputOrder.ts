@@ -17,8 +17,11 @@ export const nobodyYet: Expected = HashMap.empty()
 
 export const verdict = (next: Option.Option<InputSeq>, seq: InputSeq): Verdict => {
   if (Option.isNone(next)) return Verdict.Apply()
+
   if (seq === next.value) return Verdict.Apply()
+
   if (seq < next.value) return Verdict.Duplicate()
+
   return Verdict.Gap({ expected: next.value })
 }
 

@@ -46,6 +46,7 @@ const kinds = { read: inboxRead, done: inboxDone, snooze: inboxSnoozed, reopen: 
 const factOf = (event: Event, at: number): NewFact => {
   if (Schema.is(Send)(event)) {
     const text = event.mention ? `@Shane look at ${at}` : `note ${at}`
+
     return {
       id: idAt(at),
       at: timeAt(at),
@@ -60,6 +61,7 @@ const factOf = (event: Event, at: number): NewFact => {
       }
     }
   }
+
   const item = idAt(Math.max(0, at - event.back))
   const data = event.how === "snooze" ? { item, until: DateTime.formatIso(timeAt(at + 3600)) } : { item }
 
@@ -76,7 +78,9 @@ const marksOn = (events: ReadonlyArray<Event>, target: number) =>
 
 const expectedState = (marks: ReadonlyArray<string>): string => {
   const last = marks.filter((how) => how !== "read").at(-1)
+
   if (last === "done") return "Done"
+
   if (last === "snooze") return "Snoozed"
 
   return "Open"
@@ -159,13 +163,16 @@ describe("InboxFold", () => {
               }
         }
       }))
+
       const settleFacts = asks.flatMap((ask, at): ReadonlyArray<NewFact> => {
         if (ask.settled === "no") return []
+
         const named = {
           Answered: { question: entryAt(at), answer: "yes" },
           SecretStored: { request: entryAt(at) },
           AskExpired: { ask: entryAt(at) }
         }[ask.settled]
+
         return [
           {
             id: idAt(100 + at),
@@ -178,6 +185,7 @@ describe("InboxFold", () => {
           }
         ]
       })
+
       const items = listed([...raisedFacts, ...settleFacts].reduce(step(seen), noItems))
 
       assert.strictEqual(items.length, asks.length)

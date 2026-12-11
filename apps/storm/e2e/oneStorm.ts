@@ -5,11 +5,13 @@ const stepCall = /^\s*await (\w+)\('((?:[^'\\]|\\.)*)', [^{]*\{([^}]*)\}\);\s*$/
 const blockFrom = (lines: ReadonlyArray<string>, start: number): ReadonlyArray<string> => {
   const rest = lines.slice(start)
   const end = rest.findIndex((line, index) => index > 0 && line.trimStart().startsWith("});"))
+
   return end === -1 ? rest : rest.slice(0, end)
 }
 
 const backgroundOf = (lines: ReadonlyArray<string>): ReadonlyArray<string> => {
   const start = lines.findIndex((line) => line.trimStart().startsWith("test.beforeEach("))
+
   return start === -1 ? [] : blockFrom(lines, start)
 }
 
@@ -17,14 +19,17 @@ const asking =
   (fixture: StormOfItsOwn) =>
   (line: string): ReadonlyArray<string> => {
     const call = stepCall.exec(line)
+
     if (call === null) return []
     const [, keyword = "", text = "", fixtures = ""] = call
     const names = fixtures.split(",").map((name) => name.trim())
+
     return names.includes(fixture) ? [`${keyword} ${text.replaceAll("\\'", "'")}`] : []
   }
 
 export const stepsAsking = (spec: string, testLine: number, fixture: StormOfItsOwn): ReadonlyArray<string> => {
   const lines = spec.split("\n")
+
   return [...backgroundOf(lines), ...blockFrom(lines, testLine - 1)].flatMap(asking(fixture))
 }
 

@@ -51,11 +51,13 @@ const keyed: Readonly<Record<string, "down" | "up" | "add" | "connect" | "remove
 const selectedNode = (state: LiveState) => {
   const name = state.viewer.editor.selected
   const node = name === null ? undefined : state.graph.nodes[name]
+
   return node === undefined || name === null ? undefined : { name, node }
 }
 
 const propertyFields = (state: LiveState): ReadonlyArray<Field & { readonly id: string }> => {
   const picked = selectedNode(state)
+
   if (picked === undefined) return []
 
   return fieldsOf(picked.node).map((one) => ({ ...one, id: `${picked.name}|${one.key}` }))
@@ -101,6 +103,7 @@ export const GraphEditor = define({
   view: Effect.fn("GraphEditor")(
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
+
       const run = {
         down: sdk.commands.run(moveGraphSelection, { by: 1 as const }),
         up: sdk.commands.run(moveGraphSelection, { by: -1 as const }),
@@ -136,7 +139,9 @@ export const GraphEditor = define({
         onSave: (event: Submit) => sdk.commands.run(saveGraphNode, { fields: fieldsIn(event.currentTarget) }),
         onKey: (event: Press) => {
           const action = plain(event) ? keyed[event.key] : undefined
+
           if (action === undefined) return []
+
           return [Effect.sync(() => event.preventDefault()), run[action]]
         }
       }

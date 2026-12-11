@@ -125,6 +125,7 @@ describe("thread", () => {
     const typed = { ...sent(window, pm, "Testing the chat", 1), sender: NodeActor.make({ node: lead }) }
     const byShane = { ...sent(window, pm, "Thanks", 2), sender: owner }
     const later = { ...sent(window, pm, "After the reload", 3), sender: NodeActor.make({ node: lead }) }
+
     const entries: ReadonlyArray<TranscriptEntry> = [
       { _tag: "UserTurn", id: entryId(1), at: at(4), text: "storm-window (typed by storm-lead): After the reload" }
     ]
@@ -138,6 +139,7 @@ describe("thread", () => {
 
   it("places my messages where I sent them, not where the agent took them in", () => {
     const messages = [sent(window, pm, "first", 1), sent(window, pm, "second", 2), sent(window, pm, "third", 3)]
+
     const entries: ReadonlyArray<TranscriptEntry> = [
       { _tag: "UserTurn", id: entryId(1), at: at(1), text: "storm-window: first" },
       { _tag: "AgentTurn", id: entryId(2), at: at(4), text: "Busy with the first" },
@@ -155,6 +157,7 @@ describe("thread", () => {
 
   it("shows a message once when both the flow and the transcript have it", () => {
     const messages = [sent(window, pm, "ok", 1), sent(window, pm, "ok", 5), sent(pm, window, "Hello", 3)]
+
     const entries: ReadonlyArray<TranscriptEntry> = [
       { _tag: "UserTurn", id: entryId(1), at: at(2), text: "storm-window: ok" },
       {
@@ -191,6 +194,7 @@ describe("thread", () => {
       { _tag: "SecretAsked", id: entryId(2), at: at(2), name: "Gitea token", reason: "to open PRs", path: "shared/x" },
       { _tag: "Answered", id: entryId(3), at: at(3), question: entryId(1), answer: "Composer" }
     ]
+
     const stored: ReadonlyArray<TranscriptEntry> = [
       ...entries,
       { _tag: "SecretStored", id: entryId(4), at: at(4), request: entryId(2) }
@@ -214,6 +218,7 @@ describe("thread", () => {
       { _tag: "Question", id: entryId(4), at: at(3), question: "Still open?", options: [] },
       { _tag: "AskExpired", id: entryId(5), at: at(4), ask: entryId(2) }
     ]
+
     const items = thread(window, [], { agent: pm, session: null, entries }, [])
 
     assert.deepStrictEqual(
@@ -249,7 +254,9 @@ describe("thread", () => {
       tool: "tell_storm_window",
       summary: JSON.stringify({ text })
     })
+
     const turn = (n: number, text: string): TranscriptEntry => ({ _tag: "AgentTurn", id: entryId(n), at: at(n), text })
+
     const entries: ReadonlyArray<TranscriptEntry> = [
       told(1, "Works end to end"),
       turn(2, "I replied to storm-window with the line."),

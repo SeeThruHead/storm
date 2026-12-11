@@ -28,7 +28,9 @@ export const peopleIn = (definition: Definition): People =>
 
 const nameOf = (actor: Actor): string | undefined => {
   if (Actor.isAnyOf(["Node"])(actor)) return actor.node
+
   if (Actor.isAnyOf(["Person"])(actor)) return actor.handle
+
   return undefined
 }
 
@@ -36,6 +38,8 @@ export const asPerson =
   (people: People) =>
   (actor: Actor): Actor => {
     const name = nameOf(actor)
+
     if (name === undefined) return actor
+
     return people.get(name) ?? actor
   }

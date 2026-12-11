@@ -17,6 +17,7 @@ const TextBlock = Schema.Struct({ type: Schema.Literal("text"), text: Schema.Str
 const ToolUseBlock = Schema.Struct({ type: Schema.Literal("tool_use"), name: Schema.String, input: Schema.Unknown })
 const OtherBlock = Schema.Struct({ type: Schema.String })
 const Block = Schema.Union([TextBlock, ToolUseBlock, OtherBlock])
+
 type Block = typeof Block.Type
 
 const lineFields = { timestamp: Schema.DateTimeUtc, isSidechain: Schema.optionalKey(Schema.Boolean) }
@@ -34,6 +35,7 @@ const AssistantLine = Schema.Struct({
 })
 
 const Line = Schema.Union([UserLine, AssistantLine])
+
 type Line = typeof Line.Type
 
 const readLine = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.toCodecJson(Line)))
@@ -59,6 +61,7 @@ const fromAssistantBlock =
   (at: DateTime.Utc) =>
   (block: Block): ReadonlyArray<Draft> => {
     if (isText(block)) return spoken(block.text) ? [Draft.AgentTurn({ at, text: block.text })] : []
+
     if (!isToolUse(block)) return []
 
     const summary = Option.getOrElse(writeJson(block.input), () => "{}")
@@ -68,7 +71,9 @@ const fromAssistantBlock =
 
 const fromLine = (line: Line): ReadonlyArray<Draft> => {
   if (line.isSidechain === true) return []
+
   if (line.type === "assistant") return line.message.content.flatMap(fromAssistantBlock(line.timestamp))
+
   if (typeof line.message.content !== "string") return line.message.content.flatMap(fromUserBlock(line.timestamp))
 
   return spoken(line.message.content)
@@ -91,6 +96,7 @@ export const fileOf = Effect.fn("ClaudeTranscript.fileOf")(function* (home: stri
   const projects = path.join(home, ".claude", "projects")
   const folders = yield* fs.readDirectory(projects).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
   const candidates = folders.map((folder) => path.join(projects, folder, `${session}.jsonl`))
+
   const found = yield* Effect.filter(candidates, (candidate) =>
     fs.exists(candidate).pipe(Effect.orElseSucceed(() => false))
   )

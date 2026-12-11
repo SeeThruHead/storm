@@ -9,6 +9,7 @@ export const PictureRow = Effect.fn("PictureRow")(
   function* (props: { readonly picture: Reactive.Reactive<Picture> }) {
     const first = yield* props.picture.get
     const open = yield* UiState.make("open", Schema.Boolean, false)
+
     return {
       caption: first.caption,
       src: first.src,

@@ -42,10 +42,12 @@ const asOwner = Effect.fnUntraced(function* (options: Options) {
 
 export const run = Effect.fn("Login.run")(function* (options: Options) {
   const before = yield* asOwner(options)
+
   if (options.rotate) yield* before.RotateOwnerToken()
   const identity = yield* asOwner(options)
   const code = yield* identity.MintLoginCode()
   const link = `${options.url}${LoginPage.path}?code=${code}`
+
   if (options.print) return yield* Console.log(link)
 
   yield* opened(link)

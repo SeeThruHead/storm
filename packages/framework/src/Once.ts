@@ -118,6 +118,7 @@ export class ActionKeys extends Context.Service<
         Effect.flatMap(Effect.serviceOption(CurrentActor), (actor) =>
           Effect.flatMap(claimed(key), (claim) => {
             const caller = Option.getOrNull(actor)
+
             return Claim.$match(claim, {
               Kept: ({ kept }) => answered(kept, action, caller),
               Leading: ({ flight }) => led(key, flight, action, caller, run),
@@ -145,6 +146,7 @@ const decodeKey = Schema.decodeUnknownOption(OnceKey)
 
 const keyIn = (payload: object, field: string | undefined): Option.Option<OnceKey> => {
   if (field === undefined) return Option.none()
+
   if (!Predicate.hasProperty(payload, field)) return Option.none()
 
   return decodeKey(payload[field])

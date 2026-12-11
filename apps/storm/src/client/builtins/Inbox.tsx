@@ -64,6 +64,7 @@ const listOf = (state: LiveState): ReadonlyArray<Item> => shown(state.viewer.inb
 
 const groupLabel = (state: LiveState, group: NodeName): string => {
   const entry = entries(state).find((one) => one.slice.node === group)
+
   return entry?.leader ?? entry?.slice.display ?? group
 }
 
@@ -80,6 +81,7 @@ const tabChoices = (state: LiveState) =>
 
 const fromText = (item: Item): string => {
   if (Actor.isAnyOf(["Node"])(item.from)) return item.from.node
+
   if (Actor.isAnyOf(["Person"])(item.from)) return item.from.name
 
   return item.from.name
@@ -116,6 +118,7 @@ export const Inbox = define({
       const sdk = yield* Sdk
       yield* Effect.forkScoped(inboxFeed)
       yield* Effect.forkScoped(ticking)
+
       const run = {
         down: sdk.commands.run(moveInbox, { by: 1 as const }),
         up: sdk.commands.run(moveInbox, { by: -1 as const }),
@@ -143,7 +146,9 @@ export const Inbox = define({
         onPick: (item: InboxItemId) => sdk.commands.run(selectInboxItem, { item }),
         onKey: (event: Press) => {
           const action = plain(event) ? keyed[event.key] : undefined
+
           if (action === undefined) return []
+
           return [Effect.sync(() => event.preventDefault()), run[action]]
         }
       }

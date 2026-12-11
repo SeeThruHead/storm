@@ -13,6 +13,7 @@ export const Outgoing = Schema.Struct({
   text: Schema.NonEmptyString,
   failed: Schema.NullOr(Schema.String)
 })
+
 export type Outgoing = typeof Outgoing.Type
 
 export type Call = { readonly key: string; readonly tool: string; readonly summary: string }
@@ -62,14 +63,21 @@ export type ChatItem = Data.TaggedEnum<{
     readonly src: string
   }
 }>
+
 export const ChatItem = Data.taggedEnum<ChatItem>()
 
 export type Said = Data.TaggedEnum.Value<ChatItem, "Said">
+
 export type Tools = Data.TaggedEnum.Value<ChatItem, "Tools">
+
 export type Sending = Data.TaggedEnum.Value<ChatItem, "Sending">
+
 export type Ask = Data.TaggedEnum.Value<ChatItem, "Ask">
+
 export type Secret = Data.TaggedEnum.Value<ChatItem, "Secret">
+
 export type Chatter = Data.TaggedEnum.Value<ChatItem, "Chatter">
+
 export type Picture = Data.TaggedEnum.Value<ChatItem, "Picture">
 
 type Recorded = Exclude<ChatItem, Sending>
@@ -81,6 +89,7 @@ export const Transcript = Schema.Struct({
   session: Schema.NullOr(SessionId),
   entries: Schema.Array(TranscriptEntry)
 })
+
 export type Transcript = typeof Transcript.Type
 
 export const noTranscript: Transcript = { agent: null, session: null, entries: [] }
@@ -127,6 +136,7 @@ const fromMessage =
   (window: NodeName) =>
   (message: MessageSent): Timed => {
     const shared = { key: messageKey(message), text: message.text, at: message.at }
+
     return message.sender !== undefined && Actor.isAnyOf(["Node"])(message.sender)
       ? said({ ...shared, who: message.sender.node, mine: false })
       : said({ ...shared, who: message.from, mine: message.from === window })
@@ -183,6 +193,7 @@ type Heard = { readonly from: string; readonly by: Option.Option<NodeName>; read
 const sender = (text: string): Heard | null => {
   const head = letterHead.exec(text)
   const from = head?.[1]
+
   if (head === null || from === undefined) return null
 
   return { from, by: readNode(head[2]), rest: text.slice(head[0].length) }
@@ -192,6 +203,7 @@ type UserEntry = typeof UserTurn.Type
 
 const fromWindow = (window: NodeName, entry: UserEntry, heard: Heard): Timed => {
   const shared = { key: entry.id, text: heard.rest, at: entry.at }
+
   return Option.match(heard.by, {
     onNone: () => said({ ...shared, who: window, mine: true }),
     onSome: (typist) => said({ ...shared, who: typist, mine: false })
@@ -201,13 +213,17 @@ const fromWindow = (window: NodeName, entry: UserEntry, heard: Heard): Timed => 
 const userTurn = (context: Context, entry: UserEntry): ReadonlyArray<Timed> => {
   const { window, agent } = context
   const heard = sender(entry.text)
+
   if (heard === null || heard.from.endsWith(againMark)) return []
+
   if (heard.from !== window) {
     return [
       chatter({ who: agent, key: entry.id, at: entry.at, line: { from: heard.from, to: agent, text: heard.rest } })
     ]
   }
+
   if (isLogged(context, entry.at)) return []
+
   return [fromWindow(window, entry, heard)]
 }
 
@@ -225,7 +241,9 @@ const told = ({ window, agent }: Context, entry: ToolEntry, text: string): Timed
 
 const toolCall = (context: Context, entry: ToolEntry): ReadonlyArray<Timed> => {
   if (askTools.includes(entry.tool)) return []
+
   if (!entry.tool.startsWith(tellPrefix)) return [tools(entry)]
+
   return Option.match(decodeTold(entry.summary), {
     onNone: () => [tools(entry)],
     onSome: ({ text }) => [told(context, entry, text)]
@@ -245,6 +263,7 @@ const fromEntry =
   (context: Context) =>
   (entry: TranscriptEntry, index: number): ReadonlyArray<Timed> => {
     const { agent, entries } = context
+
     return TranscriptEntry.match(entry, {
       AgentTurn: ({ id, text, at }) => [
         said({ key: id, who: agent, text, at, mine: false, closesSend: isSendClosing(context, index) })
@@ -314,6 +333,7 @@ const sentIds = (transcript: Transcript): ReadonlyArray<string> => sentTells(tra
 
 const unpaired = (transcript: Transcript) => {
   const paired = sentTells(transcript).map((entry) => `${entry.id}-told`)
+
   return (timed: Timed): boolean => !paired.includes(timed.item.key)
 }
 
@@ -340,11 +360,13 @@ const uncovered =
     if (!isSaid(next.item)) return so
     const heard = voice(next.item)
     const seen = [...so.seen, heard]
+
     return countOf(seen, heard) > countOf(covered, heard) ? { seen, kept: [...so.kept, next] } : { ...so, seen }
   }
 
 const narrates = (last: Said, next: Said): boolean => {
   if (last.details === null || last.mine) return false
+
   return next.closesSend && next.who === last.who
 }
 
@@ -356,14 +378,18 @@ const joinedSaid = (last: Said, next: Recorded): Recorded | null =>
 
 const joined = (last: Recorded, next: Recorded): Recorded | null => {
   if (isTools(last) && isTools(next)) return { ...last, calls: [...last.calls, ...next.calls] }
+
   if (isChatter(last) && isChatter(next)) return { ...last, lines: [...last.lines, ...next.lines] }
+
   if (isSaid(last)) return joinedSaid(last, next)
+
   return null
 }
 
 const folded = (items: ReadonlyArray<Recorded>, next: Recorded): ReadonlyArray<Recorded> => {
   const last = items.at(-1)
   const both = last === undefined ? null : joined(last, next)
+
   return both === null ? [...items, next] : [...items.slice(0, -1), both]
 }
 
@@ -376,11 +402,14 @@ export const thread = (
   outbox: ReadonlyArray<Outgoing>
 ): ReadonlyArray<ChatItem> => {
   const sent = sentIds(transcript)
+
   const touching = messages
     .filter(touches(window, transcript.agent))
     .filter((message) => message.id === undefined || !sent.includes(message.id))
+
   const mine = touching.filter((message) => message.from === window)
   const recorded = fromTranscript(window, transcript, oldest(mine))
+
   const theirs = touching
     .filter((message) => message.from !== window)
     .map(fromMessage(window))

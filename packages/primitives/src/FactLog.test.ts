@@ -90,11 +90,13 @@ describe("FactLog", () => {
       const fs = yield* FileSystem.FileSystem
       const directory = yield* fs.makeTempDirectoryScoped()
       const filename = `${directory}/facts.db`
+
       const facts = [
         { id: FactId.make("01890000-0000-7000-8000-000000000001"), kind: "ticket.moved", minute: 1, n: 1 },
         { id: FactId.make("01890000-0000-7000-8000-000000000002"), kind: "post.sent", minute: 2, n: 2 },
         { id: FactId.make("01890000-0000-7000-8000-000000000003"), kind: "ticket.moved", minute: 3, n: 3 }
       ] as const
+
       const first = yield* Effect.gen(function* () {
         const log = yield* FactLog
         const stored = yield* log.append(facts.map(factOf))
@@ -186,6 +188,7 @@ describe("FactLog catch-up in pages", () => {
         const log = yield* FactLog
         yield* log.append(batches.flat().map(factOf))
         const whole = yield* log.after(Seq.make(0), Number.MAX_SAFE_INTEGER)
+
         const pages = yield* Stream.runCollect(log.pages(Seq.make(0), size)).pipe(
           Effect.map((chunk) => Array.from(chunk))
         )
@@ -204,6 +207,7 @@ describe("FactLog catch-up in pages", () => {
         const filename = `${directory}/facts.db`
         const reads = yield* Ref.make(nothingRead)
         const count = pageSize * 2 + pageSize / 2
+
         const caughtUp = yield* Effect.gen(function* () {
           const log = yield* FactLog
           yield* log.append(manyFacts(count))
@@ -213,6 +217,7 @@ describe("FactLog catch-up in pages", () => {
 
           return { state, whole }
         }).pipe(Effect.provide(behindLog(filename, reads)))
+
         const read = yield* Ref.get(reads)
 
         assert.deepStrictEqual(caughtUp.state, Projection.replay(seenSeqs, caughtUp.whole))
@@ -231,13 +236,16 @@ describe("FactLog catch-up in pages", () => {
       const count = pageSize * 3
       yield* FactLog.use((log) => log.append(manyFacts(count))).pipe(Effect.provide(behindLog(filename, reads)))
       yield* Ref.set(reads, nothingRead)
+
       const cut = yield* FactLog.use((log) => Effect.flip(log.state(seenSeqs))).pipe(
         Effect.provide(behindLog(filename, reads, 3))
       )
+
       const savedBeforeTheCut = (yield* Ref.get(reads)).saves
       yield* Ref.set(reads, nothingRead)
       const resumed = yield* FactLog.use((log) => log.state(seenSeqs)).pipe(Effect.provide(behindLog(filename, reads)))
       const resumedReads = yield* Ref.get(reads)
+
       const whole = yield* FactLog.use((log) => log.after(Seq.make(0), Number.MAX_SAFE_INTEGER)).pipe(
         Effect.provide(behindLog(filename, reads))
       )
@@ -287,10 +295,12 @@ describe("FactLog saved positions", () => {
       yield* FactLog.use((log) => log.append(manyFacts(pageSize * 2 + pageSize / 2))).pipe(
         Effect.provide(behindLog(filename, reads))
       )
+
       const slow = yield* FactLog.use((log) => log.state(seenSeqs)).pipe(
         Effect.provide(FactLog.layer([]).pipe(Layer.provide(stalledRepo(filename, reading, latch, positions)))),
         Effect.forkChild
       )
+
       yield* Deferred.await(reading)
       const fast = yield* FactLog.use((log) => log.state(seenSeqs)).pipe(Effect.provide(behindLog(filename, reads)))
       const lastSeq = fast.at(-1) ?? 0
@@ -354,7 +364,9 @@ const walkedBack = (
 ): Effect.Effect<ReadonlyArray<StoredFact>, FactLogUnavailable> =>
   Effect.flatMap(log.before(from, size), (page) => {
     const oldest = page.at(-1)
+
     if (oldest === undefined || page.length < size) return Effect.succeed([...walked, ...page])
+
     return walkedBack(log, size, oldest.seq, [...walked, ...page])
   })
 

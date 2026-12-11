@@ -12,6 +12,7 @@ const Step = Schema.Union([
   Schema.TaggedStruct("Refused", { at: Schema.Int }),
   Schema.TaggedStruct("Retried", { at: Schema.Int })
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 type Step = typeof Step.Type
 
 const now = DateTime.makeUnsafe(0)
@@ -20,7 +21,9 @@ const keyAt = (outbox: Outbox.Outbox, at: number) => outbox[Math.abs(at) % Math.
 
 const stepped = (outbox: Outbox.Outbox, step: Step): Outbox.Outbox => {
   const key = keyAt(outbox, step.at)
+
   if (key === undefined) return outbox
+
   return Step.match(step, {
     Sending: () => Outbox.sending(outbox, key),
     Unreached: () => Outbox.unreached(outbox, key, now),
@@ -113,6 +116,7 @@ describe("the outbox", () => {
         const lane = Outbox.mine(outbox, actor).filter(
           (other) => Outbox.laneOf(other.action) === Outbox.laneOf(item.action) && Outbox.isGoing(other)
         )
+
         assert.strictEqual(Outbox.actorKey(item.actor), Outbox.actorKey(actor))
         assert.strictEqual(lane[0]?.key, item.key)
       })
@@ -130,10 +134,12 @@ describe("the outbox", () => {
     { item: Outbox.Pending, tries: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 40 })) },
     ({ item, tries }) => {
       const start: Outbox.Outbox = [{ ...item, state: { _tag: "Queued" } }]
+
       const outbox = Array.from({ length: tries }, () => item.key).reduce(
         (before, itemKey) => Outbox.unreached(before, itemKey, now),
         start
       )
+
       const state = outbox[0]?.state
 
       assert.strictEqual(outbox[0]?.key, item.key)
@@ -178,6 +184,7 @@ const Change = Schema.Struct({
   kind: Schema.Literals(["MarkRead", "MarkDone", "Reopen"]),
   item: Schema.Literals([0, 1])
 })
+
 type Change = typeof Change.Type
 
 const queuedChange = (change: Change, n: number): Outbox.Pending =>
@@ -189,13 +196,17 @@ const far = DateTime.makeUnsafe(8_640_000_000_000_000)
 
 const attempted = (run: Run, arrives: boolean): Run => {
   const next = Outbox.ready(run.outbox, shane, far)[0]
+
   if (next === undefined) return run
+
   if (!arrives) return { ...run, outbox: Outbox.unreached(run.outbox, next.key, now) }
+
   return { outbox: Outbox.settled(run.outbox, next.key), landed: [...run.landed, next] }
 }
 
 const inQueueOrder = (queued: Outbox.Outbox, landed: ReadonlyArray<Outbox.Pending>): boolean => {
   const at = (item: Outbox.Pending) => queued.findIndex((each) => each.key === item.key)
+
   return Object.values(Object.groupBy(landed, (item) => Outbox.laneOf(item.action))).every((lane) =>
     (lane ?? []).every((item, index, all) => index === 0 || at(all[index - 1] ?? item) < at(item))
   )

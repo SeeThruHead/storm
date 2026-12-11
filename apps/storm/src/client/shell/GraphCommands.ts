@@ -27,6 +27,7 @@ const made = Effect.fn("GraphCommands.made")(function* (
   const { call } = yield* StormApi
   const before = yield* live.state.get
   const applied = yield* call("ApplyEdits", { edits }).pipe(Effect.result)
+
   if (Result.isFailure(applied)) return yield* noticed(applied.failure.message)
   const undo = inverseAll(before.graph, edits)
   const label = said(Arr.headNonEmpty(edits))
@@ -50,6 +51,7 @@ const undone = Effect.fn("GraphCommands.undone")(function* () {
   const live = yield* Live
   const state = yield* live.state.get
   const last = state.viewer.editor.undo.at(-1)
+
   if (last === undefined) return yield* noticed("Nothing to undo.")
   yield* editing((editor) => ({ ...editor, undo: editor.undo.slice(0, -1) }))
   yield* made(last.edits, last.label)
@@ -94,6 +96,7 @@ const saved = Effect.fn("GraphCommands.saved")(function* (fields: Fields) {
   const state = yield* live.state.get
   const name = state.viewer.editor.selected
   const node = name === null ? undefined : state.graph.nodes[name]
+
   if (name === null || node === undefined) return yield* noticed("Pick a node first.")
   yield* fromFields(change(name, node, fields))
 })
@@ -109,11 +112,14 @@ const askedToRemove = Effect.fn("GraphCommands.askedToRemove")(function* () {
   const { call } = yield* StormApi
   const state = yield* live.state.get
   const node = state.viewer.editor.selected
+
   if (node === null) return yield* noticed("Pick a node first.")
+
   const reasons = yield* call("GetWaiting", { node }).pipe(
     Effect.map((waiting) => reasonsToAsk(node, waiting, state.statuses[node])),
     Effect.catchCause(() => Effect.succeed([`Storm could not check what is waiting at ${node}`]))
   )
+
   if (reasons.length === 0) return yield* made(removal(node), null)
   yield* editing((editor) => ({ ...editor, asking: { node, reasons } }))
 })
@@ -124,6 +130,7 @@ const confirmed = Effect.fn("GraphCommands.confirmed")(function* () {
   const live = yield* Live
   const state = yield* live.state.get
   const asking = state.viewer.editor.asking
+
   if (asking === null) return
   yield* made(removal(asking.node), null)
 })

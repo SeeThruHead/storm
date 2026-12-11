@@ -23,6 +23,7 @@ const run = (step: string, command: ReadonlyArray<string>, cwd = repoRoot) =>
       const child = Bun.spawn([...command], { cwd, stdout: "pipe", stderr: "inherit" })
       const output = await new Response(child.stdout).text()
       const code = await child.exited
+
       return code === 0 ? output : Promise.reject(new Error(String(code)))
     },
     catch: () => new RefreshFailed({ step })
@@ -37,15 +38,18 @@ const read = (step: string, path: string) =>
 const vendorPackage = Effect.fn("sparRefresh.vendorPackage")(function* (name: (typeof vendoredPackages)[number]) {
   const manifestPath = `${target}/packages/${name}/package.json`
   const manifest = yield* read(`read ${name} manifest`, manifestPath)
+
   const rewritten = yield* rewriteManifest(manifest).pipe(
     Effect.mapError(() => new RefreshFailed({ step: `decode ${name} manifest` }))
   )
+
   yield* write(`write ${name} manifest`, manifestPath, rewritten)
   yield* write(`write ${name} moon.yml`, `${target}/packages/${name}/moon.yml`, moonProject(name))
 })
 
 const patches = Effect.fn("sparRefresh.patches")(function* () {
   const listed = yield* run("list patches", ["git", "ls-files", `${vendorRoot}/patches/*.patch`])
+
   return listed
     .split("\n")
     .filter((line) => line.length > 0)

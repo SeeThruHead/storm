@@ -10,6 +10,7 @@ const unsteadyIn = (name: string) => Schema.decodeSync(UnsteadyList)(readFileSyn
 
 const report = (): void => {
   const lines = unsteadyLines(listed().flatMap(unsteadyIn))
+
   if (lines.length === 0) return
   process.stdout.write(`\n${lines.join("\n")}\nThe list is kept in ${unsteadyFolder}\n`)
 }

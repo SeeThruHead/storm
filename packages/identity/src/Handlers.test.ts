@@ -54,9 +54,11 @@ layer(serve(IdentityActions, handlers.pipe(Layer.provide([memory, logins])), pri
         const api = yield* client(IdentityActions, Option.none())
 
         yield* api.SetPreferences({ person: shane, preferences: { theme: "light", performance: true } }, asOwner)
+
         const refused = yield* api
           .SetPreferences({ person: shane, preferences: { theme: "dark" } }, asLead)
           .pipe(Effect.flip)
+
         const peeked = yield* firstOf(api.WatchPreferences({ person: shane }, asLead))
         const still = yield* firstOf(api.WatchPreferences({ person: shane }, asOwner))
 

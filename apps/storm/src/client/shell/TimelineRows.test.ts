@@ -76,11 +76,13 @@ const fedWith = (reading: Reading, all: ReadonlyArray<Fact>, taxonomy: ReadonlyA
   const filter = filterFor(reading, taxonomy)
   const logged = numbered(all)
   const marked = logged.map(withMark(latestMarks(logged)))
+
   const page = {
     facts: newestFirst(marked.filter(belongs(filter))),
     counts: countsOf(logged),
     countedTo: FactSeq.make(logged.length)
   }
+
   return paged(opened(filter), filter, page)
 }
 
@@ -139,11 +141,13 @@ describe("timeline rows", () => {
 
   it("holds facts that arrive while paused behind a count, until caught up", () => {
     const [, , third, fourth] = numbered(facts)
+
     const pausedWith = (reading: Reading) =>
       [third, fourth].reduce(
         (feed, one) => (one === undefined ? feed : arrived(feed, one, true)),
         fedWith(reading, facts.slice(0, 2), stored)
       )
+
     const paused = pausedWith(everything)
 
     assert.deepStrictEqual(texts(lines(paused, stored)), ["storm-queue queue 1", "storm-pm message 0"])
@@ -228,6 +232,7 @@ describe("timeline rows", () => {
 
   it("shows a mark Shane made as pending while the outbox is sending it, and as saved once it has gone", () => {
     const id = MarkId.make("018f0000-0000-7000-8000-0000000000f1")
+
     const marking = (state: ItemState): Pending => ({
       key: ActionKey.make("018f0000-0000-7000-8000-0000000000f2"),
       actor: owner,
@@ -243,6 +248,7 @@ describe("timeline rows", () => {
         }
       }
     })
+
     const echoed: Fact = {
       ...mark(4, 1, "risk", "handled", "2026-12-06T09:05:00Z"),
       marked: {
@@ -252,10 +258,13 @@ describe("timeline rows", () => {
         id
       }
     }
+
     const sending = riskOf(linesOf(everything, decided, taxonomy, pendingMarksIn([marking({ _tag: "Sending" })])))
+
     const failed = riskOf(
       linesOf(everything, decided, taxonomy, pendingMarksIn([marking({ _tag: "Failed", reason: "no" })]))
     )
+
     const saved = riskOf(linesOf(everything, [...decided, echoed], taxonomy, pendingMarksIn([])))
 
     assert.deepStrictEqual([sending?.mark, sending?.pending], ["handled", true])
@@ -275,6 +284,7 @@ describe("timeline rows", () => {
 describe("timeline levels", () => {
   const groups = ["storm", "homelab"]
   const senders = ["storm-pm", "storm-lead", "homelab-keeper"]
+
   const many: ReadonlyArray<Fact> = ids.flatMap((id, index) =>
     senders.map((actor, at) => ({
       ...fact(index, "message", actor, `2026-12-06T0${at}:${10 + index}:00Z`),
@@ -358,6 +368,7 @@ describe("the Timeline's kinds, read from the graph's taxonomy", () => {
     ({ kinds, covers }) => {
       const taxonomy = taxonomyOf(graphWith({ spike: { label: "Spike", description: "", emittedBy: [], covers } }))
       const shown = kinds.map((kind, index) => fact(index, kind, "storm-pm", "2026-12-06T09:00:00Z"))
+
       const total = countsFor(everything, shown, taxonomy)
         .map((count) => Number(count.label.split(" ").at(-1)))
         .reduce((sum, count) => sum + count, 0)
@@ -373,6 +384,7 @@ describe("quiet kinds", () => {
     fact(4, "lease", "worker", "2026-12-06T10:20:00Z"),
     fact(5, "queue", "storm-queue", "2026-12-06T10:30:00Z")
   ]
+
   const lease = Category.make("lease")
 
   it("the default view leaves out renewals, and keeps the queue's own rows, a lapsed release among them", () => {
@@ -394,6 +406,7 @@ describe("quiet kinds", () => {
 
   it("a graph that relabels the Lease kind keeps it quiet unless it says otherwise", () => {
     const relabelled = taxonomyOf(graphWith({ lease: { label: "Kept", description: "", emittedBy: ["Agent"] } }))
+
     const loud = taxonomyOf(
       graphWith({ lease: { label: "Kept", description: "", emittedBy: ["Agent"], quiet: false } })
     )

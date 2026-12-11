@@ -53,6 +53,7 @@ export const callerOf = Effect.fnUntraced(function* (headers: Headers.Headers) {
   const principals = yield* Principals
   const token = tokenOf(headers)
   const known = yield* Option.match(token, { onNone: () => principals.tokenless, onSome: principals.identify })
+
   if (Option.isNone(token)) return yield* Effect.fromOption(known).pipe(Effect.mapError(() => noToken))
 
   return yield* Effect.fromOption(known).pipe(Effect.mapError(() => unknownToken))

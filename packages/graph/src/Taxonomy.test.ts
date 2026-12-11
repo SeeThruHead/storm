@@ -94,6 +94,7 @@ describe("the event taxonomy", () => {
 
   it("takes a decision's fine, question and terrible from the default preset, and a graph's own decision marks win", () => {
     const withPreset = expand(storm, Defaults.processes, name("shane"))
+
     const ownMarks = expand(
       {
         ...storm,
@@ -122,6 +123,7 @@ describe("the event taxonomy", () => {
       ...team,
       events: { plan: { label: "Work", description: "Tickets and docs.", emittedBy: [] } }
     })
+
     const plan = taxonomyOf(relabelled).find((entry) => entry.kind === "plan")
 
     assert.strictEqual(plan?.label, "Work")
@@ -135,6 +137,7 @@ describe("the event taxonomy", () => {
         ...team,
         events: { chores: { label: "Chores", description: "", emittedBy: [], covers: ["ticket"] } }
       })
+
       const refused = yield* Effect.flip(checked(twice))
 
       assert.deepStrictEqual(
@@ -151,6 +154,7 @@ describe("the event taxonomy", () => {
       const events = Object.fromEntries(
         declared.map(({ name: kind, covers }) => [kind, { label: kind, description: "", emittedBy: [], covers }])
       )
+
       const taxonomy = taxonomyOf({ ...team, events })
       const claimants = (kind: StoredKind) => taxonomy.filter((entry) => (entry.covers ?? []).includes(kind))
 
@@ -182,27 +186,34 @@ describe("recording and marking events", () => {
       Effect.gen(function* () {
         const graph = yield* Graph
         const lead = NodeActor.make({ node: name("storm-lead") })
+
         const watching = yield* graph.flow.pipe(
           Stream.filter((flow) => Flow.isAnyOf(["EventRecorded", "EventMarked"])(flow)),
           Stream.take(2),
           Stream.runCollect,
           Effect.forkScoped
         )
+
         yield* Effect.yieldNow
+
         const decided = yield* graph.record(name("storm-pm"), {
           kind: decisionKind,
           text: "Keep the composer at the bottom",
           why: "Thumbs reach it on a phone",
           alternatives: ["A floating button"]
         })
+
         const refused = yield* Effect.flip(graph.record(name("storm-window"), { kind: decisionKind, text: "No" }))
+
         const marked = yield* graph.mark(
           { event: decided.id, kind: decisionKind, mark: Mark.make("terrible"), note: "Not on desktop" },
           lead
         )
+
         const wrongMark = yield* Effect.flip(
           graph.mark({ event: decided.id, kind: decisionKind, mark: Mark.make("handled"), note: undefined }, lead)
         )
+
         const seen = yield* Fiber.join(watching)
         const taxonomy = yield* graph.taxonomy
 

@@ -16,7 +16,9 @@ const linkFor = (data: string, url: string): string => {
     encoding: "utf8",
     timeout: 20_000
   })
+
   expect(run.status, run.stderr).toBe(0)
+
   return run.stdout.trim()
 }
 

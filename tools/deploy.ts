@@ -24,6 +24,7 @@ type Choices = {
 const placesFor = Effect.fn("deploy.places")(function* (choices: Choices) {
   const home = yield* Config.String("HOME")
   const root = Option.getOrElse(choices.root, () => `${home}/deploy`)
+
   return {
     root,
     releases: `${root}/releases`,
@@ -54,15 +55,18 @@ const checked = Effect.fn("deploy.checked")(function* (
   options: ChildProcess.CommandOptions = {}
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
   const code = yield* spawner
     .exitCode(ChildProcess.make(command, [...args], { stdout: "inherit", stderr: "inherit", ...options }))
     .pipe(Effect.mapError(failed(step)))
+
   if (code !== 0) return yield* new DeployFailed({ step, why: `${command} exited with ${code}` })
 })
 
 const read = Effect.fn("deploy.read")(function* (step: string, command: string, args: ReadonlyArray<string>) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const output = yield* spawner.string(ChildProcess.make(command, [...args])).pipe(Effect.mapError(failed(step)))
+
   return output.trim()
 })
 
@@ -77,8 +81,10 @@ const encodeHistory = Schema.encodeEffect(Schema.fromJsonString(History))
 const historyIn = Effect.fn("deploy.history")(function* (places: Places) {
   const fs = yield* FileSystem.FileSystem
   const exists = yield* fs.exists(places.history).pipe(Effect.mapError(failed("read the release history")))
+
   if (!exists) return []
   const text = yield* fs.readFileString(places.history).pipe(Effect.mapError(failed("read the release history")))
+
   return yield* decodeHistory(text).pipe(Effect.mapError(failed("read the release history")))
 })
 
@@ -92,6 +98,7 @@ const historyKept = Effect.fn("deploy.historyKept")(function* (places: Places, h
 const currentIn = Effect.fn("deploy.current")(function* (places: Places) {
   const fs = yield* FileSystem.FileSystem
   const target = yield* fs.readLink(places.current).pipe(Effect.option)
+
   return yield* Option.match(target, {
     onNone: () => Effect.succeed(Option.none<Sha>()),
     onSome: (path) => decodeSha(path.split("/").at(-1)).pipe(Effect.option)
@@ -146,18 +153,21 @@ const portIn = (data: string) =>
 const resolved = Effect.fn("deploy.resolved")(function* (places: Places, commit: string) {
   yield* checked("fetch the source", "git", ["-C", places.source, "fetch", "--quiet", "origin"])
   const sha = yield* read("find the commit", "git", ["-C", places.source, "rev-parse", "--short", `${commit}^{commit}`])
+
   return yield* decodeSha(sha).pipe(Effect.mapError(failed("find the commit")))
 })
 
 const unitFiles = Effect.fn("deploy.unitFiles")(function* (places: Places, sha: Sha, name: string) {
   const fs = yield* FileSystem.FileSystem
   const installed = yield* fs.readFileString(`${places.units}/${name}`).pipe(Effect.option)
+
   const release = yield* read(`read ${name} from ${sha}`, "git", [
     "-C",
     places.source,
     "show",
     `${sha}:apps/storm/deploy/${name}`
   ]).pipe(Effect.option)
+
   return { name, installed: Option.map(installed, (text) => text.trim()), release }
 })
 
@@ -165,8 +175,11 @@ const unitsChecked = Effect.fn("deploy.unitsChecked")(function* (places: Places,
   const units = yield* Effect.forEach([`${places.service}.service`, `${places.holder}@.service`], (name) =>
     unitFiles(places, sha, name)
   )
+
   const stale = drifted(units)
+
   if (stale.length === 0) return
+
   return yield* new DeployFailed({
     step: "check the unit files",
     why: `the unit files in ${places.units} do not match ${sha}'s (${stale.join(", ")}). Copy them from apps/storm/deploy in that commit, run systemctl --user daemon-reload, and deploy again`
@@ -176,6 +189,7 @@ const unitsChecked = Effect.fn("deploy.unitsChecked")(function* (places: Places,
 const enabledHolders = Effect.fn("deploy.enabledHolders")(function* (places: Places, sha: Sha) {
   const fs = yield* FileSystem.FileSystem
   const wanted = yield* fs.readDirectory(`${places.units}/default.target.wants`).pipe(Effect.orElseSucceed(() => []))
+
   return strayHolders(wanted, places.holder, sha)
 })
 
@@ -183,6 +197,7 @@ const built = Effect.fn("deploy.built")(function* (places: Places, sha: Sha) {
   const fs = yield* FileSystem.FileSystem
   const release = `${places.releases}/${sha}`
   const ready = yield* fs.exists(`${release}/${done}`).pipe(Effect.mapError(failed("look for the release")))
+
   if (ready) return yield* Console.log(`deploy: ${sha} is already built in ${release}`)
   yield* fs
     .remove(release, { recursive: true, force: true })
@@ -209,9 +224,11 @@ const built = Effect.fn("deploy.built")(function* (places: Places, sha: Sha) {
 const smoked = Effect.fn("deploy.smoked")(function* (places: Places, sha: Sha) {
   const fs = yield* FileSystem.FileSystem
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
   const data = yield* fs
     .makeTempDirectoryScoped({ prefix: "storm-smoke-" })
     .pipe(Effect.mapError(failed("make a data folder")))
+
   yield* Console.log(`deploy: smoke-start ${sha}`)
   yield* spawner
     .spawn(
@@ -237,6 +254,7 @@ const smoked = Effect.fn("deploy.smoked")(function* (places: Places, sha: Sha) {
 
 const running = Effect.fn("deploy.running")(function* (places: Places, shas: ReadonlyArray<string>) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
   const active = yield* Effect.forEach(shas, (sha) =>
     spawner
       .exitCode(ChildProcess.make("systemctl", ["--user", "is-active", "--quiet", `${places.holder}@${sha}`]))
@@ -245,6 +263,7 @@ const running = Effect.fn("deploy.running")(function* (places: Places, shas: Rea
         Effect.orElseSucceed(() => [])
       )
   )
+
   return yield* Effect.forEach(active.flat(), (sha) => decodeSha(sha).pipe(Effect.option)).pipe(
     Effect.map((all) => all.flatMap(Option.toArray))
   )
@@ -291,6 +310,7 @@ const restored = Effect.fn("deploy.restored")(function* (
   yield* historyKept(places, history)
   yield* user("restart Storm", "restart", places.service)
   yield* answering(places.live)
+
   return yield* new DeployFailed({ step: error.step, why: `${error.why}; the previous release is running again` })
 })
 
@@ -298,9 +318,11 @@ const lineShown = (line: string): string => (line.startsWith("  ") ? line : `dep
 
 const told = Effect.fn("deploy.told")(function* (places: Places, current: Option.Option<Sha>, next: Sha) {
   if (Option.isNone(current)) return yield* Console.log("deploy: the first release, so nothing to compare with")
+
   const change = yield* changeBetween(places.source, current.value, next).pipe(
     Effect.mapError(failed("compare the releases"))
   )
+
   yield* Console.log(summary(change).map(lineShown).join("\n"))
 })
 
@@ -308,8 +330,10 @@ const deploy = Effect.fn("deploy.deploy")(function* (places: Places, commit: str
   const sha = yield* resolved(places, commit)
   const current = yield* currentIn(places)
   const history = yield* historyIn(places)
+
   if (Option.contains(current, sha)) return yield* Console.log(`deploy: ${sha} is already running`)
   yield* told(places, current, sha)
+
   if (dryRun) return
   yield* unitsChecked(places, sha)
   yield* built(places, sha)
@@ -329,12 +353,15 @@ const deploy = Effect.fn("deploy.deploy")(function* (places: Places, commit: str
 const rollback = Effect.fn("deploy.rollback")(function* (places: Places) {
   const history = yield* historyIn(places)
   const current = yield* currentIn(places)
+
   const from = yield* Effect.fromOption(current).pipe(
     Effect.mapError(() => new DeployFailed({ step: "roll back", why: "current points at no release" }))
   )
+
   const to = yield* Effect.fromOption(previous(history, from)).pipe(
     Effect.mapError(() => new DeployFailed({ step: "roll back", why: `no release was deployed before ${from}` }))
   )
+
   yield* told(places, current, to)
   yield* pointed(places, to)
   yield* historyKept(places, rolledBack(history, from))
@@ -376,6 +403,7 @@ const command = Command.make(
   (options) =>
     Effect.gen(function* () {
       const places = yield* placesFor(options)
+
       return yield* options.rollback ? rollback(places) : deploy(places, options.commit, options.dryRun)
     }).pipe(
       Effect.catchTag("DeployFailed", (error) =>

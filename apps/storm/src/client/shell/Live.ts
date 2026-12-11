@@ -25,9 +25,11 @@ import { Feed, arrived, caughtUp, fromFor, loadingOlder, opened, paged, stopped 
 import { Arrival, Press } from "./Presses.ts"
 
 export const Page = Schema.Literals(["inbox", "timeline", "graph", "settings", "search"])
+
 export type Page = typeof Page.Type
 
 export const Theme = Schema.Literals(["dark", "light"])
+
 export type Theme = typeof Theme.Type
 
 export const Viewer = Schema.Struct({
@@ -46,6 +48,7 @@ export const Viewer = Schema.Struct({
   motion: Motion,
   editor: Editor
 })
+
 export type Viewer = typeof Viewer.Type
 
 export const LiveState = Schema.Struct({
@@ -70,6 +73,7 @@ export const LiveState = Schema.Struct({
   refusedPress: Schema.NullOr(Press),
   viewer: Viewer
 })
+
 export type LiveState = typeof LiveState.Type
 
 const noMapping: Mapping = { name: "None yet", rules: [] }
@@ -132,15 +136,18 @@ const arrivedAt = (state: LiveState, arrival: Arrival): LiveState =>
   state.arrived.includes(arrival) ? state : { ...state, arrived: [...state.arrived, arrival] }
 
 export const PressAt = Schema.Struct({ key: Schema.String, at: Schema.DateTimeUtc })
+
 export type PressAt = typeof PressAt.Type
 
 export const Taken = Schema.Struct({ seqs: Schema.Array(Schema.Int), refused: Schema.NullOr(Press) })
+
 export type Taken = typeof Taken.Type
 
 const inboxReading = (state: LiveState, changed: Partial<InboxReading>): LiveState =>
   viewing(state, { inbox: { ...state.viewer.inbox, ...changed } })
 
 export const Paged = Schema.Struct({ filter: FactFilter, page: FactsPage })
+
 export type Paged = typeof Paged.Type
 
 const landedKept = 50

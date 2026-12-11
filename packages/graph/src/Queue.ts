@@ -7,10 +7,12 @@ import { Flow, isFlow, type ItemReleased, type ItemRenewed, type ItemTaken } fro
 import { editOf } from "./GraphFacts.ts"
 
 export const QueueItem = Schema.Struct({ id: MessageId, text: Schema.NonEmptyString, at: Schema.DateTimeUtc })
+
 export type QueueItem = typeof QueueItem.Type
 
 export const Waiting = Schema.TaggedStruct("Waiting", { item: QueueItem })
 export const LeaseTerm = Schema.Struct({ since: Schema.DateTimeUtc, until: Schema.DateTimeUtc })
+
 export type LeaseTerm = typeof LeaseTerm.Type
 
 export const Held = Schema.TaggedStruct("Held", {
@@ -21,9 +23,11 @@ export const Held = Schema.TaggedStruct("Held", {
 })
 
 export const Entry = Schema.Union([Waiting, Held]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type Entry = typeof Entry.Type
 
 export const Queues = Schema.Record(NodeName, Schema.Array(Entry))
+
 export type Queues = typeof Queues.Type
 
 export const entriesIn = (queues: Queues, queue: NodeName): ReadonlyArray<Entry> => queues[queue] ?? []
@@ -69,6 +73,7 @@ const isReleasable = (
   lapsed: Flow["at"] | undefined
 ): entry is typeof Held.Type => {
   if (!isHeldBy(entry, by)) return false
+
   if (entry.item.id !== id) return false
 
   return lapsesNow(entry, lapsed)
@@ -81,6 +86,7 @@ const release =
 
 const isLeasedTo = (entry: Entry, id: MessageId, holder: NodeName): entry is typeof Held.Type => {
   if (!isHeldBy(entry, holder)) return false
+
   if (entry.item.id !== id) return false
 
   return entry.lease !== undefined

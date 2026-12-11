@@ -27,7 +27,9 @@ const transcriptOf = (
   agent: NodeName | null
 ): Stream.Stream<Transcript, RpcClientError.RpcClientError> => {
   const empty: Transcript = { ...noTranscript, agent }
+
   if (agent === null) return Stream.make(empty)
+
   return Stream.unwrap(
     Effect.map(call("ListSessions", { agent }), (sessions) =>
       Option.match(Option.fromNullishOr(sessions[0]), {

@@ -33,11 +33,13 @@ describe("terminal starts and stops on the timeline", () => {
   it.live("opening and closing a terminal are rows by its owner that point at the terminal", () =>
     Effect.gen(function* () {
       const terminals = yield* Terminals
+
       const opened = yield* terminals.start({
         owner: NodeName.make("storm-lead"),
         size: { cols: 80, rows: 24 },
         title: "dev server"
       })
+
       yield* terminals.stop(opened.id)
       const facts = yield* Timeline.use((timeline) => timeline.facts({}))
 
@@ -189,6 +191,7 @@ const startStep = Effect.fnUntraced(function* (played: Played) {
 const stopStep = Effect.fnUntraced(function* (played: Played, pick: number) {
   const open = stillOpen(played)
   const target = open[pick % Math.max(open.length, 1)]
+
   if (target === undefined) return played
   const exit = yield* settled(Terminals.use((terminals) => terminals.stop(target)))
 

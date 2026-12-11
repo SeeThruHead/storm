@@ -8,6 +8,7 @@ export const DocSpace = Schema.Struct({
   target: Schema.Literals(["storm", "obsidian", "notion", "confluence"]),
   sync: Schema.Struct({ state: Schema.Literals(["ok", "pending", "local"]), note: Schema.String })
 })
+
 export type DocSpace = typeof DocSpace.Type
 
 export const ChecklistItem = Schema.Union([
@@ -21,6 +22,7 @@ export const Block = Schema.Union([
   Schema.TaggedStruct("Checklist", { items: Schema.Array(ChecklistItem) }),
   Schema.TaggedStruct("Tickets", { keys: Schema.Array(TicketKey) })
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type Block = typeof Block.Type
 
 export const DocSummary = Schema.Struct({
@@ -34,9 +36,11 @@ export const DocSummary = Schema.Struct({
   state: Schema.optionalKey(Schema.Literals(["draft", "approved"])),
   target: Schema.optionalKey(Schema.NonEmptyString)
 })
+
 export type DocSummary = typeof DocSummary.Type
 
 export const Doc = Schema.Struct({ summary: DocSummary, blocks: Schema.Array(Block) })
+
 export type Doc = typeof Doc.Type
 
 export class DocSpaceNotFound extends Schema.TaggedError<DocSpaceNotFound, { readonly brand: unique symbol }>()(

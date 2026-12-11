@@ -4,6 +4,7 @@ import { coverageWarnings, fullBar } from "./CoverageBar.ts"
 import { unsteadyTests } from "./Flaky.ts"
 
 export type Config = ViteUserConfig
+
 export type Environment = Readonly<Record<string, string | undefined>>
 
 type Coverage = NonNullable<NonNullable<Config["test"]>["coverage"]>

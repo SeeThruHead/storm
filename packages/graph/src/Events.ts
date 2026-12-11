@@ -4,9 +4,11 @@ import { StoredKind, isStoredKind } from "@storm/kernel/ShownKinds.ts"
 import { Schema } from "effect"
 
 export const KindName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/)).pipe(Schema.brand("KindName"))
+
 export type KindName = typeof KindName.Type
 
 export const IconName = Schema.Literals(["speech", "prompt", "branch", "flask", "question", "alert", "rocket", "page"])
+
 export type IconName = typeof IconName.Type
 
 export const KindEntry = Schema.Struct({
@@ -18,6 +20,7 @@ export const KindEntry = Schema.Struct({
   icon: Schema.optionalKey(IconName),
   quiet: Schema.optionalKey(Schema.Boolean)
 })
+
 export type KindEntry = typeof KindEntry.Type
 
 const category = (
@@ -72,6 +75,7 @@ export const isReservedKind = (name: string): boolean => isStoredKind(name) || i
 export const EventKind = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/))
   .check(Schema.makeFilter((name: string) => !isReservedKind(name)))
   .pipe(Schema.brand("EventKind"))
+
 export type EventKind = typeof EventKind.Type
 
 export const decisionKind = EventKind.make("decision")
@@ -85,6 +89,7 @@ export const EventSpec = Schema.Struct({
   icon: Schema.optionalKey(IconName),
   quiet: Schema.optionalKey(Schema.Boolean)
 })
+
 export type EventSpec = typeof EventSpec.Type
 
 const isEventKind = Schema.is(EventKind)
@@ -94,6 +99,7 @@ const isDeclarable = (name: string): boolean => isEventKind(name) || isCategoryN
 export const Events = Schema.Record(Schema.String, EventSpec).check(
   Schema.makeFilter((events) => Object.keys(events).every(isDeclarable))
 )
+
 export type Events = typeof Events.Type
 
 export const NewEvent = Schema.Struct({
@@ -102,6 +108,7 @@ export const NewEvent = Schema.Struct({
   why: Schema.optionalKey(Schema.NonEmptyString),
   alternatives: Schema.optionalKey(Schema.Array(Schema.NonEmptyString))
 })
+
 export type NewEvent = typeof NewEvent.Type
 
 export class EventRefused extends Schema.TaggedError<EventRefused, { readonly brand: unique symbol }>()(

@@ -4,6 +4,7 @@ import type { Effect } from "effect"
 export const RecordedKind = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/)).pipe(
   Schema.brand("RecordedKind")
 )
+
 export type RecordedKind = typeof RecordedKind.Type
 
 export const decision = RecordedKind.make("decision")

@@ -4,6 +4,7 @@ import { Ref } from "@storm/kernel/Ref.ts"
 import { DateTime, Schema } from "effect"
 
 export const ItemKind = Schema.Literals(["assigned", "mention", "reply", "result", "due", "failed", "ask"])
+
 export type ItemKind = typeof ItemKind.Type
 
 export const Open = Schema.TaggedStruct("Open", {})
@@ -11,6 +12,7 @@ export const Snoozed = Schema.TaggedStruct("Snoozed", { until: Schema.DateTimeUt
 export const Done = Schema.TaggedStruct("Done", { at: Schema.DateTimeUtc })
 
 export const ItemState = Schema.Union([Open, Snoozed, Done]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type ItemState = typeof ItemState.Type
 
 export const Item = Schema.Struct({
@@ -24,9 +26,11 @@ export const Item = Schema.Struct({
   read: Schema.Boolean,
   state: ItemState
 })
+
 export type Item = typeof Item.Type
 
 export const Tab = Schema.Literals(["open", "snoozed", "done"])
+
 export type Tab = typeof Tab.Type
 
 export class InboxItemNotFound extends Schema.TaggedError<InboxItemNotFound, { readonly brand: unique symbol }>()(

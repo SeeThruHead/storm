@@ -13,6 +13,7 @@ export const UnsteadyTest = Schema.Struct({
   attempts: Schema.Finite,
   passed: Schema.Boolean
 })
+
 export type UnsteadyTest = typeof UnsteadyTest.Type
 
 export const UnsteadyList = Schema.fromJsonString(Schema.Array(UnsteadyTest))
@@ -78,6 +79,7 @@ const kept = (folder: string, suite: string, tests: ReadonlyArray<UnsteadyTest>)
 export const unsteadyTests = (unsteadiness: Unsteadiness, output: Output = terminal): Reporter => ({
   onTestRunEnd: (modules) => {
     const found = unsteady(unsteadiness.suite, testsIn(modules))
+
     if (found.length === 0) return
     kept(unsteadiness.folder ?? unsteadyFolder, unsteadiness.suite, found)
     const lines = [...unsteadyLines(found), ...(unsteadiness.inCi ? unsteadyAnnotations(found) : [])]

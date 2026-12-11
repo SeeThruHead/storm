@@ -96,6 +96,7 @@ describe("questions and secrets in the real composition", () => {
     () =>
       Effect.gen(function* () {
         const directory = yield* prepared
+
         const claude = yield* Recorded.reflecting(
           turnOf([
             init,
@@ -119,9 +120,11 @@ describe("questions and secrets in the real composition", () => {
           const answered = yield* firstOf(sessions.transcript(opened.id), "Answered")
           const results = yield* eventually(Ref.get(claude.results), (all) => all.length >= 1)
           const twice = yield* Effect.flip(sessions.answer(opened.id, question.id, "Rail", owner))
+
           const history = yield* sessions
             .transcriptBatches(opened.id)
             .pipe(Stream.runHead, Effect.timeout("10 seconds"))
+
           const firstBatch = Option.getOrElse(history, () => [])
 
           assert.deepStrictEqual([question.question, question.options], ["Rail or composer?", ["Rail", "Composer"]])
@@ -152,9 +155,11 @@ describe("questions and secrets in the real composition", () => {
         const directory = yield* prepared
         const value = "ghp_test-secret-not-real"
         const lines = yield* Queue.unbounded<string>()
+
         const capture = Logger.make((options) => {
           Queue.offerUnsafe(lines, Logger.formatSimple.log(options))
         })
+
         const claude = yield* Recorded.reflecting(
           turnOf([
             init,
@@ -163,6 +168,7 @@ describe("questions and secrets in the real composition", () => {
             done
           ])
         )
+
         const storm = serve(actions, Api.handlers.pipe(Layer.provide(Real.recorded(settings(directory), claude.layer))))
 
         yield* Effect.gen(function* () {
@@ -185,9 +191,11 @@ describe("questions and secrets in the real composition", () => {
         const file = `${directory}/data/secrets/storm-pm/gitea_token`
         const kept = yield* fs.readFileString(file)
         const info = yield* fs.stat(file)
+
         const facts = yield* Effect.flatMap(Effect.service(FactLog), (log) => log.after(start, 10_000)).pipe(
           Effect.provide(FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(`${directory}/data/facts.db`))))
         )
+
         const logged = yield* Queue.takeAll(lines)
 
         assert.strictEqual(kept, value)
@@ -267,6 +275,7 @@ const redelivered = (prompt: string) => prompt.includes("is being delivered agai
 
 const askThenHear: Recorded.TurnFor = (prompt) => {
   if (heardLate(prompt)) return [init, calling("tell_storm_window", { text: "Got your answer." }), done]
+
   if (redelivered(prompt)) return [init, saying("I already asked Shane; waiting on his answer."), done]
 
   return [init, calling("ask", { question: "Ship it today?", options: ["Yes", "No"] }), done]
@@ -298,6 +307,7 @@ describe("a late answer to an agent wired to Shane's window", () => {
           yield* firstOf(sessions.transcript(asked.session), "AskExpired")
           yield* sessions.answer(asked.session, asked.question, "Yes, today", owner)
           const answered = yield* firstOf(sessions.transcript(asked.session), "Answered")
+
           const results = yield* eventually(Ref.get(claude.results), (all) =>
             all.some((result) => result.tool === "tell_storm_window")
           )

@@ -8,6 +8,7 @@ export const InboxReading = Schema.Struct({
   group: Schema.NullOr(NodeName),
   selected: Schema.NullOr(InboxItemId)
 })
+
 export type InboxReading = typeof InboxReading.Type
 
 export const openTab: InboxReading = { tab: "open", group: null, selected: null }
@@ -35,6 +36,7 @@ export const moved = (reading: InboxReading, list: ReadonlyArray<Item>, by: numb
     0,
     list.findIndex((item) => item.id === current(reading, list)?.id)
   )
+
   const next = list[Math.min(list.length - 1, Math.max(0, at + by))]
 
   return next === undefined ? null : next.id
@@ -49,8 +51,11 @@ const minutesAgo = (now: DateTime.Utc, at: DateTime.Utc): number =>
 
 export const shortAgo = (now: DateTime.Utc, at: DateTime.Utc): string => {
   const minutes = minutesAgo(now, at)
+
   if (minutes < 1) return "now"
+
   if (minutes < 60) return `${minutes}m`
+
   if (minutes < 1440) return `${Math.floor(minutes / 60)}h`
 
   return `${Math.floor(minutes / 1440)}d`

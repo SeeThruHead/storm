@@ -69,6 +69,7 @@ describe("ClaudeTranscript", () => {
           Stream.runCollect,
           Effect.forkScoped
         )
+
         yield* Effect.sleep(ClaudeTranscript.pollEvery)
         yield* fs.writeFileString(`${folder}/${session}.jsonl`, `${lines.join("\n")}\n`)
         yield* Effect.sleep(ClaudeTranscript.pollEvery)

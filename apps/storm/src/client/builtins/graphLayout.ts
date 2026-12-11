@@ -132,6 +132,7 @@ const stackOn =
   (stacked: Stacked, name: NodeName): Stacked => {
     const entries = entriesIn(pulse.queues, name)
     const lines = linesOf(entries, stacked.bottom + nodeHeight)
+
     const node: Placed = {
       name,
       kind: graph.nodes[name]?._tag ?? "Group",
@@ -150,6 +151,7 @@ const stack = (graph: Definition, pulse: Pulse, column: Column): Stacked =>
 
 const sentAlong = (pulse: Pulse, edge: Edge): number => {
   const forward = pulse.sent[edgeKey(edge.from, edge.to, edge.kind)] ?? 0
+
   if (edge.kind !== "talks") return forward
 
   return forward + (pulse.sent[edgeKey(edge.to, edge.from, edge.kind)] ?? 0)
@@ -200,6 +202,7 @@ export const draw = (graph: Definition, pulse: Pulse): Drawing => {
   const columns = columnsOf(graph)
   const stacks = columns.map((column) => stack(graph, pulse, column))
   const nodes = stacks.flatMap((stacked) => stacked.placed)
+
   const edges = graph.edges.flatMap((edge) =>
     Option.toArray(
       Option.zipWith(centre(nodes, edge.from), centre(nodes, edge.to), (from, to) => ({
@@ -227,6 +230,7 @@ export const draw = (graph: Definition, pulse: Pulse): Drawing => {
 
 const joins = (edge: Drawn, pass: Pass): boolean => {
   if (edge.kind !== pass.along) return false
+
   if (edge.source === pass.from && edge.target === pass.to) return true
 
   return edge.kind === "talks" && edge.source === pass.to && edge.target === pass.from
@@ -236,6 +240,7 @@ const travelOf =
   (drawing: Drawing) =>
   (pass: Pass): ReadonlyArray<Travel> => {
     const edge = drawing.edges.find((drawn) => joins(drawn, pass))
+
     if (edge?.shown !== "always") return []
 
     const path = edge.source === pass.from ? edge.forward : edge.back

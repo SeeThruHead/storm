@@ -48,10 +48,12 @@ Then("the rail marks {string} as current", async ({ page }, label: string) => {
 
 Then("{string} has the same face in the chat as on the team strip", async ({ page }, who: string) => {
   const onStrip = page.getByRole("region", { name: "Agents" }).getByRole("img", { name: new RegExp(`^${who}, `) })
+
   const inChat = thread(page)
     .getByRole("article", { name: `Message from ${who}` })
     .last()
     .getByRole("img")
+
   await expect(onStrip).toHaveCount(1)
   await expect(inChat).toHaveAttribute("src", (await onStrip.getAttribute("src")) ?? "missing")
 })
@@ -110,9 +112,11 @@ Then("the secret request says the {string} is stored", async ({ page }, name: st
 
 Then("{string} is nowhere in the page", async ({ page }, value: string) => {
   const html = await page.content()
+
   const typed = await page
     .locator("input")
     .evaluateAll((inputs) => inputs.map((input) => (input instanceof HTMLInputElement ? input.value : "")))
+
   expect(html).not.toContain(value)
   expect(typed).not.toContain(value)
 })
@@ -147,8 +151,10 @@ Then("no message says {string}", async ({ page }, text: string) => {
 Then("nothing in the chat runs past its right edge", async ({ page }) => {
   const edge = await thread(page).evaluate((log) => {
     const right = log.getBoundingClientRect().right
+
     return Math.max(...Array.from(log.querySelectorAll("*"), (each) => each.getBoundingClientRect().right)) - right
   })
+
   expect(edge).toBeLessThanOrEqual(0)
 })
 
@@ -165,12 +171,14 @@ When("I open the image {string}", async ({ page }, caption: string) => {
 Then("a dialog shows {string} full size", async ({ page }, caption: string) => {
   const dialog = page.getByRole("dialog", { name: caption })
   await expect(dialog.getByRole("img", { name: caption })).toBeVisible()
+
   const sizes = await dialog.getByRole("img", { name: caption }).evaluate((image) => ({
     shown: image.getBoundingClientRect().width,
     inline: Math.max(
       ...Array.from(document.querySelectorAll(".chat-item img"), (each) => each.getBoundingClientRect().width)
     )
   }))
+
   expect(sizes.shown).toBeGreaterThan(sizes.inline)
 })
 

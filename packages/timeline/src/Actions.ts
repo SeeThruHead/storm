@@ -4,6 +4,7 @@ import { Counts } from "./Counts.ts"
 import { Fact, FactFilter, FactSeq } from "./Fact.ts"
 
 export const TimelineCursor = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("TimelineCursor"))
+
 export type TimelineCursor = typeof TimelineCursor.Type
 
 export const ListFacts = Action.query("ListFacts", {
@@ -31,6 +32,7 @@ export const Page = Schema.Struct({
   counts: Schema.optionalKey(Counts),
   countedTo: Schema.optionalKey(FactSeq)
 })
+
 export type Page = typeof Page.Type
 
 export const FactsPage = Action.query("FactsPage", {

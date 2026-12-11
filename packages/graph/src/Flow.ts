@@ -18,6 +18,7 @@ export const MessageSent = Schema.TaggedStruct("MessageSent", {
   id: Schema.optionalKey(MessageId),
   sender: Schema.optionalKey(Actor)
 })
+
 export type MessageSent = typeof MessageSent.Type
 
 export const ItemEnqueued = Schema.TaggedStruct("ItemEnqueued", {
@@ -35,6 +36,7 @@ export const ItemTaken = Schema.TaggedStruct("ItemTaken", {
   id: Schema.optionalKey(MessageId),
   until: Schema.optionalKey(Schema.DateTimeUtc)
 })
+
 export type ItemTaken = typeof ItemTaken.Type
 
 export const ItemReleased = Schema.TaggedStruct("ItemReleased", {
@@ -46,6 +48,7 @@ export const ItemReleased = Schema.TaggedStruct("ItemReleased", {
   id: MessageId,
   lapsed: Schema.optionalKey(Schema.DateTimeUtc)
 })
+
 export type ItemReleased = typeof ItemReleased.Type
 
 export const ItemRenewed = Schema.TaggedStruct("ItemRenewed", {
@@ -56,6 +59,7 @@ export const ItemRenewed = Schema.TaggedStruct("ItemRenewed", {
   id: MessageId,
   until: Schema.DateTimeUtc
 })
+
 export type ItemRenewed = typeof ItemRenewed.Type
 
 export const MachineChanged = Schema.TaggedStruct("MachineChanged", {
@@ -82,9 +86,11 @@ export const MessageDeadLettered = Schema.TaggedStruct("MessageDeadLettered", {
   text: Schema.NonEmptyString,
   attempts: Schema.Int
 })
+
 export type MessageDeadLettered = typeof MessageDeadLettered.Type
 
 export const MessageResent = Schema.TaggedStruct("MessageResent", { ...at, id: MessageId, to: NodeName })
+
 export type MessageResent = typeof MessageResent.Type
 
 export const LetterOpened = Schema.TaggedStruct("LetterOpened", { ...at, id: MessageId, node: NodeName })
@@ -114,6 +120,7 @@ export const EventMarked = Schema.TaggedStruct("EventMarked", {
   by: Actor,
   id: Schema.optionalKey(MarkId)
 })
+
 export type EventMarked = typeof EventMarked.Type
 
 export const Flow = Schema.Union([
@@ -133,6 +140,7 @@ export const Flow = Schema.Union([
   EventMarked,
   MessageUndelivered
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type Flow = typeof Flow.Type
 
 export const flowKind = FactKind.make("graph.flow")

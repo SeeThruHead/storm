@@ -13,7 +13,9 @@ const NoOptions = Schema.Struct({})
 
 const terminalCount = (count: number): string => {
   if (count === 0) return ""
+
   if (count === 1) return "1 terminal"
+
   return `${count} terminals`
 }
 
@@ -24,6 +26,7 @@ export const Strip = define({
   view: Effect.fn("Strip")(
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
+
       return {
         cards: sdk.live.select(cards),
         picked: sdk.live.select((state) => state.viewer.agent),

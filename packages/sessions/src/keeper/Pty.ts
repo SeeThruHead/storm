@@ -2,6 +2,7 @@ import { type Cause, Effect, Queue, Schedule, Schema, type Scope, Stream } from 
 import type { TerminalSize } from "../Terminal.ts"
 
 export const Command = Schema.NonEmptyArray(Schema.NonEmptyString)
+
 export type Command = typeof Command.Type
 
 export class PtySpawnFailed extends Schema.TaggedError<PtySpawnFailed, { readonly brand: unique symbol }>()(

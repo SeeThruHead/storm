@@ -18,6 +18,7 @@ describe("packageSuite", () => {
       { name: "lint", include: ["*.test.ts"], covered: ["*.ts"], uncovered: ["fixtures/**"] },
       {}
     )
+
     const coverage = lint.test?.coverage
 
     expect(lint.test?.include).toEqual(["*.test.ts"])

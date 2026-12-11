@@ -96,6 +96,7 @@ describe("an action sent with a key", () => {
       const fromStranger = yield* Effect.flip(
         said({ key }, counted(runs, "hello")).pipe(Effect.provideService(CurrentActor, stranger))
       )
+
       const forAnother = yield* Effect.flip(keyed(Shout)({ key }, counted(runs, "HELLO")))
 
       assert.isTrue(Schema.is(KeyReused)(fromStranger))
@@ -145,6 +146,7 @@ describe("an action sent with a key", () => {
     ({ picks }) =>
       Effect.gen(function* () {
         const runs = yield* Ref.make(HashMap.empty<ActionKey, number>())
+
         const ranFor = (picked: ActionKey) =>
           Effect.yieldNow.pipe(
             Effect.andThen(
@@ -155,6 +157,7 @@ describe("an action sent with a key", () => {
               })
             )
           )
+
         const sent = picks.map((pick) => keys[pick] ?? key)
 
         const answers = yield* Effect.forEach(sent, (picked) => said({ key: picked }, ranFor(picked)), {

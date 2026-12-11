@@ -69,8 +69,11 @@ const rewrites: Readonly<Record<string, (field: Dependencies) => Dependencies>> 
 
 const rewriteField = (key: string, value: unknown): unknown => {
   const rewrite = rewrites[key]
+
   if (rewrite === undefined) return value
+
   if (!isDependencies(value)) return value
+
   return rewrite(value)
 }
 

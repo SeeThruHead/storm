@@ -14,7 +14,9 @@ const NoOptions = Schema.Struct({})
 
 const rollState = (entry: Entry) => {
   if (entry.unreachable > 0) return "unreachable" as const
+
   if (entry.running > 0) return "working" as const
+
   return "asleep" as const
 }
 
@@ -30,6 +32,7 @@ export const Sidebar = define({
   view: Effect.fn("Sidebar")(
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
+
       return {
         entries: sdk.live.select(entries),
         current: sdk.live.select((state) => Option.getOrNull(Option.map(currentSlice(state), (slice) => slice.node))),

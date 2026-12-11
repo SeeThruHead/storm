@@ -56,6 +56,7 @@ const faultedRequest =
   (text: string): ReadonlyArray<Faulted> =>
     Option.toArray(Schema.decodeOption(WireLine)(text)).flatMap(({ _tag, tag = "", id = "" }) => {
       const fault = faults.get(tag)
+
       return _tag === "Request" && fault !== undefined ? [{ text, tag, id, fault }] : []
     })
 
@@ -95,6 +96,7 @@ const lineOf = (said: Said): string =>
 
 const placeOf = (message: ConsoleMessage): string => {
   const { url, lineNumber } = message.location()
+
   return url === "" ? "" : ` (${url}:${lineNumber})`
 }
 
@@ -128,6 +130,7 @@ const loggedInto = new WeakMap<BrowserContext, StormOfItsOwn>()
 
 const onlyStormOfItsOwn = (context: BrowserContext, which: StormOfItsOwn, testInfo: TestInfo): void => {
   const first = loggedInto.get(context)
+
   if (first !== undefined) throw secondStormRefused(readFileSync(testInfo.file, "utf8"), testInfo.line, first, which)
   loggedInto.set(context, which)
 }
@@ -140,7 +143,9 @@ const freePort = async (): Promise<number> => {
   const address = server.address()
   server.close()
   await once(server, "close")
+
   if (address === null || typeof address === "string") throw new Error("the OS gave no port")
+
   return address.port
 }
 
@@ -158,9 +163,11 @@ const serverOutputKept = async (testInfo: TestInfo, storm: Stoppable): Promise<v
 
 const spansKept = async (testInfo: TestInfo, storm: Stoppable, request: APIRequestContext): Promise<void> => {
   if (!attemptFailed(testInfo)) return
+
   const spans = await spansText(request, storm.url, ownerTokenIn(storm.data)).catch(
     (error: unknown) => `the spans could not be read: ${String(error)}`
   )
+
   await writeFile(testInfo.outputPath("spans.json"), `${spans}\n`)
 }
 
@@ -177,6 +184,7 @@ const stoppedWithSamples = async (
   await storm.stop()
   await serverOutputKept(testInfo, storm)
   await request.dispose()
+
   if (!saved) throw new Error(`the timings of ${name} could not be read`)
 }
 
@@ -206,12 +214,14 @@ const ofItsOwn = async <S extends Stoppable>(
   await context.route(isOriginOf(baseURL), (route) => {
     const refusal = sharedStormRefused($bddContext.step.title, storm.which, route.request().url())
     refused.add(refusal)
+
     return route.fulfill({ status: 409, contentType: "text/plain", body: refusal.message })
   })
   await use(started)
   await pagesClosed(context)
   await stoppedWithSamples(started, request, judged, testInfo)
   const [first] = refused
+
   if (first !== undefined) throw first
 }
 
@@ -321,8 +331,10 @@ export const test = base.extend<{
     const lineDown = new Set<"down">()
     const faults = new Map<string, Fault>()
     const held = Promise.withResolvers<void>()
+
     const closeAll = () =>
       Promise.all([...open].map((socket) => socket.close({ code: 1006, reason: "the line was cut" })))
+
     await page.routeWebSocket(/\/rpc\/ws$/, async (socket) => {
       if (lineDown.has("down")) return socket.close({ code: 1006, reason: "the line is down" })
       const server = socket.connectToServer()
@@ -334,16 +346,22 @@ export const test = base.extend<{
         faulted.forEach(({ tag }) => faults.delete(tag))
         faulted.filter(({ fault }) => fault !== "refused").forEach(({ id, fault }) => awaited.set(String(id), fault))
         const refused = faulted.filter(({ fault }) => fault === "refused")
+
         if (refused.length === 0) return server.send(message)
         const forwarded = textLinesOf(message).filter((text) => !refused.some((each) => each.text === text))
+
         if (forwarded.length > 0) server.send(forwarded.map((text) => `${text}\n`).join(""))
+
         return refused.forEach(({ id }) => socket.send(refusalOf(id)))
       })
       server.onMessage((message) => {
         const fault = faultAnswered(message, awaited)
+
         if (fault === undefined) return socket.send(message)
         awaited.clear()
+
         if (fault === "held") return held.resolve()
+
         return socket.close({ code: 1006, reason: "the answer was lost" })
       })
     })

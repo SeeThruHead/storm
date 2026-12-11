@@ -2,9 +2,11 @@ import { EntryId, MachineName, MessageId, NodeName, SessionId } from "@storm/ker
 import { Schema } from "effect"
 
 export const Harness = Schema.Literals(["claude", "codex", "pi"])
+
 export type Harness = typeof Harness.Type
 
 export const AgentState = Schema.Literals(["starting", "working", "churning", "asleep", "unreachable"])
+
 export type AgentState = typeof AgentState.Type
 
 export const Status = Schema.Struct({
@@ -14,6 +16,7 @@ export const Status = Schema.Struct({
   since: Schema.DateTimeUtc,
   session: Schema.optionalKey(SessionId)
 })
+
 export type Status = typeof Status.Type
 
 export const SessionSummary = Schema.Struct({
@@ -27,12 +30,14 @@ export const SessionSummary = Schema.Struct({
   outcome: Schema.String,
   turns: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 })
+
 export type SessionSummary = typeof SessionSummary.Type
 
 const entry = { id: EntryId, at: Schema.DateTimeUtc }
 
 export const UserTurn = Schema.TaggedStruct("UserTurn", { ...entry, text: Schema.NonEmptyString })
 export const AgentTurn = Schema.TaggedStruct("AgentTurn", { ...entry, text: Schema.NonEmptyString })
+
 export const ToolCall = Schema.TaggedStruct("ToolCall", {
   ...entry,
   tool: Schema.NonEmptyString,
@@ -45,18 +50,21 @@ export const Question = Schema.TaggedStruct("Question", {
   question: Schema.NonEmptyString,
   options: Schema.Array(Schema.NonEmptyString)
 })
+
 export const Answered = Schema.TaggedStruct("Answered", {
   ...entry,
   question: EntryId,
   answer: Schema.NonEmptyString,
   letter: Schema.optionalKey(MessageId)
 })
+
 export const SecretAsked = Schema.TaggedStruct("SecretAsked", {
   ...entry,
   name: Schema.NonEmptyString,
   reason: Schema.NonEmptyString,
   path: Schema.NonEmptyString
 })
+
 export const SecretStored = Schema.TaggedStruct("SecretStored", { ...entry, request: EntryId })
 export const AskExpired = Schema.TaggedStruct("AskExpired", { ...entry, ask: EntryId })
 
@@ -77,6 +85,7 @@ export const TranscriptEntry = Schema.Union([
   Image,
   AskExpired
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type TranscriptEntry = typeof TranscriptEntry.Type
 
 export class AgentNotFound extends Schema.TaggedError<AgentNotFound, { readonly brand: unique symbol }>()(
@@ -112,7 +121,9 @@ export class NotWiredToWindow extends Schema.TaggedError<NotWiredToWindow, { rea
 ) {}
 
 export const AnswerRefused = Schema.Union([SessionNotFound, NoSuchQuestion, AlreadyAnswered, NotWiredToWindow])
+
 export type AnswerRefused = typeof AnswerRefused.Type
 
 export const SecretRefused = Schema.Union([SessionNotFound, NoSuchRequest, AlreadyAnswered, NotWiredToWindow])
+
 export type SecretRefused = typeof SecretRefused.Type

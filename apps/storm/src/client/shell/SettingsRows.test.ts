@@ -20,7 +20,9 @@ describe("SettingsRows", () => {
         const after = next.rules[index]
         assert.deepStrictEqual(after?.place.strip, rule.place.strip)
         assert.deepStrictEqual(after?.when, rule.when)
+
         if (index === at) assert.strictEqual(after?.place.sidebar?.as, as)
+
         if (index !== at) assert.deepStrictEqual(after?.place.sidebar, rule.place.sidebar)
       })
     }

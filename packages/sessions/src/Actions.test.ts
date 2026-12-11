@@ -35,22 +35,27 @@ layer(served)("Sessions over HTTP", (it) => {
       const sessions = yield* client(SessionsActions)
       const past = yield* sessions.ListSessions({ agent: NodeName.make("storm-pm") })
       const session = past[0]?.id ?? (yield* Effect.die("no sessions"))
+
       const seeded = yield* sessions.WatchTranscript({ session }).pipe(
         Stream.takeUntil((entry) => TranscriptEntry.isAnyOf(["SecretAsked"])(entry)),
         Stream.runCollect
       )
+
       const question =
         Array.from(seeded).find((entry) => TranscriptEntry.isAnyOf(["Question"])(entry))?.id ??
         (yield* Effect.die("no question"))
+
       const request =
         Array.from(seeded).find((entry) => TranscriptEntry.isAnyOf(["SecretAsked"])(entry))?.id ??
         (yield* Effect.die("no ask"))
+
       const answer = {
         session,
         question,
         answer: "The composer",
         key: ActionKey.make("019ad3a0-0000-7000-8000-0000000000c1")
       }
+
       const secret = {
         session,
         request,
@@ -60,6 +65,7 @@ layer(served)("Sessions over HTTP", (it) => {
 
       yield* Effect.all([sessions.AnswerQuestion(answer), sessions.AnswerQuestion(answer)])
       yield* Effect.all([sessions.StoreSecret(secret), sessions.StoreSecret(secret)])
+
       const after = yield* sessions.WatchTranscript({ session }).pipe(
         Stream.takeUntil((entry) => TranscriptEntry.isAnyOf(["SecretStored"])(entry)),
         Stream.runCollect

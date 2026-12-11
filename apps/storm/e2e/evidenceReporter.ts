@@ -12,6 +12,7 @@ export default class EvidenceReporter implements Reporter {
       startedAt: result.startTime.toISOString(),
       keep: 10
     })
+
     if (kept === undefined) return
     process.stdout.write(`\nA journey attempt failed. Its traces, console and server logs are kept in ${kept}\n`)
   }

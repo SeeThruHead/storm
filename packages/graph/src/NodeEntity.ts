@@ -25,6 +25,7 @@ export const layer = GraphNode.toLayer(
     const context = network.contextFor(name)
     const node = yield* context.node
     const queue = isQueue(node)
+
     const behaviour = queue
       ? queueing(network, name)
       : Option.match(node, { onNone: () => quiet, onSome: (found) => kinds.of(found._tag) })
@@ -49,7 +50,9 @@ export const layer = GraphNode.toLayer(
     const deliver = Effect.fn("GraphNode.deliver")(function* (message: Message) {
       yield* Effect.annotateCurrentSpan({ "storm.node": name, "storm.message": message.id })
       const attempts = yield* network.attempt(message)
+
       if (attempts > maxAttempts) return yield* parked(message, attempts - 1)
+
       if (attempts === 1) yield* opened(message)
       yield* behaviour.receive(context, message)
       yield* network.settle(message)

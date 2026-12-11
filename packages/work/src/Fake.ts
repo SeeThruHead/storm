@@ -388,6 +388,7 @@ const commentOf = Effect.fnUntraced(function* (
 ): Effect.fn.Return<ReadonlyArray<Comment>, never, SecureRandom.SecureRandom> {
   const id = yield* generateId(CommentId)
   const now = yield* DateTime.now
+
   const comment: Comment = {
     id,
     ticket,
@@ -397,6 +398,7 @@ const commentOf = Effect.fnUntraced(function* (
     reactions: (fixture.reactions ?? []).map(([emoji, count]) => ({ emoji, count })),
     ...Option.match(replyTo, { onNone: () => ({}), onSome: (parent) => ({ replyTo: parent }) })
   }
+
   const replies = yield* Effect.forEach(fixture.replies ?? [], (reply) => commentOf(ticket, reply, Option.some(id)))
 
   return [comment, ...replies.flat()]
@@ -418,17 +420,22 @@ export const layer = Layer.effect(
         )
       )
     ).pipe(Effect.orDie)
+
     const known = built.map(({ board }) => board)
+
     const fixtureComments = yield* Effect.forEach(Object.entries(comments), ([key, list]) =>
       Effect.forEach(list, (fixture) => commentOf(TicketKey.make(key), fixture, Option.none()))
     )
+
     const savedViews: ReadonlyArray<SavedView> = yield* Effect.forEach(views, ([name, shared, filter]) =>
       Effect.map(generateId(SavedViewId), (id) => ({ id, name, shared, filter }))
     )
+
     const state = yield* SubscriptionRef.make<State>({
       tickets: built.flatMap(({ tickets }) => tickets),
       comments: fixtureComments.flat(2)
     })
+
     const random = yield* SecureRandom.SecureRandom
 
     const findBoard = (board: BoardId) =>
@@ -456,10 +463,12 @@ export const layer = Layer.effect(
 
     const tickets = Effect.fn("Work.tickets")(function* (board: BoardId, view: Option.Option<SavedViewIdType>) {
       yield* findBoard(board)
+
       const filter = yield* Option.match(view, {
         onNone: () => Effect.succeed<Filter>(Filter.cases.Everything.make({})),
         onSome: (id) => Effect.map(findView(id), (found) => found.filter)
       })
+
       const current = yield* SubscriptionRef.get(state)
 
       return applyFilter(filter, onBoard(board, current))
@@ -493,9 +502,11 @@ export const layer = Layer.effect(
       replyTo: Option.Option<CommentIdType>
     ) {
       yield* findTicket(key)
+
       const added = yield* commentOf(key, { from: viewer, ago: 0, text }, replyTo).pipe(
         Effect.provideService(SecureRandom.SecureRandom, random)
       )
+
       yield* SubscriptionRef.update(state, (current) => ({ ...current, comments: [...current.comments, ...added] }))
 
       return added[0] ?? (yield* Effect.die("a new comment is always made"))

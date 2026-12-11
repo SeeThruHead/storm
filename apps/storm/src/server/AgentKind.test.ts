@@ -235,6 +235,7 @@ describe("the agent node kind", () => {
 
         yield* sendToWorker("Is step 2 done?")
         yield* until(Ref.get(seen), (messages) => messages.length > 0)
+
         return yield* until(
           Ref.get(history),
           (all) =>
@@ -286,6 +287,7 @@ describe("the agent node kind", () => {
       }).pipe(Effect.provide(storm(heldKinds(whileHeld), MailboxRepo.sqlite(cluster), facts)))
 
       const heard = yield* Ref.get(whileHeld)
+
       const answers = yield* until(Ref.get(afterStart), (messages) => messages.length >= 2).pipe(
         Effect.provide(storm(kinds(afterStart, claude.layer), MailboxRepo.sqlite(cluster), facts))
       )
@@ -305,6 +307,7 @@ describe("the agent node kind", () => {
 
       const decisions = yield* Effect.gen(function* () {
         yield* sendToWorker("Should the holder poll?")
+
         return yield* until(decided, (found) => found.length > 0)
       }).pipe(Effect.provide(inMemory(kinds(seen, claude.layer))))
 

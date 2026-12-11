@@ -56,6 +56,7 @@ describe("promptKeys", () => {
       },
       turn(3, "alpha-window: Asked after the restart")
     ] satisfies ReadonlyArray<TranscriptEntry>
+
     const transcript = { agent: NodeName.make("alpha-lead"), session: null, entries: joined }
     const state = { ...initialState, graph, mapping, processes, transcript, messagesLoaded: true }
 
@@ -73,6 +74,7 @@ describe("promptKeys", () => {
       session: null,
       entries: [turn(1, "alpha-window: Not this chat")]
     }
+
     const state = { ...initialState, graph, mapping, processes, transcript, messagesLoaded: true }
 
     expect(promptKeys(state)).toStrictEqual([])

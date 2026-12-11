@@ -19,6 +19,7 @@ const Ledger = Schema.Struct({
   sessions: Schema.Record(NodeName, ClaudeSessionId),
   letters: Schema.Record(NodeName, LetterId)
 })
+
 type Ledger = typeof Ledger.Type
 
 const decodeSession = Schema.decodeUnknownOption(Schema.toCodecJson(SessionStarted))
@@ -40,6 +41,7 @@ const withLetter = (ledger: Ledger, fact: StoredFact): Ledger =>
 
 const step = (ledger: Ledger, fact: StoredFact): Ledger => {
   if (fact.kind === sessionStarted) return withSession(ledger, fact)
+
   if (fact.kind === letterBegun) return withLetter(ledger, fact)
 
   return ledger
@@ -69,6 +71,7 @@ export const layer = Layer.effect(
 
     const recordSession = Effect.fn("FactLedger.recordSession")(function* (agent: NodeName, session: ClaudeSessionId) {
       const ledger = yield* read
+
       if (ledger.sessions[agent] === session) return
 
       const data = yield* encodeSession({ agent, session }).pipe(Effect.orDie)
@@ -91,9 +94,11 @@ export const layer = Layer.effect(
 )
 
 export const Started = Schema.Struct({ agent: NodeName, claude: ClaudeSessionId, at: Schema.DateTimeUtc })
+
 export type Started = typeof Started.Type
 
 const StartedSessions = Schema.Record(SessionId, Started)
+
 type StartedSessions = typeof StartedSessions.Type
 
 const readSessionId = Schema.decodeUnknownOption(SessionId)
@@ -117,9 +122,11 @@ const conversationOpened = FactKind.make("agent.conversation-opened")
 const ConversationOpened = Schema.Struct({ agent: NodeName, conversation: SessionId })
 
 export const Conversation = Schema.Struct({ agent: NodeName, id: SessionId, at: Schema.DateTimeUtc })
+
 export type Conversation = typeof Conversation.Type
 
 const Conversations = Schema.Record(NodeName, Conversation)
+
 type Conversations = typeof Conversations.Type
 
 const decodeConversation = Schema.decodeUnknownOption(Schema.toCodecJson(ConversationOpened))
@@ -143,6 +150,7 @@ export const openConversation = Effect.fn("FactLedger.openConversation")(functio
   const log = yield* FactLog
   const known = yield* log.state(conversations).pipe(Effect.orDie)
   const existing = known[agent]
+
   if (existing !== undefined) return existing
 
   const conversation = yield* generateId(SessionId)

@@ -7,12 +7,15 @@ import type { Status } from "@storm/sessions/Session.ts"
 import { Result, Schema, Struct } from "effect"
 
 export const EditorForm = Schema.Literals(["none", "add", "connect"])
+
 export type EditorForm = typeof EditorForm.Type
 
 export const Undo = Schema.Struct({ label: Schema.String, edits: Schema.NonEmptyArray(Edit) })
+
 export type Undo = typeof Undo.Type
 
 export const Asking = Schema.Struct({ node: NodeName, reasons: Schema.Array(Schema.String) })
+
 export type Asking = typeof Asking.Type
 
 export const Editor = Schema.Struct({
@@ -22,6 +25,7 @@ export const Editor = Schema.Struct({
   notice: Schema.String,
   undo: Schema.Array(Undo)
 })
+
 export type Editor = typeof Editor.Type
 
 export const idle: Editor = { selected: null, form: "none", asking: null, notice: "", undo: [] }
@@ -66,6 +70,7 @@ export const groups = (graph: Definition): ReadonlyArray<{ readonly name: NodeNa
 
 export const moved = (list: ReadonlyArray<Listed>, selected: NodeName | null, by: -1 | 1): NodeName | null => {
   const at = list.findIndex((one) => one.name === selected)
+
   if (at === -1) return list[0]?.name ?? null
 
   return list[Math.min(Math.max(at + by, 0), list.length - 1)]?.name ?? selected
@@ -114,13 +119,16 @@ const nodeFor = (kind: string, fields: Fields): Result.Result<Node, string> => {
       ...optional(fields, "brief"),
       ...optional(fields, "workdir")
     }
+
     return Result.mapError(
       Result.map(agentForm(form), (agent) => Agent.make(agent)),
       failure("agent")
     )
   }
+
   if (kind === "Queue") {
     const form = { ...placedIn(fields), display: named(fields) }
+
     return Result.mapError(
       Result.map(queueForm(form), (queue) => Queue.make(queue)),
       failure("queue")
@@ -163,9 +171,12 @@ export const fieldsOf = (node: Node): ReadonlyArray<Field> => {
       field("brief", "Brief", node.brief),
       field("workdir", "Folder", node.workdir)
     ]
+
   if (Node.isAnyOf(["Group"])(node))
     return [field("display", "Name", node.display), field("process", "Process", node.process)]
+
   if (Node.isAnyOf(["Window", "Terminal"])(node)) return []
+
   if (Node.isAnyOf(["Pool"])(node)) return [field("role", "Role", node.role)]
 
   return [field("display", "Name", node.display)]
@@ -174,6 +185,7 @@ export const fieldsOf = (node: Node): ReadonlyArray<Field> => {
 const changedFrom = (node: Node, encoded: object, fields: Fields): object => {
   const keys = fieldsOf(node).map((one) => one.key)
   const kept = Object.fromEntries(Object.entries(encoded).filter(([key]) => !keys.includes(key)))
+
   const filled = Object.fromEntries(
     keys.flatMap((key) => (given(fields, key) === "" ? [] : [[key, given(fields, key)]]))
   )

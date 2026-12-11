@@ -20,7 +20,9 @@ const progressedSince = (progress: Progress, holder: NodeName, since: DateTime.U
 
 export const verdict = (leased: Leased, progress: Progress, now: DateTime.Utc): Verdict => {
   if (DateTime.isLessThan(now, halfway(leased.term))) return "wait"
+
   if (progressedSince(progress, leased.holder, leased.term.since)) return "renew"
+
   if (DateTime.isGreaterThanOrEqualTo(now, leased.term.until)) return "lapse"
 
   return "wait"

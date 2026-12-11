@@ -53,9 +53,11 @@ layer(serve(Pings, handlers).pipe(Layer.provide(debugLogs), Layer.provideMerge(h
     served.effect("a socket's opening and its close code and reason are logged with who held it", () =>
       Effect.gen(function* () {
         const heard = yield* Heard
+
         const url = yield* HttpServer.addressFormattedWith((address) =>
           Effect.succeed(`${address.replace("http", "ws")}${Server.socketPath}`)
         )
+
         const socket = yield* opened(url, "tester-token")
         socket.close(4000, "the page went away")
 

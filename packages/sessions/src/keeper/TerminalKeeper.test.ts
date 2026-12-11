@@ -93,6 +93,7 @@ const withRestarts = <A, E>(
     Effect.scoped,
     Effect.provide(BunServices.layer)
   )
+
 const contains = (haystack: Uint8Array, needle: Uint8Array) => Buffer.from(haystack).includes(Buffer.from(needle))
 
 const bytesOf = (chunk: TerminalChunk) => (TerminalChunk.isAnyOf(["Exited"])(chunk) ? new Uint8Array(0) : chunk.bytes)
@@ -164,6 +165,7 @@ describe("TerminalKeeper", () => {
 
         yield* type(terminal.id, String.raw`printf 'BEGIN\001\002\377\tEND\n'`)
         const seen = yield* attachUntil(terminal.id, "END\r\n")
+
         const expected = Bytes.concat([
           encoder.encode("BEGIN"),
           Uint8Array.of(1, 2, 0xff, 9),
@@ -232,6 +234,7 @@ describe("TerminalKeeper", () => {
           return [numberAfter("PID", seen), numberAfter("BG", seen)]
         })
       )
+
       const alive = yield* Effect.forEach(pids, isAlive)
 
       assert.isTrue(pids.every(Number.isInteger))
@@ -359,6 +362,7 @@ describe("TerminalKeeper", () => {
           "-c",
           "trap '' HUP; (for tick in 1 2 3; do sleep 0.6; echo tick$tick; done) & exit 0"
         ])
+
         const terminals = yield* Terminals
         const chunks = yield* collect(terminals.attach(terminal.id))
 
@@ -431,6 +435,7 @@ describe("TerminalKeeper", () => {
               return terminal
             })
           )
+
           const after = yield* keeper(
             Effect.gen(function* () {
               const restored = yield* TerminalKeeper.restore(directory)
@@ -480,11 +485,13 @@ describe("TerminalKeeper", () => {
         yield* fs.writeFileString(marker, "")
         const program = yield* keeper(startIn(directory, ["sh", "-c", "test -e marker && exec sleep 600"]))
         yield* fs.remove(marker)
+
         const shown = yield* keeper(
           TerminalKeeper.restore(directory).pipe(
             Effect.andThen(Terminals.use((terminals) => collect(terminals.attach(program.id))))
           )
         )
+
         const retried = yield* keeper(TerminalKeeper.restore(directory))
 
         assert.deepStrictEqual(shown.at(-1), { _tag: "Exited", code: 1 })
@@ -499,6 +506,7 @@ describe("TerminalKeeper", () => {
         const fs = yield* FileSystem.FileSystem
         const moved = `${directory}/moved`
         yield* fs.makeDirectory(moved)
+
         const before = yield* keeper(
           Effect.gen(function* () {
             const terminal = yield* startIn(directory, undefined)
@@ -512,6 +520,7 @@ describe("TerminalKeeper", () => {
             return terminal
           })
         )
+
         const after = yield* keeper(
           Effect.gen(function* () {
             yield* TerminalKeeper.restore(directory)
@@ -605,6 +614,7 @@ const failingTheMiddle = Effect.fnUntraced(function* (terminal: TerminalId) {
   const terminals = yield* Terminals
   const tries = yield* Ref.make(0)
   const faults = [landedThenDropped(terminals, terminal), droppedBefore]
+
   const write = (bytes: Uint8Array, order: InputOrder) =>
     order.seq === 1
       ? Effect.flatMap(
@@ -621,6 +631,7 @@ const countingWrites = Effect.fnUntraced(function* (terminal: TerminalId) {
   const writes = yield* Ref.make(0)
   const inFlight = yield* Ref.make(0)
   const most = yield* Ref.make(0)
+
   const write = Effect.fnUntraced(function* (bytes: Uint8Array, order: InputOrder) {
     const now = yield* Ref.updateAndGet(inFlight, (n) => n + 1)
     yield* Ref.update(most, (seen) => Math.max(seen, now))
@@ -676,8 +687,10 @@ describe("typing into a terminal in order", () => {
         const terminals = yield* Terminals
         const terminal = yield* run(echoesOneLine)
         const writer = yield* generateId(InputWriter).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+
         const chunk = (text: string, seq: number) =>
           terminals.writeInOrder(terminal.id, encoder.encode(text), { writer, seq: InputSeq.make(seq) })
+
         yield* chunk("ab", 0)
         yield* chunk("ab", 0)
         const gap = yield* Effect.flip(chunk("zz", 2))

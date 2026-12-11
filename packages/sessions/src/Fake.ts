@@ -337,6 +337,7 @@ const sketchSvg = [
 ].join("")
 
 const chatSketch = `data:image/svg+xml,${encodeURIComponent(sketchSvg)}`
+
 const planDigest =
   "sha512:124b88dd0ea755e1e39ce9f401b36354f1ab3893a7fa67c19f78afc2f000cda8c4c454798d0627228e3ac128ed7b585c99d76920657273487734d060d0793b8e"
 
@@ -353,7 +354,9 @@ const settles =
   (ask: EntryIdType) =>
   (entry: TranscriptEntry): boolean => {
     if (TranscriptEntry.isAnyOf(["Answered"])(entry)) return entry.question === ask
+
     if (TranscriptEntry.isAnyOf(["SecretStored"])(entry)) return entry.request === ask
+
     return false
   }
 
@@ -370,6 +373,7 @@ const sessionOf = Effect.fnUntraced(function* (
   const id = yield* generateId(SessionId)
   const now = yield* DateTime.now
   const startedAt = DateTime.subtract(now, { minutes: ago })
+
   const summary = yield* Schema.decodeUnknownEffect(SessionSummary)({
     id,
     agent,
@@ -381,9 +385,11 @@ const sessionOf = Effect.fnUntraced(function* (
     outcome,
     turns
   }).pipe(Effect.orDie)
+
   const asked = yield* entryOf((entry) =>
     TranscriptEntry.cases.UserTurn.make({ id: entry, at: startedAt, text: prompt })
   )
+
   const answered = yield* entryOf((entry) =>
     TranscriptEntry.cases.AgentTurn.make({ id: entry, at: startedAt, text: outcome })
   )
@@ -425,11 +431,14 @@ export class Letters extends Context.Service<
 export const layer = Layer.effectContext(
   Effect.gen(function* () {
     const random = yield* SecureRandom.SecureRandom
+
     const built = yield* Effect.forEach(Object.entries(rows), ([agent, list]) =>
       Effect.forEach(list, (row) => sessionOf(agent, row))
     ).pipe(Effect.map((all) => all.flat()))
+
     const current = (agent: string): SessionIdType | undefined =>
       built.find((session) => session.summary.agent === agent)?.summary.id
+
     const linked = (status: Status): Status =>
       Option.match(Option.fromNullishOr(current(status.agent)), {
         onNone: () => status,
@@ -442,12 +451,15 @@ export const layer = Layer.effectContext(
       ),
       ([agent, base, step]) => Effect.map(statusOf(agent, base, step), linked)
     )
+
     const statuses = yield* SubscriptionRef.make<Readonly<Record<string, Status>>>(
       Object.fromEntries(startedNow.map((status) => [status.agent, status]))
     )
+
     const transcripts = yield* SubscriptionRef.make<Readonly<Record<string, ReadonlyArray<TranscriptEntry>>>>(
       Object.fromEntries(built.map(({ summary, transcript }) => [summary.id, transcript]))
     )
+
     const note = (session: SessionIdType, build: Building) =>
       Effect.flatMap(Effect.provideService(entryOf(build), SecureRandom.SecureRandom, random), (entry) =>
         SubscriptionRef.update(transcripts, (all) => ({ ...all, [session]: [...(all[session] ?? []), entry] }))
@@ -489,6 +501,7 @@ export const layer = Layer.effectContext(
         .filter(({ summary }) => summary.agent === agent)
         .toSorted((left, right) => right.summary.startedAt.epochMilliseconds - left.summary.startedAt.epochMilliseconds)
         .at(0)?.summary.id
+
     const newest = newestOf("storm-pm")
     const asked = yield* DateTime.now
     yield* Effect.forEach(newest === undefined ? [] : [newest], (session) =>
@@ -545,6 +558,7 @@ export const layer = Layer.effectContext(
       text: string
     ) {
       const entries = yield* known(session)
+
       if (!entries.some((entry) => TranscriptEntry.isAnyOf(["Question"])(entry) && entry.id === question)) {
         return yield* new NoSuchQuestion({
           session,
@@ -552,15 +566,18 @@ export const layer = Layer.effectContext(
           message: `There is no question ${question} in ${session}.`
         })
       }
+
       if (settled(entries, question)) {
         return yield* new AlreadyAnswered({ session, entry: question, message: `${question} is already answered.` })
       }
+
       const at = yield* DateTime.now
       yield* note(session, (id) => TranscriptEntry.cases.Answered.make({ id, at, question, answer: text }))
     })
 
     const storeSecret = Effect.fn("Sessions.storeSecret")(function* (session: SessionIdType, request: EntryIdType) {
       const entries = yield* known(session)
+
       if (!entries.some((entry) => TranscriptEntry.isAnyOf(["SecretAsked"])(entry) && entry.id === request)) {
         return yield* new NoSuchRequest({
           session,
@@ -568,12 +585,15 @@ export const layer = Layer.effectContext(
           message: `There is no secret request ${request} in ${session}.`
         })
       }
+
       if (settled(entries, request)) {
         return yield* new AlreadyAnswered({ session, entry: request, message: `${request} is already stored.` })
       }
+
       const at = yield* DateTime.now
       yield* note(session, (id) => TranscriptEntry.cases.SecretStored.make({ id, at, request }))
     })
+
     const heard = (agent: NodeNameType, text: string) =>
       Option.match(Option.fromNullishOr(newestOf(agent)), {
         onNone: () => Effect.void,
@@ -582,6 +602,7 @@ export const layer = Layer.effectContext(
             note(session, (id) => TranscriptEntry.cases.UserTurn.make({ id, at, text }))
           )
       })
+
     const told = (agent: NodeNameType, to: NodeNameType, text: string, message: MessageIdType) =>
       Option.match(Option.fromNullishOr(newestOf(agent)), {
         onNone: () => Effect.void,
@@ -598,6 +619,7 @@ export const layer = Layer.effectContext(
             )
           )
       })
+
     const sessions = Sessions.of({
       agents: Effect.map(SubscriptionRef.get(statuses), (all) => Object.values(all)),
       statuses: SubscriptionRef.changes(statuses).pipe(changedStatuses),
@@ -632,6 +654,7 @@ export const layer = Layer.effectContext(
       answer,
       storeSecret: (session, request) => storeSecret(session, request)
     })
+
     return Context.make(Sessions, sessions).pipe(Context.add(Letters, Letters.of({ heard, told })))
   })
 )

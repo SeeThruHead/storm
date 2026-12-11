@@ -10,6 +10,7 @@ type Tick = RailItem & { readonly place: string; readonly current: boolean }
 
 const ticksOf = (items: ReadonlyArray<RailItem>, active: string | null): ReadonlyArray<Tick> => {
   const current = active ?? items.at(-1)?.id
+
   return shownTicks(items, current === undefined ? [] : [current]).map((item) => ({
     ...item,
     place: `Message ${items.indexOf(item) + 1} of ${items.length}: ${item.label}`,

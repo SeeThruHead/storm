@@ -74,6 +74,7 @@ const decoyRepo = Effect.gen(function* () {
   yield* fs.writeFileString(`${repository}/branch.txt`, "the branch being pushed\n")
   yield* committed(fixture, repository, "The branch being pushed")
   const gitDir = `${repository}/.git`
+
   const decoy: Decoy = {
     repository,
     gitDir,

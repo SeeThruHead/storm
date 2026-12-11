@@ -12,6 +12,7 @@ import { SecureRandom } from "effect/crypto"
 export const envelopeKind = FactKind.make("envelope")
 
 export const Address = Schema.Struct({ entityType: Schema.String, entityId: Schema.String })
+
 export type Address = typeof Address.Type
 
 export const EnvelopeSaved = Schema.TaggedStruct("EnvelopeSaved", {
@@ -25,6 +26,7 @@ export const EnvelopeAnswered = Schema.TaggedStruct("EnvelopeAnswered", {
 })
 
 export const EnvelopeFact = Schema.Union([EnvelopeSaved, EnvelopeAnswered]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type EnvelopeFact = typeof EnvelopeFact.Type
 
 const encodeFact = Schema.encodeEffect(Schema.toCodecJson(EnvelopeFact))

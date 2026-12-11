@@ -20,6 +20,7 @@ layer(served)("Artifacts over HTTP", (it) => {
       const space = spaces[0]?.id ?? (yield* Effect.die("no spaces"))
       const docs = yield* artifacts.ListDocs({ space })
       const doc = yield* artifacts.GetDoc({ doc: DocSlug.make("prd-primitives") })
+
       const edited = yield* artifacts.EditDoc({
         doc: DocSlug.make("prd-primitives"),
         blocks: [...doc.blocks, { _tag: "Paragraph", text: "Five retries." }]

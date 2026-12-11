@@ -30,6 +30,7 @@ export const AgentPanel = define({
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
       const agent = sdk.live.select(pickedAgent)
+
       const sessionsOf = (picked: NodeName | null) =>
         picked === null
           ? Effect.succeed(none)
@@ -37,6 +38,7 @@ export const AgentPanel = define({
               Effect.tapCause((cause) => Effect.logWarning("Could not list sessions", cause)),
               Effect.orElseSucceed(() => none)
             )
+
       const sessions = yield* Reactive.fromStream(
         none,
         Stream.concat(Stream.fromEffect(agent.get), agent.changes).pipe(
@@ -44,6 +46,7 @@ export const AgentPanel = define({
           Stream.switchMap((picked) => Stream.fromEffect(sessionsOf(picked)))
         )
       )
+
       return { name: sdk.live.select(name), status: sdk.live.select(statusLine), sessions }
     },
     Effect.map(

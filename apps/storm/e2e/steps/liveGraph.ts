@@ -10,6 +10,7 @@ const liveGraph = (page: Page) => page.getByRole("region", { name: "Live graph" 
 
 const graphWindow = (browser: Browser): Locator => {
   const page = browser.contexts().at(-1)?.pages().at(0)
+
   if (page === undefined) throw new Error("The live graph window is not open.")
 
   return liveGraph(page)
@@ -48,6 +49,7 @@ Then("the live graph counts messages on its edges and draws nothing travelling",
   await expect(passes.first()).toBeAttached()
   await expect(passes.first()).toBeHidden()
 })
+
 Then(
   "the live graph shows a message moving from {string} to {string}",
   async ({ browser }, from: string, to: string) => {
@@ -86,6 +88,7 @@ const graphFocused = (page: Page): Promise<boolean> =>
 
 const tabUntilGraph = async (page: Page, left: number): Promise<void> => {
   if (await graphFocused(page)) return
+
   if (left === 0) throw new Error("Tab never reached the live graph.")
   await page.keyboard.press("Tab")
   await tabUntilGraph(page, left - 1)
@@ -109,6 +112,7 @@ Then("the page does not scroll", async ({ page }) => {
     .poll(() =>
       page.evaluate(() => {
         const root = document.scrollingElement
+
         return root === null ? 0 : root.scrollHeight - root.clientHeight + (root.scrollWidth - root.clientWidth)
       })
     )
@@ -118,15 +122,20 @@ Then("the page does not scroll", async ({ page }) => {
 Then("the live graph does not scroll and every node and edge label is inside it", async ({ page }) => {
   const graph = liveGraph(page)
   await expect(graph.locator(".graph-node").first()).toBeVisible()
+
   const outside = await graph.evaluate((region) => {
     const panel = region.getBoundingClientRect()
     const scrolls = region.scrollHeight > region.clientHeight || region.scrollWidth > region.clientWidth
     const parts = [...region.querySelectorAll(".graph-node, .graph-edge-label")]
+
     const out = parts.filter((part) => {
       const box = part.getBoundingClientRect()
+
       return box.left < panel.left || box.right > panel.right || box.top < panel.top || box.bottom > panel.bottom
     })
+
     return { scrolls, out: out.length }
   })
+
   expect(outside).toEqual({ scrolls: false, out: 0 })
 })

@@ -25,6 +25,7 @@ const plantedForShane = Schema.encodeSync(Saved)(item(2))
 
 const fresh = () => {
   window.localStorage.clear()
+
   return over(window.localStorage, Stream.empty)
 }
 

@@ -46,6 +46,7 @@ export const changeBetween = Effect.fn("shipped.changeBetween")(function* (sourc
   const log = yield* git(source, "log", "--format=%h%x09%s", range)
   const changed = yield* git(source, "diff", "--name-only", live, next, "--", ".tickets")
   const files = changed.split("\n").filter((file) => file.endsWith(".md"))
+
   const tickets = yield* Effect.forEach(files, (file) =>
     Effect.all({
       id: Effect.succeed(idOf(file)),
@@ -53,6 +54,7 @@ export const changeBetween = Effect.fn("shipped.changeBetween")(function* (sourc
       next: textAt(source, next, file)
     })
   )
+
   const change: Change = { running: live, next, ahead, commits: commitsIn(log), tickets: moved(tickets) }
 
   return change

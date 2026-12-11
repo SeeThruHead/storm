@@ -27,8 +27,11 @@ const received = (holder: Holder, seq: number, text: string): Holder => {
 
 const reaching = (fault: typeof Fault.Type, seq: number): ReadonlyArray<number> => {
   if (fault === "lostBefore") return []
+
   if (fault === "lostAfter") return [seq]
+
   if (fault === "repeated") return [seq, seq]
+
   return seq > 0 ? [seq - 1] : []
 }
 

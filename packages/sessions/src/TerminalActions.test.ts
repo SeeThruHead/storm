@@ -49,6 +49,7 @@ layer(served)("Terminals over HTTP, started with a key", (it) => {
       const terminals = yield* client(TerminalActions)
       const owner = NodeName.make("storm-lead")
       const before = yield* terminals.ListTerminals({ owner })
+
       const request = {
         owner,
         size: { cols: 80, rows: 24 },

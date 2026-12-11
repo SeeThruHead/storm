@@ -53,6 +53,7 @@ const pickSliceAt = Effect.fn("Commands.sliceAt")(function* (index: number) {
   const state = yield* live.state.get
   const all = slices(state)
   const target = all[index]
+
   if (target === undefined) return
   yield* live.commands.slicePicked(target.node)
 })
@@ -68,10 +69,12 @@ export const nextSlice = define("slice.next", Schema.Struct({}), () =>
     const live = yield* Live
     const state = yield* live.state.get
     const all = slices(state)
+
     const at = Option.match(currentSlice(state), {
       onNone: () => -1,
       onSome: (slice) => all.findIndex((other) => other.node === slice.node)
     })
+
     yield* pickSliceAt(wrapped(at + 1, Math.max(all.length, 1)))
   })
 )
@@ -90,6 +93,7 @@ export const stepAgent = define(
     const at = all.findIndex((card) => card.node === state.viewer.agent)
     const from = at === -1 && by === -1 ? 0 : at
     const target = all[wrapped(from + by, Math.max(all.length, 1))]
+
     if (target === undefined) return
     yield* live.commands.agentPicked(target.node)
   })
@@ -97,6 +101,7 @@ export const stepAgent = define(
 
 const opened = Effect.fn("Commands.opened")(function* (page: Page | null) {
   const live = yield* Live
+
   if (page === "timeline") yield* live.commands.timelineLevelSet(Level.cases.Everything.make({}))
   yield* live.commands.pageOpened(page)
 })
@@ -127,6 +132,7 @@ export const nextScreen = define("screen.next", Schema.Struct({}), () =>
     const state = yield* live.state.get
     const at = state.screens.findIndex((screen) => screen.name === state.viewer.screen)
     const target = state.screens[wrapped(at + 1, Math.max(state.screens.length, 1))]
+
     if (target === undefined) return
     yield* live.commands.screenUsed(target.name)
   })
@@ -141,6 +147,7 @@ export const splitPane = define("pane.split", Schema.Struct({}), () =>
     const live = yield* Live
     const state = yield* live.state.get
     const owner = windowOwner(state)
+
     if (Option.isNone(owner)) return
     const folder = paneFolder(state)
     const title = Option.match(chatAgent(state), { onNone: () => "shell", onSome: (agent) => `shell for ${agent}` })
@@ -162,6 +169,7 @@ export const closePane = define("pane.close", Schema.Struct({}), () =>
     const live = yield* Live
     const state = yield* live.state.get
     const pane = closing(state)
+
     if (Option.isNone(pane)) return
     yield* queued(UserAction.cases.StopTerminal.make({ payload: { id: pane.value.id } }))
   })
@@ -172,6 +180,7 @@ export const showTerminals = define("terminals.show", Schema.Struct({}), () =>
     const live = yield* Live
     const state = yield* live.state.get
     const agent = chatAgent(state)
+
     if (Option.isNone(agent)) return
     yield* live.commands.terminalsShown(agent.value)
     yield* refreshTerminals
@@ -191,6 +200,7 @@ export const send = define(
     const live = yield* Live
     const state = yield* live.state.get
     const window = windowOf(state)
+
     if (Option.isNone(window) || !isWired(state)) return
     yield* queued(UserAction.cases.SendFromWindow.make({ payload: { window: window.value, text } }))
   })
@@ -217,6 +227,7 @@ export const stepPrompt = define(
     const keys = promptKeys(state)
     const at = keys.indexOf(state.viewer.prompt ?? keys.at(-1) ?? "")
     const target = keys[Math.min(Math.max(at + by, 0), keys.length - 1)]
+
     if (target === undefined) return
     yield* live.commands.promptPicked(target)
   })
@@ -241,8 +252,10 @@ const openTerminal = Effect.fn("Commands.openTerminal")(function* (id: TerminalI
   const live = yield* Live
   const state = yield* live.state.get
   const terminal = state.terminals.find((known) => known.id === id)
+
   if (terminal === undefined) return
   yield* live.commands.agentPicked(terminal.owner)
+
   if (!state.viewer.shownTerminals.includes(terminal.owner)) yield* live.commands.terminalsShown(terminal.owner)
   yield* live.commands.panePicked(id)
 })
@@ -251,8 +264,11 @@ const follow = Effect.fn("Commands.follow")(function* (fact: Fact) {
   const live = yield* Live
   const state = yield* live.state.get
   const ref = fact.ref
+
   if (Ref.isAnyOf(["MessageRef"])(ref)) return yield* openChat(fact.slice, chatFor(state, ref.from, ref.to))
+
   if (Ref.isAnyOf(["TerminalRef"])(ref)) return yield* openTerminal(ref.terminal)
+
   if (Ref.isAnyOf(["RoomRef"])(ref)) return yield* openChat(ref.slice, Option.none())
 })
 
@@ -263,6 +279,7 @@ export const openFact = define(
     const live = yield* Live
     const state = yield* live.state.get
     const found = [...state.feed.waiting, ...state.feed.rows].find((known) => known.id === fact)
+
     if (found === undefined) return
     yield* follow(found)
   })
@@ -306,11 +323,14 @@ export const recordFact = define("timeline.record", Schema.Struct({ fact: Fact }
 )
 
 export const LevelPick = Schema.Literals(["everything", "group", "agent"])
+
 export type LevelPick = typeof LevelPick.Type
 
 const levelOf = (state: LiveState, pick: LevelPick): Level => {
   const here = levelHere(state)
+
   if (pick === "agent") return here
+
   if (pick === "everything") return Level.cases.Everything.make({})
 
   return Option.match(currentSlice(state), {
@@ -328,6 +348,7 @@ const levelPicked = Effect.fn("Commands.levelPicked")(function* (pick: LevelPick
 export const pickTimelineLevel = define("timeline.level-pick", Schema.Struct({ pick: LevelPick }), ({ pick }) =>
   levelPicked(pick)
 )
+
 export const showDecisions = define("timeline.decisions", Schema.Struct({ shown: Schema.Boolean }), ({ shown }) =>
   Effect.flatMap(Effect.service(Live), (live) => live.commands.timelineDecisionsShown(shown))
 )

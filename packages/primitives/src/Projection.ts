@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import type { StoredFact } from "./Fact.ts"
 
 export const ProjectionName = Schema.NonEmptyString.pipe(Schema.brand("ProjectionName"))
+
 export type ProjectionName = typeof ProjectionName.Type
 
 export type Projection<S> = {

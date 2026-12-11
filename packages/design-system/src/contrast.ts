@@ -10,19 +10,24 @@ const opaque = { r: 0, g: 0, b: 0, a: 1 }
 
 const fromHex = (match: RegExpExecArray): Rgba => {
   const [r, g, b] = match.slice(1, 4).map((part) => parseInt(part, 16))
+
   return { r: r ?? 0, g: g ?? 0, b: b ?? 0, a: 1 }
 }
 
 const fromRgba = (match: RegExpExecArray): Rgba => {
   const [r, g, b, a] = match.slice(1, 5).map(Number)
+
   return { r: r ?? 0, g: g ?? 0, b: b ?? 0, a: a ?? 1 }
 }
 
 export const parseColour = (text: string): Rgba => {
   const hex = hexPattern.exec(text)
+
   if (hex !== null) return fromHex(hex)
   const rgba = rgbaPattern.exec(text)
+
   if (rgba !== null) return fromRgba(rgba)
+
   return opaque
 }
 
@@ -35,6 +40,7 @@ export const over = (top: Rgba, bottom: Rgba): Rgba => ({
 
 const channel = (value: number): number => {
   const unit = value / 255
+
   return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4
 }
 
@@ -43,6 +49,7 @@ export const luminance = (colour: Rgba): number =>
 
 export const ratio = (first: Rgba, second: Rgba): number => {
   const [light, dark] = [luminance(first), luminance(second)].toSorted((a, b) => b - a)
+
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05)
 }
 
@@ -53,6 +60,7 @@ export type Pairing = {
 
 export const contrastOf = (palette: Palette, pairing: Pairing): number => {
   const ground = pairing.on.reduceRight<Rgba>((below, token) => over(parseColour(palette[token]), below), opaque)
+
   return ratio(over(parseColour(palette[pairing.text]), ground), ground)
 }
 

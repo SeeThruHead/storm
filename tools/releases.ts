@@ -1,9 +1,11 @@
 import { Array, Equivalence, Option, Schema } from "effect"
 
 export const Sha = Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,40}$/)).pipe(Schema.brand("Sha"))
+
 export type Sha = typeof Sha.Type
 
 export const History = Schema.Array(Sha)
+
 export type History = typeof History.Type
 
 export const kept = 5
@@ -25,6 +27,7 @@ export const prunable = (
   running: ReadonlyArray<Sha>
 ): ReadonlyArray<string> => {
   const keep = new Set<string>([...history.slice(-kept), ...Option.toArray(current), ...running])
+
   return present.filter((name) => !keep.has(name))
 }
 
@@ -57,6 +60,7 @@ export const commitsIn = (log: string): ReadonlyArray<Commit> =>
     .filter((line) => line.trim() !== "")
     .map((line) => {
       const [sha = "", ...subject] = line.split("\t")
+
       return { sha, subject: subject.join("\t") }
     })
 

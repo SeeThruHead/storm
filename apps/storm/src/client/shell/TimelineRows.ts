@@ -13,6 +13,7 @@ import type { Outbox, Pending } from "./Outbox.ts"
 import { Array as Arr, DateTime, Option, Schema } from "effect"
 
 export const Category = EventKindName
+
 export type Category = typeof Category.Type
 
 const sameName = (left: string, right: string): boolean => left === right
@@ -39,6 +40,7 @@ export const categoryOf =
   (taxonomy: ReadonlyArray<KindEntry>) =>
   (fact: Fact): Category => {
     if (fact.marked !== undefined) return fact.marked.kind
+
     return EventKindName.make(covering(taxonomy, fact.kind)?.kind ?? fact.kind)
   }
 
@@ -50,12 +52,14 @@ export const categoriesOf = (
 ]
 
 export const Since = Schema.Literals(["hour", "today", "all"])
+
 export type Since = typeof Since.Type
 
 export const Everything = Schema.TaggedStruct("Everything", {})
 export const OneGroup = Schema.TaggedStruct("OneGroup", { group: NodeName })
 export const OneAgent = Schema.TaggedStruct("OneAgent", { agent: NodeName })
 export const Level = Schema.Union([Everything, OneGroup, OneAgent]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type Level = typeof Level.Type
 
 export const unmarked = "unmarked"
@@ -70,6 +74,7 @@ export const Reading = Schema.Struct({
   marks: Schema.NullOr(Schema.Array(Schema.String)),
   notice: Schema.optionalKey(Schema.String)
 })
+
 export type Reading = typeof Reading.Type
 
 export const everything: Reading = {
@@ -108,6 +113,7 @@ export type PendingMarks = Readonly<Record<string, PendingMark>>
 const pendingMarkOf = (item: Pending): ReadonlyArray<PendingMark> => {
   if (!UserAction.isAnyOf(["MarkEvent"])(item.action) || !isGoing(item)) return []
   const { event, mark, id } = item.action.payload
+
   return id === undefined ? [] : [{ id, event, mark }]
 }
 
@@ -116,6 +122,7 @@ export const pendingMarksIn = (outbox: Outbox): PendingMarks =>
 
 const pendingOf = (pending: PendingMarks, fact: Fact): PendingMark | undefined =>
   fact.event === undefined ? undefined : pending[fact.event.id]
+
 export type Line = {
   readonly fact: Fact
   readonly day: string | null
@@ -140,6 +147,7 @@ const firstOfDay = (shown: ReadonlyArray<Fact>, index: number): boolean =>
 
 const markShown = (pending: PendingMarks, fact: Fact): string | null => {
   if (fact.event === undefined) return null
+
   return pendingOf(pending, fact)?.mark ?? fact.mark ?? unmarked
 }
 
@@ -149,6 +157,7 @@ export const lines = (
   pending: PendingMarks = {}
 ): ReadonlyArray<Line> => {
   const shown = feed.rows
+
   const lineOf = (fact: Fact, index: number, category: Category): Line => ({
     fact,
     day: firstOfDay(shown, index) ? dayOf(fact) : null,
@@ -160,6 +169,7 @@ export const lines = (
     category,
     icon: iconOf(taxonomy, category)
   })
+
   return shown.map((fact, index) => lineOf(fact, index, categoryOf(taxonomy)(fact)))
 }
 
@@ -169,9 +179,11 @@ export type Count = { readonly category: Category; readonly label: string; reado
 
 export const counts = (reading: Reading, feed: Feed, taxonomy: ReadonlyArray<KindEntry>): ReadonlyArray<Count> => {
   const totals = tallied(feed.counts, scopeOf(reading), taxonomy)
+
   const categories = [
     ...new Set([...taxonomy.map((entry) => entry.kind), ...totals.keys()].map((kind) => EventKindName.make(kind)))
   ]
+
   return categories.map((category) => ({
     category,
     label: `${labelOf(taxonomy, category)} ${totals.get(category) ?? 0}`,
@@ -195,5 +207,6 @@ export const toggled = <A>(chosen: ReadonlyArray<A>, choice: A): ReadonlyArray<A
 
 export const shownName = (graph: Definition, name: string): string => {
   const node = graph.nodes[NodeName.make(name)]
+
   return node !== undefined && Node.isAnyOf(["Human"])(node) ? node.display : name
 }

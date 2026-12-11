@@ -1,6 +1,7 @@
 import { HashMap, Option, Schema } from "effect"
 
 export const CountKey = Schema.String.pipe(Schema.brand("CountKey"))
+
 export type CountKey = typeof CountKey.Type
 
 const separator = "\u001f"
@@ -12,13 +13,16 @@ export type KeyParts = { readonly kind: string; readonly actor: string; readonly
 
 export const partsOf = (key: CountKey): KeyParts => {
   const [kind = "", actor = "", place = ""] = key.split(separator)
+
   return { kind, actor, place }
 }
 
 const Tally = Schema.HashMap(CountKey, Schema.Int)
+
 type Tally = typeof Tally.Type
 
 const Buckets = Schema.HashMap(Schema.Int, Tally)
+
 type Buckets = typeof Buckets.Type
 
 export const Counts = Schema.Struct({
@@ -26,6 +30,7 @@ export const Counts = Schema.Struct({
   quarters: Buckets,
   newest: Schema.Int
 })
+
 export type Counts = typeof Counts.Type
 
 export const quarter = 15 * 60_000
@@ -55,6 +60,7 @@ const recent = (buckets: Buckets, width: number, span: number, newest: number): 
 
 export const combine = (left: Counts, right: Counts): Counts => {
   const newest = Math.max(left.newest, right.newest)
+
   return {
     total: addTally(left.total, right.total),
     quarters: recent(addBuckets(left.quarters, right.quarters), quarter, day, newest),
@@ -64,6 +70,7 @@ export const combine = (left: Counts, right: Counts): Counts => {
 
 export const one = (at: number, key: CountKey): Counts => {
   const tally: Tally = HashMap.make([key, 1])
+
   return {
     total: tally,
     quarters: HashMap.make([bucketOf(at, quarter), tally]),

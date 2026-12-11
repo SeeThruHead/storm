@@ -20,8 +20,10 @@ const page = (dist: string, principals: Principals["Service"]) =>
     const path = pathOf(request)
     const asset = fileIn(dist, path)
     const found = yield* Effect.promise(() => asset.exists())
+
     if (found && isAsset(path)) return HttpServerResponse.fromWeb(new Response(asset))
     const known = yield* callerOf(request.headers).pipe(Effect.provideService(Principals, principals), Effect.isSuccess)
+
     if (!known) return refused
 
     return HttpServerResponse.fromWeb(

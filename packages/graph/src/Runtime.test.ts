@@ -23,6 +23,7 @@ import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
 
 const lead = NodeActor.make({ node: NodeName.make("storm-lead") })
+
 import { Network, maxAttempts } from "./Network.ts"
 import { NodeKinds, room } from "./NodeKind.ts"
 import type { Behaviour, Message } from "./NodeKind.ts"
@@ -165,12 +166,14 @@ const sendVia = (from: string, to: string, text: string) =>
 
 const firstFlow = Effect.fnUntraced(function* (tag: Flow["_tag"]) {
   const graph = yield* Graph
+
   const watching = yield* graph.flow.pipe(
     Stream.filter(FlowSchema.isAnyOf([tag])),
     Stream.take(1),
     Stream.runCollect,
     Effect.forkChild
   )
+
   yield* Effect.yieldNow
 
   return watching
@@ -223,6 +226,7 @@ describe("Graph runtime", () => {
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])
       const editor = NodeActor.make({ node: node("storm-editor") })
+
       const signers = yield* Effect.gen(function* () {
         const graph = yield* Graph
         const log = yield* FactLog
@@ -254,6 +258,7 @@ describe("Graph runtime", () => {
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])
       const tries = yield* Ref.make(0)
+
       const breaking: Behaviour = {
         receive: () =>
           Effect.andThen(
@@ -261,6 +266,7 @@ describe("Graph runtime", () => {
             Effect.die("the session broke")
           )
       }
+
       yield* Effect.gen(function* () {
         const deadLetters = yield* firstFlow("MessageDeadLettered")
         yield* sendVia("storm-window", "storm-pm", "this breaks every time")
@@ -304,6 +310,7 @@ describe("Graph runtime", () => {
       const cluster = `${directory}/cluster.db`
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])
       const received = yield* Ref.make(0)
+
       const breaking = everyKind(seen, {
         Agent: {
           receive: () =>
@@ -322,6 +329,7 @@ describe("Graph runtime", () => {
       const parked = yield* until(parkedAttempts, (attempts) => attempts.length > 0).pipe(
         Effect.provide(storm(preset, MailboxRepo.sqlite(cluster), facts, breaking))
       )
+
       const total = yield* Ref.get(received)
 
       assert.deepStrictEqual(parked, [maxAttempts])
@@ -420,6 +428,7 @@ describe("Graph runtime", () => {
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<Message>>([])
       const tries = yield* Ref.make(0)
+
       const flaky: Behaviour = {
         receive: (context, message) =>
           Effect.flatMap(
@@ -428,6 +437,7 @@ describe("Graph runtime", () => {
               count <= maxAttempts ? Effect.die("the session broke") : recording(seen).receive(context, message)
           )
       }
+
       yield* Effect.gen(function* () {
         const network = yield* Network
         const deadLetters = yield* firstFlow("MessageDeadLettered")
@@ -540,10 +550,12 @@ describe("Graph runtime", () => {
         const take = yield* Effect.fromNullishOr(pull.take)
         const fed = yield* Effect.forEach(["one", "two", "three"], (text) => feed.send(text))
         yield* until(flowCount("ItemEnqueued"), (count) => count >= fed.length)
+
         const claims = yield* Effect.all(
           Array.from({ length: 6 }, () => take()),
           { concurrency: "unbounded" }
         )
+
         const claimed = claims.flatMap(Option.toArray).map((item) => item.id)
 
         assert.isUndefined(feed.take)
@@ -598,11 +610,13 @@ describe("Graph runtime", () => {
         const again = yield* network.takeNext(queueNode, node("worker-2")).pipe(Effect.flatMap(Effect.fromOption))
         yield* network.release(queueNode, again.id, node("shane"))
         const third = yield* network.takeNext(queueNode, node("worker-1")).pipe(Effect.flatMap(Effect.fromOption))
+
         const twice = yield* Effect.flip(
           network
             .release(queueNode, held.id, node("worker-1"))
             .pipe(Effect.andThen(network.release(queueNode, held.id, node("worker-1"))))
         )
+
         const trail = yield* releasedFlows
 
         assert.strictEqual(held.id, fed[0]?.id)
@@ -727,6 +741,7 @@ describe("Graph runtime", () => {
       )
 
       const secondSeen = yield* Ref.make<ReadonlyArray<Message>>([])
+
       const after = yield* Effect.gen(function* () {
         const graph = yield* Graph
         const received = yield* until(Ref.get(secondSeen), (messages) => messages.length > 0)
@@ -746,6 +761,7 @@ const Name = Schema.Literals(pool)
 const Kind = Schema.Literals(["Agent", "Channel", "Queue", "Human"])
 const GenEdge = Schema.Struct({ kind: EdgeKind, from: Name, to: Name })
 const Pick = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 50 }))
+
 const Op = Schema.Union([
   Schema.TaggedStruct("Send", { index: Pick, stale: Schema.Boolean }),
   Schema.TaggedStruct("Connect", { edge: GenEdge }),
@@ -839,6 +855,7 @@ describe("Graph runtime law", () => {
           const when = yield* live.definition
           const fresh = yield* outletsAt(when)
           const outlet = pickAt(useStale ? stale : fresh, index)
+
           if (outlet === undefined) return
           const sent = yield* Effect.option(outlet.send("hello"))
           yield* Ref.update(direct, (all) => [
@@ -850,6 +867,7 @@ describe("Graph runtime law", () => {
         const edit = Effect.fnUntraced(function* (op: EditOp) {
           const current = yield* live.definition
           const change = changeFor(op, current)
+
           if (change === undefined) return
           const next = yield* Effect.option(live.apply(change, owner))
           yield* Ref.update(definitions, (all) => [...all, ...Option.toArray(next)])
@@ -859,10 +877,12 @@ describe("Graph runtime law", () => {
 
         const sentTotal = yield* sentCount
         const handled = Effect.all({ recorded: Ref.get(seen), enqueued: flowCount("ItemEnqueued") })
+
         const { recorded: received } = yield* until(
           handled,
           ({ recorded, enqueued }) => recorded.length + enqueued >= sentTotal
         )
+
         const history = yield* Ref.get(definitions)
         const sentDirectly = yield* Ref.get(direct)
 
@@ -878,6 +898,7 @@ describe("Graph runtime law", () => {
     () =>
       Effect.gen(function* () {
         const seen = yield* Ref.make<ReadonlyArray<Message>>([])
+
         const slowAgent: Behaviour = {
           receive: (context, message) =>
             Effect.andThen(Effect.sleep(slowness), recording(seen).receive(context, message))
@@ -897,6 +918,7 @@ describe("Graph runtime law", () => {
             )
           )
         )
+
         const hop = figures.find((figure) => figure.kind === "hop" && figure.name === "storm-window to storm-pm")
 
         assert.strictEqual(hop?.count, 2)

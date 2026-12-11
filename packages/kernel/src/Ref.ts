@@ -14,4 +14,5 @@ export const TerminalRef = Schema.TaggedStruct("TerminalRef", { terminal: Termin
 export const Ref = Schema.Union([TicketRef, DocRef, RoomRef, MessageRef, TerminalRef]).pipe(
   Schema.toTaggedUnion("_tag")
 )
+
 export type Ref = typeof Ref.Type

@@ -71,6 +71,7 @@ const slice = (display: string, settings: SliceSettings = {}) =>
     boundary: settings.boundary ?? "home",
     ...(settings.process === undefined ? {} : { process: ProcessName.make(settings.process) })
   })
+
 const placedIn = (group: string) => ({ in: node(group) })
 const agent = (group: string, role: string) => Node.cases.Agent.make({ ...placedIn(group), role: Role.make(role) })
 const queue = (group: string, display: string) => Node.cases.Queue.make({ ...placedIn(group), display })
@@ -244,6 +245,7 @@ export const layer = Layer.effect(
     const placement = mapping
     const current = yield* SubscriptionRef.make(first)
     const moving = yield* PubSub.unbounded<Flow>()
+
     const mark = Effect.fnUntraced(function* (request: MarkRequest, by: Actor) {
       const definition = yield* SubscriptionRef.get(current)
       const marked = yield* markedEvent(definition, request, by)
@@ -315,12 +317,14 @@ export const layer = Layer.effect(
 
     const decideOn = Effect.fnUntraced(function* (definition: Definition, message: Message) {
       if (!isWindowAt(definition, message.from)) return
+
       const recorded = yield* Effect.forEach(eventsAbout(message), (event) =>
         recordedEvent(definition, message.to, event).pipe(
           Effect.provideService(SecureRandom.SecureRandom, random),
           Effect.option
         )
       )
+
       yield* Effect.forEach(recorded.flatMap(Option.toArray), (event) => PubSub.publish(moving, event))
     })
 
@@ -332,6 +336,7 @@ export const layer = Layer.effect(
 
     const openedIfAwake = Effect.fnUntraced(function* (message: Message) {
       const now = yield* Ref.get(awake)
+
       if (HashSet.has(now, message.to)) yield* opened(message)
     })
 
@@ -363,8 +368,10 @@ export const layer = Layer.effect(
 
     const sendFromWindow = Effect.fn("Graph.sendFromWindow")(function* (window: NodeName, text: string, sender: Actor) {
       const definition = yield* SubscriptionRef.get(current)
+
       if (!isWindowAt(definition, window)) return yield* new NotAWindow({ node: window })
       const outward = hops(definition, window)
+
       if (!Arr.isReadonlyArrayNonEmpty(outward)) return yield* new Unconnected({ window })
       yield* dawdle(text)
       const sent = yield* Effect.forEach(outward, (hop) => letter(window, hop, text, sender))
@@ -380,10 +387,13 @@ export const layer = Layer.effect(
       sender: Actor
     ) {
       const definition = yield* SubscriptionRef.get(current)
+
       if (!isWindowAt(definition, window)) return yield* new NotAWindow({ node: window })
+
       const hop = yield* Effect.fromOption(Arr.findFirst(hops(definition, window), (one) => one.to === to)).pipe(
         Effect.mapError(() => new Unconnected({ window }))
       )
+
       const sent = yield* letter(window, hop, text, sender)
       yield* Effect.forkIn(passOn(definition, sent), scope)
 
@@ -399,6 +409,7 @@ export const layer = Layer.effect(
             onSuccess: (next) => [Result.succeed(next), next] as const
           })
       )
+
       const next = yield* Effect.fromResult(applied)
       yield* emit(edits.flatMap(changeOf))
 
@@ -407,6 +418,7 @@ export const layer = Layer.effect(
 
     const placed = yield* SubscriptionRef.make(placement)
     const setMapping = (next: Mapping) => Effect.as(SubscriptionRef.set(placed, next), next)
+
     return Graph.of({
       definition: SubscriptionRef.get(current),
       definitionChanges: SubscriptionRef.changes(current),

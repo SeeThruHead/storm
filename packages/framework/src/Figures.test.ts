@@ -24,6 +24,7 @@ describe("Figures", () => {
         const measured = samples
           .filter((sample) => sample.kind === figure.kind && sample.name === figure.name)
           .map((sample) => sample.millis)
+
         assert.isTrue(figure.p50 <= figure.p95 && figure.p95 <= figure.max)
         assert.isTrue(measured.includes(figure.p50) && measured.includes(figure.p95))
         assert.strictEqual(figure.max, Math.max(...measured.slice(-Figures.kept)))
@@ -94,6 +95,7 @@ describe("pooling raw samples", () => {
         const measured = samples
           .filter((sample) => sample.kind === figure.kind && sample.name === figure.name)
           .map((sample) => sample.millis)
+
         assert.strictEqual(figure.count, measured.length)
         assert.strictEqual(figure.max, Math.max(...measured))
       })

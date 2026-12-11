@@ -13,6 +13,7 @@ export const Older = Schema.Union([
   Schema.TaggedStruct("More", { cursor: TimelineCursor }),
   Schema.TaggedStruct("Start", {})
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type Older = typeof Older.Type
 
 export const Feed = Schema.Struct({
@@ -26,6 +27,7 @@ export const Feed = Schema.Struct({
   cut: FactSeq,
   waiting: Schema.Array(Fact)
 })
+
 export type Feed = typeof Feed.Type
 
 const encodeFilter = Schema.encodeSync(Schema.fromJsonString(Schema.toCodecJson(FactFilter)))
@@ -63,7 +65,9 @@ const countOf = (fact: Fact): Counts.Counts =>
 
 const remarked = (filter: FactFilter, rows: ReadonlyArray<Fact>, fact: Fact): ReadonlyArray<Fact> => {
   const marked = fact.marked
+
   if (marked === undefined) return rows
+
   return rows
     .map((row) => (row.event?.id === marked.event ? { ...row, mark: marked.mark } : row))
     .filter((row) => row.event?.id !== marked.event || belongs(filter)(row))
@@ -76,18 +80,23 @@ const counted = (feed: Feed, fact: Fact): Feed =>
 
 const listed = (feed: Feed, fact: Fact, paused: boolean): Feed => {
   if (seqOf(fact) <= feed.cut) return feed
+
   if (!belongs(feed.filter)(fact)) return feed
+
   if (holds(feed.rows, fact) || holds(feed.waiting, fact)) return feed
+
   return paused ? { ...feed, waiting: [fact, ...feed.waiting] } : { ...feed, rows: [fact, ...feed.rows] }
 }
 
 export const arrived = (feed: Feed, fact: Fact, paused: boolean): Feed => {
   if (Older.isAnyOf(["Unread"])(feed.older)) return feed
+
   const marked = {
     ...feed,
     rows: remarked(feed.filter, feed.rows, fact),
     waiting: remarked(feed.filter, feed.waiting, fact)
   }
+
   const reached = { ...marked, reached: FactSeq.make(Math.max(feed.reached, seqOf(fact))) }
 
   return listed(counted(reached, fact), fact, paused)
@@ -98,11 +107,13 @@ const olderOf = (page: Page): Older =>
 
 const appended = (rows: ReadonlyArray<Fact>, more: ReadonlyArray<Fact>): ReadonlyArray<Fact> => {
   const held = new Set(rows.map((row) => row.id))
+
   return [...rows, ...more.filter((fact) => !held.has(fact.id))]
 }
 
 export const paged = (feed: Feed, filter: FactFilter, page: Page): Feed => {
   if (!sameFilter(feed.filter, filter)) return feed
+
   if (!Older.isAnyOf(["Unread"])(feed.older))
     return { ...feed, rows: appended(feed.rows, page.facts), older: olderOf(page), loading: false }
   const countedTo = page.countedTo ?? FactSeq.make(0)
@@ -132,6 +143,7 @@ export const nextCursor = (feed: Feed): Option.Option<TimelineCursor> =>
 
 export const fromFor = (since: Since, now: DateTime.Utc): Option.Option<DateTime.Utc> => {
   if (since === "all") return Option.none()
+
   if (since === "today") return Option.some(DateTime.startOf(now, "day"))
   const hourAgo = DateTime.subtractDuration(now, Duration.hours(1)).epochMilliseconds
 
@@ -187,6 +199,7 @@ const inScope =
   (scope: Scope) =>
   (parts: Counts.KeyParts): boolean => {
     if (!inGroup(scope, parts)) return false
+
     return scope.actors.every((actor) => parts.actor === actor)
   }
 

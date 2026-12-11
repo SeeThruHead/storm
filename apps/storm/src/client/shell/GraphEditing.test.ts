@@ -15,13 +15,16 @@ describe("GraphEditing", () => {
       const reasons = reasonsToAsk(worker, waiting, undefined)
 
       assert.strictEqual(reasons.length, (waiting.letters > 0 ? 1 : 0) + (waiting.items > 0 ? 1 : 0))
+
       if (waiting.letters === 1) assert.include(reasons, "storm-worker has 1 letter waiting")
+
       if (waiting.letters > 1) assert.include(reasons, `storm-worker has ${waiting.letters} letters waiting`)
     }
   )
 
   it("asks before removing an agent that is working, even with nothing waiting", () => {
     const at = DateTime.makeUnsafe("2026-12-06T12:00:00Z")
+
     const reasons = reasonsToAsk(
       worker,
       { letters: 0, items: 0 },
@@ -42,6 +45,7 @@ describe("GraphEditing", () => {
       const list = listed(graph)
       const from = list[at % Math.max(list.length, 1)]?.name ?? null
       const to = moved(list, from, by)
+
       if (list.length === 0) return assert.isNull(to)
 
       const distance = Math.abs(list.findIndex((one) => one.name === to) - list.findIndex((one) => one.name === from))

@@ -42,11 +42,13 @@ const lettersHeard = Layer.effectDiscard(
   Effect.gen(function* () {
     const graph = yield* GraphService
     const letters = yield* Sessions.Letters
+
     const passed = (message: MessageSent) =>
       Effect.andThen(
         letters.heard(message.to, letterOf(message)),
         message.id === undefined ? Effect.void : letters.told(message.from, message.to, message.text, message.id)
       )
+
     yield* Effect.forkScoped(
       Stream.runForEach(graph.flow, (moment) => (Flow.isAnyOf(["MessageSent"])(moment) ? passed(moment) : Effect.void))
     )

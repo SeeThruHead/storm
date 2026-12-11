@@ -15,6 +15,7 @@ describe("InboxRows", () => {
       const tabbed = (["open", "snoozed", "done"] as const).flatMap((tab) =>
         shown({ tab, group, selected: null }, now, items)
       )
+
       const inGroup = items.filter((item) => group === null || item.slice === group)
 
       assert.strictEqual(tabbed.length, inGroup.length)

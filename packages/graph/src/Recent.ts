@@ -17,5 +17,6 @@ const isAmong =
 
 export const withUnopened = (recent: Recent, unopened: ReadonlyArray<MessageSent>): Recent => {
   const older = unopened.filter(isAmong(recent))
+
   return [...older, ...recent]
 }

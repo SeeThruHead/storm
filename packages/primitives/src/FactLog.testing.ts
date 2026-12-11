@@ -25,6 +25,7 @@ export const withOutage = Layer.effectContext(
   Effect.gen(function* () {
     const log = yield* FactLog
     const failing = yield* Ref.make<Failing>({ left: 0, hits: everyWrite })
+
     const append = (facts: ReadonlyArray<NewFact>) =>
       Effect.flatMap(
         Ref.modify(failing, (now) => fails(now, facts)),

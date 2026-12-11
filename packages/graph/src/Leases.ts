@@ -15,8 +15,10 @@ const waitFor = (from: DateTime.Utc, to: DateTime.Utc) =>
 const settledFlow = (leased: Leased, progress: Progress, now: DateTime.Utc): Option.Option<Flow> => {
   const about = { at: now, queue: leased.queue, holder: leased.holder, item: leased.item.text, id: leased.item.id }
   const decided = verdict(leased, progress, now)
+
   if (decided === "renew")
     return Option.some(Flow.cases.ItemRenewed.make({ ...about, until: renewedUntil(leased.term, now) }))
+
   if (decided === "lapse")
     return Option.some(Flow.cases.ItemReleased.make({ ...about, by: leased.queue, lapsed: leased.term.until }))
 

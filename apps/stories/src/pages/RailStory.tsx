@@ -23,6 +23,7 @@ const many: ReadonlyArray<RailItem> = Array.from({ length: 48 }, (_, at) => ({
 export const RailStory = Effect.fn("RailStory")(
   function* () {
     const active = yield* UiState.make("active", Schema.NullOr(Schema.String), null)
+
     return { active: UiState.value(active), onJump: (id: string) => UiState.set(active, id) }
   },
   Effect.map(

@@ -30,6 +30,7 @@ const encodeFlow = Schema.encodeEffect(Schema.toCodecJson(Flow))
 
 const started = Effect.fnUntraced(function* (index: number) {
   const id = yield* generateId(FactId)
+
   const fact: NewFact = {
     id,
     at: DateTime.makeUnsafe(1_800_000_000_000 + index * 60_000),
@@ -110,7 +111,9 @@ const walked: (
   const page = yield* timeline.page({}, before)
   const rows = yield* Ref.get(read)
   const next = { pages: [...sofar.pages, page], reads: [...sofar.reads, rows] }
+
   if (page.older === undefined) return next
+
   return yield* walked(read, Option.some(page.older), next)
 })
 
@@ -126,12 +129,15 @@ describe("the timeline in pages", () => {
       Effect.gen(function* () {
         const read = yield* Ref.make(0)
         const count = pageSize * 2 + 37
+
         const result = yield* Effect.gen(function* () {
           const log = yield* FactLog
+
           const facts = yield* Effect.forEach(
             Array.from({ length: count }, (_, index) => index),
             started
           )
+
           yield* log.append(facts).pipe(Effect.orDie)
           yield* Effect.sleep("1500 millis")
           const walk = yield* walked(read, Option.none(), { pages: [], reads: [] })
@@ -139,6 +145,7 @@ describe("the timeline in pages", () => {
 
           return { walk, whole }
         }).pipe(Effect.provide(storm(read)))
+
         const rows = result.walk.pages.flatMap((page) => page.facts)
 
         assert.deepStrictEqual(ids(rows), ids(result.whole))
@@ -153,18 +160,22 @@ describe("the timeline in pages", () => {
   it.effect("the first page's counts equal counting every row by kind, actor and slice", () =>
     Effect.gen(function* () {
       const read = yield* Ref.make(0)
+
       const result = yield* Effect.gen(function* () {
         const log = yield* FactLog
+
         const facts = yield* Effect.forEach(
           Array.from({ length: pageSize + 11 }, (_, index) => index),
           started
         )
+
         yield* Effect.forEach([facts.slice(0, 200), facts.slice(200)], (batch) => log.append(batch).pipe(Effect.orDie))
         const first = yield* Timeline.use((timeline) => timeline.page({}, Option.none()))
         const whole = yield* Timeline.use((timeline) => timeline.facts({}))
 
         return { first, whole }
       }).pipe(Effect.provide(storm(read)))
+
       const counts = result.first.counts ?? Counts.empty
 
       assert.deepStrictEqual(tallyShape(counts.total), tallyShape(countsOf(result.whole).total))
@@ -177,17 +188,20 @@ describe("the timeline in pages", () => {
       Effect.gen(function* () {
         const slipped = yield* Ref.make(false)
         const late = yield* started(9).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+
         const result = yield* Effect.gen(function* () {
           const log = yield* FactLog
           const facts = yield* Effect.forEach([0, 1, 2], started)
           yield* log.append(facts).pipe(Effect.orDie)
           const first = yield* Timeline.use((timeline) => timeline.page({}, Option.none()))
+
           const after = yield* Timeline.use((timeline) =>
             timeline.factsAfter({}, first.countedTo ?? FactSeq.make(0)).pipe(Stream.take(1), Stream.runCollect)
           )
 
           return { first, after: Array.from(after) }
         }).pipe(Effect.scoped, Effect.provide(stormWhere(slipsIn(late, slipped))))
+
         const counts = result.first.counts ?? Counts.empty
         const total = Array.from(counts.total).reduce((sum, [, n]) => sum + n, 0)
         const didSlip = yield* Ref.get(slipped)
@@ -203,6 +217,7 @@ describe("the timeline in pages", () => {
   it.effect("a marks filter pages over the decisions whose latest mark is chosen", () =>
     Effect.gen(function* () {
       const read = yield* Ref.make(0)
+
       const shown = yield* Effect.gen(function* () {
         const log = yield* FactLog
         const graph = yield* Graph
@@ -210,15 +225,19 @@ describe("the timeline in pages", () => {
         const kept = yield* decide("Keep the composer at the bottom")
         const questioned = yield* decide("Hold the deploy")
         const settled = yield* decide("Ship on Fridays")
+
         const markedAs = (decided: typeof kept, mark: string) =>
           graph.mark({ event: decided.id, kind: decisionKind, mark: Mark.make(mark) }, owner)
+
         const marks = yield* Effect.all([
           markedAs(questioned, "question"),
           markedAs(settled, "question"),
           markedAs(settled, "fine")
         ])
+
         const facts = yield* Effect.forEach([kept, questioned, settled, ...marks], flowFact)
         yield* log.append(facts).pipe(Effect.orDie)
+
         const waiting = yield* Timeline.use((timeline) =>
           timeline.page({ marks: ["unmarked", "question"] }, Option.none())
         )
@@ -233,13 +252,16 @@ describe("the timeline in pages", () => {
   it.live("watching from now gives only what happens after, once", () =>
     Effect.gen(function* () {
       const read = yield* Ref.make(0)
+
       const seen = yield* Effect.gen(function* () {
         const log = yield* FactLog
         const before = yield* started(0)
         yield* log.append([before]).pipe(Effect.orDie)
+
         const watching = yield* Timeline.use((timeline) =>
           timeline.factsFromNow({}).pipe(Stream.take(1), Stream.runCollect, Effect.forkScoped)
         )
+
         yield* Effect.sleep("50 millis")
         const after = yield* started(1)
         yield* log.append([after]).pipe(Effect.orDie)

@@ -24,6 +24,7 @@ const settleQueue = Effect.gen(function* () {
   const state = yield* live.state.get
   const now = yield* DateTime.now
   const settled = settle(state.presses, state.arrived, needsOf(bindings), now)
+
   if (!isSettled(settled)) return
   yield* live.commands.pressesTaken({
     seqs: [...settled.run, ...settled.refused].map((press) => press.seq),

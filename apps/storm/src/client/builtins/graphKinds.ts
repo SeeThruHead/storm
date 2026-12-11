@@ -88,10 +88,14 @@ export const outlineOf = (shape: Look["shape"], x: number, y: number, width: num
   const notch = 12
 
   if (shape === "pill") return roundRect(x, y, width, height, height / 2)
+
   if (shape === "screen") return roundRect(x, y, width, height, 3)
+
   if (shape === "clock")
     return `M ${x + notch} ${y} H ${right - notch} L ${right} ${middle} L ${right - notch} ${bottom} H ${x + notch} L ${x} ${middle} Z`
+
   if (shape === "wave") return `M ${x + notch} ${y} H ${right} L ${right - notch} ${bottom} H ${x} Z`
+
   if (shape === "steps")
     return `M ${x} ${y} H ${right - notch} L ${right} ${middle} L ${right - notch} ${bottom} H ${x} L ${x + notch} ${middle} Z`
 

@@ -1,6 +1,7 @@
 import { DateTime, Duration, Schema } from "effect"
 
 export const Arrival = Schema.Literals(["graph", "terminals", "preferences"])
+
 export type Arrival = typeof Arrival.Type
 
 export const Press = Schema.Struct({
@@ -8,6 +9,7 @@ export const Press = Schema.Struct({
   key: Schema.String,
   at: Schema.DateTimeUtc
 })
+
 export type Press = typeof Press.Type
 
 export type Settled = {
@@ -34,8 +36,11 @@ export const settle = (
 ): Settled => {
   const { run, refused, kept } = queue.reduce((settled, press) => {
     const ready = isReady(needsOf(press.key), arrived)
+
     if (!settled.blocked && ready) return { ...settled, run: [...settled.run, press] }
+
     if (!ready && hasWaitedTooLong(press, now)) return { ...settled, refused: [...settled.refused, press] }
+
     return { ...settled, kept: [...settled.kept, press], blocked: true }
   }, nothingSettled)
 
@@ -48,7 +53,10 @@ export const shownKey = (key: string): string => `Ctrl+A ${key}`
 
 export const waitingLine = (queue: ReadonlyArray<Press>, refused: Press | null): string | null => {
   const waiting = queue[0]
+
   if (waiting !== undefined) return `${shownKey(waiting.key)} waits for the page to load.`
+
   if (refused !== null) return `${shownKey(refused.key)} waited for the page to load and was not run.`
+
   return null
 }

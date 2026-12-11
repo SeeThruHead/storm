@@ -71,6 +71,7 @@ Then("the timeline has rows about {string}", async ({ page }, phrase: string) =>
 
 const otherTimeline = (browser: Browser) => {
   const page = browser.contexts().at(-1)?.pages().at(0)
+
   if (page === undefined) throw new Error("The other window's Timeline is not open.")
 
   return timeline(page)
@@ -131,9 +132,11 @@ Then(
   "once {string} arrives, the row I was reading in the other window's Timeline has not moved",
   async ({ browser }, phrase: string) => {
     await expect(otherRows(browser, phrase).first()).toBeAttached({ timeout: budgets.hop })
+
     const moved = await otherTimeline(browser)
       .locator("[data-reading]")
       .evaluate((line) => Math.abs(line.getBoundingClientRect().top - Number(line.getAttribute("data-reading"))))
+
     expect(moved).toBeLessThan(1)
   }
 )

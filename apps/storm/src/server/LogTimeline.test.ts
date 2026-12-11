@@ -35,6 +35,7 @@ const entry = Effect.fnUntraced(function* (kind: FactKind, data: Json) {
 const sent = Effect.fnUntraced(function* (text: string) {
   const at = yield* DateTime.now
   const id = yield* generateId(MessageId)
+
   const flow: Flow = {
     _tag: "MessageSent",
     at,
@@ -44,6 +45,7 @@ const sent = Effect.fnUntraced(function* (text: string) {
     text,
     id
   }
+
   const data = yield* encodeFlow(flow).pipe(Effect.orDie)
 
   return { entry: yield* entry(flowKind, data), id }
@@ -57,6 +59,7 @@ const appended = Effect.fnUntraced(function* (text: string) {
 
 const read = Effect.fnUntraced(function* (made: NewFact) {
   const definition = yield* Graph.use((graph) => graph.definition)
+
   return LogTimeline.factOf(definition, home, made)
 })
 
@@ -108,9 +111,11 @@ describe("the timeline over the fact log", () => {
       const id = yield* generateId(MessageId)
       const about = { at, queue: node("storm-queue"), holder: node("worker"), item: "ST-140", id }
       const renewed = yield* encodeFlow({ _tag: "ItemRenewed", ...about, until: at }).pipe(Effect.orDie)
+
       const lapsed = yield* encodeFlow({ _tag: "ItemReleased", ...about, by: node("storm-queue"), lapsed: at }).pipe(
         Effect.orDie
       )
+
       const renewal = yield* Effect.flatMap(entry(flowKind, renewed), read)
       const release = yield* Effect.flatMap(entry(flowKind, lapsed), read)
 
@@ -188,6 +193,7 @@ describe("the timeline over the fact log", () => {
         const found = yield* Timeline
         const rows = yield* found.factsLive({}).pipe(Stream.take(3), Stream.runCollect, Effect.forkScoped)
         yield* appended("third")
+
         return yield* Fiber.join(rows)
       }).pipe(Effect.scoped, Effect.provide(timeline))
 
@@ -198,16 +204,19 @@ describe("the timeline over the fact log", () => {
   it.effect("shows a recorded decision under its own kind with why and alternatives, and a mark as Shane's", () =>
     Effect.gen(function* () {
       const graph = yield* Graph
+
       const decided = yield* graph.record(node("storm-pm"), {
         kind: decisionKind,
         text: "Keep the composer at the bottom",
         why: "Thumbs reach it",
         alternatives: ["A floating button"]
       })
+
       const marked = yield* graph.mark(
         { event: decided.id, kind: decisionKind, mark: Mark.make("question"), note: "Why not both?" },
         owner
       )
+
       const decision = yield* readFlow(decided)
       const mark = yield* readFlow(marked)
 
@@ -308,6 +317,7 @@ describe("one person, one actor", () => {
         }),
         read
       )
+
       const queue = yield* Effect.flatMap(
         entry(flowKind, { _tag: "ItemEnqueued", at: storedAt, queue: "storm-queue", item: "Ship it" }),
         read

@@ -82,6 +82,7 @@ const answerRefusal =
   (session: SessionId, question: EntryId) =>
   (error: NotAsked | AlreadySettled | LetterUndelivered): AnswerRefused => {
     if (Predicate.isTagged(error, "NotAsked")) return new NoSuchQuestion({ session, question, message: error.message })
+
     if (Predicate.isTagged(error, "AlreadySettled"))
       return new AlreadyAnswered({ session, entry: question, message: error.message })
 
@@ -92,6 +93,7 @@ const secretRefusal =
   (session: SessionId, request: EntryId) =>
   (error: NotAsked | AlreadySettled | LetterUndelivered): SecretRefused => {
     if (Predicate.isTagged(error, "NotAsked")) return new NoSuchRequest({ session, request, message: error.message })
+
     if (Predicate.isTagged(error, "AlreadySettled"))
       return new AlreadyAnswered({ session, entry: request, message: error.message })
 
@@ -111,6 +113,7 @@ export const layer = (options: Options) =>
       const asks = yield* Asks
       const services = yield* Effect.context<FileSystem.FileSystem | Path.Path | SecureRandom.SecureRandom>()
       const conversations = log.state(FactLedger.conversations).pipe(Effect.orDie)
+
       const claudeSessions = (agent: NodeName) =>
         log.state(FactLedger.startedSessions).pipe(
           Effect.orDie,
@@ -130,6 +133,7 @@ export const layer = (options: Options) =>
         const claude = yield* claudeSessions(conversation.agent)
         const drafts = yield* ClaudeTranscript.history(options.home, claude)
         const asked = drafts.flatMap((draft) => (ClaudeTranscript.Draft.$is("UserTurn")(draft) ? [draft.text] : []))
+
         const summary: SessionSummary = {
           id: conversation.id,
           agent: conversation.agent,
@@ -147,13 +151,16 @@ export const layer = (options: Options) =>
 
       const sessions = Effect.fn("AgentSessions.sessions")(function* (agent: NodeName) {
         const definition = yield* graph.definition
+
         if (!agentsIn(definition).includes(agent)) {
           return yield* new AgentNotFound({ agent, message: `${agent} is not an agent in the graph.` })
         }
+
         const conversation = yield* FactLedger.openConversation(agent).pipe(
           Effect.provideService(FactLog, log),
           Effect.provideContext(services)
         )
+
         const summary = yield* summaryOf(conversation).pipe(Effect.provideContext(services))
 
         return [summary]

@@ -40,6 +40,7 @@ export const failedItems = (state: LiveState): ReadonlyArray<Failed> => yours(st
 
 export const waitingLine = (count: number): string | null => {
   if (count === 0) return null
+
   return count === 1 ? "1 change waiting for Storm, trying again" : `${count} changes waiting for Storm, trying again`
 }
 
@@ -47,6 +48,7 @@ export const OutboxStatus = Effect.fn("OutboxStatus")(
   function* () {
     const live = yield* Live
     const outbox = yield* OutboxSender
+
     return {
       waiting: Reactive.map(live.state, (state) => waitingLine(waitingCount(state))),
       failed: Reactive.map(live.state, failedItems),

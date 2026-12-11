@@ -132,8 +132,10 @@ describe("Leases", () => {
         Layer.build(leasesOn(facts)).pipe(Effect.flatMap((built) => takenWithLease.pipe(Effect.provide(built))))
       )
       yield* TestClock.adjust(Duration.minutes(30))
+
       const afterRestart = yield* Effect.gen(function* () {
         yield* settle
+
         return yield* holder
       }).pipe(Effect.provide(leasesOn(facts)))
 

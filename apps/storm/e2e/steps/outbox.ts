@@ -24,6 +24,7 @@ When("the line to the server comes back", async ({ page, line }) => {
     predicate: (socket) => socket.url().endsWith("/rpc/ws"),
     timeout: 10_000
   })
+
   line.up()
   await reconnected
 })
@@ -75,7 +76,9 @@ const terminalCount = async (request: APIRequestContext, storm: FreshStorm): Pro
     data: listTerminals,
     headers: { "content-type": "application/ndjson", authorization: `Bearer ${ownerTokenIn(storm.data)}` }
   })
+
   const line = (await answer.text()).split("\n").find((each) => each.includes('"_tag":"Exit"')) ?? ""
+
   return Schema.decodeSync(TerminalsAnswer)(line).exit.value.length
 }
 
@@ -85,7 +88,9 @@ Then("Storm runs exactly one terminal", async ({ request, fresh }) => {
 
 const secondTab = (context: BrowserContext): Page => {
   const tab = context.pages().at(-1)
+
   if (tab === undefined) throw new Error("no tab is open")
+
   return tab
 }
 

@@ -6,6 +6,7 @@ import { StoryCase, StoryFrame } from "../StoryFrame.tsx"
 export const DialogStory = Effect.fn("DialogStory")(
   function* () {
     const open = yield* UiState.make("open", Schema.Boolean, true)
+
     return { open: UiState.value(open), onOpen: UiState.set(open, true), onClose: UiState.set(open, false) }
   },
   Effect.map(

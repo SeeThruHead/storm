@@ -9,6 +9,7 @@ const Counted = Schema.Struct({
   actor: Schema.Literals(["storm-lead", "storm-pm", "shane"]),
   place: Schema.Literals(["storm", "homelab"])
 })
+
 type Counted = typeof Counted.Type
 
 const oneOf = (counted: Counted): Counts => one(counted.at, countKey(counted.kind, counted.actor, counted.place))
@@ -38,6 +39,7 @@ const sum = (tally: HashMap.HashMap<CountKey, number>): number =>
 const batched = (items: ReadonlyArray<Counted>, cuts: ReadonlyArray<number>): ReadonlyArray<ReadonlyArray<Counted>> => {
   const points = [...new Set(cuts.map((cut) => cut % (items.length + 1)))].toSorted((left, right) => left - right)
   const bounds = [0, ...points, items.length]
+
   return bounds.slice(1).map((end, index) => items.slice(bounds[index], end))
 }
 
@@ -89,6 +91,7 @@ describe("Counts", () => {
       { at: 60_000, kind: "decision", actor: "storm-lead", place: "storm" },
       { at: 120_000, kind: "deploy", actor: "shane", place: "homelab" }
     ])
+
     const codec = Schema.toCodecJson(Counts)
     const back = Schema.decodeSync(codec)(Schema.encodeSync(codec)(counts))
 

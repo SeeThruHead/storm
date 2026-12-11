@@ -31,6 +31,7 @@ const pagesOf = (repo: Repo, from: Seq, size: number): Stream.Stream<ReadonlyArr
 const catchUp = Effect.fnUntraced(function* <S>(repo: Repo, projection: Projection<S>) {
   const saved = yield* repo.saved(projection.name)
   const from = Option.match(saved, { onNone: () => start, onSome: ({ seq }) => seq })
+
   const state = yield* Option.match(saved, {
     onNone: () => Effect.succeed(projection.initial),
     onSome: ({ state: json }) => Schema.decodeEffect(projection.state)(json)
@@ -51,6 +52,7 @@ const savedAfter = Effect.fnUntraced(function* <S>(
   page: ReadonlyArray<StoredFact>
 ) {
   const last = page.at(-1)
+
   if (last === undefined) return next
   const json = yield* Schema.encodeEffect(projection.state)(next)
   yield* repo.save(projection.name, { seq: last.seq, state: json })
@@ -91,6 +93,7 @@ export class FactLog extends Context.Service<
           const inserted = yield* repo.transaction(
             Effect.tap(repo.insert(facts), () => Effect.forEach(projections, (projection) => projection.catchUp(repo)))
           )
+
           yield* PubSub.publishAll(published, inserted)
 
           return inserted

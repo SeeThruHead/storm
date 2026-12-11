@@ -36,7 +36,9 @@ const mentionsSidebar = (flow: Flow): boolean => textOf(flow).includes("ship the
 
 const textOf = (flow: Flow): string => {
   if (Flow.isAnyOf(["MessageSent"])(flow)) return flow.text
+
   if (Flow.isAnyOf(["ItemEnqueued"])(flow)) return flow.item
+
   return ""
 }
 
@@ -104,12 +106,14 @@ describe("the Graph fake", () => {
     () =>
       Effect.gen(function* () {
         const graph = yield* Graph
+
         const watching = yield* graph.flow.pipe(
           Stream.filter(mentionsSidebar),
           Stream.take(4),
           Stream.runCollect,
           Effect.forkScoped
         )
+
         yield* TestClock.adjust(Duration.millis(1))
         const sent = yield* graph.sendFromWindow(NodeName.make("storm-window"), "ship the sidebar", owner)
         yield* TestClock.adjust(Duration.times(Fake.answerDelay, 3))
@@ -137,17 +141,20 @@ describe("the Graph fake", () => {
       const worker = NodeName.make("homelab-worker")
       yield* TestClock.adjust(Duration.seconds(18))
       yield* graph.apply(Edit.cases.Connect.make({ edge: { kind: "talks", from: keeper, to: worker } }), owner)
+
       const watching = yield* graph.flow.pipe(
         Stream.filter((flow) => Flow.isAnyOf(["LetterOpened"])(flow)),
         Stream.interruptWhen(Effect.sleep(Duration.times(Fake.answerDelay, 5))),
         Stream.runCollect,
         Effect.forkScoped
       )
+
       yield* TestClock.adjust(Duration.millis(1))
       yield* graph.sendFromWindow(NodeName.make("storm-window"), "for the lead", owner)
       yield* graph.sendFromWindow(NodeName.make("homelab-window"), "for the sleeping worker", owner)
       yield* TestClock.adjust(Duration.times(Fake.answerDelay, 5))
       const opened = yield* Fiber.join(watching)
+
       const by = Array.from(opened).flatMap((flow): ReadonlyArray<string> =>
         Flow.isAnyOf(["LetterOpened"])(flow) ? [flow.node] : []
       )
@@ -163,6 +170,7 @@ describe("the Graph fake", () => {
 
       yield* TestClock.adjust(Duration.times(Fake.flowPeriod, 2))
       const seen = yield* Fiber.join(watching)
+
       const cycle = [
         "shane -talks-> storm-pm",
         "storm-pm -talks-> storm-lead",

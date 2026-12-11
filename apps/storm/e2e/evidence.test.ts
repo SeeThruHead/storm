@@ -12,6 +12,7 @@ const resultsWith = (root: string, files: ReadonlyArray<string>): string => {
     mkdirSync(join(results, file, ".."), { recursive: true })
     writeFileSync(join(results, file), "kept")
   })
+
   return results
 }
 

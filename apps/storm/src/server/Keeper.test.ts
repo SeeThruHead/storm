@@ -32,8 +32,10 @@ const shows = (text: string) =>
   Effect.gen(function* () {
     const terminals = yield* Terminals
     const [terminal] = yield* terminals.list(Option.some(agent))
+
     if (terminal === undefined) return yield* Effect.fail("the agent has no terminal")
     const recent = yield* terminals.read(terminal.id, 4096)
+
     if (!recent.text.includes(text)) return yield* Effect.fail(`not yet: ${recent.text}`)
 
     return terminal
@@ -46,6 +48,7 @@ const startedByAgent = Effect.gen(function* () {
     Stream.runDrain
   )
   const [terminal] = yield* Terminals.use((terminals) => terminals.list(Option.some(agent)))
+
   if (terminal === undefined) return yield* Effect.fail("start_terminal started nothing")
   yield* Effect.flatMap(
     tools.handle("write_terminal", { id: terminal.id, text: "export KEPT=agent-kept; echo ready\n" }),
@@ -58,6 +61,7 @@ const startedByAgent = Effect.gen(function* () {
 const readAfterRestart = Effect.gen(function* () {
   const terminals = yield* Terminals
   const [terminal] = yield* terminals.list(Option.some(agent))
+
   if (terminal === undefined) return yield* Effect.fail("the agent's terminal is gone")
   yield* terminals.write(terminal.id, encoder.encode("echo still-$KEPT\n"))
 

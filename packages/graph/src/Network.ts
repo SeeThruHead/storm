@@ -62,6 +62,7 @@ const isParkingOf =
   (id: MessageId) =>
   (flow: Flow): flow is MessageDeadLettered | MessageResent =>
     isParking(flow) && flow.id === id
+
 const mayRelease = (hold: Queue.Hold, by: NodeName, owner: NodeName): boolean => hold.holder === by || by === owner
 
 const leaseOf = (definition: Definition, queue: NodeName): Option.Option<Lease> => {
@@ -149,6 +150,7 @@ export class Network extends Context.Service<
         const takeNext = Effect.fn("Network.takeNext")(function* (queue: NodeName, by: NodeName) {
           const state = yield* log.state(Queue.queues)
           const item = Queue.next(state, queue)
+
           if (Option.isNone(item)) return item
           const at = yield* DateTime.now
           const { id, text } = item.value
@@ -162,6 +164,7 @@ export class Network extends Context.Service<
         const release = Effect.fn("Network.release")(function* (queue: NodeName, id: MessageId, by: NodeName) {
           const state = yield* log.state(Queue.queues)
           const hold = Option.filter(Queue.holdOf(state, queue, id), (found) => mayRelease(found, by, owner))
+
           if (Option.isNone(hold)) return yield* new NotHolder({ queue, id, by })
           const at = yield* DateTime.now
           const { item, holder } = hold.value
@@ -179,17 +182,20 @@ export class Network extends Context.Service<
             definition,
             Effect.fnUntraced(function* (current: Definition) {
               const changed = yield* Effect.fromResult(applyAll(current, edits))
+
               const entries = yield* Effect.forEach(edits, (edit) =>
                 encodeEditMade({ edit, by }).pipe(
                   Effect.orDie,
                   Effect.flatMap((data) => fact(editMadeKind, data))
                 )
               )
+
               yield* log.append(entries)
 
               return [changed, changed] as const
             })
           )
+
           yield* Effect.forEach(edits.filter(isAddNode), (edit) => wake(edit.name))
 
           return next
@@ -210,9 +216,11 @@ export class Network extends Context.Service<
 
         const sendAlong = Effect.fn("Network.send")(function* (from: NodeName, hop: Hop, text: string, sender?: Actor) {
           const current = yield* SubscriptionRef.get(definition)
+
           if (!hops(current, from).some(sameHop(hop))) {
             return yield* new NoOutlet({ from, to: hop.to, along: hop.along })
           }
+
           const id = yield* newId(MessageId)
           const at = yield* DateTime.now
           const signed = signedBy(sender)
@@ -226,6 +234,7 @@ export class Network extends Context.Service<
 
         const takeAlong = Effect.fn("Network.take")(function* (from: NodeName, hop: Hop) {
           const current = yield* SubscriptionRef.get(definition)
+
           if (!hops(current, from).some(sameHop(hop))) {
             return yield* new NoOutlet({ from, to: hop.to, along: hop.along })
           }
@@ -297,9 +306,11 @@ export class Network extends Context.Service<
         const resend = Effect.fn("Network.resend")(function* (id: MessageId) {
           const parkings = yield* parkingsOf(id)
           const last = parkings.at(-1)
+
           if (last === undefined || !isDeadLettered(last)) return yield* new NotParked({ id })
           const { sentAt, from, to, along, text } = last
           const current = yield* SubscriptionRef.get(definition)
+
           if (!hops(current, from).some(sameHop({ to, along }))) return yield* new NoOutlet({ from, to, along })
           const resent = parkings.filter(isResent).length + 1
           const message: Message = { id, from, to, along, at: sentAt, text, resent }

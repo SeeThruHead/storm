@@ -48,6 +48,7 @@ const Counter = define({
   view: Effect.fn("Counter")(
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
+
       return { onCount: sdk.events.publish(counterEvents, { _tag: "Counted", count: 3 }).pipe(Effect.orDie) }
     },
     Effect.map(
@@ -68,6 +69,7 @@ const Listener = define({
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
       const latest = yield* sdk.events.latest(counterEvents, "Counted")
+
       return {
         heard: Reactive.map(latest, (event) =>
           Option.match(event, { onNone: () => "nothing yet", onSome: (counted) => `heard ${counted.count}` })
@@ -164,6 +166,7 @@ const SliceWatcher = define({
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
       const latest = yield* sdk.events.latest(Storm, "SlicePicked")
+
       return {
         seen: Reactive.map(latest, (event) =>
           Option.match(event, { onNone: () => "none", onSome: (picked) => picked.slice })

@@ -22,6 +22,7 @@ const terminals = Layer.merge(TerminalsFake.layer.pipe(Layer.provide(SecureRando
 
 const connected = Effect.fn(function* () {
   const told = yield* Ref.make<ReadonlyArray<string>>([])
+
   const tellLead = {
     name: OutletName.make("tell_lead"),
     description: "Send a message to storm-lead.",
@@ -31,18 +32,23 @@ const connected = Effect.fn(function* () {
         sentAs
       )
   }
+
   const recorded = yield* Ref.make<ReadonlyArray<Record>>([])
+
   const record = (made: Record) =>
     made.kind === decision
       ? Ref.update(recorded, (all) => [...all, made])
       : Effect.fail(new NotRecorded({ message: `No "${made.kind}" event for storm-worker-3.` }))
+
   const rewired = yield* Queue.unbounded<ReadonlyArray<Outlet>>()
   const toolNeeds = yield* Effect.context<Terminals | Human>()
   const first = yield* handledTools(worker, [tellLead], record)
+
   const changes = Stream.fromQueue(rewired).pipe(
     Stream.mapEffect((outlets) => handledTools(worker, outlets, record)),
     Stream.provideContext(toolNeeds)
   )
+
   const config = yield* McpBridge.serve("storm", first, changes)
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
   const client = new Client({ name: "test", version: "1.0.0" })
@@ -102,6 +108,7 @@ describe("an agent's tools over MCP", () => {
   it.live("a call to an outlet tool sends the text along that edge", () =>
     Effect.gen(function* () {
       const { client, told } = yield* connected()
+
       const result = yield* Effect.promise(() =>
         client.callTool({ name: "tell_lead", arguments: { text: "sto-lknt step 2 is pushed" } })
       )
@@ -116,15 +123,18 @@ describe("an agent's tools over MCP", () => {
   it.live("one record_decision call records the decision, and a kind the graph refuses comes back as an error", () =>
     Effect.gen(function* () {
       const { client, recorded } = yield* connected()
+
       const decided = yield* Effect.promise(() =>
         client.callTool({
           name: "record_decision",
           arguments: { what: "Poll the holder socket", why: "It is cheap", alternatives: ["inotify"] }
         })
       )
+
       const refused = yield* Effect.promise(() =>
         client.callTool({ name: "record_event", arguments: { kind: "shipped", text: "It went out" } })
       )
+
       const kept = yield* Ref.get(recorded)
 
       assert.strictEqual(decided.isError, false)
@@ -152,11 +162,14 @@ describe("an agent's tools over MCP", () => {
   it.live("a terminal the agent starts is its own, and one owned by another node is refused", () =>
     Effect.gen(function* () {
       const { client } = yield* connected()
+
       const started = yield* Effect.promise(() =>
         client.callTool({ name: "start_terminal", arguments: { command: ["bash"], title: "scratch" } })
       )
+
       const mine = yield* Terminals.use((all) => all.list(Option.some(worker)))
       const leads = yield* Terminals.use((all) => all.list(Option.some(lead)))
+
       const refused = yield* Effect.promise(() =>
         client.callTool({ name: "write_terminal", arguments: { id: leads[0]?.id, text: "rm -rf ~\n" } })
       )

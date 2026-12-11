@@ -74,6 +74,7 @@ export const TerminalPane = define({
     function* (props: { readonly options: typeof Options.Type }) {
       const sdk = yield* Sdk
       const id = props.options.terminal
+
       const host = yield* Part.host("div", (node) =>
         Effect.flatMap(sdk.screens.open(node), (screen) => wired(sdk, id, screen))
       )

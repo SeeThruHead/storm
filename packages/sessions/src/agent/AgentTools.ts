@@ -10,6 +10,7 @@ import { NotRecorded, RecordedKind, decision } from "./Records.ts"
 import type { Recorder } from "./Records.ts"
 
 export const OutletName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]*$/)).pipe(Schema.brand("OutletName"))
+
 export type OutletName = typeof OutletName.Type
 
 export class OutletRefused extends Schema.TaggedError<OutletRefused, { readonly brand: unique symbol }>()(
@@ -172,6 +173,7 @@ const outletAction = (outlet: Outlet) =>
 export const agentTools = (agent: NodeName, outlets: ReadonlyArray<Outlet>, record: Recorder) => {
   const outletGroup = Action.group(...outlets.map(outletAction))
   const group = outletGroup.merge(TerminalTools).merge(AskTools).merge(RecordTools)
+
   const outletHandlers = outletGroup.toLayer(
     Object.fromEntries(
       outlets.map((outlet) => [outlet.name, ({ text }: typeof Letter.Type) => Effect.asVoid(outlet.send(text))])

@@ -82,8 +82,10 @@ const sizeOf = (output: ReadonlyArray<Uint8Array>): number => output.reduce((tot
 
 const chunksSince = (seen: Seen, kept: Kept): readonly [Seen, ReadonlyArray<TerminalChunk>] => {
   const fresh = lastBytes(kept.output, sizeOf(kept.output) - seen.bytes)
+
   const output: ReadonlyArray<TerminalChunk> =
     fresh.length > 0 ? [TerminalChunk.cases.Output.make({ bytes: fresh })] : []
+
   const state = kept.terminal.state
   const exit: ReadonlyArray<TerminalChunk> = [state].filter(isExited).filter(() => !seen.exited)
 
@@ -94,13 +96,16 @@ export const layer = Layer.effect(
   Terminals,
   Effect.gen(function* () {
     const random = yield* SecureRandom.SecureRandom
+
     const first = yield* Effect.forEach(fixtures, (fixture) =>
       Effect.map(terminalOf(fixture.node, fixture), (terminal): Kept => ({
         terminal,
         output: [text.encode(fixture.prompt)]
       }))
     )
+
     const inputs = yield* SynchronizedRef.make(InputOrder.nobodyYet)
+
     const kept = yield* SubscriptionRef.make<Readonly<Record<string, Kept>>>(
       Object.fromEntries(first.map((entry) => [entry.terminal.id, entry]))
     )
@@ -142,13 +147,16 @@ export const layer = Layer.effect(
       if (request.command?.length === 0) {
         return yield* new TerminalStartFailed({ owner: request.owner, message: "There is no command to run." })
       }
+
       const all = yield* SubscriptionRef.get(kept)
+
       if (request.id !== undefined && request.id in all) {
         return yield* new TerminalStartFailed({
           owner: request.owner,
           message: "A terminal with that id is already running."
         })
       }
+
       const node = `${request.owner}-terminal-${Object.keys(all).length + 1}`
       const terminal = yield* Effect.provideService(terminalOf(node, request), SecureRandom.SecureRandom, random)
       yield* SubscriptionRef.update(kept, (current) => ({
@@ -161,7 +169,9 @@ export const layer = Layer.effect(
 
     const running = Effect.fnUntraced(function* (id: TerminalIdType) {
       const entry = yield* find(id)
+
       if (!isExited(entry.terminal.state)) return
+
       return yield* new TerminalExited({
         terminal: id,
         code: entry.terminal.state.code,
@@ -206,6 +216,7 @@ export const layer = Layer.effect(
         Effect.map(find(id), (entry) => {
           const scrollback = TerminalChunk.cases.Scrollback.make({ bytes: whole(entry.output) })
           const since: Seen = { bytes: sizeOf(entry.output), exited: false }
+
           const live = SubscriptionRef.changes(kept).pipe(
             Stream.map((all) => all[id] ?? entry),
             Stream.mapAccum(() => since, chunksSince)

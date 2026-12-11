@@ -41,17 +41,20 @@ it.live("a diff block counts its own added and removed lines", () =>
     expect(diff.querySelector(".del-n")?.textContent).toBe("-1")
   }).pipe(Effect.scoped)
 )
+
 it.live("a plan block says how many of its steps are done", () =>
   Effect.gen(function* () {
     yield* Testing.mount(PlanExample)
     yield* Testing.findText("1 of 3")
   }).pipe(Effect.scoped)
 )
+
 it.live("a tool card shows its output only while open, and its head toggles it", () =>
   Effect.gen(function* () {
     const Example = Effect.fn("Example")(
       function* () {
         const open = yield* UiState.make("open", Schema.Boolean, false)
+
         return { open: UiState.value(open), onToggle: UiState.update(open, (now: boolean) => !now) }
       },
       Effect.map(
@@ -62,6 +65,7 @@ it.live("a tool card shows its output only while open, and its head toggles it",
         ))
       )
     )
+
     yield* Testing.mount(Example)
     const head = yield* Testing.find("button", "Bash bun run check done")
     expect(head.getAttribute("aria-expanded")).toBe("false")
@@ -77,6 +81,7 @@ it.live("a question reports the option picked, and once answered shows the answe
     const Example = Effect.fn("Example")(
       function* () {
         const answer = yield* UiState.make("answer", Schema.NullOr(Schema.String), null)
+
         return { answer: UiState.value(answer), onAnswer: (option: string) => UiState.set(answer, option) }
       },
       Effect.map(
@@ -93,6 +98,7 @@ it.live("a question reports the option picked, and once answered shows the answe
         ))
       )
     )
+
     yield* Testing.mount(Example)
     yield* Testing.click("button", "Later")
     yield* Testing.eventually(() => expect(document.querySelector(".answered b")?.textContent).toBe("Later"))
@@ -103,9 +109,11 @@ it.live("a question reports the option picked, and once answered shows the answe
 it.live("a secret request hands over what was typed and, once stored, never shows it again", () =>
   Effect.gen(function* () {
     const { note, after } = yield* recordClicks
+
     const Example = Effect.fn("Example")(
       function* () {
         const stored = yield* UiState.make("stored", Schema.Boolean, false)
+
         return { stored: UiState.value(stored), onStore: (secret: string) => [note(secret), UiState.set(stored, true)] }
       },
       Effect.map(
@@ -122,6 +130,7 @@ it.live("a secret request hands over what was typed and, once stored, never show
         ))
       )
     )
+
     yield* Testing.mount(Example)
     const input = yield* Effect.fromNullishOr(document.querySelector("input[name=secret]"))
     fireEvent.input(input, { target: { value: "s3cret" } })
@@ -137,6 +146,7 @@ it.live("a secret request hands over what was typed and, once stored, never show
     expect(document.body.innerHTML).not.toContain("s3cret")
   }).pipe(Effect.scoped)
 )
+
 it.live("the rail marks the latest message by default and reports which message was picked", () =>
   Effect.gen(function* () {
     const { note, after } = yield* recordClicks

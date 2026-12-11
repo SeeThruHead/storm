@@ -49,6 +49,7 @@ describe("FactFilter", () => {
         ...fact,
         actor: { _tag: "Person", handle: PersonHandle.make(actor), name: "Shane", role: "owner" }
       }
+
       const byNode: Fact = { ...fact, actor: { _tag: "Node", node: actor } }
       const bySystem: Fact = { ...fact, actor: { _tag: "System", name: actor } }
 

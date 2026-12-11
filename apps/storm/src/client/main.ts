@@ -15,6 +15,7 @@ import { socketPath } from "@storm/framework/RpcPaths.ts"
 
 const program = Effect.gen(function* () {
   const target = yield* Effect.fromNullishOr(document.getElementById("root"))
+
   const layer = Client.layer(
     builtins,
     StormApi.layerSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${socketPath}`),
@@ -25,4 +26,5 @@ const program = Effect.gen(function* () {
 })
 
 install()
+
 Effect.runFork(program)

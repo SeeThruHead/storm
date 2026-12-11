@@ -19,6 +19,7 @@ const mappingSaved = Effect.fn("SettingsCommands.mappingSaved")(function* (field
   const { call } = yield* StormApi
   const state = yield* live.state.get
   const saved = yield* call("SetMapping", { mapping: remapped(state.mapping, fields) }).pipe(Effect.result)
+
   if (Result.isFailure(saved)) return yield* noticed(saved.failure.message)
   yield* live.commands.mappingLoaded(saved.success)
   yield* noticed("The mapping is saved.")
@@ -36,14 +37,18 @@ const isGroup = Node.isAnyOf(["Group"])
 
 const withProcess = (group: Group, process: string): ReturnType<typeof decodeGroup> => {
   const others = Object.fromEntries(Object.entries(group).filter(([key]) => key !== "process"))
+
   return decodeGroup(process === defaultProcess ? others : { ...others, process })
 }
+
 const processChosen = Effect.fn("SettingsCommands.processChosen")(function* (team: NodeName, process: string) {
   const live = yield* Live
   const state = yield* live.state.get
   const node = state.graph.nodes[team]
+
   if (node === undefined || !isGroup(node)) return yield* noticed(`${team} is not a team.`)
   const changed = withProcess(node, process)
+
   if (Result.isFailure(changed)) return yield* noticed(`${process} is not a process Storm knows.`)
   yield* editGraph.run({ edits: [Edit.cases.ChangeNode.make({ name: team, node: changed.success })] })
 })

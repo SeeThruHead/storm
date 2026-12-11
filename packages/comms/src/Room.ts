@@ -7,6 +7,7 @@ export const Bridge = Schema.Struct({
   state: Schema.Literals(["connected", "reconnecting"]),
   note: Schema.String
 })
+
 export type Bridge = typeof Bridge.Type
 
 export const Room = Schema.Struct({
@@ -17,15 +18,18 @@ export const Room = Schema.Struct({
   bridge: Schema.optionalKey(Bridge),
   unreadFrom: Schema.optionalKey(PostId)
 })
+
 export type Room = typeof Room.Type
 
 export const Hold = Schema.Struct({ node: NodeName, reason: Schema.NonEmptyString })
+
 export type Hold = typeof Hold.Type
 
 export const Reaction = Schema.Struct({
   emoji: Schema.NonEmptyString,
   count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
 })
+
 export type Reaction = typeof Reaction.Type
 
 export const Post = Schema.Struct({
@@ -40,6 +44,7 @@ export const Post = Schema.Struct({
   reactions: Schema.Array(Reaction),
   edited: Schema.Boolean
 })
+
 export type Post = typeof Post.Type
 
 export class RoomNotFound extends Schema.TaggedError<RoomNotFound, { readonly brand: unique symbol }>()(

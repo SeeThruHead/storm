@@ -176,11 +176,13 @@ const LockMark = () => (
 
 const typedSecret = (form: HTMLFormElement): string => {
   const value = new FormData(form).get("secret")
+
   return Predicate.isString(value) ? value : ""
 }
 
 const handedOver = (form: HTMLFormElement, onStore: (secret: string) => Action) => {
   const secret = typedSecret(form)
+
   return [Effect.sync(() => form.reset()), onStore(secret)]
 }
 

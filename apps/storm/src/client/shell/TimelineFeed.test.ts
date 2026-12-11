@@ -28,6 +28,7 @@ const Seam = Schema.Struct({
   kinds: Schema.Array(Category).check(Schema.isMaxLength(2)),
   agent: Schema.NullOr(Actor)
 })
+
 type Seam = typeof Seam.Type
 
 const idOf = (seq: number): FactId => FactId.make(`018f0000-0000-7000-8000-${String(seq).padStart(12, "0")}`)
@@ -48,6 +49,7 @@ const newestFirst = (facts: ReadonlyArray<Fact>): ReadonlyArray<Fact> => facts.t
 const pageOf = (log: ReadonlyArray<Fact>, filter: FactFilter, before: number, size: number): Page => {
   const read = log.slice(Math.max(0, before - size), before)
   const facts = newestFirst(read.filter(belongs(filter)))
+
   return before - size > 0 ? { facts, older: TimelineCursor.make(before - size) } : { facts }
 }
 
@@ -70,13 +72,16 @@ const fed = ({ logged, pageSize, counted, overlap, kinds, agent }: Seam) => {
   const log = logged.map(factOf)
   const size = pageSize + 1
   const cut = counted % (log.length + 1)
+
   const filter = filterFor(
     { ...everything, kinds: kinds.map((kind) => EventKindName.make(kind)), agent },
     storedCategories
   )
+
   const first = paged(opened(filter), filter, firstPage(log, filter, cut, size))
   const replayed = log.slice(Math.max(0, cut - overlap))
   const live = replayed.reduce((feed, fact) => arrived(feed, fact, false), first)
+
   return { log, filter, feed: allPages(live, log, size, log.length + 1) }
 }
 

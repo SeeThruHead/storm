@@ -33,6 +33,7 @@ When("I open the trace of the command that queued my first message", async ({ pa
     .locator("ol li")
     .filter({ hasText: 'storm/client/Live/outboxIs [{"key"' })
     .first()
+
   await row.getByRole("button", { name: /^Trace / }).click()
 })
 
@@ -49,9 +50,12 @@ const SpanRecords = Schema.fromJsonString(Schema.Array(SpanRecord))
 const traceOfServerSpan = async (page: Page, url: string, name: string): Promise<string> => {
   const traceId = async () => {
     const spans = Schema.decodeSync(SpanRecords)(await page.request.get(url).then((answer) => answer.text()))
+
     return spans.find((span) => span.name === name)?.traceId ?? ""
   }
+
   await expect.poll(traceId).not.toBe("")
+
   return traceId()
 }
 
@@ -77,6 +81,7 @@ Then("{string} is nowhere in the devtools", async ({ page }, value: string) => {
 
 const spansText = async (url: string, fetch: (url: string) => Promise<string>, holding: string) => {
   await expect.poll(async () => (await fetch(url)).includes(holding)).toBe(true)
+
   return fetch(url)
 }
 
@@ -88,6 +93,7 @@ Then(
       (url) => page.request.get(url).then((answer) => answer.text()),
       call
     )
+
     expect(text).not.toContain(value)
   }
 )
@@ -98,6 +104,7 @@ When(
     const answer = await page.request.get(new URL(`/?token=${token}`, fresh.url).href, {
       headers: { authorization: `Bearer ${token}`, cookie: `storm_token=${token}` }
     })
+
     expect(answer.status()).toBe(401)
   }
 )
@@ -110,6 +117,7 @@ Then(
       (url) => page.request.get(url).then((answer) => answer.text()),
       `"http.request.method":"${method}"`
     )
+
     expect(text).not.toContain(token)
   }
 )

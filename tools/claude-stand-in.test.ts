@@ -51,6 +51,7 @@ const played = Effect.fnUntraced(function* (input: Readonly<Record<string, unkno
   )
   yield* fs.writeFileString(tee, `#!/bin/sh\n'${standIn}' "$@" | tee -a '${home}/out.jsonl'\n`)
   yield* fs.chmod(tee, 0o755)
+
   const settings = {
     auth: "claude-login" as const,
     apiKey: Option.none(),
@@ -60,6 +61,7 @@ const played = Effect.fnUntraced(function* (input: Readonly<Record<string, unkno
     home,
     path: yield* Config.NonEmptyString("PATH")
   }
+
   const events = yield* Stream.unwrap(
     Effect.map(ClaudeCode, (claude) =>
       claude.open({
@@ -76,6 +78,7 @@ const played = Effect.fnUntraced(function* (input: Readonly<Record<string, unkno
     Effect.timeout("10 seconds"),
     Effect.provide(AgentSdk.layer(settings))
   )
+
   const out = yield* Effect.flatMap(fs.readFileString(path.join(home, "out.jsonl")), linesIn)
   const projects = path.join(home, ".claude", "projects")
   const folders = yield* fs.readDirectory(projects)

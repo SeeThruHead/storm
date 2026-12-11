@@ -99,9 +99,11 @@ describe("the Terminals fake", () => {
     Effect.gen(function* () {
       const terminals = yield* Terminals
       const nobody = TerminalId.make("01890000-0000-7000-8000-000000000000")
+
       const empty = yield* Effect.flip(
         terminals.start({ owner: NodeName.make("storm-lead"), command: [], size: { cols: 80, rows: 24 } })
       )
+
       const missing = yield* Effect.flip(terminals.read(nobody, 10))
 
       assert.strictEqual(empty._tag, "TerminalStartFailed")

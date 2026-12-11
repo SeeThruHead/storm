@@ -13,6 +13,7 @@ export type Structure = {
 }
 
 export const Link = Schema.Literals(["talks", "spawns", "takes", "opens", "wakes", "reports", "in", "owner"])
+
 export type Link = typeof Link.Type
 
 export const MissingEnd = Schema.TaggedStruct("MissingEnd", {
@@ -21,10 +22,12 @@ export const MissingEnd = Schema.TaggedStruct("MissingEnd", {
   along: Link,
   missing: NodeName
 })
+
 export const ContainmentCycle = Schema.TaggedStruct("ContainmentCycle", { path: Schema.Array(NodeName) })
 export const Unreachable = Schema.TaggedStruct("Unreachable", { node: NodeName })
 
 export const Problem = Schema.Union([MissingEnd, ContainmentCycle, Unreachable]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type Problem = typeof Problem.Type
 
 type Joined = { readonly from: NodeName; readonly to: NodeName; readonly along: Link }
@@ -175,7 +178,9 @@ const entries = (definition: Definition, structure: Structure): Array<Graph.Node
 
 const reached = (definition: Definition, structure: Structure): ReadonlyArray<NodeName> => {
   const start = entries(definition, structure)
+
   if (start.length === 0) return []
+
   return Array.from(Graph.values(Graph.bfs(structure.wiring, { start, direction: "undirected" }))).map(
     (placed) => placed.name
   )
@@ -231,6 +236,7 @@ export const checked = Effect.fn("Structure.checked")(function* (definition: Def
     { discard: true }
   )
   const refused = found.filter(isRefusing)
+
   if (refused.length > 0) return yield* new GraphUnsound({ problems: refused, message: refused.map(said).join(" ") })
 
   return definition

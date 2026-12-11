@@ -50,6 +50,7 @@ describe("the live graph layout", () => {
 
   it("counts traffic on an edge not shown always, but does not move it across the graph", () => {
     const pulse = pulseOf([sent("window", "pm")])
+
     const quiet = (["on-request", "never"] as const).map((shown) => {
       const drawing = draw(team(shown), pulse)
 
@@ -66,6 +67,7 @@ describe("the live graph layout", () => {
     const pulse = pulseOf([
       { _tag: "MachineChanged", at, machine: node("deploy"), from: "idle", to: "building", subject: "ST-140" }
     ])
+
     const drawing = draw(team(undefined), pulse)
 
     assert.deepStrictEqual(

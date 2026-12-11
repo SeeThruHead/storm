@@ -50,6 +50,7 @@ describe("Performance", () => {
       const figures = yield* figuresAfter.pipe(
         Effect.provide(serve(actions, handlers).pipe(Layer.provideMerge(Performance.layer)))
       )
+
       const slow = figures.find((figure) => figure.kind === "rpc" && figure.name === "Slow")
 
       assert.isTrue((slow?.p95 ?? 0) >= Duration.toMillis(delay))
@@ -73,6 +74,7 @@ describe("PerformanceSamples", () => {
         const api = yield* client(measuredActions)
 
         yield* api.Slow()
+
         return yield* api.PerformanceSamples({ from: 0 })
       }).pipe(
         Effect.provide(

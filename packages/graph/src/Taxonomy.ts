@@ -66,6 +66,7 @@ const firstOfEach = (entries: ReadonlyArray<KindEntry>): ReadonlyArray<KindEntry
 
 export const taxonomyOf = (definition: Definition): ReadonlyArray<KindEntry> => {
   const own = declared(definition)
+
   return firstOfEach([
     ...storedCategories.map(overriding(own)),
     ...own,
@@ -99,11 +100,13 @@ const claimedBefore =
 
 export const overlapOf = (taxonomy: ReadonlyArray<KindEntry>): Option.Option<KindsOverlap> => {
   const claims = claimsOf(taxonomy)
+
   return Arr.findFirst(claims.map(claimedBefore(claims)), Option.isSome).pipe(Option.flatten)
 }
 
 export const checked = Effect.fn("Taxonomy.checked")(function* (definition: Definition) {
   const overlap = overlapOf(taxonomyOf(definition))
+
   if (Option.isSome(overlap)) return yield* overlap.value
 
   return definition
@@ -117,6 +120,7 @@ const declaredFor = (spec: EventSpec | undefined, name: NodeName, kind: NodeKind
 
 export const mayEmit = (definition: Definition, name: NodeName, event: EventKind): boolean => {
   const node = definition.nodes[name]
+
   if (node === undefined) return false
 
   return builtInFor(node._tag, event) || declaredFor(definition.events?.[event], name, node._tag)
@@ -168,6 +172,7 @@ export const markedEvent = Effect.fn("Taxonomy.markedEvent")(function* (
 ) {
   if (!marksOf(definition, kind).includes(mark)) return yield* undeclaredMark(event, kind, mark)
   const at = yield* DateTime.now
+
   const marked = EventMarked.make({
     at,
     event,

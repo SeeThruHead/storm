@@ -45,9 +45,11 @@ const live = (options: Options) =>
       const log = yield* FactLog
       const decodeFlow = Schema.decodeUnknownEffect(Schema.toCodecJson(Flow))
       const random = yield* SecureRandom.SecureRandom
+
       const lastMapping = yield* log
         .facts(start)
         .pipe(Stream.map(mappingOf), Stream.filter(Option.isSome), Stream.runLast, Effect.map(Option.flatten))
+
       const mapping = yield* SubscriptionRef.make(Option.getOrElse(lastMapping, () => options.mapping))
 
       const setMapping = Effect.fn("Graph.setMapping")(function* (next: Mapping, by: Actor) {
@@ -118,8 +120,10 @@ const live = (options: Options) =>
       ) {
         const context = network.contextFor(window)
         const node = yield* context.node
+
         if (!Option.exists(node, isWindow)) return yield* new NotAWindow({ node: window })
         const outlets = yield* context.outlets
+
         if (!Arr.isReadonlyArrayNonEmpty(outlets)) return yield* new Unconnected({ window })
 
         return yield* Effect.forEach(outlets, (outlet) => outlet.send(text, sender))
@@ -133,8 +137,10 @@ const live = (options: Options) =>
       ) {
         const context = network.contextFor(window)
         const node = yield* context.node
+
         if (!Option.exists(node, isWindow)) return yield* new NotAWindow({ node: window })
         const outlets = yield* context.outlets
+
         const outlet = yield* Effect.fromOption(Arr.findFirst(outlets, (one) => one.to === to)).pipe(
           Effect.mapError(() => new Unconnected({ window }))
         )

@@ -13,18 +13,23 @@ type Model = { readonly travelling: ReadonlyMap<string, Sent>; readonly arrived:
 const modelStep = (model: Model, flow: Flow): Model => {
   if (Flow.isAnyOf(["MessageSent"])(flow) && flow.id === undefined)
     return { ...model, arrived: [...model.arrived, flow] }
+
   if (Flow.isAnyOf(["MessageSent"])(flow))
     return { ...model, travelling: new Map([...model.travelling, [flow.id ?? "", flow] as const].slice(-heldAtMost)) }
+
   if (Flow.isAnyOf(["NodeDown"])(flow))
     return {
       ...model,
       travelling: new Map([...model.travelling].filter(([, sent]) => sent.from !== flow.node && sent.to !== flow.node))
     }
+
   if (Flow.isAnyOf(["MessageDeadLettered"])(flow))
     return { ...model, travelling: new Map([...model.travelling].filter(([id]) => id !== flow.id)) }
+
   if (!Flow.isAnyOf(["LetterOpened", "MessageUndelivered"])(flow)) return model
   const travelling = new Map([...model.travelling].filter(([id]) => id !== flow.id))
   const found = model.travelling.get(flow.id)
+
   if (Flow.isAnyOf(["MessageUndelivered"])(flow) || found === undefined) return { ...model, travelling }
 
   return { travelling, arrived: [...model.arrived, found] }
@@ -32,6 +37,7 @@ const modelStep = (model: Model, flow: Flow): Model => {
 
 const arrivals = (flows: ReadonlyArray<Flow>): ReadonlyArray<Sent> =>
   flows.reduce(modelStep, { travelling: new Map(), arrived: [] }).arrived
+
 const idOf = (n: number) => MessageId.make(`019ad3a0-0000-7000-8000-${String(n).padStart(12, "0")}`)
 
 describe("Pulse.step", () => {
@@ -40,6 +46,7 @@ describe("Pulse.step", () => {
     { flows: Flows },
     ({ flows }) => {
       const pulse = flows.reduce(step, empty)
+
       const expected = arrivals(flows).reduce<Record<string, number>>((counts, flow) => {
         const key = edgeKey(flow.from, flow.to, flow.along)
 
@@ -52,6 +59,7 @@ describe("Pulse.step", () => {
 
   it.prop("keeps the latest deliveries in order, each once, up to the limit", { flows: Flows }, ({ flows }) => {
     const pulse = flows.reduce(step, empty)
+
     const expected = arrivals(flows)
       .slice(-recentPasses)
       .map((flow) => [flow.from, flow.to, flow.along])
@@ -66,6 +74,7 @@ describe("Pulse.step", () => {
   it("a recorded message moves along its edge only when its letter is opened", () => {
     const id = MessageId.make("019ad3a0-0000-7000-8000-000000000001")
     const at = DateTime.makeUnsafe(0)
+
     const recorded = step(
       empty,
       Flow.cases.MessageSent.make({
@@ -77,7 +86,9 @@ describe("Pulse.step", () => {
         id
       })
     )
+
     const opened = step(recorded, Flow.cases.LetterOpened.make({ at, id, node: NodeName.make("storm-pm") }))
+
     const undelivered = step(
       recorded,
       Flow.cases.MessageUndelivered.make({
@@ -105,6 +116,7 @@ describe("Pulse.step", () => {
         id: idOf(n)
       })
     ).reduce(step, empty)
+
     const down = step(asleep, Flow.cases.NodeDown.make({ at, node: NodeName.make("storm-lead") }))
 
     assert.strictEqual(Object.keys(asleep.travelling).length, heldAtMost)
@@ -114,6 +126,7 @@ describe("Pulse.step", () => {
   })
   it.prop("shows each machine in the state it last moved to", { flows: Flows }, ({ flows }) => {
     const pulse = flows.reduce(step, empty)
+
     const expected = flows.reduce<Record<string, string>>(
       (latest, flow) => (Flow.isAnyOf(["MachineChanged"])(flow) ? { ...latest, [flow.machine]: flow.to } : latest),
       {}
@@ -125,6 +138,7 @@ describe("Pulse.step", () => {
   it.prop("shows each node as its latest up, asleep or down", { flows: Flows }, ({ flows }) => {
     const pulse = flows.reduce(step, empty)
     const states = { NodeUp: "up", NodeAsleep: "asleep", NodeDown: "down" } as const
+
     const expected = flows.reduce<Record<string, string>>(
       (latest, flow) =>
         Flow.isAnyOf(["NodeUp", "NodeAsleep", "NodeDown"])(flow)

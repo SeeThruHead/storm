@@ -81,6 +81,7 @@ const recorded = Effect.gen(function* () {
     home,
     path: yield* Config.NonEmptyString("PATH")
   }
+
   const queue = yield* Queue.unbounded<string, Cause.Done>()
   const sent = yield* Ref.make(0)
   yield* Queue.offer(queue, prompts[0] ?? "")
@@ -102,17 +103,22 @@ const recorded = Effect.gen(function* () {
   const started = Array.from(events)
     .filter(HarnessEvent.$is("Started"))
     .map((event) => event.session)
+
   const session = yield* Effect.fromNullishOr(started[0]).pipe(Effect.orDie)
   const sessionPath = path.join(home, ".claude", "projects", projectFolder(workdir), `${session}.jsonl`)
+
   const read = (file: string) =>
     Effect.flatMap(fs.readFileString(file), linesOf).pipe(Effect.map((lines) => lines.map(redacted)))
+
   const fromClaude = yield* read(path.join(folder, "from-claude.jsonl"))
+
   const recording = {
     claudeCodeVersion: versionIn(fromClaude),
     toClaude: yield* read(path.join(folder, "to-claude.jsonl")),
     fromClaude,
     sessionFile: (yield* read(sessionPath)).filter(isReadLine)
   }
+
   const json = yield* Schema.encodeEffect(Schema.toCodecJson(Recording))(recording)
   yield* fs.writeFileString(out, `${scrubbed(JSON.stringify(json, null, 2), { home, workdir })}\n`)
   yield* Console.log(`Recorded ${fromClaude.length} messages from Claude ${recording.claudeCodeVersion} to ${out}`)

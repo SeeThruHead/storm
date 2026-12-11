@@ -49,6 +49,7 @@ describe("the Timeline fake", () => {
   it.effect("streams the matching facts oldest first, then new ones as the clock brings them", () =>
     Effect.gen(function* () {
       const timeline = yield* Timeline
+
       const watching = yield* timeline
         .factsLive({ kinds: ["deploy"] })
         .pipe(Stream.take(5), Stream.runCollect, Effect.forkChild)

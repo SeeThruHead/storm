@@ -19,6 +19,7 @@ export const UserAction = Schema.Union([
   Schema.TaggedStruct("AnswerQuestion", { payload: AnswerQuestion.payloadSchema }),
   Schema.TaggedStruct("MarkEvent", { payload: MarkEvent.payloadSchema })
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type UserAction = typeof UserAction.Type
 
 export const ItemState = Schema.Union([
@@ -27,6 +28,7 @@ export const ItemState = Schema.Union([
   Schema.TaggedStruct("Waiting", { retryAt: Schema.DateTimeUtc, tries: Schema.Int }),
   Schema.TaggedStruct("Failed", { reason: Schema.String })
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type ItemState = typeof ItemState.Type
 
 const queuedState = ItemState.cases.Queued.make({})
@@ -52,6 +54,7 @@ const pendingFields = {
 }
 
 export const Pending = Schema.Struct({ ...pendingFields, state: ItemState })
+
 export type Pending = typeof Pending.Type
 
 export const Saved = Schema.fromJsonString(
@@ -124,8 +127,11 @@ const supersedes =
   (newer: Pending) =>
   (older: Pending): boolean => {
     if (!isSettingPreferences(newer.action)) return false
+
     if (!isSettingPreferences(older.action)) return false
+
     if (!sameActor(newer.actor, older.actor)) return false
+
     return isUnsent(older)
   }
 
@@ -152,6 +158,7 @@ export const sending = (outbox: Outbox, key: ActionKey): Outbox =>
 export const unreached = (outbox: Outbox, key: ActionKey, now: DateTime.Utc): Outbox =>
   withState(key, (item): ItemState => {
     const tries = triesOf(item.state) + 1
+
     return ItemState.cases.Waiting.make({ retryAt: DateTime.addDuration(now, waitAfter(tries - 1)), tries })
   })(outbox)
 
@@ -182,7 +189,9 @@ export const mine = (outbox: Outbox, actor: Actor): Outbox => outbox.filter((ite
 
 const isDue = (item: Pending, now: DateTime.Utc): boolean => {
   if (ItemState.isAnyOf(["Queued"])(item.state)) return true
+
   if (!isWaiting(item.state)) return false
+
   return DateTime.isLessThanOrEqualTo(item.state.retryAt, now)
 }
 

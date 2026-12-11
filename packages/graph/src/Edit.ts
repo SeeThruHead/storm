@@ -10,6 +10,7 @@ export const Cut = Schema.TaggedStruct("Cut", { edge: Edge })
 export const ChangeNode = Schema.TaggedStruct("ChangeNode", { name: NodeName, node: Node })
 
 export const Edit = Schema.Union([AddNode, RemoveNode, Connect, Cut, ChangeNode]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type Edit = typeof Edit.Type
 
 export class EditRefused extends Schema.TaggedError<EditRefused, { readonly brand: unique symbol }>()("EditRefused", {
@@ -50,7 +51,9 @@ const removeEdge = (definition: Definition, edge: Edge): Result.Result<Definitio
 
 const changeNode = (definition: Definition, name: NodeName, node: Node): Result.Result<Definition, string> => {
   const before = nodeOf(definition, name)
+
   if (Option.isNone(before)) return Result.fail(`There is no node ${name}.`)
+
   if (!Node.isAnyOf([before.value._tag])(node)) return Result.fail(`${name} is a ${before.value._tag} and stays one.`)
 
   return Result.succeed({ ...definition, nodes: { ...definition.nodes, [name]: node } })
@@ -81,6 +84,7 @@ const added = (before: Definition, after: Definition): ReadonlyArray<string> => 
 
 const sound = (before: Definition, after: Definition): Result.Result<Definition, string> => {
   const [first] = added(before, after)
+
   return first === undefined ? Result.succeed(after) : Result.fail(first)
 }
 

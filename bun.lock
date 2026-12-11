@@ -302,7 +302,7 @@
       "devDependencies": {
         "@effect/tsgo": "0.76.0",
         "@effect/vitest": "4.2.0",
-        "@sth/lint": "0.3.0",
+        "@sth/lint": "0.6.0",
         "@storm/testing": "workspace:*",
         "@types/bun": "1.4.5",
         "@vitest/coverage-istanbul": "5.1.2",
@@ -715,6 +715,8 @@
 
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.96.0", "", { "os": "win32", "cpu": "x64" }, "sha512-gLx6y/CsxfNZdfBfSLbVHB75AHDfV2/XdilDqPgh7oNRL6y72s75TCbMt500km+Mk5izFYNYXX8+LYR6U4n/zA=="],
 
+    "@oxlint/plugins": ["@oxlint/plugins@1.91.0", "", {}, "sha512-Fh+SOBxMu7/pbSk84WG4BN6npcxxlF4jWNQJ+S4IUNyvSVeQwOVTFQMD/Dx2EqBQ1lVeCADcJ+0rzT1BKQ9cUA=="],
+
     "@playwright/test": ["@playwright/test@1.65.1", "", { "dependencies": { "playwright": "1.65.1" }, "bin": { "playwright": "cli.js" } }, "sha512-y+NCIRm2LvY4slUVWvGh1nujJ8RF/hEisIsq2mtUPgdQC4L701bq5hZGMhrpeXjACvwvO9tj5dJqhvM6TP9lbw=="],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.2.19", "", { "os": "android", "cpu": "arm" }, "sha512-e+Ebe0WT+9tbXmNKPIiC8YrWAHYwug3m6i4p3rZGGulfZri1jtI4HslT+OZnFf/OIHowWF71DTlHwXBP2SiA7A=="],
@@ -753,7 +755,7 @@
 
     "@stablelib/base64": ["@stablelib/base64@1.0.1", "", {}, "sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ=="],
 
-    "@sth/lint": ["@sth/lint@0.3.0", "https://gitea.sthloc.vip/api/packages/sth/npm/%40sth%2Flint/-/0.3.0/lint-0.3.0.tgz", { "peerDependencies": { "effect": "^4.1.0" } }, "sha512-GalwO6z9aMcIwr4V0K6DSH+cX8VB9HBv7E0U2P7vaY3DUUTaklP59y4BHMc7+XIw7WdvtY70SXyMK4EId9GiUQ=="],
+    "@sth/lint": ["@sth/lint@0.6.0", "https://gitea.sthloc.vip/api/packages/sth/npm/%40sth%2Flint/-/0.6.0/lint-0.6.0.tgz", { "dependencies": { "@oxlint/plugins": "1.91.0" }, "peerDependencies": { "effect": "^4.1.0" } }, "sha512-bnWxhmpw1efTDGQvb/Gk/AROvekn3lzcAcpwAXTL2DPDBsieivKP93NIwYgvpWTEehACuLSKy0aFnwfrj4ehsg=="],
 
     "@storm/artifacts": ["@storm/artifacts@workspace:packages/artifacts"],
 

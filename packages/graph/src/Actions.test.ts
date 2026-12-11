@@ -20,12 +20,14 @@ const served = serve(GraphActions, handlers.pipe(Layer.provide([Fake.layer, Acti
 const seenWhile = <A, E>(matches: (flow: Flow) => boolean, sending: Effect.Effect<A, E>) =>
   Effect.gen(function* () {
     const graph = yield* Graph
+
     const watching = yield* graph.flow.pipe(
       Stream.filter(matches),
       Stream.interruptWhen(Effect.sleep("300 millis")),
       Stream.runCollect,
       Effect.forkScoped
     )
+
     yield* Effect.sleep("20 millis")
     const sent = yield* sending
     const seen = yield* Fiber.join(watching)
@@ -44,11 +46,13 @@ layer(served, { excludeTestServices: true })("Graph over HTTP", (it) => {
       const processes = yield* graphApi.ListProcesses()
       const drawn = yield* graphApi.GetGraphMermaid()
       const problems = yield* graphApi.ListGraphProblems()
+
       const rewired = yield* graphApi.ApplyEdit({
         edit: Edit.cases.Connect.make({
           edge: { kind: "talks", from: NodeName.make("shane"), to: NodeName.make("storm-lead") }
         })
       })
+
       const refused = yield* Effect.flip(
         graphApi.ApplyEdit({ edit: Edit.cases.RemoveNode.make({ name: NodeName.make("nobody") }) })
       )
@@ -88,6 +92,7 @@ layer(served, { excludeTestServices: true })("Graph over HTTP", (it) => {
       const graph = yield* Graph
       const graphApi = yield* client(GraphActions)
       const decided = yield* graph.record(NodeName.make("storm-pm"), { kind: decisionKind, text: "Ship on Friday" })
+
       const request = {
         event: decided.id,
         kind: decisionKind,

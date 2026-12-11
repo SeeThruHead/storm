@@ -1,4 +1,14 @@
 {
   "extends": ["./oxlintrc.json"],
-  "ignorePatterns": []
+  "ignorePatterns": [],
+  "overrides": [
+    {
+      "files": ["**/fixtures/**"],
+      "rules": { "sth/require-readable-spacing": "off" }
+    },
+    {
+      "files": ["**/fixtures/readable-spacing.ts"],
+      "rules": { "sth/require-readable-spacing": "error" }
+    }
+  ]
 }

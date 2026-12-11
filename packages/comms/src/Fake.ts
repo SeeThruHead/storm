@@ -231,6 +231,7 @@ const fixtureWoke = (line: Line): ReadonlyArray<NodeName> => (line.woke ?? []).m
 
 const roomOf = Effect.fnUntraced(function* (fixture: RoomFixture) {
   const id = yield* generateId(RoomId)
+
   const base: Room = {
     id,
     slice: NodeName.make(fixture.slice),
@@ -238,6 +239,7 @@ const roomOf = Effect.fnUntraced(function* (fixture: RoomFixture) {
     members: fixture.members.map((member) => NodeName.make(member)),
     ...(fixture.bridge ? { bridge: fixture.bridge } : {})
   }
+
   const posts = yield* Effect.forEach(fixture.lines, (line) => postOf(base, line, fixtureWoke(line)))
   const unread = Option.fromNullishOr(fixture.unreadFrom === undefined ? undefined : posts[fixture.unreadFrom])
   const room: Room = Option.match(unread, { onNone: () => base, onSome: (post) => ({ ...base, unreadFrom: post.id }) })
@@ -264,6 +266,7 @@ export const layer = Layer.effect(
       const post = yield* postOf(room, line, woken(line.text, room.members)).pipe(
         Effect.provideService(SecureRandom.SecureRandom, random)
       )
+
       yield* SubscriptionRef.update(posts, (all) => [...all, post])
 
       return post

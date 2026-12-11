@@ -6,14 +6,17 @@ import { factKinds } from "@storm/kernel/ShownKinds.ts"
 import { DateTime, Schema } from "effect"
 
 export const FactKind = Schema.Literals(factKinds)
+
 export type FactKind = typeof FactKind.Type
 
 export const EventKindName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/)).pipe(
   Schema.brand("EventKindName")
 )
+
 export type EventKindName = typeof EventKindName.Type
 
 export const ShownKind = Schema.Union([FactKind, EventKindName])
+
 export type ShownKind = typeof ShownKind.Type
 
 export const EventDetail = Schema.Struct({
@@ -21,6 +24,7 @@ export const EventDetail = Schema.Struct({
   why: Schema.optionalKey(Schema.NonEmptyString),
   alternatives: Schema.optionalKey(Schema.Array(Schema.NonEmptyString))
 })
+
 export type EventDetail = typeof EventDetail.Type
 
 export const MarkDetail = Schema.Struct({
@@ -30,9 +34,11 @@ export const MarkDetail = Schema.Struct({
   note: Schema.optionalKey(Schema.NonEmptyString),
   id: Schema.optionalKey(MarkId)
 })
+
 export type MarkDetail = typeof MarkDetail.Type
 
 export const FactSeq = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("FactSeq"))
+
 export type FactSeq = typeof FactSeq.Type
 
 export const Fact = Schema.Struct({
@@ -48,6 +54,7 @@ export const Fact = Schema.Struct({
   seq: Schema.optionalKey(FactSeq),
   mark: Schema.optionalKey(Mark)
 })
+
 export type Fact = typeof Fact.Type
 
 export const FactFilter = Schema.Struct({
@@ -59,6 +66,7 @@ export const FactFilter = Schema.Struct({
   hiddenKinds: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
   marks: Schema.optionalKey(Schema.Array(Schema.NonEmptyString))
 })
+
 export type FactFilter = typeof FactFilter.Type
 
 export const countedKind = (fact: Fact): string => fact.marked?.kind ?? fact.kind

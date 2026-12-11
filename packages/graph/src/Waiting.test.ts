@@ -18,6 +18,7 @@ describe("Waiting", () => {
     ({ fates }) => {
       const flows = fates.flatMap((fate, index): ReadonlyArray<Flow> => {
         const id = idOf(index)
+
         const sent: Flow = Flow.cases.MessageSent.make({
           at,
           from: lead,
@@ -26,6 +27,7 @@ describe("Waiting", () => {
           text: "do it",
           id
         })
+
         const dead: Flow = Flow.cases.MessageDeadLettered.make({
           at,
           id,
@@ -36,8 +38,11 @@ describe("Waiting", () => {
           text: "do it",
           attempts: 3
         })
+
         if (fate === "opened") return [sent, Flow.cases.LetterOpened.make({ at, id, node: worker })]
+
         if (fate === "dead") return [sent, dead]
+
         if (fate === "resent") return [sent, dead, Flow.cases.MessageResent.make({ at, id, to: worker })]
 
         return [sent]

@@ -39,6 +39,7 @@ export const layer = Layer.effect(
     const keep = Effect.fn("LogInbox.keep")(function* (facts: ReadonlyArray<NewFact>) {
       const definition = yield* graph.definition
       const seen = seenIn(definition)
+
       if (Option.isNone(seen)) return
       yield* SubscriptionRef.update(items, (all) => facts.reduce(step(seen.value), all))
     })
@@ -51,6 +52,7 @@ export const layer = Layer.effect(
 
     const found = Effect.fn("LogInbox.found")(function* (item: InboxItemId) {
       const all = yield* SubscriptionRef.get(items)
+
       return yield* Effect.fromOption(HashMap.get(all, item)).pipe(Effect.mapError(() => notFound(item)))
     })
 

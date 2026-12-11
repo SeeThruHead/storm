@@ -5,6 +5,7 @@ export const ScreenSize = Schema.Struct({
   cols: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 })),
   rows: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }))
 })
+
 export type ScreenSize = typeof ScreenSize.Type
 
 export type Screen = {

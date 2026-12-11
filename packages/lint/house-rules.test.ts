@@ -43,11 +43,13 @@ const expected = [
   "packages/work/src/contract.ts house(transports-from-contracts) 6",
   "packages/work/src/contract.ts house(transports-from-contracts) 7",
   "packages/work/src/contract.ts house(transports-from-contracts) 8",
+  "readable-spacing.ts sth(require-readable-spacing) 3",
   "run.ts house(run-at-entry-only) 2",
   "tag-compare.ts sth(no-tag-compare) 3",
   "tag-literal.ts sth(no-tag-literal) 1",
   "unknown-at-edge.ts sth(unknown-at-edge) 1"
 ]
+
 class NoReport extends Schema.TaggedError<NoReport, { readonly brand: unique symbol }>()("NoReport", {
   hint: Schema.String,
   stderr: Schema.String
@@ -70,6 +72,7 @@ const lintFixtures = Effect.gen(function* () {
     ],
     { stdout: "pipe", stderr: "pipe" }
   )
+
   const [stdout, stderr] = yield* Effect.all([textOf(child.stdout), textOf(child.stderr)])
 
   return yield* Schema.decodeEffect(Report)(stdout).pipe(
@@ -88,6 +91,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const report = yield* lintFixtures
+
       const found = report.diagnostics
         .map(
           (d) =>

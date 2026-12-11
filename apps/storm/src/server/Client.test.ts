@@ -45,6 +45,7 @@ describe("the built client", () => {
 
   it("tells a browser Storm doesn't know how to log in, instead of the page", async () => {
     const root = await stranger("/")
+
     const wrong = await web.handler(
       new Request("http://storm.test/slices/storm", { headers: { cookie: `${tokenCookie}=owner-tokem` } })
     )

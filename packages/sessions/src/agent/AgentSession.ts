@@ -26,6 +26,7 @@ import * as McpBridge from "./McpBridge.ts"
 import * as Turns from "./Turns.ts"
 
 export const LetterId = Schema.NonEmptyString.pipe(Schema.brand("LetterId"))
+
 export type LetterId = typeof LetterId.Type
 
 export type Letter = {
@@ -210,6 +211,7 @@ export const start = Effect.fn("AgentSession.start")(function* (spec: AgentSpec)
     Effect.exit,
     Effect.flatMap((exit) => {
       const message = Exit.isSuccess(exit) ? "The Claude session ended." : Cause.pretty(exit.cause)
+
       return Deferred.fail(ended, new TurnFailed({ agent: spec.name, message }))
     }),
     Effect.forkScoped

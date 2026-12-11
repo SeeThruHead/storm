@@ -129,10 +129,13 @@ describe("what a deploy ships", () => {
         running: textFor(ticket.running, `Before ${index}`),
         next: textFor(ticket.next, `After ${index}`)
       }))
+
       const result = moved(at)
+
       const closedIds = tickets.flatMap((ticket, index) =>
         ticket.next === "closed" && ticket.running !== "closed" ? [`sto-${index}`] : []
       )
+
       const reopenedIds = tickets.flatMap((ticket, index) =>
         ticket.running === "closed" && ticket.next !== "closed" ? [`sto-${index}`] : []
       )

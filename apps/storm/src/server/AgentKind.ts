@@ -66,7 +66,9 @@ export const agentOutlet = (outlet: Outlet): AgentOutlet => {
 
 const refusalOf = (error: NoOutlet | Undelivered | FactUnrecorded): string => {
   if (Predicate.isTagged(error, "NoOutlet")) return `there is no longer an edge to ${error.to}`
+
   if (Predicate.isTagged(error, "FactUnrecorded")) return error.message
+
   return error.reason
 }
 
@@ -125,6 +127,7 @@ export const make = Effect.gen(function* () {
 
   const up = Effect.fnUntraced(function* (context: NodeContext) {
     const node = yield* context.node
+
     const agent = yield* agents.start({
       name: context.name,
       brief: briefOf(context.name, node),

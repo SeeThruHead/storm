@@ -29,6 +29,7 @@ const watching = (selector: string) => {
     )
   }).observe({ type: "layout-shift", buffered: true })
   const started = performance.now()
+
   const tick = () => {
     const sample: Sample = {
       at: Math.round(performance.now() - started),
@@ -36,9 +37,12 @@ const watching = (selector: string) => {
       shift: Number(Reflect.get(window, "__shift")),
       busy: document.querySelectorAll('[aria-busy="true"], [role="progressbar"]').length
     }
+
     Reflect.set(window, "__samples", [...(Reflect.get(window, "__samples") ?? []), sample])
+
     if (performance.now() - started < 10000) requestAnimationFrame(tick)
   }
+
   requestAnimationFrame(tick)
 }
 
@@ -65,6 +69,7 @@ const opened = async (page: Page, name: string): Promise<void> => {
 
 When("I have the {string} page open with everything on it", async ({ page, fresh }, name: string) => {
   const shown = pages[name]
+
   if (shown === undefined) throw new Error(`no page called ${name}`)
   await openedAt(page, fresh.url)
   await opened(page, name)
@@ -75,6 +80,7 @@ When("I have the {string} page open with everything on it", async ({ page, fresh
 
 When("I hard-refresh that page", async ({ page }) => {
   const seen = watched.get(page)
+
   if (seen === undefined) throw new Error("no page is open")
   await page.addInitScript(watching, seen.selector)
   await page.reload()

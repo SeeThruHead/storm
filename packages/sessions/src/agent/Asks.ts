@@ -26,6 +26,7 @@ import { Answered, AskExpired, Question, SecretAsked, SecretStored } from "../Se
 export const SecretName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_-]{0,63}$/)).pipe(
   Schema.brand("SecretName")
 )
+
 export type SecretName = typeof SecretName.Type
 
 export class SecretNotStored extends Schema.TaggedError<SecretNotStored, { readonly brand: unique symbol }>()(
@@ -64,9 +65,11 @@ export class AlreadySettled extends Schema.TaggedError<AlreadySettled, { readonl
 export const AskEntry = Schema.Union([Question, Answered, SecretAsked, SecretStored, AskExpired]).pipe(
   Schema.toTaggedUnion("_tag")
 )
+
 export type AskEntry = typeof AskEntry.Type
 
 type QuestionEntry = typeof Question.Type
+
 type SecretEntry = typeof SecretAsked.Type
 
 export const AskFact = Schema.Struct({ agent: NodeName, entry: AskEntry })
@@ -82,6 +85,7 @@ export const askFactKinds: Readonly<Record<AskEntry["_tag"], FactKind>> = {
 const askKinds: ReadonlyArray<FactKind> = Object.values(askFactKinds)
 
 const Asked = Schema.Record(NodeName, Schema.Array(AskEntry))
+
 type Asked = typeof Asked.Type
 
 const decodeFact = Schema.decodeUnknownOption(Schema.toCodecJson(AskFact))
@@ -108,6 +112,7 @@ export const projection = Projection.make({
 
 const settledAsk = (entry: AskEntry): Option.Option<EntryId> => {
   if (AskEntry.isAnyOf(["Answered"])(entry)) return Option.some(entry.question)
+
   if (AskEntry.isAnyOf(["SecretStored"])(entry)) return Option.some(entry.request)
 
   return Option.none()
@@ -177,6 +182,7 @@ export class Asks extends Context.Service<
 
 const openQuestions = (entries: ReadonlyArray<AskEntry>): ReadonlyArray<EntryId> => {
   const open = stillOpen(entries)
+
   return entries.flatMap((entry) =>
     AskEntry.isAnyOf(["Question"])(entry) && open.includes(entry.id) ? [entry.id] : []
   )
@@ -210,9 +216,11 @@ export const layer = Layer.effect(
     )
 
     const opened = yield* log.state(projection).pipe(Effect.orDie)
+
     const expiring = Object.entries(opened).flatMap(([agent, entries]) =>
       stillOpen(entries).map((ask) => ({ agent: NodeName.make(agent), ask }))
     )
+
     const expired = yield* Effect.forEach(expiring, ({ agent, ask }) =>
       stamp.pipe(
         Effect.map((made) => AskEntry.cases.AskExpired.make({ ...made, ask })),
@@ -220,6 +228,7 @@ export const layer = Layer.effect(
         Effect.map((entry) => ({ agent, entry }))
       )
     )
+
     const asked = yield* SubscriptionRef.make(
       expired.reduce((all, { agent, entry }) => adding(all, agent, entry), opened)
     )
@@ -264,11 +273,14 @@ export const layer = Layer.effect(
 
     const answer = Effect.fn("Asks.answer")(function* (agent: NodeName, pending: EntryId, text: string) {
       const entries = yield* entriesOf(agent)
+
       const question = yield* Effect.fromOption(questionIn(entries, pending)).pipe(
         Effect.mapError(() => notAsked(pending))
       )
+
       if (isSettled(entries, pending)) return yield* settled(pending)
       const waiter = yield* waiterFor(pending)
+
       if (Option.isNone(waiter)) yield* sendLate(agent, lateAnswer(question.question, text))
       const made = yield* stamp
 
@@ -278,14 +290,17 @@ export const layer = Layer.effect(
 
     const store = Effect.fn("Asks.store")(function* (agent: NodeName, pending: EntryId, value: Redacted.Redacted) {
       const entries = yield* entriesOf(agent)
+
       const request = yield* Effect.fromOption(requestIn(entries, pending)).pipe(
         Effect.mapError(() => notAsked(pending))
       )
+
       if (isSettled(entries, pending)) return yield* settled(pending)
       const name = yield* readSecretName(request.name).pipe(Effect.orDie)
       const waiter = yield* waiterFor(pending)
 
       yield* secrets.put(agent, name, value)
+
       if (Option.isNone(waiter)) yield* sendLate(agent, lateSecret(name, request.path))
       const made = yield* stamp
 
@@ -299,12 +314,14 @@ export const layer = Layer.effect(
     const heldQuestion = Effect.fnUntraced(function* (agent: NodeName) {
       const entries = yield* entriesOf(agent)
       const open = openQuestions(entries)
+
       const held = yield* Effect.forEach(open, (question) =>
         Effect.map(
           waiterFor(question),
           Option.map((waiter) => ({ question, waiter }))
         )
       )
+
       return Arr.getSomes(held).at(-1)
     })
 
@@ -314,11 +331,13 @@ export const layer = Layer.effect(
       text: string
     ) {
       const held = yield* heldQuestion(agent)
+
       if (held === undefined) return false
       const made = yield* stamp
 
       yield* record(agent, AskEntry.cases.Answered.make({ ...made, question: held.question, answer: text, letter }))
       yield* Deferred.succeed(held.waiter, text)
+
       return true
     }, lock.withPermits(1))
 

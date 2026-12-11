@@ -3,6 +3,7 @@ import { Context, Data, Effect, Schema } from "effect"
 import type { Option, Stream } from "effect"
 
 export const ClaudeSessionId = Schema.NonEmptyString.pipe(Schema.brand("ClaudeSessionId"))
+
 export type ClaudeSessionId = typeof ClaudeSessionId.Type
 
 export type HarnessEvent = Data.TaggedEnum<{
@@ -36,6 +37,7 @@ export class ClaudeCode extends Context.Service<
 
 const TextBlock = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })
 const ToolInput = Schema.Record(Schema.String, Schema.Unknown)
+
 export type ToolInput = typeof ToolInput.Type
 
 const ToolUseBlock = Schema.Struct({ type: Schema.Literal("tool_use"), name: Schema.String, input: ToolInput })
@@ -59,6 +61,7 @@ const Result = Schema.Struct({ type: Schema.Literal("result"), is_error: Schema.
 const Other = Schema.Struct({ type: Schema.String })
 
 export const SdkMessage = Schema.Union([Init, Assistant, Result, Other])
+
 export type SdkMessage = typeof SdkMessage.Type
 
 const isInit = Schema.is(Init)
@@ -69,6 +72,7 @@ const isToolUse = Schema.is(ToolUseBlock)
 
 const fromBlock = (block: typeof Block.Type): ReadonlyArray<HarnessEvent> => {
   if (isText(block)) return [HarnessEvent.Said({ text: block.text })]
+
   if (isToolUse(block)) return [HarnessEvent.Called({ tool: block.name, input: block.input })]
 
   return []
@@ -79,7 +83,9 @@ const fromAssistant = (message: typeof Assistant.Type): ReadonlyArray<HarnessEve
 
 export const eventsOf = (message: SdkMessage): ReadonlyArray<HarnessEvent> => {
   if (isInit(message)) return [HarnessEvent.Started({ session: message.session_id })]
+
   if (isAssistant(message)) return fromAssistant(message)
+
   if (isResult(message)) return [HarnessEvent.Finished({ failed: message.is_error })]
 
   return []

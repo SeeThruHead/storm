@@ -36,12 +36,15 @@ export const checkMessageFile = Effect.fn("attribution.checkMessageFile")(functi
     try: () => Bun.file(path).text(),
     catch: () => new MessageUnreadable({ path })
   })
+
   const lines = offendingLines(text)
+
   if (lines.length > 0) return yield* new AttributionFound({ lines })
 })
 
 export const main = Effect.fn("attribution.main")(function* (argv: ReadonlyArray<string>) {
   const path = argv[2]
+
   if (path === undefined) return yield* new Usage()
 
   yield* checkMessageFile(path)

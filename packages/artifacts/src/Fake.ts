@@ -27,8 +27,10 @@ type SpaceFixture = {
 
 const h = (text: string) => Block.cases.Heading.make({ text })
 const p = (text: string) => Block.cases.Paragraph.make({ text })
+
 const tickets = (...keys: ReadonlyArray<string>) =>
   Block.cases.Tickets.make({ keys: keys.map((key) => TicketKey.make(key)) })
+
 const check = (...items: ReadonlyArray<string | readonly [boolean, string]>) =>
   Block.cases.Checklist.make({
     items: items.map((item) =>
@@ -248,6 +250,7 @@ const ownerOf = (owner: string): Actor =>
 const docOf = Effect.fnUntraced(function* (space: DocSpaceIdType, fixture: DocFixture) {
   const id = yield* generateId(DocId)
   const now = yield* DateTime.now
+
   const summary = yield* Schema.decodeEffect(DocSummary)({
     id,
     slug: fixture.slug,
@@ -259,6 +262,7 @@ const docOf = Effect.fnUntraced(function* (space: DocSpaceIdType, fixture: DocFi
     ...(fixture.state === undefined ? {} : { state: fixture.state }),
     ...(fixture.target === undefined ? {} : { target: fixture.target })
   })
+
   const blocks = yield* Schema.decodeUnknownEffect(Schema.Array(Block))(fixture.blocks)
 
   const doc: Doc = { summary, blocks }
@@ -268,12 +272,14 @@ const docOf = Effect.fnUntraced(function* (space: DocSpaceIdType, fixture: DocFi
 
 const spaceOf = Effect.fnUntraced(function* (fixture: SpaceFixture) {
   const id = yield* generateId(DocSpaceId)
+
   const space = yield* Schema.decodeUnknownEffect(DocSpace)({
     id,
     slice: fixture.slice,
     target: fixture.target,
     sync: fixture.sync
   })
+
   const docs = yield* Effect.forEach(fixture.docs, (doc) => docOf(id, doc))
 
   return { space, docs }

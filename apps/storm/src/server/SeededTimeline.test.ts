@@ -32,9 +32,11 @@ describe("SeededTimeline", () => {
   it.effect("seeds the asked number of events in order, oldest first, their times rising from the Clock to now", () =>
     Effect.gen(function* () {
       const now = yield* DateTime.now
+
       const facts = yield* seededFacts.pipe(
         Effect.provide(SeededTimeline.layer(SeededTimeline.home, SeededTimeline.SeedCount.make(12)))
       )
+
       const times = facts.map((fact) => DateTime.toEpochMillis(fact.at))
 
       assert.deepStrictEqual(

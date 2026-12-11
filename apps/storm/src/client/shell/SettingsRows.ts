@@ -56,6 +56,7 @@ const decodeAs = Schema.decodeUnknownOption(Placement.fields.as)
 
 const placed = (rule: Rule, area: Area, value: string): Rule["place"] => {
   const { [area]: before, ...others } = rule.place
+
   if (value === notPlaced) return others
 
   return Option.match(decodeAs(value), {

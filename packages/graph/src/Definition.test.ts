@@ -32,6 +32,7 @@ describe("Definition.slicesOf", () => {
     { graph: Definition },
     ({ graph }) => {
       const slices = slicesOf(graph, processes)
+
       const expected = Object.entries(graph.nodes).filter(
         ([, node]) =>
           Node.isAnyOf(["Group"])(node) && node.level === "slice" && (node.process ?? "shared") in processes.known

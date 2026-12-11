@@ -44,6 +44,7 @@ describe("Restore.plan", () => {
     ({ specs }) => {
       const records = recordsOf(specs)
       const restored = plan(records).map((restore) => restore.record.terminal.id)
+
       const running = records
         .filter((record) => RecordState.isAnyOf(["Running"])(record.state))
         .map((record) => record.terminal.id)
@@ -57,6 +58,7 @@ describe("Restore.plan", () => {
     { specs: Specs },
     ({ specs }) => {
       const restores = plan(recordsOf(specs)).filter((restore) => programName(restore.record) !== "bash")
+
       const groups = Map.groupBy(restores, (restore) => `${programName(restore.record)} ${restore.record.terminal.cwd}`)
 
       ;[...groups.values()].forEach((group) => {

@@ -34,5 +34,6 @@ export const pageOf = (newestFirst: ReadonlyArray<Fact>, before: Option.Option<T
   const from = Option.getOrElse(before, () => 0)
   const facts = newestFirst.slice(from, from + size)
   const next = from + size
+
   return next < newestFirst.length ? { facts, older: TimelineCursor.make(next) } : { facts }
 }

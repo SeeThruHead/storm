@@ -22,6 +22,7 @@ const FactRow = Schema.Struct({
 const StoredRow = Schema.Struct({ ...FactRow.fields, seq: Seq })
 
 const SavedRow = Schema.Struct({ seq: Seq, state: Schema.fromJsonString(Schema.Json) })
+
 export type Saved = typeof SavedRow.Type
 
 const CursorRow = Schema.Struct({ seq: Seq })
@@ -89,6 +90,7 @@ export class FactLogRepo extends Context.Service<
         insert: Effect.fn("FactLogRepo.insert")(
           function* (facts: ReadonlyArray<NewFact>) {
             const rows = yield* encodeFacts(facts)
+
             if (!Arr.isReadonlyArrayNonEmpty(rows)) return []
             const inserted = yield* sql`insert or ignore into facts ${sql.insert(rows)} returning *`
             const decoded = yield* Schema.decodeUnknownEffect(Schema.Array(StoredRow))(inserted)

@@ -7,6 +7,7 @@ export const WaitingAt = Schema.Struct({
   letters: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   items: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 })
+
 export type WaitingAt = typeof WaitingAt.Type
 
 export type Waiting = {
@@ -45,6 +46,7 @@ export const unopened = (waiting: Waiting): ReadonlyArray<MessageSent> =>
     .flat()
     .flatMap((id) => {
       const message = waiting.sent[id]
+
       return message === undefined ? [] : [message]
     })
 

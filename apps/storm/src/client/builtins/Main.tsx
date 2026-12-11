@@ -59,6 +59,7 @@ export const Main = define({
   view: Effect.fn("Main")(
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
+
       return {
         onPage: sdk.live.select((state) => isPlainPage(state.viewer.page)),
         onInbox: sdk.live.select((state) => state.viewer.page === "inbox"),

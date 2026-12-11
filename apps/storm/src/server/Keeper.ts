@@ -103,6 +103,7 @@ const noneRunning = (terminals: Terminals["Service"]) =>
 
 const anotherAnswers = Effect.fn("Keeper.anotherAnswers")(function* (folder: string, own: string) {
   const sockets = yield* HeldTerminals.socketsIn(folder)
+
   const answered = yield* Effect.forEach(
     sockets.filter((socket) => socket !== own),
     answering,
@@ -119,10 +120,13 @@ const restoredUnlessAnother = Effect.fn("Keeper.restoredUnlessAnother")(function
 ) {
   const path = yield* Path.Path
   const another = yield* anotherAnswers(folderOf(settings.data), socket)
+
   if (another) return
+
   const restored = yield* TerminalKeeper.restore(path.join(settings.data, "terminals")).pipe(
     Effect.provideService(Terminals, terminals)
   )
+
   yield* Effect.logInfo("terminals restored after a restart", { "terminals.restored": restored })
 })
 

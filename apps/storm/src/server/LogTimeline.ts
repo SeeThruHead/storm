@@ -35,6 +35,7 @@ import {
 
 const isSliceNode = (definition: Definition, name: NodeName): boolean => {
   const node = definition.nodes[name]
+
   return node !== undefined && Node.isAnyOf(["Group"])(node) && node.level === "slice"
 }
 
@@ -67,6 +68,7 @@ const message = (id: MessageId | undefined, from: NodeName, to: NodeName): Optio
 
 const sentMessage = (flow: MessageSent): Said => {
   const ref = message(flow.id, flow.from, flow.to)
+
   if (flow.sender === undefined) return byNode(flow.from, "message", `to ${flow.to}: ${flow.text}`, ref)
 
   return {
@@ -138,6 +140,7 @@ const saidOfEdit = (edit: Edit, actor: Actor = theGraph): Said => {
     text,
     ref: Option.none()
   })
+
   return Edit.match(edit, {
     AddNode: (added) => about(added.name, `added ${added.name}`),
     RemoveNode: (removed) => about(removed.name, `removed ${removed.name}`),
@@ -157,6 +160,7 @@ const saidOfMapping = ({ mapping, by }: MappingSet): Said => ({
 
 const reading = <A, I>(schema: Schema.Codec<A, I>, said: (value: A) => Said) => {
   const decode = Schema.decodeUnknownOption(Schema.toCodecJson(schema))
+
   return (data: unknown): Option.Option<Said> => Option.map(decode(data), said)
 }
 
@@ -224,6 +228,7 @@ const readFact = (definition: Definition, home: NodeName, entry: NewFact): Fact 
   const said = saidOf(entry)
   const { about, kind, text, ref, event, marked } = said
   const actor = asPerson(peopleIn(definition))(said.actor)
+
   const slice = sliceOf(
     definition,
     Option.getOrElse(about, () => home)
@@ -254,6 +259,7 @@ export const factOf = (definition: Definition, home: NodeName, entry: NewFact): 
 
 const actorName = (actor: Actor): string => {
   if (Actor.isAnyOf(["Node"])(actor)) return actor.node
+
   if (Actor.isAnyOf(["Person"])(actor)) return actor.handle
 
   return actor.name
@@ -267,6 +273,7 @@ const countOfEntry =
       onNone: () => {
         const said = saidOf(entry)
         const place = Option.getOrElse(said.about, () => home)
+
         return Counts.one(
           entry.at.epochMilliseconds,
           Counts.countKey(said.marked?.kind ?? said.kind, actorName(said.actor), place)
@@ -275,6 +282,7 @@ const countOfEntry =
     })
 
 const Counted = Schema.Struct({ counts: Counts.Counts, upTo: Seq })
+
 type Counted = typeof Counted.Type
 
 export const countsProjection = (home: NodeName) =>
@@ -289,15 +297,19 @@ export const countsProjection = (home: NodeName) =>
   })
 
 const Marked = Schema.Struct({ seq: Seq, mark: Schema.String })
+
 type Marked = typeof Marked.Type
 
 const MarkIndex = Schema.HashMap(Schema.String, Marked)
+
 type MarkIndex = typeof MarkIndex.Type
 
 const markedIn = (index: MarkIndex, entry: StoredFact, said: Pick<Fact, "event" | "marked">): MarkIndex => {
   if (said.event !== undefined) return HashMap.set(index, said.event.id, { seq: entry.seq, mark: unmarked })
+
   if (said.marked === undefined) return index
   const { event, mark } = said.marked
+
   return HashMap.modify(index, event, (was) => ({ ...was, mark }))
 }
 
@@ -359,6 +371,7 @@ export const layer = (home: NodeName) =>
       const caughtUp = Effect.all([log.state(countsProjection(home)), log.state(marksProjection)]).pipe(
         Effect.catchCause((cause) => Effect.logWarning("The Timeline could not bring its counts up to date", cause))
       )
+
       yield* log.appended.pipe(
         Stream.debounce("500 millis"),
         Stream.runForEach(() => caughtUp),
@@ -398,10 +411,12 @@ export const layer = (home: NodeName) =>
           Effect.gen(function* () {
             const subscription = yield* PubSub.subscribe(arrivals)
             const reached = yield* Cell.make(from)
+
             const past = log.pages(from, pageSize).pipe(
               Stream.orDie,
               Stream.tap((page) => Cell.update(reached, (seq) => page.at(-1)?.seq ?? seq))
             )
+
             const fresh = Stream.fromSubscription(subscription).pipe(
               Stream.filterEffect((entry) => Effect.map(Cell.get(reached), (seq) => entry.seq > seq))
             )
@@ -434,8 +449,10 @@ export const layer = (home: NodeName) =>
       const countsNow = Effect.fnUntraced(function* () {
         const { counts, upTo } = yield* log.state(countsProjection(home)).pipe(Effect.orDie)
         const definition = yield* graph.definition
+
         const bySlice = Counts.rekeyed(counts, (key) => {
           const { kind, actor, place } = Counts.partsOf(key)
+
           return Counts.countKey(kind, actor, sliceOf(definition, NodeName.make(place)))
         })
 
@@ -444,6 +461,7 @@ export const layer = (home: NodeName) =>
 
       const pageFrom = Effect.fnUntraced(function* (filter: FactFilter, before: Option.Option<TimelineCursor>) {
         const index = yield* log.state(marksProjection).pipe(Effect.orDie)
+
         const { found, older } = yield* filter.marks === undefined
           ? logPage(filter, before)
           : markedPage(index, filter, filter.marks, before)

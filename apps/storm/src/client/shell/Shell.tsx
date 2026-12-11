@@ -21,20 +21,27 @@ export const Shell = Effect.fn("Shell")(
 
     const prefix = Reactive.map(live.state, (state) => state.viewer.prefix)
     const keys = yield* Handle.make
+
     const run = (press: string) =>
       Effect.andThen(live.commands.prefixSet(false), queuePress(press).pipe(Effect.provideService(Live, live)))
+
     const onKey = Effect.fnUntraced(function* (event: KeyboardEvent) {
       if (isPrefix(event)) {
         yield* Effect.sync(() => event.preventDefault())
         yield* live.commands.prefixSet(true)
+
         return yield* Handle.focus(keys)
       }
+
       const waiting = yield* prefix.get
+
       if (!waiting || ignored(event.key)) return
       yield* Effect.sync(() => event.preventDefault())
       yield* run(event.key)
     })
+
     yield* Events.onDocument("keydown", onKey)
+
     return {
       prefix,
       keys,

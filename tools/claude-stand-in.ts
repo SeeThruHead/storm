@@ -84,6 +84,7 @@ const toolNames = (server: Server) => server.tools.map((tool) => `mcp__${server.
 
 const misfit = (server: Server, step: typeof StandIn.Call.Type): ReadonlyArray<string> => {
   const tool = server.tools.find((one) => one.name === step.call)
+
   if (tool === undefined) return [`Storm offers no tool named ${step.call}`]
 
   return StandIn.problemsWith(tool, step.input)
@@ -99,10 +100,12 @@ const program = Effect.gen(function* () {
   const home = yield* Config.NonEmptyString("HOME")
   const cwd = process.cwd()
   const resumed = resumedFrom(process.argv.slice(2))
+
   const recording = yield* Effect.flatMap(
     fs.readFileString(path.join(import.meta.dirname, "fixtures", "claude-wire.json")),
     decodeRecording
   )
+
   const templates = StandIn.templatesOf(recording)
   const script = yield* Effect.flatMap(fs.readFileString(path.join(home, "stand-in", "script.json")), decodeScript)
   const newSession = yield* random.uuidV7()
@@ -118,6 +121,7 @@ const program = Effect.gen(function* () {
   const prompts = yield* Queue.unbounded<string, Cause.Done>()
 
   const counted = Ref.updateAndGet(counter, (count) => count + 1)
+
   const fresh = Effect.gen(function* () {
     const uuid = yield* random.uuidV7()
     const now = yield* DateTime.now
@@ -125,7 +129,9 @@ const program = Effect.gen(function* () {
 
     return { session, uuid, parent, at: DateTime.formatIso(now), cwd }
   })
+
   const out = (render: (ids: StandIn.Ids) => unknown) => Effect.flatMap(fresh, (ids) => written(render(ids)))
+
   const kept = (render: (ids: StandIn.Ids) => unknown) =>
     Effect.flatMap(fresh, (ids) => fs.writeFileString(file, `${JSON.stringify(render(ids))}\n`, { flag: "a" }))
 
@@ -141,17 +147,20 @@ const program = Effect.gen(function* () {
   const called = Effect.fnUntraced(function* (step: typeof StandIn.Call.Type) {
     const current = yield* Ref.get(server)
     const problems = misfit(current, step)
+
     if (problems.length > 0)
       return yield* Effect.die(`The stand-in's script doesn't fit Storm's tools: ${problems.join("; ")}`)
     const count = yield* counted
     const toolUseId = `toolu_standin${count}`
     const messageId = `msg_standin${count}`
+
     const block = {
       type: "tool_use" as const,
       id: toolUseId,
       name: `mcp__${current.name}__${step.call}`,
       input: step.input
     }
+
     yield* out((ids) => StandIn.assistant(templates, ids, block, messageId))
     yield* kept((ids) => StandIn.fileAssistant(templates, ids, block, messageId))
     const requestId = yield* random.uuidV7()
@@ -205,8 +214,10 @@ const program = Effect.gen(function* () {
       return Ref.set(server, serverOf(message)).pipe(
         Effect.andThen(written(StandIn.initialized(templates, message.request_id)))
       )
+
     if (isAnswer(message))
       return settled(message.response.request_id, message.response.response?.mcp_response.result?.content ?? [])
+
     if (isPrompt(message)) return Queue.offer(prompts, message.message.content)
 
     return Effect.void
@@ -218,6 +229,7 @@ const program = Effect.gen(function* () {
     Stream.runForEach(heard),
     Effect.andThen(Queue.end(prompts))
   )
+
   const playing = Stream.runForEach(Stream.fromQueue(prompts), turn)
 
   yield* Effect.all([reading, playing], { concurrency: "unbounded", discard: true })

@@ -13,10 +13,12 @@ const title = (state: LiveState): string =>
 const summary = (state: LiveState): string => {
   const all = cards(state)
   const running = all.filter((card) => card.state !== "asleep" && card.state !== "none" && card.state !== "unreachable")
+
   const process = Option.match(currentSlice(state), {
     onNone: () => "",
     onSome: (slice) => `, ${slice.process.display}`
   })
+
   return `${running.length} running, ${all.length} ${all.length === 1 ? "agent" : "agents"}${process}`
 }
 
@@ -27,6 +29,7 @@ export const Header = define({
   view: Effect.fn("Header")(
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
+
       return { title: sdk.live.select(title), summary: sdk.live.select(summary) }
     },
     Effect.map(

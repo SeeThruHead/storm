@@ -54,7 +54,9 @@ const isSqlImport = (specifier: string): boolean => specifier === "effect/sql" |
 
 const boundaryViolation = (file: string, specifier: string): string | undefined => {
   const crossing = contextImportViolation(file, specifier)
+
   if (crossing !== undefined) return crossing
+
   if (isSqlImport(specifier) && !mayImportSql(file))
     return "only *Repo.ts, migrations.ts and the framework may import effect/sql"
 
@@ -63,9 +65,11 @@ const boundaryViolation = (file: string, specifier: string): string | undefined 
 
 const checkSource = (context: Context) => (node: Node) => {
   const specifier = stringValue(field(node, "source"))
+
   if (specifier === undefined) return
 
   const message = boundaryViolation(context.filename, specifier)
+
   if (message === undefined) return
 
   context.report({ node, message })
@@ -86,9 +90,13 @@ const isFreshValue = (node: unknown): boolean => isNode(node) && freshValueTypes
 
 const nestedInIf = (node: Node): boolean => {
   const parent: unknown = node.parent
+
   if (!isNode(parent)) return false
+
   if (isFunction(parent)) return false
+
   if (parent.type === "IfStatement" && field(parent, "alternate") === node) return nestedInIf(parent)
+
   if (parent.type === "IfStatement") return true
 
   return nestedInIf(parent)
@@ -104,9 +112,11 @@ const isEffectGenCall = (node: unknown): boolean => {
 
 const returnsOnlyEffectGen = (body: unknown): boolean => {
   if (isEffectGenCall(body)) return true
+
   if (!isNode(body) || body.type !== "BlockStatement") return false
 
   const statements = field(body, "body")
+
   if (!Array.isArray(statements) || statements.length !== 1) return false
 
   return isEffectGenCall(field(statements[0], "argument"))
@@ -114,6 +124,7 @@ const returnsOnlyEffectGen = (body: unknown): boolean => {
 
 const isThunkArgument = (node: Node): boolean => {
   const params = field(node, "params")
+
   if (!Array.isArray(params) || params.length > 0) return false
 
   return node.parent?.type === "CallExpression"
@@ -129,6 +140,7 @@ const transportOwner = "framework/Action.ts"
 
 const buildsTransport = (parts: { readonly object: string | undefined; readonly property: string | undefined }) => {
   if (parts.object === undefined) return false
+
   if (parts.object.startsWith("HttpApi")) return true
 
   return transportBuilders.has(parts.object) && parts.property === "make"
@@ -152,6 +164,7 @@ const rules: Readonly<Record<string, Rule>> = {
   "no-let": rule((context) => ({
     VariableDeclaration: (node) => {
       const kind = field(node, "kind")
+
       if (kind !== "let" && kind !== "var") return
 
       context.report({ node, message: "const only; no let or var" })
@@ -169,7 +182,9 @@ const rules: Readonly<Record<string, Rule>> = {
           node,
           message: "Object.assign onto an existing value mutates it; spread into a new object"
         })
+
       if (parts.property === undefined || !mutatingMethods.has(parts.property)) return
+
       if (isModuleName(parts.object)) return
 
       context.report({
@@ -203,7 +218,9 @@ const rules: Readonly<Record<string, Rule>> = {
   "no-multiline-logical": rule((context) => ({
     LogicalExpression: (node) => {
       if (node.parent?.type === "LogicalExpression") return
+
       if (field(node, "operator") === "??") return
+
       if (node.loc.start.line === node.loc.end.line) return
 
       context.report({
@@ -230,6 +247,7 @@ const rules: Readonly<Record<string, Rule>> = {
     },
     MemberExpression: (node) => {
       const parts = memberParts(node)
+
       if (!nondeterministic.has(`${parts.object}.${parts.property}`)) return
 
       context.report({ node, message: "use the Clock and Crypto services so time and randomness stay deterministic" })
@@ -239,8 +257,11 @@ const rules: Readonly<Record<string, Rule>> = {
   "run-at-entry-only": rule((context) => ({
     MemberExpression: (node) => {
       const parts = memberParts(node)
+
       if (parts.object === undefined || !runtimes.has(parts.object)) return
+
       if (parts.property === undefined || !parts.property.startsWith("run")) return
+
       if (isEntryPoint(context.filename)) return
 
       context.report({
@@ -254,6 +275,7 @@ const rules: Readonly<Record<string, Rule>> = {
   "transports-from-contracts": rule((context) => ({
     MemberExpression: (node) => {
       if (!buildsTransport(memberParts(node))) return
+
       if (sourcePath(context.filename) === transportOwner) return
 
       context.report({
@@ -267,6 +289,7 @@ const rules: Readonly<Record<string, Rule>> = {
   "no-gen-wrapper": rule((context) => {
     const check = (node: Node) => {
       if (isThunkArgument(node)) return
+
       if (!returnsOnlyEffectGen(field(node, "body"))) return
 
       context.report({

@@ -19,6 +19,7 @@ export const Message = Schema.Struct({
   sender: Schema.optionalKey(Actor),
   resent: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0)))
 })
+
 export type Message = typeof Message.Type
 
 export const hopName = (message: Message): string => `${message.from} to ${message.to}`
@@ -47,6 +48,7 @@ export class Unconnected extends Schema.TaggedError<Unconnected, { readonly bran
 }) {}
 
 export const WindowRefused = Schema.Union([NotAWindow, Unconnected, NoOutlet, Undelivered, FactUnrecorded])
+
 export type WindowRefused = typeof WindowRefused.Type
 
 export type Outlet = {

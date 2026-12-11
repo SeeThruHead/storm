@@ -30,6 +30,7 @@ const prefixOf = (value: string) => value.slice(0, value.indexOf("_"))
 export const scrubbed = (text: string, places: Places): string => {
   const placed = text.replaceAll(places.workdir, "/work").replaceAll(places.home, "/home/user")
   const uuids = numbered(firstSeen(placed, uuidPattern), (index) => placeholder(index))
+
   const ids = numbered(
     firstSeen(placed, prefixedIdPattern),
     (index, value) => `${prefixOf(value)}_scrubbed${index + 1}`
@@ -102,6 +103,7 @@ const keptWhole: ReadonlySet<string> = new Set(["sdkMcpServerManifests", "sdkMcp
 
 const keptValue = (key: string, value: unknown): unknown => {
   if (keptWhole.has(key)) return value
+
   if (keptKeys.has(key)) return redacted(value)
 
   return emptied(value)
@@ -109,9 +111,13 @@ const keptValue = (key: string, value: unknown): unknown => {
 
 const emptied = (value: unknown): unknown => {
   if (Array.isArray(value)) return []
+
   if (Predicate.isObject(value)) return {}
+
   if (Predicate.isString(value)) return ""
+
   if (Predicate.isNumber(value)) return 0
+
   if (Predicate.isBoolean(value)) return false
 
   return value
@@ -119,6 +125,7 @@ const emptied = (value: unknown): unknown => {
 
 export const redacted = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(redacted)
+
   if (!Predicate.isObject(value)) return value
 
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, keptValue(key, inner)]))

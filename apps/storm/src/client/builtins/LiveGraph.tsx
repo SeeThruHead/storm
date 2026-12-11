@@ -26,6 +26,7 @@ export const viewBoxOf = (drawing: Drawing): string => {
   const rights = drawing.edges.map((edge) => edge.label.x + labelWidth(edge) / 2)
   const left = Math.min(0, ...lefts) - margin
   const right = Math.max(drawing.width, ...rights) + margin
+
   return `${left} ${-margin} ${right - left} ${drawing.height + 2 * margin}`
 }
 
@@ -46,10 +47,12 @@ export const LiveGraph = define({
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
       const flow = sdk.actions.call(WatchFlow, undefined).pipe(Stream.retry(Schedule.spaced("2 seconds")), Stream.orDie)
+
       const pulse = yield* Reactive.fromStream(
         Pulse.empty,
         Stream.scan(flow, () => Pulse.empty, Pulse.step)
       )
+
       const graph = sdk.live.select((state) => state.graph)
       const both = yield* Reactive.zip(graph, pulse)
       const drawing = Reactive.map(both, ([now, beat]) => draw(now, beat))

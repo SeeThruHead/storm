@@ -28,6 +28,7 @@ const toolPrefix = (opening: Opening) => `mcp__${opening.tools.name}__`
 const runTool =
   (client: Client, prefix: string, results: Ref.Ref<ReadonlyArray<ToolResult>>) => (event: HarnessEvent) => {
     if (!HarnessEvent.$is("Called")(event)) return Effect.void
+
     if (!event.tool.startsWith(prefix)) return Effect.void
     const tool = event.tool.slice(prefix.length)
 

@@ -11,6 +11,7 @@ export const processName = ProcessName.make("pm-preset")
 export const workers = 3
 
 const parts = ["window", "pm", "lead", "workers", "room", "queue"] as const
+
 type Part = (typeof parts)[number]
 
 const partOf = (slice: NodeName, part: Part): NodeName => NodeName.make(`${slice}-${part}`)
@@ -28,6 +29,7 @@ export const events: Events = {
 
 export const team = (slice: NodeName, owner: NodeName): Definition => {
   const at = (part: Part) => partOf(slice, part)
+
   const nodes: ReadonlyArray<readonly [NodeName, Node]> = [
     [at("window"), Node.cases.Window.make({ in: slice, owner })],
     [at("pm"), Node.cases.Agent.make({ in: slice, role: Role.make("PM") })],

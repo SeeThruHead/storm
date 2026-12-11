@@ -101,6 +101,7 @@ const replayThenLive = (snapshot: Snapshot, live: Stream.Stream<TerminalChunk>):
   const replay = Stream.succeed<TerminalChunk>(
     TerminalChunk.cases.Scrollback.make({ bytes: snapshot.scrollback.bytes })
   )
+
   if (TerminalState.isAnyOf(["Exited"])(snapshot.state)) return Stream.concat(replay, Stream.succeed(snapshot.state))
 
   return Stream.concat(replay, live.pipe(Stream.takeUntil(isExited)))
@@ -129,10 +130,13 @@ const refusedStart = (owner: NodeName, message: string) => new TerminalStartFail
 
 const planned = Effect.fnUntraced(function* (options: KeeperOptions, request: StartRequest, ordinal: number) {
   const command = request.command ?? options.shell
+
   const runnable = yield* Schema.decodeUnknownEffect(Pty.Command)(command).pipe(
     Effect.mapError(() => refusedStart(request.owner, "There is no command to run."))
   )
+
   const id = request.restoring?.id ?? request.id ?? (yield* generateId(TerminalId))
+
   const terminal = yield* Schema.decodeEffect(Terminal)({
     id,
     node: request.restoring?.node ?? `${request.owner}-terminal-${ordinal}`,
@@ -164,6 +168,7 @@ export const layer = (
       const find = Effect.fn("TerminalKeeper.find")(function* (id: TerminalId) {
         const kept = yield* Ref.get(terminals)
         const found = HashMap.get(kept, id)
+
         if (Option.isNone(found)) return yield* notFound(id)
 
         return found.value
@@ -186,6 +191,7 @@ export const layer = (
       const noteActive = Effect.fn("TerminalKeeper.noteActive")(function* (kept: Kept) {
         const now = yield* Clock.currentTimeMillis
         const before = yield* Ref.get(kept.recorded)
+
         if (now - before.writtenAt < activeEvery) return
         const recorded = yield* Ref.updateAndGet(kept.recorded, (was) => ({ ...was, lastActive: now, writtenAt: now }))
         yield* written(kept, recorded)
@@ -211,6 +217,7 @@ export const layer = (
       const folderSampled = Effect.fn("TerminalKeeper.folderSampled")(function* (kept: Kept) {
         const now = yield* folderNow(kept)
         const before = yield* Ref.get(kept.recorded)
+
         if (Option.isNone(now) || now.value === (before.folder ?? kept.terminal.cwd)) return
         const recorded = yield* Ref.updateAndGet(kept.recorded, (was) => ({ ...was, folder: now.value }))
         yield* written(kept, recorded)
@@ -227,6 +234,7 @@ export const layer = (
 
       const exitRecorded = Effect.fn("TerminalKeeper.exitRecorded")(function* (kept: Kept, code: number) {
         const { state } = yield* Ref.get(kept.recorded)
+
         if (Restore.RecordState.isAnyOf(["Stopped"])(state)) return
         yield* recordAs(kept, Restore.RecordState.cases.Exited.make({ code }))
       })
@@ -252,6 +260,7 @@ export const layer = (
         const before = yield* Ref.get(kept.snapshot)
         const joined = yield* Fiber.join(pump).pipe(Effect.timeoutOption(drainGrace))
         const after = yield* Ref.get(kept.snapshot)
+
         if (Option.isSome(joined) || after.scrollback === before.scrollback) return
         yield* drained(kept, pump)
       })
@@ -270,20 +279,25 @@ export const layer = (
         restoring: Restoring | undefined
       ) {
         const { terminal } = plan
+
         const earlier =
           restoring === undefined ? new Uint8Array() : yield* Records.earlierOutput(options.directory, terminal.id)
+
         const replayed = restoring === undefined ? earlier : Bytes.concat([earlier, noteLine(restoring.note)])
         const scrollback = Scrollback.append(Scrollback.empty(options.scrollbackLimit), replayed)
         const now = yield* Clock.currentTimeMillis
+
         const pty = yield* Pty.spawn({
           command: plan.command,
           cwd: terminal.cwd,
           size: terminal.size,
           env: options.env
         }).pipe(Effect.mapError((failed) => refusedStart(terminal.owner, failed.message)))
+
         const file = yield* ScrollbackFile.open(path.join(options.directory, `${terminal.id}.log`))
         yield* file.append(replayed, scrollback)
         const live = yield* Effect.acquireRelease(PubSub.unbounded<TerminalChunk>(), PubSub.shutdown)
+
         const kept: Kept = {
           terminal,
           pty,
@@ -313,12 +327,15 @@ export const layer = (
 
       const start = Effect.fn("TerminalKeeper.start")(function* (request: StartRequest) {
         const running = yield* Ref.get(terminals)
+
         if (request.id !== undefined && HashMap.has(running, request.id)) {
           return yield* refusedStart(request.owner, "A terminal with that id is already running.")
         }
+
         const ordinal = yield* Ref.updateAndGet(started, (count) => count + 1)
         const plan = yield* planned(options, request, ordinal)
         const scope = yield* Scope.fork(keeperScope)
+
         const kept = yield* launch(plan, scope, request.restoring).pipe(
           Scope.provide(scope),
           Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause)))
@@ -331,6 +348,7 @@ export const layer = (
 
       const list = Effect.fn("TerminalKeeper.list")(function* (owner: Option.Option<NodeName>) {
         const kept = yield* Ref.get(terminals)
+
         const all = yield* Effect.forEach(HashMap.toValues(kept), (one) =>
           Effect.map(Ref.get(one.snapshot), (snapshot) => current(one, snapshot))
         )
@@ -345,6 +363,7 @@ export const layer = (
         Stream.unwrap(
           Effect.gen(function* () {
             const kept = yield* find(id)
+
             const [snapshot, subscription] = yield* kept.lock.withPermit(
               Effect.all([Ref.get(kept.snapshot), PubSub.subscribe(kept.live)])
             )
@@ -356,6 +375,7 @@ export const layer = (
       const running = Effect.fnUntraced(function* (id: TerminalId) {
         const kept = yield* find(id)
         const { state } = yield* Ref.get(kept.snapshot)
+
         if (TerminalState.isAnyOf(["Exited"])(state)) return yield* exited(id, state.code)
 
         return kept

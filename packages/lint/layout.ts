@@ -10,6 +10,7 @@ const workspaceFolder = /^.*\/(packages|apps)\/([^/]+)(?:\/|$)/
 
 export const packageOf = (file: string): string | undefined => {
   const found = workspaceFolder.exec(posix(Path.resolve(file)))
+
   if (found?.[1] !== "packages") return undefined
 
   return found[2]
@@ -37,8 +38,11 @@ const isTestFile = (path: string): boolean => path.endsWith(".test.ts") || path.
 
 export const mayImportSql = (file: string): boolean => {
   const path = posix(Path.resolve(file))
+
   if (path.endsWith("Repo.ts")) return true
+
   if (path.endsWith("/migrations.ts")) return true
+
   if (isTestFile(path)) return true
 
   return packageOf(path) === "framework"
@@ -54,7 +58,9 @@ export const targetPackage = (file: string, specifier: string): string | undefin
 export const contextImportViolation = (file: string, specifier: string): string | undefined => {
   const from = packageOf(file)
   const target = targetPackage(file, specifier)
+
   if (from === undefined || target === undefined) return undefined
+
   if (from === target || !isContext(target)) return undefined
 
   return `packages/${from} must not import the ${target} context; work that spans contexts belongs in apps/storm`

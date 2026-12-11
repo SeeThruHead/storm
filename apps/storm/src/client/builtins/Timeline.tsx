@@ -121,6 +121,7 @@ const whoChoices = (state: LiveState) => [
 
 const levelPicked = (level: Level): LevelPick => {
   if (Level.isAnyOf(["OneGroup"])(level)) return "group"
+
   if (Level.isAnyOf(["OneAgent"])(level)) return "agent"
 
   return "everything"
@@ -131,6 +132,7 @@ const groupChoice = (state: LiveState) =>
     onNone: () => [],
     onSome: (slice) => {
       const entry = entries(state).find((one) => one.slice.node === slice.node)
+
       return [{ value: "group", label: entry?.leader ?? slice.display }]
     }
   })
@@ -143,6 +145,7 @@ const levelChoices = (state: LiveState) => [
 
 const waitingLabel = (state: LiveState): string => {
   const count = waiting(state.feed)
+
   return count === 1 ? "1 new" : `${count} new`
 }
 
@@ -154,6 +157,7 @@ export const Timeline = define({
     function* (_props: { readonly options: typeof NoOptions.Type }) {
       const sdk = yield* Sdk
       yield* Effect.forkScoped(sdk.commands.run(followTimeline, {}))
+
       return {
         lines: sdk.live.select((state) => lines(state.feed, taxonomyOf(state.graph), pendingMarksIn(state.outbox))),
         counts: sdk.live.select((state) => counts(state.viewer.timeline, state.feed, taxonomyOf(state.graph))),

@@ -20,11 +20,13 @@ export type EvidenceRun = {
 
 export const keptEvidence = ({ results, evidence, startedAt, keep }: EvidenceRun): string | undefined => {
   if (!existsSync(results)) return undefined
+
   if (!hasEvidence(readdirSync(results, { recursive: true }).map(String))) return undefined
   const run = join(evidence, runFolderName(startedAt))
   cpSync(results, run, { recursive: true })
   beyondKept(readdirSync(evidence), keep).forEach((old) =>
     rmSync(join(evidence, old), { recursive: true, force: true })
   )
+
   return run
 }

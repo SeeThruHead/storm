@@ -36,6 +36,7 @@ const settledThread = async (page: Page, count: number): Promise<ReadonlyArray<S
     })
     .toBeGreaterThanOrEqual(count)
   await page.waitForTimeout(1500)
+
   return readThread(page)
 }
 
@@ -45,6 +46,7 @@ const isWellFormed = (thread: ReadonlyArray<Said>, count: number): ReadonlyArray
     const replies = countOf(thread, "storm-pm", `Got it: ${text}`)
     const sent = firstIndex(thread, "Shane", text)
     const answered = firstIndex(thread, "storm-pm", `Got it: ${text}`)
+
     return [
       ...(mine === 1 ? [] : [`"${text}" shows ${mine} times`]),
       ...(replies === 1 ? [] : [`the reply to "${text}" shows ${replies} times`]),
@@ -54,6 +56,7 @@ const isWellFormed = (thread: ReadonlyArray<Said>, count: number): ReadonlyArray
 
 const sentInOrder = (thread: ReadonlyArray<Said>, count: number): boolean => {
   const places = loads(count).map((text) => firstIndex(thread, "Shane", text))
+
   return places.every((place, index) => index === 0 || place > (places[index - 1] ?? Infinity))
 }
 
@@ -84,7 +87,9 @@ Then("the chat reads exactly as it did before the reload", async ({ page }) => {
 
 const otherTab = (context: BrowserContext, page: Page): Page => {
   const tab = context.pages().find((each) => each !== page)
+
   if (tab === undefined) throw new Error("no second tab is open")
+
   return tab
 }
 

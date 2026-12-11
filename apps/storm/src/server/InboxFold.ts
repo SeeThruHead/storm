@@ -42,6 +42,7 @@ type Raised = { readonly kind: ItemKind; readonly from: NodeName; readonly text:
 
 const isWindowOf = (seen: Seen, name: NodeName): boolean => {
   const node = seen.definition.nodes[name]
+
   return node !== undefined && Node.isAnyOf(["Window"])(node) && node.owner === seen.owner
 }
 
@@ -54,8 +55,11 @@ const messageRef = (seen: Seen, id: MessageId | undefined, from: NodeName, to: N
 
 const fromMessage = (seen: Seen, flow: MessageSent): Option.Option<Raised> => {
   const ref = messageRef(seen, flow.id, flow.from, flow.to)
+
   if (isWindowOf(seen, flow.from)) return Option.none()
+
   if (isWindowOf(seen, flow.to)) return Option.some({ kind: "result", from: flow.from, text: flow.text, ref })
+
   if (mentions(seen, flow.text)) return Option.some({ kind: "mention", from: flow.from, text: flow.text, ref })
 
   return Option.none()
@@ -63,6 +67,7 @@ const fromMessage = (seen: Seen, flow: MessageSent): Option.Option<Raised> => {
 
 const fromDeadLetter = (seen: Seen, flow: MessageDeadLettered): Option.Option<Raised> => {
   const ref = messageRef(seen, flow.id, flow.from, flow.to)
+
   if (isWindowOf(seen, flow.from)) {
     return Option.some({
       kind: "failed",
@@ -71,6 +76,7 @@ const fromDeadLetter = (seen: Seen, flow: MessageDeadLettered): Option.Option<Ra
       ref
     })
   }
+
   if (isWindowOf(seen, flow.to)) {
     return Option.some({
       kind: "failed",
@@ -85,6 +91,7 @@ const fromDeadLetter = (seen: Seen, flow: MessageDeadLettered): Option.Option<Ra
 
 const raisedBy = (seen: Seen, flow: Flow): Option.Option<Raised> => {
   if (Flow.isAnyOf(["MessageSent"])(flow)) return fromMessage(seen, flow)
+
   if (Flow.isAnyOf(["MessageDeadLettered"])(flow)) return fromDeadLetter(seen, flow)
 
   return Option.none()
@@ -145,6 +152,7 @@ const askKindValues: ReadonlyArray<string> = Object.values(askFactKinds)
 
 const askText = (entry: AskEntry): string => {
   if (TranscriptEntry.isAnyOf(["SecretAsked"])(entry)) return `Asks you for the secret ${entry.name}: ${entry.reason}`
+
   if (TranscriptEntry.isAnyOf(["Question"])(entry)) return entry.question
 
   return ""
@@ -152,7 +160,9 @@ const askText = (entry: AskEntry): string => {
 
 const settledAsk = (entry: AskEntry): Option.Option<string> => {
   if (TranscriptEntry.isAnyOf(["Answered"])(entry)) return Option.some(entry.question)
+
   if (TranscriptEntry.isAnyOf(["SecretStored"])(entry)) return Option.some(entry.request)
+
   if (TranscriptEntry.isAnyOf(["AskExpired"])(entry)) return Option.some(entry.ask)
 
   return Option.none()
@@ -199,10 +209,15 @@ export const step =
   (seen: Seen) =>
   (items: Items, fact: NewFact): Items => {
     if (fact.kind === flowKind) return raised(seen, items, fact)
+
     if (askKindValues.includes(fact.kind)) return asked(seen, items, fact)
+
     if (fact.kind === inboxRead) return marked(items, fact, () => (item) => ({ ...item, read: true }))
+
     if (fact.kind === inboxDone) return marked(items, fact, (at) => withState(ItemState.cases.Done.make({ at })))
+
     if (fact.kind === inboxSnoozed) return snoozed(items, fact)
+
     if (fact.kind === inboxReopened) return marked(items, fact, () => withState(ItemState.cases.Open.make({})))
 
     return items

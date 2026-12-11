@@ -5,6 +5,7 @@ export const TerminalSize = Schema.Struct({
   cols: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 })),
   rows: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }))
 })
+
 export type TerminalSize = typeof TerminalSize.Type
 
 export const Bytes = Schema.Uint8ArrayFromBase64
@@ -15,6 +16,7 @@ export const Running = Schema.TaggedStruct("Running", {})
 export const Exited = Schema.TaggedStruct("Exited", { code: ExitCode })
 
 export const TerminalState = Schema.Union([Running, Exited]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type TerminalState = typeof TerminalState.Type
 
 export const Terminal = Schema.Struct({
@@ -27,15 +29,18 @@ export const Terminal = Schema.Struct({
   size: TerminalSize,
   state: TerminalState
 })
+
 export type Terminal = typeof Terminal.Type
 
 export const Scrollback = Schema.TaggedStruct("Scrollback", { bytes: Bytes })
 export const Output = Schema.TaggedStruct("Output", { bytes: Bytes })
 
 export const TerminalChunk = Schema.Union([Scrollback, Output, Exited]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type TerminalChunk = typeof TerminalChunk.Type
 
 export const Recent = Schema.Struct({ text: Schema.String })
+
 export type Recent = typeof Recent.Type
 
 export class TerminalNotFound extends Schema.TaggedError<TerminalNotFound, { readonly brand: unique symbol }>()(
@@ -49,9 +54,11 @@ export class TerminalExited extends Schema.TaggedError<TerminalExited, { readonl
 ) {}
 
 export const InputSeq = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("InputSeq"))
+
 export type InputSeq = typeof InputSeq.Type
 
 export const InputOrder = Schema.Struct({ writer: InputWriter, seq: InputSeq })
+
 export type InputOrder = typeof InputOrder.Type
 
 export class InputOutOfOrder extends Schema.TaggedError<InputOutOfOrder, { readonly brand: unique symbol }>()(

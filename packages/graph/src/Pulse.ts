@@ -50,6 +50,7 @@ const awayFrom = (travelling: Pulse["travelling"], node: NodeName): Pulse["trave
 
 const sent = (pulse: Pulse, flow: MessageSent): Pulse => {
   const travel: Travel = { from: flow.from, to: flow.to, along: flow.along }
+
   if (flow.id === undefined) return passed(pulse, { key: pulse.seen, ...travel })
 
   return {
@@ -60,6 +61,7 @@ const sent = (pulse: Pulse, flow: MessageSent): Pulse => {
 
 const arrived = (pulse: Pulse, id: string): Pulse => {
   const travel = pulse.travelling[id]
+
   if (travel === undefined) return pulse
 
   return passed({ ...pulse, travelling: without(pulse.travelling, id) }, { key: pulse.seen, ...travel })

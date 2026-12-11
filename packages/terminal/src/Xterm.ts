@@ -53,6 +53,7 @@ const observed = (host: HTMLElement, onResize: () => void) =>
     Effect.sync(() => {
       const observer = new ResizeObserver(onResize)
       observer.observe(host)
+
       return observer
     }),
     (observer) => Effect.sync(() => observer.disconnect())
@@ -75,11 +76,13 @@ const opened = (host: HTMLElement, { look, reserved }: Options) =>
         scrollback: 10_000,
         allowProposedApi: false
       })
+
       const fit = new FitAddon()
       terminal.loadAddon(fit)
       terminal.attachCustomKeyEventHandler((event) => !reserved(event))
       terminal.open(host)
       fit.fit()
+
       return { terminal, fit }
     }),
     ({ terminal }) => Effect.sync(() => terminal.dispose())

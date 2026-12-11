@@ -44,6 +44,7 @@ export const MessageBlocksStory = Effect.fn("MessageBlocksStory")(
     const answered = yield* UiState.make("answered", Schema.NullOr(Schema.String), "Merge it")
     const stored = yield* UiState.make("stored", Schema.Boolean, false)
     const keptSecret = yield* UiState.make("keptSecret", Schema.Boolean, true)
+
     return {
       open: UiState.value(open),
       closed: UiState.value(closed),

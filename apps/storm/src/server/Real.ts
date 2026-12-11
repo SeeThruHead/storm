@@ -72,6 +72,7 @@ const live = Effect.fn("Real.live")(function* (settings: Settings, claude: Optio
   const cluster = MailboxRepo.sqlite(path.join(settings.data, "cluster.db")).pipe(Layer.provide(facts))
   const keeper = TerminalFacts.over(Keeper.layer(settings)).pipe(Layer.provide(facts))
   const asks = Asks.layer.pipe(Layer.provide([Secrets.layer(path.join(settings.data, "secrets")), facts]))
+
   const nodes = Runtime.layer({ graph, owner, mapping, processes }).pipe(
     Layer.provide(agentKinds(claude)),
     Layer.provide(cluster),
@@ -86,6 +87,7 @@ const live = Effect.fn("Real.live")(function* (settings: Settings, claude: Optio
   const timeline = LogTimeline.layer(owner).pipe(Layer.provideMerge(nodes))
 
   const inbox = LogInbox.layer.pipe(Layer.provide(nodes))
+
   const tokens = Tokens.layer.pipe(
     Layer.provide(Vault.files(path.join(settings.data, "secrets"))),
     Layer.provide(nodes)

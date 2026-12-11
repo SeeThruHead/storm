@@ -1,11 +1,13 @@
 import { Chunk, HashMap, Schema } from "effect"
 
 export const MeasureKind = Schema.Literals(["rpc", "hop", "turn", "frame"])
+
 export type MeasureKind = typeof MeasureKind.Type
 
 const Millis = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
 
 export const Sample = Schema.Struct({ kind: MeasureKind, name: Schema.NonEmptyString, millis: Millis })
+
 export type Sample = typeof Sample.Type
 
 export const Figure = Schema.Struct({
@@ -16,6 +18,7 @@ export const Figure = Schema.Struct({
   p95: Millis,
   max: Millis
 })
+
 export type Figure = typeof Figure.Type
 
 type Series = { readonly kind: MeasureKind; readonly name: string; readonly recent: ReadonlyArray<number> }
@@ -40,6 +43,7 @@ const atRank = (sorted: ReadonlyArray<number>, share: number): number =>
 
 const figureOf = (series: Series): ReadonlyArray<Figure> => {
   const sorted = series.recent.toSorted((left, right) => left - right)
+
   if (sorted.length === 0) return []
 
   return [
@@ -75,6 +79,7 @@ export const emptyLog: Log = { next: 0, held: Chunk.empty() }
 
 export const logged = (log: Log, sample: Sample): Log => {
   const held = Chunk.append(log.held, sample)
+
   return { next: log.next + 1, held: Chunk.size(held) > keptSamples ? Chunk.drop(held, 1) : held }
 }
 
@@ -87,6 +92,7 @@ export const SamplesPage = Schema.Struct({
   next: Point,
   inFlight: Schema.optionalKey(Schema.Array(Sample))
 })
+
 export type SamplesPage = typeof SamplesPage.Type
 
 export type Departure = { readonly kind: MeasureKind; readonly name: string; readonly at: number }
@@ -109,6 +115,7 @@ export const inFlightAt = (pending: InFlight, now: number): ReadonlyArray<Sample
 
 export const samplesFrom = (log: Log, from: number, inFlight: ReadonlyArray<Sample> = []): SamplesPage => {
   const first = log.next - Chunk.size(log.held)
+
   return {
     samples: Chunk.toReadonlyArray(Chunk.drop(log.held, Math.max(0, from - first))),
     next: log.next,
@@ -131,6 +138,7 @@ export type Verdict = "within" | "over" | "too few to judge"
 
 export const verdictOf = (figure: Figure): Verdict => {
   if (figure.count < fewestToJudge) return "too few to judge"
+
   return isOver(figure) ? "over" : "within"
 }
 

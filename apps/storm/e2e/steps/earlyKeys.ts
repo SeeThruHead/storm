@@ -17,6 +17,7 @@ const holding = (socket: WebSocketRoute): Held => {
   const server = socket.connectToServer()
   socket.onMessage((message) => {
     const text = typeof message === "string" ? message : message.toString("utf8")
+
     if (text.includes('"StartTerminal"')) state.starts.add(`${state.starts.size}:${text}`)
     server.send(message)
   })
@@ -24,6 +25,7 @@ const holding = (socket: WebSocketRoute): Held => {
     if (state.opened.size > 0) return socket.send(message)
     state.waiting.add(message)
   })
+
   return {
     release: () => {
       state.opened.add("open")
@@ -45,7 +47,9 @@ Given("the page reloads with the server's answers held back", async ({ page }) =
 
 const heldFor = (page: Page): Held => {
   const found = held.get(page)
+
   if (found === undefined) throw new Error("The server's answers are not being held.")
+
   return found
 }
 

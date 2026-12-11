@@ -45,9 +45,11 @@ describe("an agent's token on the real server", () => {
         const directory = yield* fs.makeTempDirectoryScoped()
         yield* fs.writeFileString(`${directory}/graph.json`, JSON.stringify(graph))
         const lines = yield* Queue.unbounded<string>()
+
         const capture = Logger.make((options) => {
           Queue.offerUnsafe(lines, Logger.formatSimple.log(options))
         })
+
         const backing = Real.layer(settings(directory))
         const storm = serve(actions, Api.handlers.pipe(Layer.provide(backing)), backing)
 
@@ -59,6 +61,7 @@ describe("an agent's token on the real server", () => {
             { headers: { authorization: `Bearer ${kept}` } }
           )
           const offByOne = `${kept.slice(0, -1)}${kept.endsWith("0") ? "1" : "0"}`
+
           const refused = yield* Effect.forEach(
             [{ authorization: `Bearer ${offByOne}` }, { cookie: `${tokenCookie}=${kept}x` }],
             (headers) => Effect.flip(rpc.SendFromWindow({ window, text: "Not sent" }, { headers }))
@@ -70,6 +73,7 @@ describe("an agent's token on the real server", () => {
         const facts = yield* Effect.flatMap(Effect.service(FactLog), (log) => log.after(start, 10_000)).pipe(
           Effect.provide(FactLog.layer([]).pipe(Layer.provide(FactLogRepo.sqlite(`${directory}/data/facts.db`))))
         )
+
         const logged = yield* Queue.takeAll(lines)
         const stem = token.slice(0, 16)
 

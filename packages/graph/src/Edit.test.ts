@@ -20,6 +20,7 @@ const isSameKind = (before: Node | undefined, after: Node): boolean =>
 
 const holds = (node: Node, name: NodeName): boolean => {
   if (Node.isAnyOf(["Window", "Terminal"])(node)) return node.owner === name || node.in === name
+
   return !Node.isAnyOf(["Human"])(node) && node.in === name
 }
 
@@ -44,6 +45,7 @@ describe("Edit.apply", () => {
     ({ raw, kind }) => {
       const start = tidy(raw)
       const edge = freshEdge(start, kind)
+
       if (edge === undefined) return
 
       const roundTrip = Result.flatMap(apply(start, Edit.cases.Connect.make({ edge })), (connected) =>
@@ -60,6 +62,7 @@ describe("Edit.apply", () => {
     ({ raw }) => {
       const start = tidy(raw)
       const name = Object.keys(start.nodes).map((key) => NodeName.make(key))[0]
+
       if (name === undefined) return
 
       const removed = apply(start, Edit.cases.RemoveNode.make({ name }))
@@ -76,6 +79,7 @@ describe("Edit.apply", () => {
       nodes: { solo: Node.cases.Channel.make({ display: "Solo" }) },
       edges: []
     })
+
     const edge = { kind: "talks" as const, from: NodeName.make("solo"), to: NodeName.make("ghost") }
 
     const refused = Result.flip(apply(start, Edit.cases.Connect.make({ edge })))
@@ -89,6 +93,7 @@ describe("Edit.apply", () => {
   it.prop("refuses connecting the same edge twice", { raw: Definition, kind: EdgeKind }, ({ raw, kind }) => {
     const start = tidy(raw)
     const edge = freshEdge(start, kind)
+
     if (edge === undefined) return
 
     const twice = Result.flatMap(apply(start, Edit.cases.Connect.make({ edge })), (once) =>
@@ -105,11 +110,13 @@ describe("Edit.apply", () => {
       const start = tidy(raw)
       const names = Object.keys(start.nodes).map((key) => NodeName.make(key))
       const name = names[at % Math.max(names.length, 1)]
+
       if (name === undefined) return
 
       const changed = apply(start, Edit.cases.ChangeNode.make({ name, node }))
 
       if (!isSameKind(start.nodes[name], node)) return assert.isTrue(Result.isFailure(changed))
+
       if (Result.isFailure(changed))
         return assert.isFalse(isWired({ ...start, nodes: { ...start.nodes, [name]: node } }))
       assert.deepStrictEqual(changed.success.nodes[name], node)
@@ -127,8 +134,11 @@ const aimed = (start: Definition, at: number, aim: string, edit: Edit): Edit => 
   const names = Object.keys(start.nodes).map((key) => NodeName.make(key))
   const name = names[at % Math.max(names.length, 1)]
   const edge = start.edges[at % Math.max(start.edges.length, 1)]
+
   if (aim === "remove" && name !== undefined) return Edit.cases.RemoveNode.make({ name })
+
   if (aim === "cut" && edge !== undefined) return Edit.cases.Cut.make({ edge })
+
   if (aim === "change" && name !== undefined && start.nodes[name] !== undefined) {
     return Edit.cases.ChangeNode.make({ name, node: start.nodes[name] })
   }
@@ -149,6 +159,7 @@ describe("Edit.inverse", () => {
       const start = tidy(raw)
       const made = aimed(start, at, aim, edit)
       const after = apply(start, made)
+
       if (Result.isFailure(after)) return
 
       const undone = Result.getOrThrow(applyAll(after.success, inverse(start, made)))
@@ -163,10 +174,12 @@ describe("Edit.inverse", () => {
     ({ raw, kind }) => {
       const start = tidy(raw)
       const edge = freshEdge(start, kind)
+
       if (edge === undefined) return
       const wired = Result.getOrThrow(apply(start, Edit.cases.Connect.make({ edge })))
       const removal: Edit = Edit.cases.RemoveNode.make({ name: edge.from })
       const removed = apply(wired, removal)
+
       if (Result.isFailure(removed)) return assert.isTrue(isHeld(wired, edge.from))
 
       const undone = applyAll(removed.success, inverse(wired, removal))
@@ -181,12 +194,16 @@ describe("Edit.inverse", () => {
     ({ raw, kind }) => {
       const start = tidy(raw)
       const edge = freshEdge(start, kind)
+
       if (edge === undefined) return
+
       const batch: ReadonlyArray<Edit> = [
         Edit.cases.Connect.make({ edge }),
         Edit.cases.RemoveNode.make({ name: edge.to })
       ]
+
       const after = applyAll(start, batch)
+
       if (Result.isFailure(after)) return assert.isTrue(isHeld(start, edge.to))
 
       const undone = applyAll(after.success, inverseAll(start, batch))

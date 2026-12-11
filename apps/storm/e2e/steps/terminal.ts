@@ -12,6 +12,7 @@ const devServer = (port: number) =>
 
 const answer = async (request: APIRequestContext, port: number): Promise<string> => {
   const response = await request.get(`http://127.0.0.1:${port}/`, { timeout: 2_000 }).catch(() => undefined)
+
   return response === undefined ? "no answer" : await response.text()
 }
 

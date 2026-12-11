@@ -59,10 +59,12 @@ describe("Traces", () => {
   it.effect("shows a span still running, with the node and message it is about, once and finished after it ends", () =>
     Effect.gen(function* () {
       const finish = yield* Deferred.make<void>()
+
       const running = yield* Deferred.await(finish).pipe(
         Effect.withSpan("AgentKind.turn", { attributes: { "storm.node": "storm-pm", "storm.message": "m-1" } }),
         Effect.forkChild({ startImmediately: true })
       )
+
       const buffer = yield* SpanBuffer
       const whileRunning = buffer.recent().filter((span) => span.name === "AgentKind.turn")
       yield* Deferred.succeed(finish, undefined)
@@ -85,6 +87,7 @@ describe("Traces", () => {
         Effect.map((span) => span.traceId),
         Effect.withSpan("outer")
       )
+
       yield* spanned("elsewhere", {})
       const buffer = yield* SpanBuffer
 

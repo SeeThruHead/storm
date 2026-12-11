@@ -8,6 +8,7 @@ import { Dialog, DialogFoot } from "./Dialog.tsx"
 const Page = Effect.fn("Page")(
   function* () {
     const open = yield* UiState.make("open", Schema.Boolean, true)
+
     return { open: UiState.value(open), onClose: UiState.set(open, false) }
   },
   Effect.map(

@@ -17,13 +17,17 @@ const freePort = Effect.acquireUseRelease(
 
 const runWithPort = Effect.fn("WithFreePort.run")(function* (argv: ReadonlyArray<string>) {
   const [variable, ...command] = argv
+
   if (variable === undefined || command.length === 0) return yield* new NoCommand({ usage })
   const port = yield* freePort
+
   const child = Bun.spawn([...command], {
     env: { ...Bun.env, [variable]: String(port) },
     stdio: ["inherit", "inherit", "inherit"]
   })
+
   const code = yield* Effect.promise(() => child.exited)
+
   return yield* Effect.sync(() => process.exit(code))
 })
 

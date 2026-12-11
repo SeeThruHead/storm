@@ -18,6 +18,7 @@ export const factKinds = [
 ] as const
 
 export const StoredKind = Schema.Literals(factKinds)
+
 export type StoredKind = typeof StoredKind.Type
 
 export const isStoredKind = (name: string): boolean => factKinds.some((kind) => kind === name)

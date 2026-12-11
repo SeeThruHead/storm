@@ -72,6 +72,7 @@ layer(serve(Caller, handlers, principals))("who is calling", (served) => {
   served.effect("a token no one holds, even one a character off, is refused, never taken as the anonymous caller", () =>
     Effect.gen(function* () {
       const api = yield* client(Caller, Option.none())
+
       const refused = yield* Effect.forEach(["stolen", "lead-toke", "lead-tokenx", "lead-tokem"], (token) =>
         api.Whoami(undefined, { headers: { authorization: `Bearer ${token}` } }).pipe(Effect.flip)
       )
