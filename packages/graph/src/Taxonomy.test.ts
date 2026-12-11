@@ -4,22 +4,23 @@ import { NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { factKinds, StoredKind } from "@storm/kernel/ShownKinds.ts"
 import { Effect, Exit, Fiber, Option, Schema, Stream } from "effect"
-import { Definition } from "./Definition.ts"
+import { Definition, Level, Node, Role } from "./Definition.ts"
 import { EventKind, decisionKind, storedCategories } from "./Events.ts"
 import * as Fake from "./Fake.ts"
 import { Graph } from "./Graph.ts"
 import * as Defaults from "./Defaults.ts"
 import { expand } from "./Preset.ts"
+import { Flow } from "./Flow.ts"
 import { checked, marksOf, mayEmit, overlapOf, taxonomyOf } from "./Taxonomy.ts"
 
 const graphOf = Schema.decodeUnknownSync(Definition)
 
 const team = graphOf({
   nodes: {
-    shane: { _tag: "Human", display: "Shane" },
-    "storm-window": { _tag: "Window", owner: "shane" },
-    "storm-pm": { _tag: "Agent", role: "PM" },
-    "storm-queue": { _tag: "Queue", display: "tickets" }
+    shane: Node.cases.Human.make({ display: "Shane" }),
+    "storm-window": Node.cases.Window.make({ owner: NodeName.make("shane") }),
+    "storm-pm": Node.cases.Agent.make({ role: Role.make("PM") }),
+    "storm-queue": Node.cases.Queue.make({ display: "tickets" })
   },
   edges: [],
   events: {
@@ -37,8 +38,8 @@ const name = NodeName.make
 
 const storm = graphOf({
   nodes: {
-    shane: { _tag: "Human", display: "Shane" },
-    storm: { _tag: "Group", level: "slice", display: "Storm", boundary: "home" }
+    shane: Node.cases.Human.make({ display: "Shane" }),
+    storm: Node.cases.Group.make({ level: Level.make("slice"), display: "Storm", boundary: "home" })
   },
   edges: []
 })
@@ -67,7 +68,7 @@ describe("the event taxonomy", () => {
   it("is Storm's own categories, the graph's own kinds, and the built-in kinds of the node kinds it holds", () => {
     assert.sameMembers([...kinds(team)], [...categoryNames, "risk", "shipped", "decision"])
     assert.deepStrictEqual(
-      kinds(graphOf({ nodes: { shane: { _tag: "Human", display: "Shane" } }, edges: [] })),
+      kinds(graphOf({ nodes: { shane: Node.cases.Human.make({ display: "Shane" }) }, edges: [] })),
       categoryNames
     )
   })
@@ -182,7 +183,7 @@ describe("recording and marking events", () => {
         const graph = yield* Graph
         const lead = NodeActor.make({ node: name("storm-lead") })
         const watching = yield* graph.flow.pipe(
-          Stream.filter((flow) => flow._tag === "EventRecorded" || flow._tag === "EventMarked"),
+          Stream.filter((flow) => Flow.isAnyOf(["EventRecorded", "EventMarked"])(flow)),
           Stream.take(2),
           Stream.runCollect,
           Effect.forkScoped

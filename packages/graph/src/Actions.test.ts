@@ -5,9 +5,10 @@ import { ActionKey, MarkId, NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
 import { Effect, Fiber, Layer, Stream } from "effect"
 import { GraphActions } from "./Actions.ts"
+import { Edit } from "./Edit.ts"
 import { decisionKind } from "./Events.ts"
 import * as Fake from "./Fake.ts"
-import type { Flow } from "./Flow.ts"
+import { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
 import { handlers } from "./Handlers.ts"
 import * as Structure from "./Structure.ts"
@@ -44,13 +45,12 @@ layer(served, { excludeTestServices: true })("Graph over HTTP", (it) => {
       const drawn = yield* graphApi.GetGraphMermaid()
       const problems = yield* graphApi.ListGraphProblems()
       const rewired = yield* graphApi.ApplyEdit({
-        edit: {
-          _tag: "Connect",
+        edit: Edit.cases.Connect.make({
           edge: { kind: "talks", from: NodeName.make("shane"), to: NodeName.make("storm-lead") }
-        }
+        })
       })
       const refused = yield* Effect.flip(
-        graphApi.ApplyEdit({ edit: { _tag: "RemoveNode", name: NodeName.make("nobody") } })
+        graphApi.ApplyEdit({ edit: Edit.cases.RemoveNode.make({ name: NodeName.make("nobody") }) })
       )
 
       assert.strictEqual(processes.fallback, "pm-preset")
@@ -74,7 +74,7 @@ layer(served, { excludeTestServices: true })("Graph over HTTP", (it) => {
       const request = { window, text: "sent once", key: ActionKey.make("019ad3a0-0000-7000-8000-0000000000b1") }
 
       const { sent, seen } = yield* seenWhile(
-        (flow) => flow._tag === "MessageSent" && flow.from === window && flow.text === "sent once",
+        (flow) => Flow.isAnyOf(["MessageSent"])(flow) && flow.from === window && flow.text === "sent once",
         Effect.all([graphApi.SendFromWindow(request), graphApi.SendFromWindow(request)])
       )
 
@@ -96,7 +96,7 @@ layer(served, { excludeTestServices: true })("Graph over HTTP", (it) => {
       }
 
       const { sent, seen } = yield* seenWhile(
-        (flow) => flow._tag === "EventMarked" && flow.event === decided.id,
+        (flow) => Flow.isAnyOf(["EventMarked"])(flow) && flow.event === decided.id,
         Effect.all([graphApi.MarkEvent(request), graphApi.MarkEvent(request)])
       )
 

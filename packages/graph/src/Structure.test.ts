@@ -1,8 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
-import { Definition, merge } from "./Definition.ts"
-import type { Node } from "./Definition.ts"
+import { Definition, Level, Node, Role, merge } from "./Definition.ts"
 import { team } from "./Preset.ts"
 import * as Structure from "./Structure.ts"
 
@@ -15,8 +14,8 @@ const has = (definition: Definition, name: string): boolean => Object.hasOwn(def
 const crew: Definition = merge(
   decoded({
     nodes: {
-      shane: { _tag: "Human", display: "Shane" },
-      storm: { _tag: "Group", display: "Storm", level: "slice", boundary: "home" }
+      shane: Node.cases.Human.make({ display: "Shane" }),
+      storm: Node.cases.Group.make({ display: "Storm", level: Level.make("slice"), boundary: "home" })
     },
     edges: []
   }),
@@ -27,17 +26,27 @@ const withNodes = (definition: Definition, nodes: Readonly<Record<string, unknow
   merge(definition, decoded({ nodes, edges: [] }))
 
 const circle = withNodes(crew, {
-  outer: { _tag: "Group", in: "inner", display: "Outer", level: "team", boundary: "home" },
-  inner: { _tag: "Group", in: "outer", display: "Inner", level: "team", boundary: "home" }
+  outer: Node.cases.Group.make({
+    in: NodeName.make("inner"),
+    display: "Outer",
+    level: Level.make("team"),
+    boundary: "home"
+  }),
+  inner: Node.cases.Group.make({
+    in: NodeName.make("outer"),
+    display: "Inner",
+    level: Level.make("team"),
+    boundary: "home"
+  })
 })
 
 const tagsOf = (problems: ReadonlyArray<Structure.Problem>): ReadonlyArray<string> =>
   problems.map((problem) => problem._tag)
 
-const containerOf = (value: Node): string | undefined => (value._tag === "Human" ? undefined : value.in)
+const containerOf = (value: Node): string | undefined => (Node.isAnyOf(["Human"])(value) ? undefined : value.in)
 
 const ownerOf = (value: Node): string | undefined =>
-  value._tag === "Window" || value._tag === "Terminal" ? value.owner : undefined
+  Node.isAnyOf(["Window", "Terminal"])(value) ? value.owner : undefined
 
 const pointsAway = (definition: Definition, name: string | undefined): boolean =>
   name !== undefined && !has(definition, name)
@@ -57,7 +66,7 @@ describe("Structure", () => {
     { definition: Definition },
     ({ definition }) => {
       const missing = Structure.problems(definition).flatMap((problem) =>
-        problem._tag === "MissingEnd" ? [problem] : []
+        Structure.Problem.isAnyOf(["MissingEnd"])(problem) ? [problem] : []
       )
 
       assert.strictEqual(missing.length, looseEnds(definition))
@@ -80,7 +89,9 @@ describe("Structure", () => {
   })
 
   it("names a node nothing a person or a schedule starts can reach, without refusing it", () => {
-    const lonely = withNodes(crew, { hermit: { _tag: "Agent", in: "storm", role: "hermit" } })
+    const lonely = withNodes(crew, {
+      hermit: Node.cases.Agent.make({ in: NodeName.make("storm"), role: Role.make("hermit") })
+    })
 
     assert.deepStrictEqual(Structure.problems(lonely), [Structure.Unreachable.make({ node: node("hermit") })])
     assert.deepStrictEqual(Structure.refusals(lonely), [])
@@ -89,8 +100,8 @@ describe("Structure", () => {
   it("counts a schedule as a start, so what it wakes is reached", () => {
     const woken = merge(
       withNodes(crew, {
-        nightly: { _tag: "Schedule", in: "storm", display: "Nightly", cron: "0 7 * * *" },
-        hermit: { _tag: "Agent", in: "storm", role: "hermit" }
+        nightly: Node.cases.Schedule.make({ in: NodeName.make("storm"), display: "Nightly", cron: "0 7 * * *" }),
+        hermit: Node.cases.Agent.make({ in: NodeName.make("storm"), role: Role.make("hermit") })
       }),
       decoded({ nodes: {}, edges: [{ kind: "wakes", from: "nightly", to: "hermit" }] })
     )
@@ -101,8 +112,13 @@ describe("Structure", () => {
   it("walks a node's containers from the nearest out, and a container's members", () => {
     const placed = Structure.of(
       withNodes(crew, {
-        home: { _tag: "Group", display: "Home", level: "boundary", boundary: "home" },
-        storm: { _tag: "Group", in: "home", display: "Storm", level: "slice", boundary: "home" }
+        home: Node.cases.Group.make({ display: "Home", level: Level.make("boundary"), boundary: "home" }),
+        storm: Node.cases.Group.make({
+          in: NodeName.make("home"),
+          display: "Storm",
+          level: Level.make("slice"),
+          boundary: "home"
+        })
       })
     )
 

@@ -11,20 +11,21 @@ type Sent = Extract<Flow, { readonly _tag: "MessageSent" }>
 type Model = { readonly travelling: ReadonlyMap<string, Sent>; readonly arrived: ReadonlyArray<Sent> }
 
 const modelStep = (model: Model, flow: Flow): Model => {
-  if (flow._tag === "MessageSent" && flow.id === undefined) return { ...model, arrived: [...model.arrived, flow] }
-  if (flow._tag === "MessageSent")
+  if (Flow.isAnyOf(["MessageSent"])(flow) && flow.id === undefined)
+    return { ...model, arrived: [...model.arrived, flow] }
+  if (Flow.isAnyOf(["MessageSent"])(flow))
     return { ...model, travelling: new Map([...model.travelling, [flow.id ?? "", flow] as const].slice(-heldAtMost)) }
-  if (flow._tag === "NodeDown")
+  if (Flow.isAnyOf(["NodeDown"])(flow))
     return {
       ...model,
       travelling: new Map([...model.travelling].filter(([, sent]) => sent.from !== flow.node && sent.to !== flow.node))
     }
-  if (flow._tag === "MessageDeadLettered")
+  if (Flow.isAnyOf(["MessageDeadLettered"])(flow))
     return { ...model, travelling: new Map([...model.travelling].filter(([id]) => id !== flow.id)) }
-  if (flow._tag !== "LetterOpened" && flow._tag !== "MessageUndelivered") return model
+  if (!Flow.isAnyOf(["LetterOpened", "MessageUndelivered"])(flow)) return model
   const travelling = new Map([...model.travelling].filter(([id]) => id !== flow.id))
   const found = model.travelling.get(flow.id)
-  if (flow._tag === "MessageUndelivered" || found === undefined) return { ...model, travelling }
+  if (Flow.isAnyOf(["MessageUndelivered"])(flow) || found === undefined) return { ...model, travelling }
 
   return { travelling, arrived: [...model.arrived, found] }
 }
@@ -65,23 +66,27 @@ describe("Pulse.step", () => {
   it("a recorded message moves along its edge only when its letter is opened", () => {
     const id = MessageId.make("019ad3a0-0000-7000-8000-000000000001")
     const at = DateTime.makeUnsafe(0)
-    const recorded = step(empty, {
-      _tag: "MessageSent",
-      at,
-      from: NodeName.make("storm-window"),
-      to: NodeName.make("storm-pm"),
-      along: "talks",
-      text: "Ship it",
-      id
-    })
-    const opened = step(recorded, { _tag: "LetterOpened", at, id, node: NodeName.make("storm-pm") })
-    const undelivered = step(recorded, {
-      _tag: "MessageUndelivered",
-      at,
-      id,
-      to: NodeName.make("storm-pm"),
-      reason: "down"
-    })
+    const recorded = step(
+      empty,
+      Flow.cases.MessageSent.make({
+        at,
+        from: NodeName.make("storm-window"),
+        to: NodeName.make("storm-pm"),
+        along: "talks",
+        text: "Ship it",
+        id
+      })
+    )
+    const opened = step(recorded, Flow.cases.LetterOpened.make({ at, id, node: NodeName.make("storm-pm") }))
+    const undelivered = step(
+      recorded,
+      Flow.cases.MessageUndelivered.make({
+        at,
+        id,
+        to: NodeName.make("storm-pm"),
+        reason: "down"
+      })
+    )
 
     assert.deepStrictEqual([recorded.passes.length, opened.passes.length, undelivered.passes.length], [0, 1, 0])
     assert.deepStrictEqual(undelivered.travelling, {})
@@ -90,16 +95,17 @@ describe("Pulse.step", () => {
   it("holds at most a bounded number of unopened messages, and lets go of those to a node that went down", () => {
     const at = DateTime.makeUnsafe(0)
 
-    const asleep = Array.from({ length: heldAtMost + 10 }, (_, n): Flow => ({
-      _tag: "MessageSent",
-      at,
-      from: NodeName.make("storm-window"),
-      to: NodeName.make("storm-lead"),
-      along: "talks",
-      text: "wake up",
-      id: idOf(n)
-    })).reduce(step, empty)
-    const down = step(asleep, { _tag: "NodeDown", at, node: NodeName.make("storm-lead") })
+    const asleep = Array.from({ length: heldAtMost + 10 }, (_, n): Flow =>
+      Flow.cases.MessageSent.make({
+        at,
+        from: NodeName.make("storm-window"),
+        to: NodeName.make("storm-lead"),
+        along: "talks",
+        text: "wake up",
+        id: idOf(n)
+      })
+    ).reduce(step, empty)
+    const down = step(asleep, Flow.cases.NodeDown.make({ at, node: NodeName.make("storm-lead") }))
 
     assert.strictEqual(Object.keys(asleep.travelling).length, heldAtMost)
     assert.isDefined(asleep.travelling[idOf(heldAtMost + 9)])
@@ -109,7 +115,7 @@ describe("Pulse.step", () => {
   it.prop("shows each machine in the state it last moved to", { flows: Flows }, ({ flows }) => {
     const pulse = flows.reduce(step, empty)
     const expected = flows.reduce<Record<string, string>>(
-      (latest, flow) => (flow._tag === "MachineChanged" ? { ...latest, [flow.machine]: flow.to } : latest),
+      (latest, flow) => (Flow.isAnyOf(["MachineChanged"])(flow) ? { ...latest, [flow.machine]: flow.to } : latest),
       {}
     )
 
@@ -121,7 +127,7 @@ describe("Pulse.step", () => {
     const states = { NodeUp: "up", NodeAsleep: "asleep", NodeDown: "down" } as const
     const expected = flows.reduce<Record<string, string>>(
       (latest, flow) =>
-        flow._tag === "NodeUp" || flow._tag === "NodeAsleep" || flow._tag === "NodeDown"
+        Flow.isAnyOf(["NodeUp", "NodeAsleep", "NodeDown"])(flow)
           ? { ...latest, [flow.node]: states[flow._tag] }
           : latest,
       {}

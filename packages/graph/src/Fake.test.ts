@@ -4,8 +4,9 @@ import { NodeName } from "@storm/kernel/Ids.ts"
 import { Duration, Effect, Fiber, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import * as Fake from "./Fake.ts"
-import { Role } from "./Definition.ts"
-import type { Flow } from "./Flow.ts"
+import { Node, Role } from "./Definition.ts"
+import { Edit } from "./Edit.ts"
+import { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
 
 const slicesShown = Effect.map(
@@ -13,46 +14,29 @@ const slicesShown = Effect.map(
   (slices) => slices.map((slice) => `${slice.display}: ${slice.process.name} (${slice.boundary})`)
 )
 
-const describeFlow = (flow: Flow): string => {
-  switch (flow._tag) {
-    case "MessageSent":
-      return `${flow.from} -${flow.along}-> ${flow.to}`
-    case "ItemEnqueued":
-      return `${flow.item} into ${flow.queue}`
-    case "ItemTaken":
-      return `${flow.by} takes ${flow.item}`
-    case "ItemReleased":
-      return `${flow.by} puts ${flow.item} back`
-    case "ItemRenewed":
-      return `${flow.holder} keeps ${flow.item}`
-    case "MachineChanged":
-      return `${flow.machine} ${flow.from} to ${flow.to}`
-    case "NodeUp":
-      return `${flow.node} up`
-    case "NodeAsleep":
-      return `${flow.node} asleep`
-    case "NodeDown":
-      return `${flow.node} down`
-    case "MessageDeadLettered":
-      return `${flow.to} gave up on a message from ${flow.from}`
-    case "MessageResent":
-      return `a parked message resent to ${flow.to}`
-    case "LetterOpened":
-      return `${flow.node} opened a letter`
-    case "EventRecorded":
-      return `${flow.node} recorded a ${flow.kind}: ${flow.text}`
-    case "EventMarked":
-      return `an event marked ${flow.mark}`
-    case "MessageUndelivered":
-      return `${flow.to} did not take ${flow.id}: ${flow.reason}`
-  }
-}
+const describeFlow = Flow.match({
+  MessageSent: (sent) => `${sent.from} -${sent.along}-> ${sent.to}`,
+  ItemEnqueued: (enqueued) => `${enqueued.item} into ${enqueued.queue}`,
+  ItemTaken: (taken) => `${taken.by} takes ${taken.item}`,
+  ItemReleased: (released) => `${released.by} puts ${released.item} back`,
+  ItemRenewed: (renewed) => `${renewed.holder} keeps ${renewed.item}`,
+  MachineChanged: (change) => `${change.machine} ${change.from} to ${change.to}`,
+  NodeUp: (up) => `${up.node} up`,
+  NodeAsleep: (asleep) => `${asleep.node} asleep`,
+  NodeDown: (down) => `${down.node} down`,
+  MessageDeadLettered: (dead) => `${dead.to} gave up on a message from ${dead.from}`,
+  MessageResent: (resent) => `a parked message resent to ${resent.to}`,
+  LetterOpened: (letter) => `${letter.node} opened a letter`,
+  EventRecorded: (event) => `${event.node} recorded a ${event.kind}: ${event.text}`,
+  EventMarked: (marked) => `an event marked ${marked.mark}`,
+  MessageUndelivered: (undelivered) => `${undelivered.to} did not take ${undelivered.id}: ${undelivered.reason}`
+})
 
 const mentionsSidebar = (flow: Flow): boolean => textOf(flow).includes("ship the sidebar")
 
 const textOf = (flow: Flow): string => {
-  if (flow._tag === "MessageSent") return flow.text
-  if (flow._tag === "ItemEnqueued") return flow.item
+  if (Flow.isAnyOf(["MessageSent"])(flow)) return flow.text
+  if (Flow.isAnyOf(["ItemEnqueued"])(flow)) return flow.item
   return ""
 }
 
@@ -152,9 +136,9 @@ describe("the Graph fake", () => {
       const keeper = NodeName.make("homelab-keeper")
       const worker = NodeName.make("homelab-worker")
       yield* TestClock.adjust(Duration.seconds(18))
-      yield* graph.apply({ _tag: "Connect", edge: { kind: "talks", from: keeper, to: worker } }, owner)
+      yield* graph.apply(Edit.cases.Connect.make({ edge: { kind: "talks", from: keeper, to: worker } }), owner)
       const watching = yield* graph.flow.pipe(
-        Stream.filter((flow) => flow._tag === "LetterOpened"),
+        Stream.filter((flow) => Flow.isAnyOf(["LetterOpened"])(flow)),
         Stream.interruptWhen(Effect.sleep(Duration.times(Fake.answerDelay, 5))),
         Stream.runCollect,
         Effect.forkScoped
@@ -165,7 +149,7 @@ describe("the Graph fake", () => {
       yield* TestClock.adjust(Duration.times(Fake.answerDelay, 5))
       const opened = yield* Fiber.join(watching)
       const by = Array.from(opened).flatMap((flow): ReadonlyArray<string> =>
-        flow._tag === "LetterOpened" ? [flow.node] : []
+        Flow.isAnyOf(["LetterOpened"])(flow) ? [flow.node] : []
       )
 
       assert.includeMembers(by, ["storm-pm", "storm-lead", "homelab-keeper"])
@@ -212,16 +196,15 @@ describe("the Graph fake", () => {
       const edge = { kind: "talks", from: NodeName.make("storm-lead"), to: reviewer } as const
 
       yield* graph.apply(
-        {
-          _tag: "AddNode",
+        Edit.cases.AddNode.make({
           name: reviewer,
-          node: { _tag: "Agent", in: NodeName.make("storm"), role: Role.make("reviewer") }
-        },
+          node: Node.cases.Agent.make({ in: NodeName.make("storm"), role: Role.make("reviewer") })
+        }),
         owner
       )
-      const wired = yield* graph.apply({ _tag: "Connect", edge }, owner)
-      const removed = yield* graph.apply({ _tag: "RemoveNode", name: reviewer }, owner)
-      const refused = yield* Effect.flip(graph.apply({ _tag: "Connect", edge }, owner))
+      const wired = yield* graph.apply(Edit.cases.Connect.make({ edge }), owner)
+      const removed = yield* graph.apply(Edit.cases.RemoveNode.make({ name: reviewer }), owner)
+      const refused = yield* Effect.flip(graph.apply(Edit.cases.Connect.make({ edge }), owner))
       const seen = yield* Fiber.join(watching)
       const now = yield* graph.definition
 

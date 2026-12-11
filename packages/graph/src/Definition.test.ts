@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Option, Schema } from "effect"
-import { Definition, Processes, empty, merge, slicesOf } from "./Definition.ts"
+import { Definition, Level, Node, ProcessName, Processes, empty, merge, slicesOf } from "./Definition.ts"
 
 const processes = Schema.decodeSync(Processes)({
   fallback: "shared",
@@ -33,7 +33,8 @@ describe("Definition.slicesOf", () => {
     ({ graph }) => {
       const slices = slicesOf(graph, processes)
       const expected = Object.entries(graph.nodes).filter(
-        ([, node]) => node._tag === "Group" && node.level === "slice" && (node.process ?? "shared") in processes.known
+        ([, node]) =>
+          Node.isAnyOf(["Group"])(node) && node.level === "slice" && (node.process ?? "shared") in processes.known
       )
 
       assert.deepStrictEqual(
@@ -47,9 +48,14 @@ describe("Definition.slicesOf", () => {
   it("falls back to the shared process when a slice names none", () => {
     const graph = Schema.decodeSync(Definition)({
       nodes: {
-        storm: { _tag: "Group", display: "Storm", level: "slice", boundary: "home" },
-        atlas: { _tag: "Group", display: "Atlas", level: "slice", boundary: "work", process: "own" },
-        area: { _tag: "Group", display: "Area", level: "area", boundary: "home" }
+        storm: Node.cases.Group.make({ display: "Storm", level: Level.make("slice"), boundary: "home" }),
+        atlas: Node.cases.Group.make({
+          display: "Atlas",
+          level: Level.make("slice"),
+          boundary: "work",
+          process: ProcessName.make("own")
+        }),
+        area: Node.cases.Group.make({ display: "Area", level: Level.make("area"), boundary: "home" })
       },
       edges: []
     })
@@ -64,10 +70,11 @@ describe("Definition.slicesOf", () => {
   })
 })
 
-const queueWith = (lease: string) => ({ nodes: { tickets: { _tag: "Queue", display: "Tickets", lease } }, edges: [] })
+const queueWith = (lease: string) =>
+  `{"nodes":{"tickets":{"_tag":"Queue","display":"Tickets","lease":"${lease}"}},"edges":[]}`
 
 describe("a queue's lease", () => {
-  const decoded = Schema.decodeUnknownOption(Definition)
+  const decoded = Schema.decodeUnknownOption(Schema.fromJsonString(Definition))
 
   it("is read from the graph as a length of time", () => {
     assert.isTrue(Option.isSome(decoded(queueWith("30 minutes"))))
@@ -82,6 +89,6 @@ describe("a queue's lease", () => {
   })
 
   it("leaves a queue without one as it was: an item is held until it is released", () => {
-    assert.isTrue(Option.isSome(decoded({ nodes: { tickets: { _tag: "Queue", display: "Tickets" } }, edges: [] })))
+    assert.isTrue(Option.isSome(decoded(`{"nodes":{"tickets":{"_tag":"Queue","display":"Tickets"}},"edges":[]}`)))
   })
 })

@@ -15,9 +15,12 @@ const freshEdge = (definition: Definition, kind: EdgeKind): Edge | undefined => 
   )
 }
 
+const isSameKind = (before: Node | undefined, after: Node): boolean =>
+  before !== undefined && Node.isAnyOf([before._tag])(after)
+
 const holds = (node: Node, name: NodeName): boolean => {
-  if (node._tag === "Window" || node._tag === "Terminal") return node.owner === name || node.in === name
-  return node._tag !== "Human" && node.in === name
+  if (Node.isAnyOf(["Window", "Terminal"])(node)) return node.owner === name || node.in === name
+  return !Node.isAnyOf(["Human"])(node) && node.in === name
 }
 
 const isHeld = (definition: Definition, name: NodeName): boolean =>
@@ -43,8 +46,8 @@ describe("Edit.apply", () => {
       const edge = freshEdge(start, kind)
       if (edge === undefined) return
 
-      const roundTrip = Result.flatMap(apply(start, { _tag: "Connect", edge }), (connected) =>
-        apply(connected, { _tag: "Cut", edge })
+      const roundTrip = Result.flatMap(apply(start, Edit.cases.Connect.make({ edge })), (connected) =>
+        apply(connected, Edit.cases.Cut.make({ edge }))
       )
 
       assert.deepStrictEqual(roundTrip, Result.succeed(start))
@@ -59,7 +62,7 @@ describe("Edit.apply", () => {
       const name = Object.keys(start.nodes).map((key) => NodeName.make(key))[0]
       if (name === undefined) return
 
-      const removed = apply(start, { _tag: "RemoveNode", name })
+      const removed = apply(start, Edit.cases.RemoveNode.make({ name }))
 
       if (isHeld(start, name)) return assert.isTrue(Result.isFailure(removed))
       const after = Result.getOrThrow(removed)
@@ -69,10 +72,13 @@ describe("Edit.apply", () => {
   )
 
   it("refuses wiring to a node that is not there, naming it", () => {
-    const start = Schema.decodeSync(Definition)({ nodes: { solo: { _tag: "Channel", display: "Solo" } }, edges: [] })
+    const start = Schema.decodeSync(Definition)({
+      nodes: { solo: Node.cases.Channel.make({ display: "Solo" }) },
+      edges: []
+    })
     const edge = { kind: "talks" as const, from: NodeName.make("solo"), to: NodeName.make("ghost") }
 
-    const refused = Result.flip(apply(start, { _tag: "Connect", edge }))
+    const refused = Result.flip(apply(start, Edit.cases.Connect.make({ edge })))
 
     assert.deepStrictEqual(
       Result.map(refused, (error) => error.message),
@@ -85,8 +91,8 @@ describe("Edit.apply", () => {
     const edge = freshEdge(start, kind)
     if (edge === undefined) return
 
-    const twice = Result.flatMap(apply(start, { _tag: "Connect", edge }), (once) =>
-      apply(once, { _tag: "Connect", edge })
+    const twice = Result.flatMap(apply(start, Edit.cases.Connect.make({ edge })), (once) =>
+      apply(once, Edit.cases.Connect.make({ edge }))
     )
 
     assert.isTrue(Result.isFailure(twice))
@@ -101,9 +107,9 @@ describe("Edit.apply", () => {
       const name = names[at % Math.max(names.length, 1)]
       if (name === undefined) return
 
-      const changed = apply(start, { _tag: "ChangeNode", name, node })
+      const changed = apply(start, Edit.cases.ChangeNode.make({ name, node }))
 
-      if (start.nodes[name]?._tag !== node._tag) return assert.isTrue(Result.isFailure(changed))
+      if (!isSameKind(start.nodes[name], node)) return assert.isTrue(Result.isFailure(changed))
       if (Result.isFailure(changed))
         return assert.isFalse(isWired({ ...start, nodes: { ...start.nodes, [name]: node } }))
       assert.deepStrictEqual(changed.success.nodes[name], node)
@@ -121,10 +127,10 @@ const aimed = (start: Definition, at: number, aim: string, edit: Edit): Edit => 
   const names = Object.keys(start.nodes).map((key) => NodeName.make(key))
   const name = names[at % Math.max(names.length, 1)]
   const edge = start.edges[at % Math.max(start.edges.length, 1)]
-  if (aim === "remove" && name !== undefined) return { _tag: "RemoveNode", name }
-  if (aim === "cut" && edge !== undefined) return { _tag: "Cut", edge }
+  if (aim === "remove" && name !== undefined) return Edit.cases.RemoveNode.make({ name })
+  if (aim === "cut" && edge !== undefined) return Edit.cases.Cut.make({ edge })
   if (aim === "change" && name !== undefined && start.nodes[name] !== undefined) {
-    return { _tag: "ChangeNode", name, node: start.nodes[name] }
+    return Edit.cases.ChangeNode.make({ name, node: start.nodes[name] })
   }
 
   return edit
@@ -158,8 +164,8 @@ describe("Edit.inverse", () => {
       const start = tidy(raw)
       const edge = freshEdge(start, kind)
       if (edge === undefined) return
-      const wired = Result.getOrThrow(apply(start, { _tag: "Connect", edge }))
-      const removal: Edit = { _tag: "RemoveNode", name: edge.from }
+      const wired = Result.getOrThrow(apply(start, Edit.cases.Connect.make({ edge })))
+      const removal: Edit = Edit.cases.RemoveNode.make({ name: edge.from })
       const removed = apply(wired, removal)
       if (Result.isFailure(removed)) return assert.isTrue(isHeld(wired, edge.from))
 
@@ -177,8 +183,8 @@ describe("Edit.inverse", () => {
       const edge = freshEdge(start, kind)
       if (edge === undefined) return
       const batch: ReadonlyArray<Edit> = [
-        { _tag: "Connect", edge },
-        { _tag: "RemoveNode", name: edge.to }
+        Edit.cases.Connect.make({ edge }),
+        Edit.cases.RemoveNode.make({ name: edge.to })
       ]
       const after = applyAll(start, batch)
       if (Result.isFailure(after)) return assert.isTrue(isHeld(start, edge.to))

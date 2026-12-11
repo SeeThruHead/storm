@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Schema } from "effect"
-import { Definition, Processes, merge } from "./Definition.ts"
+import { Definition, Level, Node, ProcessName, Processes, Role, merge } from "./Definition.ts"
 import { tidy } from "./Definition.testing.ts"
 import { isWired } from "./Edit.ts"
 import { expand, processName, team } from "./Preset.ts"
@@ -25,7 +25,12 @@ const withSlices = (definition: Definition, slices: ReadonlyArray<typeof Slice.T
       nodes: Object.fromEntries(
         slices.map(({ name, own }) => [
           name,
-          { _tag: "Group", display: name, level: "slice", boundary: "home", ...(own ? { process: "own" } : {}) }
+          Node.cases.Group.make({
+            display: name,
+            level: Level.make("slice"),
+            boundary: "home",
+            ...(own ? { process: ProcessName.make("own") } : {})
+          })
         ])
       ),
       edges: []
@@ -34,7 +39,7 @@ const withSlices = (definition: Definition, slices: ReadonlyArray<typeof Slice.T
 
 const withOwner = (definition: Definition): Definition => ({
   ...definition,
-  nodes: { [owner]: { _tag: "Human", display: "Shane" }, ...definition.nodes }
+  nodes: { [owner]: Node.cases.Human.make({ display: "Shane" }), ...definition.nodes }
 })
 
 const node = (name: string) => NodeName.make(name)
@@ -69,7 +74,7 @@ describe("Preset.expand", () => {
         { name: node("media"), own: false }
       ]),
       Schema.decodeSync(Definition)({
-        nodes: { "media-encoder": { _tag: "Agent", in: "media", role: "worker" } },
+        nodes: { "media-encoder": Node.cases.Agent.make({ in: NodeName.make("media"), role: Role.make("worker") }) },
         edges: []
       })
     )
@@ -77,6 +82,6 @@ describe("Preset.expand", () => {
     const grown = expand(start, processes, owner)
 
     assert.deepStrictEqual(grown, merge(start, team(node("storm"), owner)))
-    assert.deepStrictEqual(grown.nodes[node("storm-window")], { _tag: "Window", in: node("storm"), owner })
+    assert.deepStrictEqual(grown.nodes[node("storm-window")], Node.cases.Window.make({ in: node("storm"), owner }))
   })
 })

@@ -15,9 +15,9 @@ import { Deferred, Duration, Effect, FileSystem, Layer, Option, Ref, Schedule, S
 import type { DeliveryTries } from "./TriesRepo.ts"
 import type { MessageStorage, Runners, Sharding } from "effect/cluster"
 import { SecureRandom } from "effect/crypto"
-import { Definition, EdgeKind, Node, Processes } from "./Definition.ts"
+import { Definition, EdgeKind, Level, Node, Processes, Role } from "./Definition.ts"
 import type { Edge, Mapping, NodeKind } from "./Definition.ts"
-import type { Edit } from "./Edit.ts"
+import { Edit } from "./Edit.ts"
 import { Flow as FlowSchema, isFlow } from "./Flow.ts"
 import type { Flow } from "./Flow.ts"
 import { Graph } from "./Graph.ts"
@@ -45,19 +45,19 @@ const slowness = Duration.millis(300)
 
 const preset = Schema.decodeSync(Definition)({
   nodes: {
-    shane: { _tag: "Human", display: "Shane" },
-    storm: { _tag: "Group", display: "Storm", level: "slice", boundary: "home" }
+    shane: Node.cases.Human.make({ display: "Shane" }),
+    storm: Node.cases.Group.make({ display: "Storm", level: Level.make("slice"), boundary: "home" })
   },
   edges: []
 })
 
 const ring = Schema.decodeSync(Definition)({
   nodes: {
-    x: { _tag: "Agent", role: "worker" },
-    y: { _tag: "Agent", role: "worker" },
-    r1: { _tag: "Channel", display: "one" },
-    r2: { _tag: "Channel", display: "two" },
-    r3: { _tag: "Channel", display: "three" }
+    x: Node.cases.Agent.make({ role: Role.make("worker") }),
+    y: Node.cases.Agent.make({ role: Role.make("worker") }),
+    r1: Node.cases.Channel.make({ display: "one" }),
+    r2: Node.cases.Channel.make({ display: "two" }),
+    r3: Node.cases.Channel.make({ display: "three" })
   },
   edges: [
     { kind: "talks", from: "x", to: "r1" },
@@ -166,7 +166,7 @@ const sendVia = (from: string, to: string, text: string) =>
 const firstFlow = Effect.fnUntraced(function* (tag: Flow["_tag"]) {
   const graph = yield* Graph
   const watching = yield* graph.flow.pipe(
-    Stream.filter((flow) => flow._tag === tag),
+    Stream.filter(FlowSchema.isAnyOf([tag])),
     Stream.take(1),
     Stream.runCollect,
     Effect.forkChild
@@ -191,7 +191,7 @@ describe("Graph runtime", () => {
           assert.deepStrictEqual(received, [sent])
           assert.strictEqual(sent.along, "talks")
           assert.deepStrictEqual(
-            Array.from(flowed).map((flow) => flow._tag === "MessageSent" && { to: flow.to, id: flow.id }),
+            Array.from(flowed).map((flow) => FlowSchema.isAnyOf(["MessageSent"])(flow) && { to: flow.to, id: flow.id }),
             [{ to: node("storm-pm"), id: sent.id }]
           )
         }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen))))
@@ -205,7 +205,7 @@ describe("Graph runtime", () => {
         const graph = yield* Graph
         const outlet = yield* outletOf("storm-window", "storm-pm")
         yield* graph.apply(
-          { _tag: "Cut", edge: { kind: "talks", from: node("storm-window"), to: node("storm-pm") } },
+          Edit.cases.Cut.make({ edge: { kind: "talks", from: node("storm-window"), to: node("storm-pm") } }),
           owner
         )
         const refused = yield* Effect.flip(outlet.send("still there?"))
@@ -227,7 +227,7 @@ describe("Graph runtime", () => {
         const graph = yield* Graph
         const log = yield* FactLog
         yield* graph.apply(
-          { _tag: "Cut", edge: { kind: "talks", from: node("storm-window"), to: node("storm-pm") } },
+          Edit.cases.Cut.make({ edge: { kind: "talks", from: node("storm-window"), to: node("storm-pm") } }),
           editor
         )
         const placed = yield* graph.mapping
@@ -269,7 +269,7 @@ describe("Graph runtime", () => {
 
         assert.strictEqual(attempted, maxAttempts)
         assert.deepStrictEqual(
-          Array.from(flowed).map((flow) => flow._tag === "MessageDeadLettered" && flow.attempts),
+          Array.from(flowed).map((flow) => FlowSchema.isAnyOf(["MessageDeadLettered"])(flow) && flow.attempts),
           [maxAttempts]
         )
       }).pipe(Effect.provide(storm(preset, MailboxRepo.memory, ":memory:", everyKind(seen, { Agent: breaking }))))
@@ -283,7 +283,7 @@ describe("Graph runtime", () => {
     return facts
       .filter(isFlow)
       .flatMap((fact) => Option.toArray(flowOf(fact.data)))
-      .flatMap((flow) => (flow._tag === "MessageDeadLettered" ? [flow.attempts] : []))
+      .flatMap((flow) => (FlowSchema.isAnyOf(["MessageDeadLettered"])(flow) ? [flow.attempts] : []))
   })
 
   const openedLetters = Effect.gen(function* () {
@@ -293,7 +293,7 @@ describe("Graph runtime", () => {
     return facts
       .filter(isFlow)
       .flatMap((fact) => Option.toArray(flowOf(fact.data)))
-      .flatMap((flow) => (flow._tag === "LetterOpened" ? [flow.id] : []))
+      .flatMap((flow) => (FlowSchema.isAnyOf(["LetterOpened"])(flow) ? [flow.id] : []))
   })
 
   const restartedAfter = (receivedBefore: number) =>
@@ -485,7 +485,7 @@ describe("Graph runtime", () => {
         const sent = yield* graph.sendFromWindow(window, "can the sidebar ship today?", lead)
         const received = yield* until(Ref.get(seen), (messages) => messages.length >= 1)
         const notWindow = yield* Effect.flip(graph.sendFromWindow(node("storm-pm"), "hello", lead))
-        yield* graph.apply({ _tag: "Cut", edge: { kind: "talks", from: window, to: node("storm-pm") } }, owner)
+        yield* graph.apply(Edit.cases.Cut.make({ edge: { kind: "talks", from: window, to: node("storm-pm") } }), owner)
         const cut = yield* Effect.flip(graph.sendFromWindow(window, "still there?", lead))
 
         assert.deepStrictEqual(
@@ -577,12 +577,14 @@ describe("Graph runtime", () => {
     return facts
       .filter(isFlow)
       .flatMap((fact) => Option.toArray(flowOf(fact.data)))
-      .flatMap((flow) => (flow._tag === "ItemReleased" ? [[flow.holder, flow.by, flow.item]] : []))
+      .flatMap((flow) => (FlowSchema.isAnyOf(["ItemReleased"])(flow) ? [[flow.holder, flow.by, flow.item]] : []))
   })
 
   const queueNode = node("storm-queue")
 
-  const shortLeaseQueue = Schema.decodeSync(Node)({ _tag: "Queue", display: "Queue", lease: "300 millis" })
+  const shortLeaseQueue = Schema.decodeSync(Schema.fromJsonString(Node))(
+    `{"_tag":"Queue","display":"Queue","lease":"300 millis"}`
+  )
 
   it.live("a holder puts its item back for the next taker, and anyone else but the owner is refused", () =>
     Effect.gen(function* () {
@@ -623,7 +625,7 @@ describe("Graph runtime", () => {
         const network = yield* Network
         const graph = yield* Graph
         const log = yield* FactLog
-        yield* graph.apply({ _tag: "ChangeNode", name: queueNode, node: shortLeaseQueue }, owner)
+        yield* graph.apply(Edit.cases.ChangeNode.make({ name: queueNode, node: shortLeaseQueue }), owner)
         yield* fedQueue
         const held = yield* network.takeNext(queueNode, node("worker-1")).pipe(Effect.flatMap(Effect.fromOption))
         yield* until(log.state(Queue.queues).pipe(Effect.orDie), (state) =>
@@ -646,7 +648,7 @@ describe("Graph runtime", () => {
         const graph = yield* Graph
         yield* fedQueue
         const held = yield* network.takeNext(queueNode, node("storm-lead")).pipe(Effect.flatMap(Effect.fromOption))
-        yield* graph.apply({ _tag: "RemoveNode", name: node("storm-lead") }, owner)
+        yield* graph.apply(Edit.cases.RemoveNode.make({ name: node("storm-lead") }), owner)
         const next = yield* network.takeNext(queueNode, node("worker-2")).pipe(Effect.flatMap(Effect.fromOption))
 
         assert.strictEqual(next.id, held.id)
@@ -706,7 +708,7 @@ describe("Graph runtime", () => {
 
       const sent = yield* Effect.gen(function* () {
         const graph = yield* Graph
-        yield* graph.apply({ _tag: "Connect", edge }, owner)
+        yield* graph.apply(Edit.cases.Connect.make({ edge }), owner)
         const message = yield* sendVia("storm-window", "storm-lead", "are you there")
         yield* Deferred.await(holding)
 
@@ -749,18 +751,18 @@ const Op = Schema.Union([
   Schema.TaggedStruct("Connect", { edge: GenEdge }),
   Schema.TaggedStruct("CutOne", { index: Pick }),
   Schema.TaggedStruct("RemoveNode", { name: Name })
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 
 const nodeOf = (kind: typeof Kind.Type): Node => {
   switch (kind) {
     case "Agent":
-      return Schema.decodeSync(Node)({ _tag: "Agent", role: "worker" })
+      return Schema.decodeSync(Node)(Node.cases.Agent.make({ role: Role.make("worker") }))
     case "Channel":
-      return { _tag: "Channel", display: "room" }
+      return Node.cases.Channel.make({ display: "room" })
     case "Queue":
-      return { _tag: "Queue", display: "queue" }
+      return Node.cases.Queue.make({ display: "queue" })
     case "Human":
-      return { _tag: "Human", display: "someone" }
+      return Node.cases.Human.make({ display: "someone" })
   }
 }
 
@@ -794,21 +796,23 @@ const outletsAt = Effect.fnUntraced(function* (definition: Definition) {
   return each.flat()
 })
 
-type EditOp = Exclude<typeof Op.Type, { readonly _tag: "Send" }>
+type EditOp = Exclude<typeof Op.Type, typeof Op.cases.Send.Type>
 
-const changeFor = (op: EditOp, current: Definition): Edit | undefined => {
-  switch (op._tag) {
-    case "Connect":
-      return { _tag: "Connect", edge: toEdge(op.edge) }
-    case "RemoveNode":
-      return { _tag: "RemoveNode", name: node(op.name) }
-    case "CutOne": {
-      const edge = pickAt(current.edges, op.index)
+const isSend = Op.isAnyOf(["Send"])
 
-      return edge && { _tag: "Cut", edge }
-    }
-  }
+const cutAt = (current: Definition, index: number): Edit | undefined => {
+  const edge = pickAt(current.edges, index)
+
+  return edge === undefined ? undefined : Edit.cases.Cut.make({ edge })
 }
+
+const changeFor = (op: EditOp, current: Definition): Edit | undefined =>
+  Op.match(op, {
+    Connect: (connect): Edit | undefined => Edit.cases.Connect.make({ edge: toEdge(connect.edge) }),
+    RemoveNode: (remove) => Edit.cases.RemoveNode.make({ name: node(remove.name) }),
+    CutOne: (cut) => cutAt(current, cut.index),
+    Send: () => undefined
+  })
 
 type Sent = { readonly message: Message; readonly when: Definition }
 
@@ -851,7 +855,7 @@ describe("Graph runtime law", () => {
           yield* Ref.update(definitions, (all) => [...all, ...Option.toArray(next)])
         })
 
-        yield* Effect.forEach(ops, (op) => (op._tag === "Send" ? send(op.index, op.stale) : edit(op)))
+        yield* Effect.forEach(ops, (op) => (isSend(op) ? send(op.index, op.stale) : edit(op)))
 
         const sentTotal = yield* sentCount
         const handled = Effect.all({ recorded: Ref.get(seen), enqueued: flowCount("ItemEnqueued") })

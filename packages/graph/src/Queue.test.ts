@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import { DateTime, Option, Schema } from "effect"
-import type { Flow } from "./Flow.ts"
-import { entriesIn, gone, holdOf, next, step } from "./Queue.ts"
+import { Flow } from "./Flow.ts"
+import { Entry, entriesIn, gone, holdOf, next, step } from "./Queue.ts"
 import type { LeaseTerm } from "./Queue.ts"
 import { Queues } from "./Queue.ts"
 
@@ -12,8 +12,8 @@ const queue = NodeName.make("tickets")
 const worker = NodeName.make("worker")
 const at = DateTime.makeUnsafe(0)
 
-const enqueued = (id: MessageId): Flow => ({ _tag: "ItemEnqueued", at, queue, item: `item ${id}`, id })
-const taken = (id: MessageId): Flow => ({ _tag: "ItemTaken", at, queue, by: worker, item: `item ${id}`, id })
+const enqueued = (id: MessageId): Flow => Flow.cases.ItemEnqueued.make({ at, queue, item: `item ${id}`, id })
+const taken = (id: MessageId): Flow => Flow.cases.ItemTaken.make({ at, queue, by: worker, item: `item ${id}`, id })
 
 const drain = (queues: Queues): ReadonlyArray<MessageId> =>
   Option.match(next(queues, queue), {
@@ -56,29 +56,29 @@ describe("Queue held items", () => {
       entriesIn(emptied, queue).map((entry) => [entry._tag, entry.item.id]),
       distinct.map((id) => ["Held", id])
     )
-    assert.isTrue(entriesIn(emptied, queue).every((entry) => entry._tag === "Held" && entry.by === worker))
+    assert.isTrue(entriesIn(emptied, queue).every((entry) => Entry.isAnyOf(["Held"])(entry) && entry.by === worker))
   })
 
   it.prop("taking an item again keeps its first taker", { ids: Ids }, ({ ids }) => {
     const filled = ids.map(enqueued).reduce(step, {})
     const once = ids.map(taken).reduce(step, filled)
     const again = ids
-      .map((id): Flow => ({ _tag: "ItemTaken", at, queue, by: NodeName.make("other"), item: `item ${id}`, id }))
+      .map((id): Flow => Flow.cases.ItemTaken.make({ at, queue, by: NodeName.make("other"), item: `item ${id}`, id }))
       .reduce(step, once)
 
     assert.deepStrictEqual(again, once)
   })
 })
 
-const released = (id: MessageId, holder: NodeName = worker): Flow => ({
-  _tag: "ItemReleased",
-  at,
-  queue,
-  holder,
-  by: holder,
-  item: `item ${id}`,
-  id
-})
+const released = (id: MessageId, holder: NodeName = worker): Flow =>
+  Flow.cases.ItemReleased.make({
+    at,
+    queue,
+    holder,
+    by: holder,
+    item: `item ${id}`,
+    id
+  })
 
 const pool = [
   MessageId.make("01a24b5b-0000-7000-8000-000000000001"),
@@ -102,7 +102,7 @@ const Op = Schema.Union([
   Schema.TaggedStruct("Remove", { by: Taker }),
   Schema.TaggedStruct("Renew", { item: Slot, by: Taker }),
   Schema.TaggedStruct("Lapse", { item: Slot, stale: Schema.Boolean })
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 type Op = typeof Op.Type
 
 type Run = {
@@ -118,17 +118,22 @@ const counted = (counts: Readonly<Record<string, number>>, ids: ReadonlyArray<Me
   ids.reduce((all, id) => ({ ...all, [id]: (all[id] ?? 0) + 1 }), counts)
 
 const heldIds = (queues: Queues, by: NodeName): ReadonlyArray<MessageId> =>
-  entriesIn(queues, queue).flatMap((entry) => (entry._tag === "Held" && entry.by === by ? [entry.item.id] : []))
+  entriesIn(queues, queue).flatMap((entry) =>
+    Entry.isAnyOf(["Held"])(entry) && entry.by === by ? [entry.item.id] : []
+  )
 
 const isHeld = (queues: Queues, id: MessageId): boolean =>
-  entriesIn(queues, queue).some((entry) => entry._tag === "Held" && entry.item.id === id)
+  entriesIn(queues, queue).some((entry) => Entry.isAnyOf(["Held"])(entry) && entry.item.id === id)
 
 const taking = (run: Run, by: NodeName): Run =>
   Option.match(next(run.queues, queue), {
     onNone: () => run,
     onSome: (item) => ({
       ...run,
-      queues: step(run.queues, { _tag: "ItemTaken", at, queue, by, item: item.text, id: item.id, until: later }),
+      queues: step(
+        run.queues,
+        Flow.cases.ItemTaken.make({ at, queue, by, item: item.text, id: item.id, until: later })
+      ),
       takes: counted(run.takes, [item.id]),
       takenWhileHeld: run.takenWhileHeld || isHeld(run.queues, item.id)
     })
@@ -139,7 +144,7 @@ const later = DateTime.makeUnsafe(60_000)
 const termOf = (queues: Queues, id: MessageId): Option.Option<LeaseTerm> =>
   Option.fromNullishOr(
     entriesIn(queues, queue).flatMap((entry) =>
-      entry._tag === "Held" && entry.item.id === id && entry.lease ? [entry.lease] : []
+      Entry.isAnyOf(["Held"])(entry) && entry.item.id === id && entry.lease ? [entry.lease] : []
     )[0]
   )
 
@@ -154,7 +159,7 @@ const renewing = (run: Run, id: MessageId, by: NodeName): Run => {
 
   return {
     ...run,
-    queues: step(run.queues, { _tag: "ItemRenewed", at, queue, holder: by, item: `item ${id}`, id, until })
+    queues: step(run.queues, Flow.cases.ItemRenewed.make({ at, queue, holder: by, item: `item ${id}`, id, until }))
   }
 }
 
@@ -163,16 +168,18 @@ const lapsing = (run: Run, id: MessageId, stale: boolean): Run =>
     onNone: () => run,
     onSome: ([hold, term]) => {
       const lapsed = stale ? DateTime.subtract(term.until, { minutes: 1 }) : term.until
-      const after = step(run.queues, {
-        _tag: "ItemReleased",
-        at,
-        queue,
-        holder: hold.holder,
-        by: queue,
-        item: hold.item.text,
-        id,
-        lapsed
-      })
+      const after = step(
+        run.queues,
+        Flow.cases.ItemReleased.make({
+          at,
+          queue,
+          holder: hold.holder,
+          by: queue,
+          item: hold.item.text,
+          id,
+          lapsed
+        })
+      )
 
       return {
         ...run,
@@ -183,28 +190,35 @@ const lapsing = (run: Run, id: MessageId, stale: boolean): Run =>
     }
   })
 
-const played = (run: Run, op: Op): Run => {
-  if (op._tag === "Enqueue") {
-    const id = idAt(op.item)
-    const known = run.enqueued.includes(id) ? run.enqueued : [...run.enqueued, id]
-    return { ...run, queues: step(run.queues, enqueued(id)), enqueued: known }
-  }
-  if (op._tag === "Take") return taking(run, takerAt(op.by))
-  if (op._tag === "Renew") return renewing(run, idAt(op.item), takerAt(op.by))
-  if (op._tag === "Lapse") return lapsing(run, idAt(op.item), op.stale)
-  if (op._tag === "Release") {
-    const id = idAt(op.item)
-    const by = takerAt(op.by)
-    const effective = Option.exists(holdOf(run.queues, queue, id), (hold) => hold.holder === by)
-    return {
-      ...run,
-      queues: step(run.queues, released(id, by)),
-      releases: counted(run.releases, effective ? [id] : [])
-    }
-  }
-  const by = takerAt(op.by)
-  return { ...run, queues: gone(run.queues, by), releases: counted(run.releases, heldIds(run.queues, by)) }
+const enqueuing = (run: Run, id: MessageId): Run => {
+  const known = run.enqueued.includes(id) ? run.enqueued : [...run.enqueued, id]
+  return { ...run, queues: step(run.queues, enqueued(id)), enqueued: known }
 }
+
+const releasing = (run: Run, id: MessageId, by: NodeName): Run => {
+  const effective = Option.exists(holdOf(run.queues, queue, id), (hold) => hold.holder === by)
+  return {
+    ...run,
+    queues: step(run.queues, released(id, by)),
+    releases: counted(run.releases, effective ? [id] : [])
+  }
+}
+
+const removing = (run: Run, by: NodeName): Run => ({
+  ...run,
+  queues: gone(run.queues, by),
+  releases: counted(run.releases, heldIds(run.queues, by))
+})
+
+const played = (run: Run, op: Op): Run =>
+  Op.match(op, {
+    Enqueue: (enqueue) => enqueuing(run, idAt(enqueue.item)),
+    Take: (take) => taking(run, takerAt(take.by)),
+    Renew: (renew) => renewing(run, idAt(renew.item), takerAt(renew.by)),
+    Lapse: (lapse) => lapsing(run, idAt(lapse.item), lapse.stale),
+    Release: (release) => releasing(run, idAt(release.item), takerAt(release.by)),
+    Remove: (remove) => removing(run, takerAt(remove.by))
+  })
 
 const fresh: Run = {
   queues: {},

@@ -30,16 +30,17 @@ const written = Effect.fnUntraced(function* (flow: Flow) {
 
 const takenWithLease = Effect.gen(function* () {
   const at = yield* DateTime.now
-  yield* written({ _tag: "ItemEnqueued", at, queue, item: "a ticket", id })
-  yield* written({
-    _tag: "ItemTaken",
-    at,
-    queue,
-    by: worker,
-    item: "a ticket",
-    id,
-    until: DateTime.addDuration(at, lease)
-  })
+  yield* written(Flow.cases.ItemEnqueued.make({ at, queue, item: "a ticket", id }))
+  yield* written(
+    Flow.cases.ItemTaken.make({
+      at,
+      queue,
+      by: worker,
+      item: "a ticket",
+      id,
+      until: DateTime.addDuration(at, lease)
+    })
+  )
 })
 
 const settle = Effect.forEach(Array.from({ length: 50 }), () => Effect.yieldNow, { discard: true })
@@ -62,7 +63,7 @@ const trail = Effect.gen(function* () {
   return facts
     .filter(isFlow)
     .flatMap((fact) => Option.toArray(flowOf(fact.data)))
-    .flatMap((flow) => (flow._tag === "ItemRenewed" || flow._tag === "ItemReleased" ? [flow._tag] : []))
+    .flatMap((flow) => (Flow.isAnyOf(["ItemRenewed", "ItemReleased"])(flow) ? [flow._tag] : []))
 })
 
 const progressed = Effect.flatMap(Leases, (leases) => leases.progressed(worker))
