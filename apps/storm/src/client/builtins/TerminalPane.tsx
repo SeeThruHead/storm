@@ -1,9 +1,9 @@
 import { InputWriter, TerminalId, generateId } from "@storm/kernel/Ids.ts"
 import { AttachTerminal, ResizeTerminal, WriteTerminal } from "@storm/sessions/TerminalActions.ts"
-import type { TerminalChunk } from "@storm/sessions/Terminal.ts"
+import { TerminalChunk } from "@storm/sessions/Terminal.ts"
 import * as Typing from "@storm/sessions/Typing.ts"
 import type { Screen } from "@storm/terminal/Screen.ts"
-import { Effect, Schema, Stream } from "effect"
+import { Effect, Predicate, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Part, View } from "spar"
 import { pickPane, refreshTerminalList } from "../shell/Commands.ts"
@@ -18,10 +18,12 @@ const encoder = new TextEncoder()
 
 const fullReset = encoder.encode("\u001bc")
 
-const isDisconnected = (error: { readonly _tag: string }): boolean => error._tag === "RpcClientError"
+const isDisconnected = (error: object): boolean => Predicate.isTagged(error, "RpcClientError")
+
+const isExited = TerminalChunk.isAnyOf(["Exited"])
 
 const shown = (chunk: TerminalChunk): Uint8Array =>
-  chunk._tag === "Exited" ? encoder.encode(`\r\n[exited with code ${chunk.code}]\r\n`) : chunk.bytes
+  isExited(chunk) ? encoder.encode(`\r\n[exited with code ${chunk.code}]\r\n`) : chunk.bytes
 
 const warned =
   (what: string) =>

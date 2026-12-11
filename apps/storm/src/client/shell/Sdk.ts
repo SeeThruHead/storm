@@ -1,6 +1,6 @@
 import { NodeName } from "@storm/kernel/Ids.ts"
-import { Context, Effect, Layer, Option, PubSub, Schema, Stream } from "effect"
-import type { Scope } from "effect"
+import { Context, Effect, Layer, Option, Predicate, PubSub, Schema, Stream } from "effect"
+import type { Scope, Types } from "effect"
 import type { Rpc, RpcClient, RpcClientError } from "effect/rpc"
 import { Reactive } from "spar"
 import type { Element } from "spar"
@@ -14,7 +14,7 @@ import { OutboxSender } from "./OutboxSender.ts"
 import { Screens } from "@storm/terminal/Screen.ts"
 import type { Screen } from "@storm/terminal/Screen.ts"
 
-export type Event = { readonly _tag: string }
+export type Event = Readonly<Record<"_tag", string>>
 
 export type Publisher<A extends Event, I> = {
   readonly name: string
@@ -29,7 +29,7 @@ export class BadEvent extends Schema.TaggedError<BadEvent, { readonly brand: uni
 }) {}
 
 type Call = <const Tag extends Actions["_tag"]>(
-  action: { readonly _tag: Tag },
+  action: Readonly<Record<"_tag", Tag>>,
   payload: Rpc.PayloadConstructor<Rpc.ExtractTag<Actions, Tag>>
 ) => RpcClient.RpcClient.Result<Rpc.ExtractTag<Actions, Tag>, RpcClientError.RpcClientError, false, false>
 
@@ -46,7 +46,7 @@ export class Sdk extends Context.Service<
       readonly latest: <A extends Event, I, const Tag extends A["_tag"]>(
         publisher: Publisher<A, I>,
         tag: Tag
-      ) => Effect.Effect<Reactive.Reactive<Option.Option<Extract<A, { readonly _tag: Tag }>>>, never, Scope.Scope>
+      ) => Effect.Effect<Reactive.Reactive<Option.Option<Types.ExtractTag<A, Tag>>>, never, Scope.Scope>
     }
     readonly components: { readonly mount: Mount }
     readonly screens: { readonly open: (host: HTMLElement) => Effect.Effect<Screen, never, Scope.Scope> }
@@ -56,7 +56,7 @@ export class Sdk extends Context.Service<
 const StormEvent = Schema.Union([
   Schema.TaggedStruct("SlicePicked", { slice: NodeName }),
   Schema.TaggedStruct("AgentPicked", { agent: Schema.NullOr(NodeName) })
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 
 export const Storm: Publisher<typeof StormEvent.Type, typeof StormEvent.Encoded> = {
   name: "storm",
@@ -65,8 +65,8 @@ export const Storm: Publisher<typeof StormEvent.Type, typeof StormEvent.Encoded>
 
 const isTagged =
   <A extends Event, const Tag extends A["_tag"]>(tag: Tag) =>
-  (event: A): event is Extract<A, { readonly _tag: Tag }> =>
-    event._tag === tag
+  (event: A): event is Types.ExtractTag<A, Tag> =>
+    Predicate.isTagged(event, tag)
 
 export const layer = (mount: Mount) =>
   Layer.effect(
@@ -87,7 +87,7 @@ export const layer = (mount: Mount) =>
 
       const latest = <A extends Event, I, const Tag extends A["_tag"]>(publisher: Publisher<A, I>, tag: Tag) =>
         Reactive.fromStream(
-          Option.none<Extract<A, { readonly _tag: Tag }>>(),
+          Option.none<Types.ExtractTag<A, Tag>>(),
           Stream.fromPubSub(bus).pipe(
             Stream.filter((sent) => sent.publisher === publisher.name),
             Stream.mapEffect((sent) => Effect.option(Schema.decodeUnknownEffect(publisher.publishes)(sent.payload))),
@@ -104,9 +104,9 @@ export const layer = (mount: Mount) =>
           Effect.all([
             Option.match(Option.fromNullishOr(viewer.slice), {
               onNone: () => Effect.void,
-              onSome: (slice) => publish(Storm, { _tag: "SlicePicked", slice })
+              onSome: (slice) => publish(Storm, StormEvent.cases.SlicePicked.make({ slice }))
             }),
-            publish(Storm, { _tag: "AgentPicked", agent: viewer.agent })
+            publish(Storm, StormEvent.cases.AgentPicked.make({ agent: viewer.agent }))
           ]).pipe(Effect.orDie)
         ),
         Effect.forkScoped

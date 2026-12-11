@@ -1,3 +1,4 @@
+import { Actor } from "@storm/kernel/Actor.ts"
 import { FilterChips } from "@storm/design-system/components/FilterChips.tsx"
 import { WatchInbox } from "@storm/inbox/Actions.ts"
 import { Tab } from "@storm/inbox/Item.ts"
@@ -78,8 +79,8 @@ const tabChoices = (state: LiveState) =>
   }))
 
 const fromText = (item: Item): string => {
-  if (item.from._tag === "Node") return item.from.node
-  if (item.from._tag === "Person") return item.from.name
+  if (Actor.isAnyOf(["Node"])(item.from)) return item.from.node
+  if (Actor.isAnyOf(["Person"])(item.from)) return item.from.name
 
   return item.from.name
 }

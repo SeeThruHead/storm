@@ -4,8 +4,8 @@ import { owner } from "@storm/kernel/Actor.testing.ts"
 import { ActionKey, EntryId, MessageId, NodeName } from "@storm/kernel/Ids.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
 import { DateTime, Schema } from "effect"
-import { thread } from "./Thread.ts"
-import type { ChatItem, MessageSent, Said } from "./Thread.ts"
+import { ChatItem, thread } from "./Thread.ts"
+import type { MessageSent, Said } from "./Thread.ts"
 
 const window = Schema.decodeSync(NodeName)("storm-window")
 const pm = Schema.decodeSync(NodeName)("storm-pm")
@@ -40,16 +40,18 @@ const detailsOf = (item: Said): string =>
     : ` [${[...item.details.calls.map((call) => call.tool), ...item.details.notes.map((note) => `note: ${note}`)].join("; ")}]`
 
 const shape = (items: ReadonlyArray<ChatItem>): ReadonlyArray<string> =>
-  items.map((item) => {
-    if (item._tag === "Said") return `${item.mine ? "me" : item.who}: ${item.text}${detailsOf(item)}`
-    if (item._tag === "Tools") return `tools: ${item.calls.map((call) => call.tool).join(", ")}`
-    if (item._tag === "Ask") return `asks: ${item.question} -> ${item.answer ?? "unanswered"}`
-    if (item._tag === "Secret") return `secret: ${item.name} ${item.stored ? "stored" : "wanted"}`
-    if (item._tag === "Chatter")
-      return `chatter: ${item.lines.map((line) => `${line.from}>${line.to} ${line.text}`).join(" | ")}`
-    if (item._tag === "Picture") return `picture: ${item.caption} ${item.src}`
-    return `sending: ${item.text}`
-  })
+  items.map(
+    ChatItem.$match({
+      Said: (said) => `${said.mine ? "me" : said.who}: ${said.text}${detailsOf(said)}`,
+      Tools: (tools) => `tools: ${tools.calls.map((call) => call.tool).join(", ")}`,
+      Ask: (ask) => `asks: ${ask.question} -> ${ask.answer ?? "unanswered"}`,
+      Secret: (secret) => `secret: ${secret.name} ${secret.stored ? "stored" : "wanted"}`,
+      Chatter: (chatter) =>
+        `chatter: ${chatter.lines.map((line) => `${line.from}>${line.to} ${line.text}`).join(" | ")}`,
+      Picture: (picture) => `picture: ${picture.caption} ${picture.src}`,
+      Sending: (sending) => `sending: ${sending.text}`
+    })
+  )
 
 describe("thread", () => {
   it("puts the leader's turns and the window's messages in time order, folding tool calls that run together", () => {
@@ -215,7 +217,7 @@ describe("thread", () => {
     const items = thread(window, [], { agent: pm, session: null, entries }, [])
 
     assert.deepStrictEqual(
-      items.flatMap((item) => (item._tag === "Ask" ? [[item.question, item.expired]] : [[item._tag]])),
+      items.flatMap((item) => (ChatItem.$is("Ask")(item) ? [[item.question, item.expired]] : [[item._tag]])),
       [
         ["Ship it today?", true],
         ["Still open?", false]
@@ -279,7 +281,7 @@ describe("thread", () => {
     const items = thread(window, [], { agent: pm, session: null, entries }, [])
 
     assert.deepStrictEqual(shape(items), ["picture: Chat sketch data:image/png;base64,AA"])
-    assert.strictEqual(items[0]?._tag === "Picture" ? items[0].who : null, pm)
+    assert.strictEqual(items.filter(ChatItem.$is("Picture")).at(0)?.who, pm)
   })
 })
 

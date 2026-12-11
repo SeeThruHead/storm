@@ -1,5 +1,5 @@
 import { Actor } from "@storm/kernel/Actor.ts"
-import { Definition, Mapping, Processes, empty } from "@storm/graph/Definition.ts"
+import { Definition, Mapping, Node, Processes, empty } from "@storm/graph/Definition.ts"
 import { MessageSent } from "@storm/graph/Flow.ts"
 import { NodeName, TerminalId } from "@storm/kernel/Ids.ts"
 import { Status } from "@storm/sessions/Session.ts"
@@ -114,7 +114,8 @@ export const initialState: LiveState = {
   }
 }
 
-const isWindow = (state: LiveState, node: NodeName): boolean => state.graph.nodes[node]?._tag === "Window"
+const isWindow = (state: LiveState, node: NodeName): boolean =>
+  Option.exists(Option.fromNullishOr(state.graph.nodes[node]), Node.isAnyOf(["Window"]))
 
 const isWindowMessage = (state: LiveState, message: Sent): boolean =>
   isWindow(state, message.from) || isWindow(state, message.to)

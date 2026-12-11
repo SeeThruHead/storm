@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect"
 import { define } from "./Commands.ts"
 import { Live } from "./Live.ts"
 import type { Viewer } from "./Live.ts"
+import { UserAction } from "./Outbox.ts"
 import { OutboxSender } from "./OutboxSender.ts"
 
 const preferencesOf = (viewer: Viewer): Preferences => ({
@@ -17,7 +18,7 @@ const saved = Effect.fn("PreferencesCommands.saved")(function* (change: (viewer:
   const state = yield* live.state.get
   const preferences = { ...preferencesOf(state.viewer), ...change(state.viewer) }
   yield* live.commands.preferencesLoaded(preferences)
-  yield* outbox.queue({ _tag: "SetPreferences", payload: { preferences } })
+  yield* outbox.queue(UserAction.cases.SetPreferences.make({ payload: { preferences } }))
 })
 
 export const setPreferences = define(

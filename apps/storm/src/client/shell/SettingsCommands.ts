@@ -1,4 +1,5 @@
-import { Group } from "@storm/graph/Definition.ts"
+import { Edit } from "@storm/graph/Edit.ts"
+import { Group, Node } from "@storm/graph/Definition.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Effect, Result, Schema } from "effect"
 import { define } from "./Commands.ts"
@@ -31,7 +32,9 @@ export const saveMapping = define(
 
 const decodeGroup = Schema.decodeUnknownResult(Group)
 
-const withProcess = (group: Group, process: string): Result.Result<Group, unknown> => {
+const isGroup = Node.isAnyOf(["Group"])
+
+const withProcess = (group: Group, process: string): ReturnType<typeof decodeGroup> => {
   const others = Object.fromEntries(Object.entries(group).filter(([key]) => key !== "process"))
   return decodeGroup(process === defaultProcess ? others : { ...others, process })
 }
@@ -39,10 +42,10 @@ const processChosen = Effect.fn("SettingsCommands.processChosen")(function* (tea
   const live = yield* Live
   const state = yield* live.state.get
   const node = state.graph.nodes[team]
-  if (node?._tag !== "Group") return yield* noticed(`${team} is not a team.`)
+  if (node === undefined || !isGroup(node)) return yield* noticed(`${team} is not a team.`)
   const changed = withProcess(node, process)
   if (Result.isFailure(changed)) return yield* noticed(`${process} is not a process Storm knows.`)
-  yield* editGraph.run({ edits: [{ _tag: "ChangeNode", name: team, node: changed.success }] })
+  yield* editGraph.run({ edits: [Edit.cases.ChangeNode.make({ name: team, node: changed.success })] })
 })
 
 export const chooseProcess = define(

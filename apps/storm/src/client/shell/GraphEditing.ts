@@ -1,10 +1,10 @@
-import { Node } from "@storm/graph/Definition.ts"
+import { Agent, Edge, Human, Node, Queue } from "@storm/graph/Definition.ts"
 import type { Definition, EdgeKind, NodeKind } from "@storm/graph/Definition.ts"
-import { AddNode, ChangeNode, Edit } from "@storm/graph/Edit.ts"
+import { AddNode, ChangeNode, Connect, Edit } from "@storm/graph/Edit.ts"
 import type { WaitingAt } from "@storm/graph/Waiting.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import type { Status } from "@storm/sessions/Session.ts"
-import { Result, Schema } from "effect"
+import { Result, Schema, Struct } from "effect"
 
 export const EditorForm = Schema.Literals(["none", "add", "connect"])
 export type EditorForm = typeof EditorForm.Type
@@ -61,7 +61,7 @@ export const listed = (graph: Definition): ReadonlyArray<Listed> =>
 
 export const groups = (graph: Definition): ReadonlyArray<{ readonly name: NodeName; readonly display: string }> =>
   Object.entries(graph.nodes).flatMap(([name, node]) =>
-    node._tag === "Group" ? [{ name: NodeName.make(name), display: node.display }] : []
+    Node.isAnyOf(["Group"])(node) ? [{ name: NodeName.make(name), display: node.display }] : []
   )
 
 export const moved = (list: ReadonlyArray<Listed>, selected: NodeName | null, by: -1 | 1): NodeName | null => {
@@ -98,26 +98,37 @@ const encodeNode = Schema.encodeResult(Node)
 
 const failure = (what: string) => (): string => `That ${what} is not valid: check every field.`
 
+const agentForm = Schema.decodeUnknownResult(Agent.mapFields(Struct.omit(["_tag"])))
+
+const queueForm = Schema.decodeUnknownResult(Queue.mapFields(Struct.omit(["_tag"])))
+
+const humanForm = Schema.decodeUnknownResult(Human.mapFields(Struct.omit(["_tag"])))
+
+const named = (fields: Fields): string => given(fields, "display") || given(fields, "name")
+
 const nodeFor = (kind: string, fields: Fields): Result.Result<Node, string> => {
-  if (kind === "Agent")
+  if (kind === "Agent") {
+    const form = {
+      ...placedIn(fields),
+      role: given(fields, "role"),
+      ...optional(fields, "brief"),
+      ...optional(fields, "workdir")
+    }
     return Result.mapError(
-      decodeNode({
-        _tag: "Agent",
-        ...placedIn(fields),
-        role: given(fields, "role"),
-        ...optional(fields, "brief"),
-        ...optional(fields, "workdir")
-      }),
+      Result.map(agentForm(form), (agent) => Agent.make(agent)),
       failure("agent")
     )
-  if (kind === "Queue")
+  }
+  if (kind === "Queue") {
+    const form = { ...placedIn(fields), display: named(fields) }
     return Result.mapError(
-      decodeNode({ _tag: "Queue", ...placedIn(fields), display: given(fields, "display") || given(fields, "name") }),
+      Result.map(queueForm(form), (queue) => Queue.make(queue)),
       failure("queue")
     )
+  }
 
   return Result.mapError(
-    decodeNode({ _tag: "Human", display: given(fields, "display") || given(fields, "name") }),
+    Result.map(humanForm({ display: named(fields) }), (human) => Human.make(human)),
     failure("person")
   )
 }
@@ -130,14 +141,14 @@ export const addition = (fields: Fields): Result.Result<Edit, string> =>
     (name) => Result.map(nodeFor(given(fields, "kind"), fields), (node) => AddNode.make({ name, node }))
   )
 
-const decodeEdge = Schema.decodeUnknownResult(Edit)
+const decodeEdge = Schema.decodeUnknownResult(Edge)
 
 export const connection = (fields: Fields): Result.Result<Edit, string> =>
   Result.mapError(
-    decodeEdge({
-      _tag: "Connect",
-      edge: { kind: given(fields, "kind"), from: given(fields, "from"), to: given(fields, "to") }
-    }),
+    Result.map(
+      decodeEdge({ kind: given(fields, "kind"), from: given(fields, "from"), to: given(fields, "to") }),
+      (edge) => Connect.make({ edge })
+    ),
     () => "Pick where the edge starts, how, and where it goes."
   )
 
@@ -146,20 +157,21 @@ export type Field = { readonly key: string; readonly label: string; readonly val
 const field = (key: string, label: string, value: string | undefined): Field => ({ key, label, value: value ?? "" })
 
 export const fieldsOf = (node: Node): ReadonlyArray<Field> => {
-  if (node._tag === "Agent")
+  if (Node.isAnyOf(["Agent"])(node))
     return [
       field("role", "Role", node.role),
       field("brief", "Brief", node.brief),
       field("workdir", "Folder", node.workdir)
     ]
-  if (node._tag === "Group") return [field("display", "Name", node.display), field("process", "Process", node.process)]
-  if (node._tag === "Window" || node._tag === "Terminal") return []
-  if (node._tag === "Pool") return [field("role", "Role", node.role)]
+  if (Node.isAnyOf(["Group"])(node))
+    return [field("display", "Name", node.display), field("process", "Process", node.process)]
+  if (Node.isAnyOf(["Window", "Terminal"])(node)) return []
+  if (Node.isAnyOf(["Pool"])(node)) return [field("role", "Role", node.role)]
 
   return [field("display", "Name", node.display)]
 }
 
-const changedFrom = (node: Node, encoded: object, fields: Fields): unknown => {
+const changedFrom = (node: Node, encoded: object, fields: Fields): object => {
   const keys = fieldsOf(node).map((one) => one.key)
   const kept = Object.fromEntries(Object.entries(encoded).filter(([key]) => !keys.includes(key)))
   const filled = Object.fromEntries(
@@ -178,17 +190,10 @@ export const change = (name: NodeName, node: Node, fields: Fields): Result.Resul
     (changed) => ChangeNode.make({ name, node: changed })
   )
 
-export const said = (edit: Edit): string => {
-  switch (edit._tag) {
-    case "AddNode":
-      return `added ${edit.name}`
-    case "RemoveNode":
-      return `removed ${edit.name}`
-    case "Connect":
-      return `connected ${edit.edge.from} to ${edit.edge.to}`
-    case "Cut":
-      return `cut ${edit.edge.from} from ${edit.edge.to}`
-    case "ChangeNode":
-      return `changed ${edit.name}`
-  }
-}
+export const said = Edit.match({
+  AddNode: (added) => `added ${added.name}`,
+  RemoveNode: (removed) => `removed ${removed.name}`,
+  Connect: (connected) => `connected ${connected.edge.from} to ${connected.edge.to}`,
+  Cut: (cut) => `cut ${cut.edge.from} from ${cut.edge.to}`,
+  ChangeNode: (changed) => `changed ${changed.name}`
+})

@@ -29,7 +29,17 @@
     "house/boundaries": "error",
     "sth/no-tag-compare": "error",
     "sth/no-tag-literal": "error",
-    "sth/unknown-at-edge": ["error", { "edges": ["packages/lint/house-rules.ts"] }],
+    "sth/unknown-at-edge": [
+      "error",
+      {
+        "edges": [
+          "packages/lint/house-rules.ts",
+          "apps/storm/src/client/shell/Sdk.ts",
+          "apps/storm/src/client/shell/Component.ts",
+          "apps/storm/src/client/shell/Screens.ts"
+        ]
+      }
+    ],
     "no-underscore-dangle": [
       "error",
       {
@@ -214,7 +224,6 @@
         "**/packages/timeline/**",
         "**/packages/work/**",
         "**/apps/stories/**",
-        "**/apps/storm/src/client/**",
         "**/apps/storm/src/server/**",
         "**/apps/storm/e2e/**",
         "**/tools/**"

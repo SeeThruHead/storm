@@ -1,11 +1,12 @@
+import { TerminalState } from "@storm/sessions/Terminal.ts"
 import { canReach } from "@storm/graph/Route.ts"
 import * as Structure from "@storm/graph/Structure.ts"
-import { noTranscript, thread } from "./Thread.ts"
-import type { ChatItem, Outgoing, Said, Transcript } from "./Thread.ts"
-import { mine, stoppedReason } from "./Outbox.ts"
+import { ChatItem, noTranscript, thread } from "./Thread.ts"
+import type { Outgoing, Said, Transcript } from "./Thread.ts"
+import { UserAction, mine, stoppedReason } from "./Outbox.ts"
 import type { Pending } from "./Outbox.ts"
-import type { Definition, Mapping, Node, Slice } from "@storm/graph/Definition.ts"
-import { slicesOf } from "@storm/graph/Definition.ts"
+import type { Definition, Mapping, Slice } from "@storm/graph/Definition.ts"
+import { Node, slicesOf } from "@storm/graph/Definition.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import type { EntryId } from "@storm/kernel/Ids.ts"
 import type { AgentState, Status } from "@storm/sessions/Session.ts"
@@ -39,7 +40,7 @@ const ancestors = (graph: Definition, name: NodeName): ReadonlyArray<NodeName> =
   Structure.containers(Structure.of(graph), name)
 
 const levelOf = (node: Node | undefined): Option.Option<string> =>
-  node !== undefined && node._tag === "Group" ? Option.some(node.level) : Option.none()
+  node !== undefined && Node.isAnyOf(["Group"])(node) ? Option.some(node.level) : Option.none()
 
 const isUnder = (graph: Definition, name: NodeName, level: string): boolean =>
   ancestors(graph, name).some((above) => Option.contains(levelOf(graph.nodes[above]), level))
@@ -125,11 +126,11 @@ export const currentScreen = (state: LiveState): Option.Option<Screen> =>
   )
 
 const roleOf = (node: Node | undefined): Option.Option<string> =>
-  node !== undefined && (node._tag === "Agent" || node._tag === "Pool") ? Option.some(node.role) : Option.none()
+  node !== undefined && Node.isAnyOf(["Agent", "Pool"])(node) ? Option.some(node.role) : Option.none()
 
 const isWindowIn = (state: LiveState, slice: NodeName) => (name: NodeName) => {
   const node = state.graph.nodes[name]
-  return node?._tag === "Window" && node.in === slice
+  return node !== undefined && Node.isAnyOf(["Window"])(node) && node.in === slice
 }
 
 const windowIn = (state: LiveState, slice: NodeName): Option.Option<NodeName> =>
@@ -158,19 +159,25 @@ export const chatAgent = (state: LiveState): Option.Option<NodeName> =>
   )
 
 const running = (state: LiveState, owner: NodeName): ReadonlyArray<Terminal> =>
-  state.terminals.filter((terminal) => terminal.owner === owner && terminal.state._tag === "Running")
+  state.terminals.filter((terminal) => terminal.owner === owner && TerminalState.isAnyOf(["Running"])(terminal.state))
 
 export const windowOwner = (state: LiveState): Option.Option<NodeName> =>
-  Option.fromNullishOr(names(state.graph).find((name) => state.graph.nodes[name]?._tag === "Human"))
+  Option.fromNullishOr(
+    names(state.graph).find((name) =>
+      Option.exists(Option.fromNullishOr(state.graph.nodes[name]), Node.isAnyOf(["Human"]))
+    )
+  )
 
 const isShown = (state: LiveState, owner: NodeName): boolean =>
   Option.contains(windowOwner(state), owner) || state.viewer.shownTerminals.includes(owner)
 
 export const panes = (state: LiveState): ReadonlyArray<Terminal> =>
-  state.terminals.filter((terminal) => terminal.state._tag === "Running" && isShown(state, terminal.owner))
+  state.terminals.filter(
+    (terminal) => TerminalState.isAnyOf(["Running"])(terminal.state) && isShown(state, terminal.owner)
+  )
 
 const workdirOf = (node: Node | undefined): Option.Option<string> =>
-  node !== undefined && node._tag === "Agent" ? Option.fromNullishOr(node.workdir) : Option.none()
+  node !== undefined && Node.isAnyOf(["Agent"])(node) ? Option.fromNullishOr(node.workdir) : Option.none()
 
 export const paneFolder = (state: LiveState): Option.Option<string> =>
   Option.flatMap(chatAgent(state), (agent) => workdirOf(state.graph.nodes[agent]))
@@ -203,10 +210,10 @@ const currentTranscript = (state: LiveState): Transcript =>
 const isSendFrom =
   (window: NodeName) =>
   (item: Pending): boolean =>
-    item.action._tag === "SendFromWindow" && item.action.payload.window === window
+    UserAction.isAnyOf(["SendFromWindow"])(item.action) && item.action.payload.window === window
 
 const outgoingOf = (item: Pending): ReadonlyArray<Outgoing> =>
-  item.action._tag === "SendFromWindow"
+  UserAction.isAnyOf(["SendFromWindow"])(item.action)
     ? [
         {
           key: item.key,
@@ -240,11 +247,15 @@ export const chatItems = (state: LiveState): ReadonlyArray<ChatItem> =>
 
 export type Prompt = { readonly id: string; readonly label: string; readonly reply: string }
 
+const isSaid = ChatItem.$is("Said")
+
+const isMineSaid = (item: ChatItem): item is Said => isSaid(item) && item.mine
+
 export const prompts = (state: LiveState): ReadonlyArray<Prompt> => {
   const items = chatItems(state)
   return items.flatMap((item, at) => {
-    if (item._tag !== "Said" || !item.mine) return []
-    const reply = items.slice(at + 1).find((later): later is Said => later._tag === "Said")
+    if (!isMineSaid(item)) return []
+    const reply = items.slice(at + 1).find(isSaid)
     return [{ id: item.key, label: item.text, reply: reply !== undefined && !reply.mine ? reply.text : "" }]
   })
 }
@@ -256,7 +267,7 @@ export const chatSession = (state: LiveState): string | null => currentTranscrip
 const isAnswerTo =
   (question: EntryId) =>
   (item: Pending): boolean =>
-    item.action._tag === "AnswerQuestion" && item.action.payload.question === question
+    UserAction.isAnyOf(["AnswerQuestion"])(item.action) && item.action.payload.question === question
 
 export const answerRefusal =
   (question: EntryId) =>

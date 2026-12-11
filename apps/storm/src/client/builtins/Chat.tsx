@@ -1,10 +1,11 @@
+import { Face } from "@storm/design-system/components/Avatar.tsx"
 import { Message } from "@storm/design-system/components/Message.tsx"
 import { QuestionBlock, SecretBlock, ToolCard } from "@storm/design-system/components/Blocks.tsx"
 import { MessageRail } from "@storm/design-system/components/Rail.tsx"
 import { SessionId } from "@storm/kernel/Ids.ts"
 import type { ActionKey } from "@storm/kernel/Ids.ts"
 import { StoreSecret } from "@storm/sessions/Actions.ts"
-import { DateTime, Effect, Option, Predicate, Redacted, Schema, Stream } from "effect"
+import { Data, DateTime, Effect, Option, Predicate, Redacted, Schema, Stream } from "effect"
 import { Events, Props, Reactive, UiState, View } from "spar"
 import type { Action } from "spar"
 import { memberFace } from "../faces.ts"
@@ -23,7 +24,8 @@ import {
 } from "../shell/Derive.ts"
 import type { LiveState } from "../shell/Live.ts"
 import { Sdk } from "../shell/Sdk.ts"
-import type { Ask, Call, ChatItem, Details, Line, Said, Secret } from "../shell/Thread.ts"
+import { ChatItem } from "../shell/Thread.ts"
+import type { Ask, Call, Details, Line, Said, Secret } from "../shell/Thread.ts"
 
 const NoOptions = Schema.Struct({})
 
@@ -87,7 +89,7 @@ const SaidMessage = Effect.fn("SaidMessage")(
     const first = yield* props.said.get
     const slice = yield* props.slice.get
     return {
-      face: first.mine ? { _tag: "Me" as const } : memberFace(slice, first.who),
+      face: first.mine ? Face.cases.Me.make({}) : memberFace(slice, first.who),
       who: first.mine ? "Shane" : first.who,
       time: clock(first.at),
       text: Reactive.map(props.said, (item) => item.text),
@@ -325,46 +327,26 @@ const rowOf = Effect.fnUntraced(function* (props: {
   readonly session: Reactive.Reactive<string | null>
 }) {
   const first = yield* props.item.get
-  if (first._tag === "Said") {
-    return yield* View.mount(SaidMessage, {
-      said: Reactive.map(props.item, (item) => (item._tag === "Said" ? item : first)),
-      slice: props.slice
-    })
-  }
-  if (first._tag === "Tools") {
-    return yield* View.mount(ToolsRow, {
-      calls: Reactive.map(props.item, (item) => (item._tag === "Tools" ? item.calls : first.calls))
-    })
-  }
-  if (first._tag === "Chatter") {
-    return yield* View.mount(ChatterRow, {
-      lines: Reactive.map(props.item, (item) => (item._tag === "Chatter" ? item.lines : first.lines)),
-      agent: first.who
-    })
-  }
-  if (first._tag === "Ask") {
-    return yield* View.mount(AskRow, {
-      ask: Reactive.map(props.item, (item) => (item._tag === "Ask" ? item : first)),
-      slice: props.slice,
-      session: props.session
-    })
-  }
-  if (first._tag === "Picture") {
-    return yield* View.mount(PictureRow, {
-      picture: Reactive.map(props.item, (item) => (item._tag === "Picture" ? item : first))
-    })
-  }
-  if (first._tag === "Secret") {
-    return yield* View.mount(SecretRow, {
-      secret: Reactive.map(props.item, (item) => (item._tag === "Secret" ? item : first)),
-      slice: props.slice,
-      session: props.session
-    })
-  }
-  return yield* View.mount(SendingRow, {
-    text: Reactive.map(props.item, (item) => (item._tag === "Sending" ? item.text : first.text)),
-    failed: Reactive.map(props.item, (item) => (item._tag === "Sending" ? item.failed : first.failed)),
-    onRetry: props.onRetry(first.key)
+  const latest = <Tag extends ChatItem["_tag"]>(tag: Tag, was: Data.TaggedEnum.Value<ChatItem, Tag>) =>
+    Reactive.map(props.item, (item) => (ChatItem.$is(tag)(item) ? item : was))
+  return yield* ChatItem.$match(first, {
+    Said: (said) => View.mount(SaidMessage, { said: latest("Said", said), slice: props.slice }),
+    Tools: (tools) => View.mount(ToolsRow, { calls: Reactive.map(latest("Tools", tools), (now) => now.calls) }),
+    Chatter: (chatter) =>
+      View.mount(ChatterRow, {
+        lines: Reactive.map(latest("Chatter", chatter), (now) => now.lines),
+        agent: chatter.who
+      }),
+    Ask: (ask) => View.mount(AskRow, { ask: latest("Ask", ask), slice: props.slice, session: props.session }),
+    Picture: (picture) => View.mount(PictureRow, { picture: latest("Picture", picture) }),
+    Secret: (secret) =>
+      View.mount(SecretRow, { secret: latest("Secret", secret), slice: props.slice, session: props.session }),
+    Sending: (sending) =>
+      View.mount(SendingRow, {
+        text: Reactive.map(latest("Sending", sending), (now) => now.text),
+        failed: Reactive.map(latest("Sending", sending), (now) => now.failed),
+        onRetry: props.onRetry(sending.key)
+      })
   })
 })
 

@@ -11,7 +11,7 @@ const Step = Schema.Union([
   Schema.TaggedStruct("Unreached", { at: Schema.Int }),
   Schema.TaggedStruct("Refused", { at: Schema.Int }),
   Schema.TaggedStruct("Retried", { at: Schema.Int })
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 type Step = typeof Step.Type
 
 const now = DateTime.makeUnsafe(0)
@@ -21,10 +21,12 @@ const keyAt = (outbox: Outbox.Outbox, at: number) => outbox[Math.abs(at) % Math.
 const stepped = (outbox: Outbox.Outbox, step: Step): Outbox.Outbox => {
   const key = keyAt(outbox, step.at)
   if (key === undefined) return outbox
-  if (step._tag === "Sending") return Outbox.sending(outbox, key)
-  if (step._tag === "Unreached") return Outbox.unreached(outbox, key, now)
-  if (step._tag === "Refused") return Outbox.refused(outbox, key, "no")
-  return Outbox.retried(outbox, key)
+  return Step.match(step, {
+    Sending: () => Outbox.sending(outbox, key),
+    Unreached: () => Outbox.unreached(outbox, key, now),
+    Refused: () => Outbox.refused(outbox, key, "no"),
+    Retried: () => Outbox.retried(outbox, key)
+  })
 }
 
 const keysOf = (outbox: Outbox.Outbox): ReadonlyArray<string> => outbox.map((item) => item.key).toSorted()
@@ -109,7 +111,7 @@ describe("the outbox", () => {
       assert.strictEqual(new Set(lanes).size, lanes.length)
       due.forEach((item) => {
         const lane = Outbox.mine(outbox, actor).filter(
-          (other) => Outbox.laneOf(other.action) === Outbox.laneOf(item.action) && other.state._tag !== "Failed"
+          (other) => Outbox.laneOf(other.action) === Outbox.laneOf(item.action) && Outbox.isGoing(other)
         )
         assert.strictEqual(Outbox.actorKey(item.actor), Outbox.actorKey(actor))
         assert.strictEqual(lane[0]?.key, item.key)
@@ -136,7 +138,7 @@ describe("the outbox", () => {
 
       assert.strictEqual(outbox[0]?.key, item.key)
       assert.deepStrictEqual(outbox[0]?.action, item.action)
-      assert.strictEqual(state?._tag === "Waiting" ? state.tries : 0, tries)
+      assert.strictEqual(state !== undefined && Outbox.ItemState.isAnyOf(["Waiting"])(state) ? state.tries : 0, tries)
       assert.isTrue(Duration.isLessThanOrEqualTo(Outbox.waitAfter(tries), Outbox.longestWait))
       assert.isTrue(Duration.isLessThanOrEqualTo(Outbox.waitAfter(tries - 1), Outbox.waitAfter(tries)))
     }

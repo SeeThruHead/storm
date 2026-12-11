@@ -3,8 +3,8 @@ import { Effect } from "effect"
 import { Reactive, View } from "spar"
 import { Live } from "./Live.ts"
 import type { LiveState } from "./Live.ts"
-import { mine } from "./Outbox.ts"
-import type { Pending, UserAction } from "./Outbox.ts"
+import { ItemState, UserAction, mine } from "./Outbox.ts"
+import type { Pending } from "./Outbox.ts"
 import { OutboxSender } from "./OutboxSender.ts"
 
 export type Failed = {
@@ -13,26 +13,28 @@ export type Failed = {
   readonly reason: string
 }
 
-const whatOf = (action: UserAction): string => {
-  if (action._tag === "SendFromWindow") return `Message from ${action.payload.window}`
-  if (action._tag === "StartTerminal") return "Opening a pane"
-  if (action._tag === "StopTerminal") return "Closing a pane"
-  if (action._tag === "SetPreferences") return "Saving your settings"
-  if (action._tag === "AnswerQuestion") return "Answering a question"
-  if (action._tag === "MarkEvent") return `Marking an event ${action.payload.mark} on the Timeline`
-  if (action._tag === "Snooze") return "Snoozing an inbox item"
-  if (action._tag === "Reopen") return "Reopening an inbox item"
-  if (action._tag === "MarkDone") return "Marking an inbox item done"
-  return "Marking an inbox item read"
-}
+const whatOf = UserAction.match({
+  SendFromWindow: (send) => `Message from ${send.payload.window}`,
+  StartTerminal: () => "Opening a pane",
+  StopTerminal: () => "Closing a pane",
+  SetPreferences: () => "Saving your settings",
+  AnswerQuestion: () => "Answering a question",
+  MarkEvent: (mark) => `Marking an event ${mark.payload.mark} on the Timeline`,
+  Snooze: () => "Snoozing an inbox item",
+  Reopen: () => "Reopening an inbox item",
+  MarkDone: () => "Marking an inbox item done",
+  MarkRead: () => "Marking an inbox item read"
+})
 
 const yours = (state: LiveState): ReadonlyArray<Pending> => (state.me === null ? [] : mine(state.outbox, state.me))
 
 export const waitingCount = (state: LiveState): number =>
-  yours(state).filter((item) => item.state._tag === "Waiting").length
+  yours(state).filter((item) => ItemState.isAnyOf(["Waiting"])(item.state)).length
 
 const stoppedOf = (item: Pending): ReadonlyArray<Failed> =>
-  item.state._tag === "Failed" ? [{ key: item.key, what: whatOf(item.action), reason: item.state.reason }] : []
+  ItemState.isAnyOf(["Failed"])(item.state)
+    ? [{ key: item.key, what: whatOf(item.action), reason: item.state.reason }]
+    : []
 
 export const failedItems = (state: LiveState): ReadonlyArray<Failed> => yours(state).flatMap(stoppedOf)
 

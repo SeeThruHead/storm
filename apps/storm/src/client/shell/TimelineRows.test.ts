@@ -1,3 +1,4 @@
+import { Actor } from "@storm/kernel/Actor.ts"
 import { assert, describe, it } from "@effect/vitest"
 import { Definition } from "@storm/graph/Definition.ts"
 import type { KindEntry } from "@storm/graph/Events.ts"
@@ -295,7 +296,7 @@ describe("timeline levels", () => {
     )
     assert.isTrue(
       shownAt({ _tag: "OneAgent", agent: NodeName.make("storm-lead") }).every(
-        (one) => one.actor._tag === "Node" && one.actor.node === "storm-lead"
+        (one) => Actor.isAnyOf(["Node"])(one.actor) && one.actor.node === "storm-lead"
       )
     )
     assert.strictEqual(shownAt({ _tag: "OneAgent", agent: NodeName.make("storm-lead") }).length, ids.length)

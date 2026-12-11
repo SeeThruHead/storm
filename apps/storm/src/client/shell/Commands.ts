@@ -1,3 +1,6 @@
+import { Node } from "@storm/graph/Definition.ts"
+import { UserAction } from "./Outbox.ts"
+import { Ref } from "@storm/kernel/Ref.ts"
 import { AnswerQuestion } from "@storm/sessions/Actions.ts"
 import { EventKind } from "@storm/graph/Events.ts"
 import { ActionKey, EventId, FactId, MarkId, NodeName, TerminalId, generateId } from "@storm/kernel/Ids.ts"
@@ -22,7 +25,6 @@ import type { LiveState } from "./Live.ts"
 import { Category, Level, Since } from "./TimelineRows.ts"
 import { StormApi } from "./StormApi.ts"
 import { followFeed, olderRows } from "./TimelineFollow.ts"
-import type { UserAction } from "./Outbox.ts"
 import { OutboxSender } from "./OutboxSender.ts"
 import { refreshTerminals } from "./TerminalList.ts"
 
@@ -95,18 +97,18 @@ export const stepAgent = define(
 
 const opened = Effect.fn("Commands.opened")(function* (page: Page | null) {
   const live = yield* Live
-  if (page === "timeline") yield* live.commands.timelineLevelSet({ _tag: "Everything" })
+  if (page === "timeline") yield* live.commands.timelineLevelSet(Level.cases.Everything.make({}))
   yield* live.commands.pageOpened(page)
 })
 
 export const openPage = define("page.open", Schema.Struct({ page: Schema.NullOr(Page) }), ({ page }) => opened(page))
 
 const levelHere = (state: LiveState): Level => {
-  if (state.viewer.agent !== null) return { _tag: "OneAgent", agent: state.viewer.agent }
+  if (state.viewer.agent !== null) return Level.cases.OneAgent.make({ agent: state.viewer.agent })
 
   return Option.match(currentSlice(state), {
-    onNone: (): Level => ({ _tag: "Everything" }),
-    onSome: (slice): Level => ({ _tag: "OneGroup", group: slice.node })
+    onNone: (): Level => Level.cases.Everything.make({}),
+    onSome: (slice): Level => Level.cases.OneGroup.make({ group: slice.node })
   })
 }
 
@@ -142,15 +144,16 @@ export const splitPane = define("pane.split", Schema.Struct({}), () =>
     if (Option.isNone(owner)) return
     const folder = paneFolder(state)
     const title = Option.match(chatAgent(state), { onNone: () => "shell", onSome: (agent) => `shell for ${agent}` })
-    yield* queued({
-      _tag: "StartTerminal",
-      payload: {
-        owner: owner.value,
-        size: startingSize,
-        title,
-        ...Option.match(folder, { onNone: () => ({}), onSome: (cwd) => ({ cwd }) })
-      }
-    })
+    yield* queued(
+      UserAction.cases.StartTerminal.make({
+        payload: {
+          owner: owner.value,
+          size: startingSize,
+          title,
+          ...Option.match(folder, { onNone: () => ({}), onSome: (cwd) => ({ cwd }) })
+        }
+      })
+    )
   })
 )
 
@@ -160,7 +163,7 @@ export const closePane = define("pane.close", Schema.Struct({}), () =>
     const state = yield* live.state.get
     const pane = closing(state)
     if (Option.isNone(pane)) return
-    yield* queued({ _tag: "StopTerminal", payload: { id: pane.value.id } })
+    yield* queued(UserAction.cases.StopTerminal.make({ payload: { id: pane.value.id } }))
   })
 )
 
@@ -189,7 +192,7 @@ export const send = define(
     const state = yield* live.state.get
     const window = windowOf(state)
     if (Option.isNone(window) || !isWired(state)) return
-    yield* queued({ _tag: "SendFromWindow", payload: { window: window.value, text } })
+    yield* queued(UserAction.cases.SendFromWindow.make({ payload: { window: window.value, text } }))
   })
 )
 
@@ -219,7 +222,8 @@ export const stepPrompt = define(
   })
 )
 
-const isAgent = (state: LiveState, node: NodeName): boolean => state.graph.nodes[node]?._tag === "Agent"
+const isAgent = (state: LiveState, node: NodeName): boolean =>
+  Option.exists(Option.fromNullishOr(state.graph.nodes[node]), Node.isAnyOf(["Agent"]))
 
 export const chatFor = (state: LiveState, from: NodeName, to: NodeName): Option.Option<NodeName> =>
   Option.orElse(
@@ -247,9 +251,9 @@ const follow = Effect.fn("Commands.follow")(function* (fact: Fact) {
   const live = yield* Live
   const state = yield* live.state.get
   const ref = fact.ref
-  if (ref._tag === "MessageRef") return yield* openChat(fact.slice, chatFor(state, ref.from, ref.to))
-  if (ref._tag === "TerminalRef") return yield* openTerminal(ref.terminal)
-  if (ref._tag === "RoomRef") return yield* openChat(ref.slice, Option.none())
+  if (Ref.isAnyOf(["MessageRef"])(ref)) return yield* openChat(fact.slice, chatFor(state, ref.from, ref.to))
+  if (Ref.isAnyOf(["TerminalRef"])(ref)) return yield* openTerminal(ref.terminal)
+  if (Ref.isAnyOf(["RoomRef"])(ref)) return yield* openChat(ref.slice, Option.none())
 })
 
 export const openFact = define(
@@ -307,11 +311,11 @@ export type LevelPick = typeof LevelPick.Type
 const levelOf = (state: LiveState, pick: LevelPick): Level => {
   const here = levelHere(state)
   if (pick === "agent") return here
-  if (pick === "everything") return { _tag: "Everything" }
+  if (pick === "everything") return Level.cases.Everything.make({})
 
   return Option.match(currentSlice(state), {
-    onNone: (): Level => ({ _tag: "Everything" }),
-    onSome: (slice): Level => ({ _tag: "OneGroup", group: slice.node })
+    onNone: (): Level => Level.cases.Everything.make({}),
+    onSome: (slice): Level => Level.cases.OneGroup.make({ group: slice.node })
   })
 }
 
@@ -338,7 +342,7 @@ export const markEvent = define(
   Effect.fn("Commands.markEvent")(function* (request) {
     const outbox = yield* OutboxSender
     const id = yield* generateId(MarkId).pipe(Effect.provide(SecureRandom.layerWebCrypto))
-    yield* outbox.queue({ _tag: "MarkEvent", payload: { ...request, id } })
+    yield* outbox.queue(UserAction.cases.MarkEvent.make({ payload: { ...request, id } }))
   })
 )
 
@@ -351,5 +355,5 @@ export const toggleDevtools = define("devtools.toggle", Schema.Struct({}), () =>
 )
 
 export const answerQuestion = define("question.answer", AnswerQuestion.payloadSchema, (payload) =>
-  queued({ _tag: "AnswerQuestion", payload })
+  queued(UserAction.cases.AnswerQuestion.make({ payload }))
 )

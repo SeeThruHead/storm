@@ -16,7 +16,7 @@ const Step = Schema.Union([
   Schema.TaggedStruct("Pressed", { key: Schema.Literals(["%", "s", "l", "/"]) }),
   Schema.TaggedStruct("Arrived", { arrival: Arrival }),
   Schema.TaggedStruct("Waited", { seconds: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 15 })) })
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 type Step = typeof Step.Type
 
 type World = {
@@ -37,17 +37,16 @@ const start: World = {
   refused: []
 }
 
-const changed = (world: World, step: Step): World => {
-  if (step._tag === "Pressed") {
-    return {
+const changed = (world: World, step: Step): World =>
+  Step.match(step, {
+    Pressed: (pressed) => ({
       ...world,
-      queue: [...world.queue, { seq: world.pressed, key: step.key, at: world.now }],
+      queue: [...world.queue, { seq: world.pressed, key: pressed.key, at: world.now }],
       pressed: world.pressed + 1
-    }
-  }
-  if (step._tag === "Arrived") return { ...world, arrived: [...new Set([...world.arrived, step.arrival])] }
-  return { ...world, now: DateTime.addDuration(world.now, Duration.seconds(step.seconds)) }
-}
+    }),
+    Arrived: (arrived) => ({ ...world, arrived: [...new Set([...world.arrived, arrived.arrival])] }),
+    Waited: (waited) => ({ ...world, now: DateTime.addDuration(world.now, Duration.seconds(waited.seconds)) })
+  })
 
 const drained = (world: World): World => {
   const settled = settle(world.queue, world.arrived, needsOf, world.now)
@@ -97,7 +96,7 @@ describe("keys pressed while the page loads", () => {
     "a press whose state arrives within ten seconds is run, not refused",
     { steps: Schema.Array(Step) },
     ({ steps }) => {
-      const quick = steps.filter((step) => step._tag !== "Waited")
+      const quick = steps.filter((step) => !Step.isAnyOf(["Waited"])(step))
       const world = played([...quick, ...everything])
 
       assert.deepStrictEqual(world.refused, [])

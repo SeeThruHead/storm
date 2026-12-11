@@ -1,3 +1,4 @@
+import { Node } from "@storm/graph/Definition.ts"
 import { Motion, Theme } from "@storm/identity/Preference.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
 import { Effect, Option, Schema } from "effect"
@@ -68,7 +69,7 @@ type TeamRow = { readonly name: NodeName; readonly display: string; readonly pro
 
 const teamRows = (state: LiveState): ReadonlyArray<TeamRow> =>
   Object.entries(state.graph.nodes).flatMap(([name, node]) =>
-    node._tag === "Group"
+    Node.isAnyOf(["Group"])(node)
       ? [
           {
             name: NodeName.make(name),

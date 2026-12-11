@@ -1,11 +1,12 @@
+import { Flow } from "@storm/graph/Flow.ts"
 import type { NodeName } from "@storm/kernel/Ids.ts"
 import type { TranscriptEntry } from "@storm/sessions/Session.ts"
-import { Effect, Layer, Option, Stream } from "effect"
+import { Effect, Layer, Option, Predicate, Stream } from "effect"
 import type { RpcClientError } from "effect/rpc"
 import { chatAgent } from "./Derive.ts"
 import { Live } from "./Live.ts"
 import { reconnecting } from "./Reconnect.ts"
-import { isMessageSent, noTranscript } from "./Thread.ts"
+import { noTranscript } from "./Thread.ts"
 import type { Transcript } from "./Thread.ts"
 import { StormApi } from "./StormApi.ts"
 
@@ -40,7 +41,7 @@ const transcriptOf = (
     )
   ).pipe(
     Stream.catchIf(
-      (error) => error._tag !== "RpcClientError",
+      (error) => !Predicate.isTagged(error, "RpcClientError"),
       () => Stream.make(empty)
     )
   )
@@ -54,7 +55,10 @@ export const layer = Layer.effectDiscard(
     yield* kept("WatchGraph", Stream.runForEach(call("WatchGraph", undefined), live.commands.graphChanged))
     yield* kept(
       "WatchFlow",
-      Stream.runForEach(Stream.filter(call("WatchFlow", undefined), isMessageSent), live.commands.messageSeen)
+      Stream.runForEach(
+        Stream.filter(call("WatchFlow", undefined), Flow.isAnyOf(["MessageSent"])),
+        live.commands.messageSeen
+      )
     )
     yield* kept("ListRecentMessages", Effect.flatMap(call("ListRecentMessages", undefined), live.commands.messagesSent))
     yield* kept("WatchStatuses", Stream.runForEach(call("WatchStatuses", undefined), live.commands.statusChanged))

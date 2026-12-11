@@ -12,7 +12,7 @@ export const Older = Schema.Union([
   Schema.TaggedStruct("Unread", {}),
   Schema.TaggedStruct("More", { cursor: TimelineCursor }),
   Schema.TaggedStruct("Start", {})
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 export type Older = typeof Older.Type
 
 export const Feed = Schema.Struct({
@@ -37,7 +37,7 @@ const sameFilter = (left: FactFilter, right: FactFilter): boolean => filterKey(l
 export const opened = (filter: FactFilter): Feed => ({
   filter,
   rows: [],
-  older: { _tag: "Unread" },
+  older: Older.cases.Unread.make({}),
   loading: true,
   counts: Counts.empty,
   countedTo: FactSeq.make(0),
@@ -82,7 +82,7 @@ const listed = (feed: Feed, fact: Fact, paused: boolean): Feed => {
 }
 
 export const arrived = (feed: Feed, fact: Fact, paused: boolean): Feed => {
-  if (feed.older._tag === "Unread") return feed
+  if (Older.isAnyOf(["Unread"])(feed.older)) return feed
   const marked = {
     ...feed,
     rows: remarked(feed.filter, feed.rows, fact),
@@ -94,7 +94,7 @@ export const arrived = (feed: Feed, fact: Fact, paused: boolean): Feed => {
 }
 
 const olderOf = (page: Page): Older =>
-  page.older === undefined ? { _tag: "Start" } : { _tag: "More", cursor: page.older }
+  page.older === undefined ? Older.cases.Start.make({}) : Older.cases.More.make({ cursor: page.older })
 
 const appended = (rows: ReadonlyArray<Fact>, more: ReadonlyArray<Fact>): ReadonlyArray<Fact> => {
   const held = new Set(rows.map((row) => row.id))
@@ -103,7 +103,7 @@ const appended = (rows: ReadonlyArray<Fact>, more: ReadonlyArray<Fact>): Readonl
 
 export const paged = (feed: Feed, filter: FactFilter, page: Page): Feed => {
   if (!sameFilter(feed.filter, filter)) return feed
-  if (feed.older._tag !== "Unread")
+  if (!Older.isAnyOf(["Unread"])(feed.older))
     return { ...feed, rows: appended(feed.rows, page.facts), older: olderOf(page), loading: false }
   const countedTo = page.countedTo ?? FactSeq.make(0)
 
@@ -125,10 +125,10 @@ export const stopped = (feed: Feed): Feed => ({ ...feed, loading: false })
 
 export const caughtUp = (feed: Feed): Feed => ({ ...feed, rows: [...feed.waiting, ...feed.rows], waiting: [] })
 
-export const atStart = (feed: Feed): boolean => feed.older._tag === "Start"
+export const atStart = (feed: Feed): boolean => Older.isAnyOf(["Start"])(feed.older)
 
 export const nextCursor = (feed: Feed): Option.Option<TimelineCursor> =>
-  feed.older._tag === "More" && !feed.loading ? Option.some(feed.older.cursor) : Option.none()
+  Older.isAnyOf(["More"])(feed.older) && !feed.loading ? Option.some(feed.older.cursor) : Option.none()
 
 export const fromFor = (since: Since, now: DateTime.Utc): Option.Option<DateTime.Utc> => {
   if (since === "all") return Option.none()

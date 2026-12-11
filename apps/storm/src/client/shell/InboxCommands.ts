@@ -1,11 +1,14 @@
 import { Item, Tab } from "@storm/inbox/Item.ts"
+import { Actor } from "@storm/kernel/Actor.ts"
 import { InboxItemId, NodeName } from "@storm/kernel/Ids.ts"
+import { Ref } from "@storm/kernel/Ref.ts"
 import { DateTime, Effect, Option, Schema } from "effect"
 import { chatFor, define, openChat } from "./Commands.ts"
 import type { Needs } from "./Commands.ts"
 import { current, inAnHour, moved, shown, tomorrowAtNine } from "./InboxRows.ts"
 import { Live } from "./Live.ts"
 import type { LiveState } from "./Live.ts"
+import { UserAction } from "./Outbox.ts"
 import { OutboxSender } from "./OutboxSender.ts"
 
 export const SnoozeFor = Schema.Literals(["hour", "tomorrow"])
@@ -61,7 +64,7 @@ const onFocused = <E>(what: string, act: (item: Item) => Effect.Effect<void, E, 
 
 const leaving = Effect.fn("InboxCommands.leaving")(function* <E>(
   item: Item,
-  act: Effect.Effect<unknown, E, OutboxSender>
+  act: Effect.Effect<void, E, OutboxSender>
 ) {
   const live = yield* Live
   const state = yield* live.state.get
@@ -72,19 +75,21 @@ const leaving = Effect.fn("InboxCommands.leaving")(function* <E>(
   yield* live.commands.inboxSelected(next === item.id ? null : next)
 })
 
-const marked = (item: Item, action: "MarkRead" | "MarkDone" | "Reopen") =>
-  Effect.flatMap(Effect.service(OutboxSender), (outbox) => outbox.queue({ _tag: action, payload: { item: item.id } }))
+type Marking = typeof UserAction.cases.MarkRead | typeof UserAction.cases.MarkDone | typeof UserAction.cases.Reopen
+
+const marked = (item: Item, marking: Marking) =>
+  Effect.flatMap(Effect.service(OutboxSender), (outbox) => outbox.queue(marking.make({ payload: { item: item.id } })))
 
 export const readInboxItem = define("inbox.read", Schema.Struct({}), () =>
-  onFocused("mark the item read", (item) => Effect.asVoid(marked(item, "MarkRead")))
+  onFocused("mark the item read", (item) => Effect.asVoid(marked(item, UserAction.cases.MarkRead)))
 )
 
 export const doneInboxItem = define("inbox.done", Schema.Struct({}), () =>
-  onFocused("mark the item done", (item) => leaving(item, marked(item, "MarkDone")))
+  onFocused("mark the item done", (item) => leaving(item, marked(item, UserAction.cases.MarkDone)))
 )
 
 export const reopenInboxItem = define("inbox.reopen", Schema.Struct({}), () =>
-  onFocused("reopen the item", (item) => leaving(item, marked(item, "Reopen")))
+  onFocused("reopen the item", (item) => leaving(item, marked(item, UserAction.cases.Reopen)))
 )
 
 const untilFor = Effect.fn("InboxCommands.untilFor")(function* (snooze: SnoozeFor) {
@@ -97,7 +102,7 @@ const untilFor = Effect.fn("InboxCommands.untilFor")(function* (snooze: SnoozeFo
 const snoozed = Effect.fn("InboxCommands.snoozed")(function* (item: Item, snooze: SnoozeFor) {
   const outbox = yield* OutboxSender
   const until = yield* untilFor(snooze)
-  yield* outbox.queue({ _tag: "Snooze", payload: { item: item.id, until } })
+  yield* outbox.queue(UserAction.cases.Snooze.make({ payload: { item: item.id, until } }))
 })
 
 export const snoozeInboxItem = define("inbox.snooze", Schema.Struct({ for: SnoozeFor }), (args) =>
@@ -105,15 +110,15 @@ export const snoozeInboxItem = define("inbox.snooze", Schema.Struct({ for: Snooz
 )
 
 const chatOf = (state: LiveState, item: Item): Option.Option<NodeName> => {
-  if (item.ref._tag === "MessageRef") return chatFor(state, item.ref.from, item.ref.to)
+  if (Ref.isAnyOf(["MessageRef"])(item.ref)) return chatFor(state, item.ref.from, item.ref.to)
 
-  return item.from._tag === "Node" ? Option.some(item.from.node) : Option.none()
+  return Actor.isAnyOf(["Node"])(item.from) ? Option.some(item.from.node) : Option.none()
 }
 
 const opened = Effect.fn("InboxCommands.opened")(function* (item: Item) {
   const live = yield* Live
   const state = yield* live.state.get
-  yield* marked(item, "MarkRead")
+  yield* marked(item, UserAction.cases.MarkRead)
   yield* openChat(item.slice, chatOf(state, item))
 })
 

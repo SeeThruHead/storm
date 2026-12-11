@@ -1,4 +1,5 @@
 import type { MarkEvent } from "@storm/graph/Actions.ts"
+import { Flow } from "@storm/graph/Flow.ts"
 import type { Message } from "@storm/graph/NodeKind.ts"
 import type { Actor } from "@storm/kernel/Actor.ts"
 import { ActionKey, MarkId, generateId } from "@storm/kernel/Ids.ts"
@@ -19,7 +20,8 @@ import {
 import { SecureRandom } from "effect/crypto"
 import { Live } from "./Live.ts"
 import * as Outbox from "./Outbox.ts"
-import type { Pending, UserAction } from "./Outbox.ts"
+import { ItemState, UserAction } from "./Outbox.ts"
+import type { Pending } from "./Outbox.ts"
 import { OutboxStore } from "./OutboxStore.ts"
 import { reconnecting } from "./Reconnect.ts"
 import { StormApi } from "./StormApi.ts"
@@ -43,7 +45,7 @@ const refusals: Readonly<Record<string, string>> = {
   Undelivered: "The message could not be delivered."
 }
 
-type Failure = { readonly _tag: string; readonly message?: unknown }
+type Failure = Effect.Error<ReturnType<typeof delivered>>
 
 const reasonOf = (error: Failure): string => {
   const known = refusals[error._tag]
@@ -51,9 +53,9 @@ const reasonOf = (error: Failure): string => {
   return Predicate.isString(error.message) && error.message !== "" ? error.message : error._tag
 }
 
-const isUnreached = (error: Failure): boolean => error._tag === "RpcClientError"
+const isUnreached = (error: Failure): boolean => Predicate.isTagged(error, "RpcClientError")
 
-const toSent = (message: Message) => ({ _tag: "MessageSent" as const, ...message })
+const toSent = (message: Message) => Flow.cases.MessageSent.make(message)
 
 const markFactWithin = Duration.seconds(5)
 
@@ -78,24 +80,25 @@ const delivered = Effect.fn("OutboxSender.delivered")(function* (item: Pending) 
   const { call } = yield* StormApi
   const live = yield* Live
   const { action, key } = item
-  if (action._tag === "SendFromWindow") {
+  if (UserAction.isAnyOf(["SendFromWindow"])(action)) {
     const messages = yield* call("SendFromWindow", { ...action.payload, key })
     return yield* live.commands.messagesSent(messages.map(toSent))
   }
-  if (action._tag === "StartTerminal") {
+  if (UserAction.isAnyOf(["StartTerminal"])(action)) {
     const started = yield* call("StartTerminal", { ...action.payload, key })
     yield* refreshTerminals
     return yield* live.commands.panePicked(started.id)
   }
-  if (action._tag === "StopTerminal") {
+  if (UserAction.isAnyOf(["StopTerminal"])(action)) {
     yield* call("StopTerminal", action.payload)
     yield* refreshTerminals
     return yield* live.commands.panePicked(null)
   }
-  if (action._tag === "MarkEvent") return yield* markSaved(action.payload)
-  if (action._tag === "SetPreferences") return yield* Effect.asVoid(call("SetPreferences", action.payload))
-  if (action._tag === "AnswerQuestion") return yield* call("AnswerQuestion", { ...action.payload, key })
-  if (action._tag === "Snooze") return yield* Effect.asVoid(call("Snooze", action.payload))
+  if (UserAction.isAnyOf(["MarkEvent"])(action)) return yield* markSaved(action.payload)
+  if (UserAction.isAnyOf(["SetPreferences"])(action))
+    return yield* Effect.asVoid(call("SetPreferences", action.payload))
+  if (UserAction.isAnyOf(["AnswerQuestion"])(action)) return yield* call("AnswerQuestion", { ...action.payload, key })
+  if (UserAction.isAnyOf(["Snooze"])(action)) return yield* Effect.asVoid(call("Snooze", action.payload))
   return yield* Effect.asVoid(call(action._tag, action.payload))
 })
 
@@ -223,7 +226,9 @@ const make = Effect.gen(function* () {
       onNone: () => ({}),
       onSome: (current) => ({ trace: { traceId: current.traceId, spanId: current.spanId } })
     })
-    yield* changed((outbox) => Outbox.queued(outbox, { key, actor, action, made, state: { _tag: "Queued" }, ...trace }))
+    yield* changed((outbox) =>
+      Outbox.queued(outbox, { key, actor, action, made, state: ItemState.cases.Queued.make({}), ...trace })
+    )
   })
 
   return OutboxSender.of({

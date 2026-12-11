@@ -1,3 +1,4 @@
+import { Node } from "@storm/graph/Definition.ts"
 import type { Definition } from "@storm/graph/Definition.ts"
 import type { IconName, KindEntry } from "@storm/graph/Events.ts"
 import { EventKindName } from "@storm/timeline/Fact.ts"
@@ -7,7 +8,7 @@ import { actorsIn, filterOf, tallied } from "./TimelineFeed.ts"
 import type { Feed, Scope } from "./TimelineFeed.ts"
 import { EventId, MarkId, NodeName } from "@storm/kernel/Ids.ts"
 import { Mark } from "@storm/kernel/Mark.ts"
-import { isGoing } from "./Outbox.ts"
+import { UserAction, isGoing } from "./Outbox.ts"
 import type { Outbox, Pending } from "./Outbox.ts"
 import { Array as Arr, DateTime, Option, Schema } from "effect"
 
@@ -54,7 +55,7 @@ export type Since = typeof Since.Type
 export const Everything = Schema.TaggedStruct("Everything", {})
 export const OneGroup = Schema.TaggedStruct("OneGroup", { group: NodeName })
 export const OneAgent = Schema.TaggedStruct("OneAgent", { agent: NodeName })
-export const Level = Schema.Union([Everything, OneGroup, OneAgent])
+export const Level = Schema.Union([Everything, OneGroup, OneAgent]).pipe(Schema.toTaggedUnion("_tag"))
 export type Level = typeof Level.Type
 
 export const unmarked = "unmarked"
@@ -72,7 +73,7 @@ export const Reading = Schema.Struct({
 export type Reading = typeof Reading.Type
 
 export const everything: Reading = {
-  level: { _tag: "Everything" },
+  level: Level.cases.Everything.make({}),
   kinds: [],
   agent: null,
   since: "all",
@@ -89,10 +90,10 @@ export const decisions: Reading = {
 
 export const actorOf = actorNameOf
 
-const levelActors = (level: Level): ReadonlyArray<NodeName> => (level._tag === "OneAgent" ? [level.agent] : [])
+const levelActors = (level: Level): ReadonlyArray<NodeName> => (Level.isAnyOf(["OneAgent"])(level) ? [level.agent] : [])
 
 export const scopeOf = (reading: Reading): Scope => ({
-  group: reading.level._tag === "OneGroup" ? Option.some(reading.level.group) : Option.none(),
+  group: Level.isAnyOf(["OneGroup"])(reading.level) ? Option.some(reading.level.group) : Option.none(),
   actors: [...levelActors(reading.level), ...(reading.agent === null ? [] : [NodeName.make(reading.agent)])],
   from: Option.fromNullishOr(reading.from)
 })
@@ -105,7 +106,7 @@ type PendingMark = { readonly id: MarkId; readonly event: EventId; readonly mark
 export type PendingMarks = Readonly<Record<string, PendingMark>>
 
 const pendingMarkOf = (item: Pending): ReadonlyArray<PendingMark> => {
-  if (item.action._tag !== "MarkEvent" || !isGoing(item)) return []
+  if (!UserAction.isAnyOf(["MarkEvent"])(item.action) || !isGoing(item)) return []
   const { event, mark, id } = item.action.payload
   return id === undefined ? [] : [{ id, event, mark }]
 }
@@ -184,7 +185,7 @@ export const markChoices = (reading: Reading, taxonomy: ReadonlyArray<KindEntry>
 ]
 
 const teams = (graph: Definition): ReadonlyArray<string> =>
-  Object.entries(graph.nodes).flatMap(([name, node]) => (node._tag === "Group" ? [name] : []))
+  Object.entries(graph.nodes).flatMap(([name, node]) => (Node.isAnyOf(["Group"])(node) ? [name] : []))
 
 export const actors = (feed: Feed, graph: Definition): ReadonlyArray<string> =>
   actorsIn(feed.counts).filter((name) => !teams(graph).includes(name))
@@ -194,5 +195,5 @@ export const toggled = <A>(chosen: ReadonlyArray<A>, choice: A): ReadonlyArray<A
 
 export const shownName = (graph: Definition, name: string): string => {
   const node = graph.nodes[NodeName.make(name)]
-  return node?._tag === "Human" ? node.display : name
+  return node !== undefined && Node.isAnyOf(["Human"])(node) ? node.display : name
 }

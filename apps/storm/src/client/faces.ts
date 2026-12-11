@@ -1,5 +1,5 @@
+import { Face } from "@storm/design-system/components/Avatar.tsx"
 import { characterSets } from "@storm/design-system/avatars/characters.ts"
-import type { Face } from "@storm/design-system/components/Avatar.tsx"
 import { Option } from "effect"
 
 const setFor = (slice: string) =>
@@ -18,10 +18,10 @@ export const memberFace = (slice: string, node: string): Face =>
   Option.match(
     Option.flatMap(setFor(slice), (characters) => Option.fromNullishOr(characters[spread(node) % characters.length])),
     {
-      onNone: () => ({ _tag: "Initials", initials: initials(node), who: node }),
-      onSome: (sprite) => ({ _tag: "Sprite", sprite, who: node })
+      onNone: () => Face.cases.Initials.make({ initials: initials(node), who: node }),
+      onSome: (sprite) => Face.cases.Sprite.make({ sprite, who: node })
     }
   )
 
 export const entryFace = (slice: string, display: string, leader: string | null): Face =>
-  leader === null ? { _tag: "Initials", initials: initials(display), who: display } : memberFace(slice, leader)
+  leader === null ? Face.cases.Initials.make({ initials: initials(display), who: display }) : memberFace(slice, leader)

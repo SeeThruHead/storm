@@ -1,4 +1,4 @@
-import { Placement } from "@storm/graph/Definition.ts"
+import { Node, Placement } from "@storm/graph/Definition.ts"
 import type { Definition, Mapping, NodeKind } from "@storm/graph/Definition.ts"
 import { Option, Schema } from "effect"
 
@@ -75,6 +75,8 @@ export const remapped = (mapping: Mapping, fields: Readonly<Record<string, strin
 })
 
 export const boundariesShown = (graph: Definition): ReadonlyArray<string> =>
-  [...new Set(Object.values(graph.nodes).flatMap((node) => (node._tag === "Group" ? [node.boundary] : [])))].toSorted()
+  [
+    ...new Set(Object.values(graph.nodes).flatMap((node) => (Node.isAnyOf(["Group"])(node) ? [node.boundary] : [])))
+  ].toSorted()
 
 export const defaultProcess = ""

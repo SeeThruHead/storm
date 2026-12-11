@@ -1,6 +1,6 @@
-import type { Definition, Edge, Node, Shown } from "@storm/graph/Definition.ts"
-import { entriesIn } from "@storm/graph/Queue.ts"
-import type { Entry } from "@storm/graph/Queue.ts"
+import { Node } from "@storm/graph/Definition.ts"
+import type { Definition, Edge, Shown } from "@storm/graph/Definition.ts"
+import { Entry, entriesIn } from "@storm/graph/Queue.ts"
 import type { Liveness, Pass, Pulse } from "@storm/graph/Pulse.ts"
 import { edgeKey } from "@storm/graph/Pulse.ts"
 import { NodeName } from "@storm/kernel/Ids.ts"
@@ -72,9 +72,9 @@ const outside = NodeName.make("outside")
 const names = (graph: Definition): ReadonlyArray<NodeName> =>
   Object.keys(graph.nodes).map((name) => NodeName.make(name))
 
-const homeOf = (node: Node): NodeName => (node._tag === "Human" ? outside : (node.in ?? outside))
+const homeOf = (node: Node): NodeName => (Node.isAnyOf(["Human"])(node) ? outside : (node.in ?? outside))
 
-const isDrawn = (node: Node): boolean => node._tag !== "Group"
+const isDrawn = (node: Node): boolean => !Node.isAnyOf(["Group"])(node)
 
 const rankOf = (graph: Definition, name: NodeName): number => rank[graph.nodes[name]?._tag ?? "Group"]
 
@@ -82,7 +82,9 @@ const byRank = (graph: Definition) => (left: NodeName, right: NodeName) => rankO
 
 const sliceColumn = (graph: Definition, name: NodeName) =>
   Option.flatMap(Option.fromNullishOr(graph.nodes[name]), (node) =>
-    node._tag === "Group" && node.level === "slice" ? Option.some({ name, display: node.display }) : Option.none()
+    Node.isAnyOf(["Group"])(node) && node.level === "slice"
+      ? Option.some({ name, display: node.display })
+      : Option.none()
   )
 
 const columnsOf = (graph: Definition): ReadonlyArray<Column> =>
@@ -102,13 +104,13 @@ const centre = (placed: ReadonlyArray<Placed>, name: NodeName): Option.Option<Po
   Option.map(Option.fromNullishOr(placed.find((node) => node.name === name)), (node) => node.at)
 
 export const entryText = (entry: Entry): string =>
-  entry._tag === "Held" ? `${entry.item.text}, held by ${entry.by}` : `${entry.item.text}, waiting`
+  Entry.isAnyOf(["Held"])(entry) ? `${entry.item.text}, held by ${entry.by}` : `${entry.item.text}, waiting`
 
 const linesOf = (entries: ReadonlyArray<Entry>, top: number): ReadonlyArray<Line> => [
   ...entries.slice(0, shownEntries).map((entry, index) => ({
     key: entry.item.id,
     text: entryText(entry),
-    held: entry._tag === "Held",
+    held: Entry.isAnyOf(["Held"])(entry),
     y: top + (index + 1) * lineHeight
   })),
   ...(entries.length > shownEntries

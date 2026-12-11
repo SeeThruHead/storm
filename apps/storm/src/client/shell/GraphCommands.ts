@@ -17,7 +17,7 @@ const editing = Effect.fn("GraphCommands.editing")(function* (update: (editor: E
 
 const noticed = (notice: string) => editing((editor) => ({ ...editor, notice }))
 
-const addedName = (edit: Edit): NodeName | null => (edit._tag === "AddNode" ? edit.name : null)
+const addedName = (edit: Edit): NodeName | null => (Edit.isAnyOf(["AddNode"])(edit) ? edit.name : null)
 
 const made = Effect.fn("GraphCommands.made")(function* (
   edits: Arr.NonEmptyReadonlyArray<Edit>,
@@ -102,7 +102,7 @@ export const saveGraphNode = define("graph.save", Schema.Struct({ fields: Fields
   saved(fields)
 )
 
-const removal = (node: NodeName): Arr.NonEmptyReadonlyArray<Edit> => [{ _tag: "RemoveNode", name: node }]
+const removal = (node: NodeName): Arr.NonEmptyReadonlyArray<Edit> => [Edit.cases.RemoveNode.make({ name: node })]
 
 const askedToRemove = Effect.fn("GraphCommands.askedToRemove")(function* () {
   const live = yield* Live

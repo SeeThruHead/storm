@@ -1,3 +1,5 @@
+import { Ref } from "@storm/kernel/Ref.ts"
+import { Actor } from "@storm/kernel/Actor.ts"
 import { FilterChips } from "@storm/design-system/components/FilterChips.tsx"
 import { EventKind, IconName } from "@storm/graph/Events.ts"
 import { taxonomyOf } from "@storm/graph/Taxonomy.ts"
@@ -26,9 +28,10 @@ import { currentSlice, entries } from "../shell/Derive.ts"
 import type { LiveState } from "../shell/Live.ts"
 
 import { Sdk } from "../shell/Sdk.ts"
-import { atStart } from "../shell/TimelineFeed.ts"
+import { Older, atStart } from "../shell/TimelineFeed.ts"
 import {
   Category,
+  Level,
   Since,
   actors,
   counts,
@@ -38,7 +41,7 @@ import {
   shownName,
   waiting
 } from "../shell/TimelineRows.ts"
-import type { Level, Line } from "../shell/TimelineRows.ts"
+import type { Line } from "../shell/TimelineRows.ts"
 
 const NoOptions = Schema.Struct({})
 
@@ -55,7 +58,7 @@ const sinceChoices = [
   { value: "all", label: "All time" }
 ]
 
-const clickable = (line: Line): boolean => line.fact.ref._tag !== "TicketRef" && line.fact.ref._tag !== "DocRef"
+const clickable = (line: Line): boolean => !Ref.isAnyOf(["TicketRef", "DocRef"])(line.fact.ref)
 
 const considered = (line: Line): string => `Considered: ${(line.fact.event?.alternatives ?? []).join("; ")}`
 
@@ -99,7 +102,7 @@ export const Icon = Props.view({ icon: IconName })(({ icon }) => (
 ))
 
 const actorText = (line: Line): string =>
-  line.fact.actor._tag === "Node" ? line.fact.actor.node : line.fact.actor.name
+  Actor.isAnyOf(["Node"])(line.fact.actor) ? line.fact.actor.node : line.fact.actor.name
 
 const Row = (props: { readonly line: Line }) => (
   <>
@@ -117,8 +120,8 @@ const whoChoices = (state: LiveState) => [
 ]
 
 const levelPicked = (level: Level): LevelPick => {
-  if (level._tag === "OneGroup") return "group"
-  if (level._tag === "OneAgent") return "agent"
+  if (Level.isAnyOf(["OneGroup"])(level)) return "group"
+  if (Level.isAnyOf(["OneAgent"])(level)) return "agent"
 
   return "everything"
 }
@@ -175,7 +178,7 @@ export const Timeline = define({
         since: sdk.live.select((state) => state.viewer.timeline.since),
         following: sdk.live.select((state) => state.viewer.timeline.seen === null),
         held: sdk.live.select((state) => waiting(state.feed) > 0),
-        loadingOlder: sdk.live.select((state) => state.feed.loading && state.feed.older._tag === "More"),
+        loadingOlder: sdk.live.select((state) => state.feed.loading && Older.isAnyOf(["More"])(state.feed.older)),
         atStart: sdk.live.select((state) => atStart(state.feed)),
         onScroll: (event: Event & { readonly currentTarget: HTMLElement }) =>
           nearBottom(event.currentTarget) ? sdk.commands.run(loadOlderTimeline, {}) : Effect.void,
