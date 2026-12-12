@@ -175,7 +175,10 @@ Then("a dialog shows {string} full size", async ({ page }, caption: string) => {
   const sizes = await dialog.getByRole("img", { name: caption }).evaluate((image) => ({
     shown: image.getBoundingClientRect().width,
     inline: Math.max(
-      ...Array.from(document.querySelectorAll(".chat-item img"), (each) => each.getBoundingClientRect().width)
+      ...Array.from(
+        document.querySelectorAll(".chat-item img:not(dialog img)"),
+        (each) => each.getBoundingClientRect().width
+      )
     )
   }))
 

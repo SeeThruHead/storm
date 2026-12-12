@@ -77,7 +77,7 @@ const options = (h: H, { choices, selected }: { readonly choices: ReadonlyArray<
     h.option
       .key(choice.value)
       .attr("value", choice.value)
-      .selected(selected === choice.value)
+      .attr("selected", selected === choice.value ? "" : undefined)
       .children(choice.label)
   )
 
