@@ -59,10 +59,12 @@ const signedIn = Effect.gen(function* () {
 
 const sentAllOf = (me: Actor) =>
   Effect.flatMap(Effect.service(Live), (live) =>
-    live.state.changes.pipe(
-      Stream.filter((state) => mine(state.outbox, me).length === 0),
-      Stream.runHead
-    )
+    live.state
+      .watch((state) => mine(state.outbox, me).length === 0)
+      .pipe(
+        Stream.filter((sent) => sent),
+        Stream.runHead
+      )
   )
 
 describe("the outbox sender", () => {
