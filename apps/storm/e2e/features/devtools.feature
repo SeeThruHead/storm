@@ -14,6 +14,9 @@ Feature: The Effect UI inspector in the built Storm
     When I press Ctrl+A then "D"
     Then the Effect UI inspector is hidden
 
+  Scenario: A chat send is one trace from the page through the server
+    Then sending "Trace this send" is one trace from the page's "SendFromWindow" request through the server's "SendFromWindow" and "Graph.sendFromWindow"
+
   Scenario: A stored secret never reaches the inspector or the server's spans
     When I store "gitea-value-8c41f" as the "Gitea token"
     Then the secret request says the "Gitea token" is stored

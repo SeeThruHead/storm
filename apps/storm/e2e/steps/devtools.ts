@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test"
 import type { Page } from "@playwright/test"
+import { Option, Schema } from "effect"
 import { createBdd } from "playwright-bdd"
 import { backendPath } from "../../src/server/Traces.ts"
 import { test } from "./fixtures.ts"
@@ -74,5 +75,70 @@ Then(
     )
 
     expect(text).not.toContain(token)
+  }
+)
+
+const RequestFrame = Schema.fromJsonString(
+  Schema.TaggedStruct("Request", { tag: Schema.String, traceId: Schema.String, spanId: Schema.String })
+)
+
+type RequestFrame = typeof RequestFrame.Type
+
+const requestsIn = (payload: string | Buffer): ReadonlyArray<RequestFrame> =>
+  String(payload)
+    .split("\n")
+    .flatMap((line) => Option.toArray(Schema.decodeOption(RequestFrame)(line)))
+
+const requestNamed = (payload: string | Buffer, tag: string) => requestsIn(payload).find((frame) => frame.tag === tag)
+
+const SpanRecords = Schema.fromJsonString(
+  Schema.Array(
+    Schema.Struct({ name: Schema.String, spanId: Schema.String, parentSpanId: Schema.NullOr(Schema.String) })
+  )
+)
+
+const serverSpansOf = async (page: Page, url: string) =>
+  Schema.decodeSync(SpanRecords)(await page.request.get(url).then((answer) => answer.text()))
+
+const catchRequest = async ({
+  page,
+  tag,
+  send
+}: {
+  readonly page: Page
+  readonly tag: string
+  readonly send: () => Promise<void>
+}) => {
+  const socket = page.waitForEvent("websocket")
+  await page.reload()
+  const opened = await socket
+  const frame = opened.waitForEvent("framesent", { predicate: (sent) => requestNamed(sent.payload, tag) !== undefined })
+  await send()
+
+  return Option.getOrThrow(Option.fromNullishOr(requestNamed((await frame).payload, tag)))
+}
+
+Then(
+  "sending {string} is one trace from the page's {string} request through the server's {string} and {string}",
+  async ({ page, fresh }, text: string, request: string, received: string, handled: string) => {
+    const box = page.getByRole("textbox", { name: "Message" })
+
+    const sent = await catchRequest({
+      page,
+      tag: request,
+      send: async () => {
+        await box.pressSequentially(text)
+        await box.press("Enter")
+      }
+    })
+
+    const url = new URL(`${spansPath}/${sent.traceId}`, fresh.url).href
+
+    await expect
+      .poll(async () => (await serverSpansOf(page, url)).map((span) => span.name))
+      .toEqual(expect.arrayContaining([received, handled]))
+
+    const spans = await serverSpansOf(page, url)
+    expect(spans.find((span) => span.name === received)?.parentSpanId).toBe(sent.spanId)
   }
 )
